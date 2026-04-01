@@ -1,0 +1,85 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.schemas.admin import IngestEventDto, ScanEnqueueResponse, ScanJobDto, ScanRequest
+from app.schemas.common import PaginatedResponse
+from app.services import admin as admin_service
+
+router = APIRouter()
+DbSession = Annotated[Session, Depends(get_db)]
+
+
+@router.post("/scan", response_model=ScanEnqueueResponse, status_code=status.HTTP_202_ACCEPTED)
+def start_scan(payload: ScanRequest, db: DbSession = None) -> ScanEnqueueResponse:
+    try:
+        job = admin_service.enqueue_scan_job(db, payload)
+    except admin_service.ScanJobTargetNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="One or more storage roots were not found.",
+        ) from exc
+    return ScanEnqueueResponse(job_id=job.id, status=job.status)
+
+
+@router.get("/scan-jobs", response_model=PaginatedResponse[ScanJobDto])
+def list_scan_jobs(
+    limit: int = 20,
+    offset: int = 0,
+    job_status: str | None = Query(default=None, alias="status"),
+    storage_root_id: UUID | None = None,
+    db: DbSession = None,
+) -> PaginatedResponse[ScanJobDto]:
+    items = [
+        admin_service.to_dto(item)
+        for item in admin_service.list_scan_jobs(
+            db,
+            status=job_status,
+            storage_root_id=storage_root_id,
+        )
+    ]
+    return PaginatedResponse[ScanJobDto](
+        items=items[offset : offset + limit],
+        total=len(items),
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/scan-jobs/{job_id}", response_model=ScanJobDto)
+def get_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
+    try:
+        job = admin_service.get_scan_job(db, job_id)
+    except admin_service.ScanJobNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Scan job not found.",
+        ) from exc
+    return admin_service.to_dto(job)
+
+
+@router.get("/ingest-events", response_model=PaginatedResponse[IngestEventDto])
+def list_ingest_events(
+    limit: int = 20,
+    offset: int = 0,
+    content_file_id: UUID | None = None,
+    event_status: str | None = Query(default=None, alias="status"),
+    db: DbSession = None,
+) -> PaginatedResponse[IngestEventDto]:
+    items = [
+        admin_service.to_ingest_event_dto(item)
+        for item in admin_service.list_ingest_events(
+            db,
+            content_file_id=content_file_id,
+            status=event_status,
+        )
+    ]
+    return PaginatedResponse[IngestEventDto](
+        items=items[offset : offset + limit],
+        total=len(items),
+        limit=limit,
+        offset=offset,
+    )

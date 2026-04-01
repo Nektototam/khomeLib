@@ -1,0 +1,652 @@
+from __future__ import annotations
+
+import mimetypes
+import re
+import zipfile
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from html import unescape
+from pathlib import Path
+from xml.etree import ElementTree
+
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.models.content_file import ContentFile
+from app.models.content_item import ContentItem
+from app.models.content_text import ContentText
+from app.models.ingest_event import IngestEvent
+from app.models.scan_job import ScanJob
+from app.models.storage_root import StorageRoot
+from app.models.text_chunk import TextChunk
+
+SUPPORTED_FORMATS = {".fb2", ".epub", ".pdf", ".txt"}
+MEDIA_FORMATS = {
+    ".fb2": "fb2",
+    ".epub": "epub",
+    ".pdf": "pdf",
+    ".txt": "txt",
+}
+
+
+@dataclass(slots=True)
+class ExtractedMetadata:
+    title: str | None = None
+    summary: str | None = None
+    language: str | None = None
+    publication_year: int | None = None
+    content_type: str | None = None
+    has_cover: bool = False
+    raw_metadata: dict[str, str | int | bool | None] | None = None
+
+    @property
+    def is_meaningful(self) -> bool:
+        return any(
+            value
+            for value in [
+                self.title,
+                self.summary,
+                self.language,
+                self.publication_year,
+                self.has_cover,
+            ]
+        )
+
+
+@dataclass(slots=True)
+class ExtractedText:
+    full_text: str | None = None
+    extraction_method: str | None = None
+    language: str | None = None
+    chunks: list[str] | None = None
+
+    @property
+    def has_text(self) -> bool:
+        return bool(self.full_text and self.full_text.strip())
+
+
+def run_basic_scan(db: Session, scan_job: ScanJob, storage_roots: Iterable[StorageRoot]) -> ScanJob:
+    stats = {
+        "rootsScanned": 0,
+        "filesDiscovered": 0,
+        "contentItemsCreated": 0,
+        "contentFilesCreated": 0,
+        "contentFilesUpdated": 0,
+        "ingestEventsCreated": 0,
+        "metadataExtracted": 0,
+        "textsExtracted": 0,
+        "chunksCreated": 0,
+        "missingRoots": 0,
+    }
+    scan_job.status = "running"
+    db.commit()
+    db.refresh(scan_job)
+
+    for storage_root in storage_roots:
+        root_path = Path(storage_root.root_path)
+        if not root_path.exists() or not root_path.is_dir():
+            stats["missingRoots"] += 1
+            continue
+
+        stats["rootsScanned"] += 1
+        for file_path in discover_supported_files(root_path):
+            stats["filesDiscovered"] += 1
+            content_file, created_content_item, created_content_file = upsert_discovered_file(
+                db,
+                storage_root,
+                root_path,
+                file_path,
+            )
+            if created_content_item:
+                stats["contentItemsCreated"] += 1
+            if created_content_file:
+                stats["contentFilesCreated"] += 1
+            else:
+                stats["contentFilesUpdated"] += 1
+
+            if content_file.raw_metadata_json.get("metadataExtracted"):
+                stats["metadataExtracted"] += 1
+            if content_file.raw_metadata_json.get("textExtracted"):
+                stats["textsExtracted"] += 1
+                stats["chunksCreated"] += int(content_file.raw_metadata_json.get("chunkCount", 0))
+
+            db.add(
+                IngestEvent(
+                    content_file_id=content_file.id,
+                    event_type="discover",
+                    status="completed",
+                    payload_json={
+                        "relative_path": content_file.relative_path,
+                        "media_format": content_file.media_format,
+                    },
+                )
+            )
+            stats["ingestEventsCreated"] += 1
+            db.add(
+                IngestEvent(
+                    content_file_id=content_file.id,
+                    event_type="metadata_extract",
+                    status=(
+                        "completed"
+                        if content_file.raw_metadata_json.get("metadataExtracted")
+                        else "partial"
+                    ),
+                    payload_json={
+                        "title": content_file.content_item.title,
+                        "language": content_file.content_item.language,
+                        "publication_year": content_file.content_item.publication_year,
+                    },
+                )
+            )
+            stats["ingestEventsCreated"] += 1
+            db.add(
+                IngestEvent(
+                    content_file_id=content_file.id,
+                    event_type="text_extract",
+                    status=(
+                        "completed"
+                        if content_file.raw_metadata_json.get("textExtracted")
+                        else "partial"
+                    ),
+                    payload_json={
+                        "char_count": content_file.raw_metadata_json.get("charCount", 0),
+                        "chunk_count": content_file.raw_metadata_json.get("chunkCount", 0),
+                    },
+                )
+            )
+            stats["ingestEventsCreated"] += 1
+
+        storage_root.last_scan_at = datetime.now(UTC)
+
+    scan_job.status = "completed"
+    scan_job.finished_at = datetime.now(UTC)
+    scan_job.stats = stats
+    db.commit()
+    db.refresh(scan_job)
+    return scan_job
+
+
+def discover_supported_files(root_path: Path) -> list[Path]:
+    return sorted(
+        file_path
+        for file_path in root_path.rglob("*")
+        if file_path.is_file() and file_path.suffix.lower() in SUPPORTED_FORMATS
+    )
+
+
+def upsert_discovered_file(
+    db: Session,
+    storage_root: StorageRoot,
+    root_path: Path,
+    file_path: Path,
+) -> tuple[ContentFile, bool, bool]:
+    relative_path = file_path.relative_to(root_path).as_posix()
+    extracted_metadata = extract_metadata(file_path, storage_root)
+    extracted_text = extract_text(file_path, storage_root)
+    existing_file = db.scalar(
+        select(ContentFile).where(
+            ContentFile.storage_root_id == storage_root.id,
+            ContentFile.relative_path == relative_path,
+        )
+    )
+    created_content_item = False
+    created_content_file = False
+
+    content_item = existing_file.content_item if existing_file is not None else None
+    if content_item is None:
+        content_item = ContentItem(
+            storage_root_id=storage_root.id,
+            content_type=extracted_metadata.content_type
+            or infer_content_type(storage_root, file_path),
+            title=extracted_metadata.title or humanize_title(file_path.stem),
+            normalized_title=(extracted_metadata.title or file_path.stem).casefold(),
+            language=extracted_metadata.language,
+            summary=extracted_metadata.summary,
+            publication_year=extracted_metadata.publication_year,
+            has_text=extracted_text.has_text,
+            ingest_status="indexed" if extracted_text.has_text else "partial",
+            has_cover=extracted_metadata.has_cover,
+            metadata_quality="normalized" if extracted_metadata.is_meaningful else "raw",
+        )
+        db.add(content_item)
+        db.flush()
+        created_content_item = True
+    else:
+        apply_extracted_metadata(content_item, extracted_metadata, file_path)
+        apply_extracted_text_state(content_item, extracted_text)
+
+    stat_result = file_path.stat()
+    guessed_mime_type = mimetypes.guess_type(file_path.name)[0]
+    extract_status = infer_extract_status(file_path)
+    raw_metadata_json = {
+        "discovery": "basic-scan",
+        "metadataExtracted": extracted_metadata.is_meaningful,
+        "textExtracted": extracted_text.has_text,
+        "title": extracted_metadata.title,
+        "language": extracted_metadata.language,
+        "publicationYear": extracted_metadata.publication_year,
+        "charCount": len(extracted_text.full_text or ""),
+        "chunkCount": len(extracted_text.chunks or []),
+        **(extracted_metadata.raw_metadata or {}),
+    }
+
+    if existing_file is None:
+        content_file = ContentFile(
+            content_item_id=content_item.id,
+            storage_root_id=storage_root.id,
+            relative_path=relative_path,
+            absolute_path_cache=str(file_path),
+            file_name=file_path.name,
+            extension=file_path.suffix.lower() or None,
+            media_format=MEDIA_FORMATS.get(file_path.suffix.lower()),
+            mime_type=guessed_mime_type,
+            file_size_bytes=stat_result.st_size,
+            file_mtime=datetime.fromtimestamp(stat_result.st_mtime, tz=UTC),
+            file_ctime=datetime.fromtimestamp(stat_result.st_ctime, tz=UTC),
+            extract_status=extract_status,
+            is_available=True,
+            is_primary=not has_primary_file(db, content_item.id),
+            last_seen_at=datetime.now(UTC),
+            discovered_at=datetime.now(UTC),
+            indexed_at=datetime.now(UTC),
+            raw_metadata_json=raw_metadata_json,
+        )
+        db.add(content_file)
+        db.flush()
+        created_content_file = True
+    else:
+        content_file = existing_file
+        content_file.absolute_path_cache = str(file_path)
+        content_file.file_name = file_path.name
+        content_file.extension = file_path.suffix.lower() or None
+        content_file.media_format = MEDIA_FORMATS.get(file_path.suffix.lower())
+        content_file.mime_type = guessed_mime_type
+        content_file.file_size_bytes = stat_result.st_size
+        content_file.file_mtime = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
+        content_file.file_ctime = datetime.fromtimestamp(stat_result.st_ctime, tz=UTC)
+        content_file.extract_status = extract_status
+        content_file.is_available = True
+        content_file.last_seen_at = datetime.now(UTC)
+        content_file.indexed_at = datetime.now(UTC)
+        content_file.raw_metadata_json = raw_metadata_json
+
+    upsert_content_text_and_chunks(db, content_item, content_file, extracted_text)
+
+    if content_file.is_primary:
+        content_item.canonical_file_id = content_file.id
+    return content_file, created_content_item, created_content_file
+
+
+def apply_extracted_metadata(
+    content_item: ContentItem,
+    extracted_metadata: ExtractedMetadata,
+    file_path: Path,
+) -> None:
+    content_item.content_type = extracted_metadata.content_type or content_item.content_type
+    content_item.title = (
+        extracted_metadata.title or content_item.title or humanize_title(file_path.stem)
+    )
+    content_item.normalized_title = content_item.title.casefold()
+    content_item.language = extracted_metadata.language or content_item.language
+    content_item.summary = extracted_metadata.summary or content_item.summary
+    content_item.publication_year = (
+        extracted_metadata.publication_year or content_item.publication_year
+    )
+    content_item.has_cover = extracted_metadata.has_cover or content_item.has_cover
+    if extracted_metadata.is_meaningful:
+        content_item.metadata_quality = "normalized"
+
+
+def apply_extracted_text_state(content_item: ContentItem, extracted_text: ExtractedText) -> None:
+    content_item.has_text = extracted_text.has_text
+    content_item.ingest_status = "indexed" if extracted_text.has_text else "partial"
+
+
+def upsert_content_text_and_chunks(
+    db: Session,
+    content_item: ContentItem,
+    content_file: ContentFile,
+    extracted_text: ExtractedText,
+) -> None:
+    existing_text = db.scalar(
+        select(ContentText).where(ContentText.source_file_id == content_file.id)
+    )
+    if not extracted_text.has_text:
+        if existing_text is not None:
+            db.execute(delete(TextChunk).where(TextChunk.content_text_id == existing_text.id))
+            existing_text.full_text = None
+            existing_text.char_count = 0
+            existing_text.token_estimate = 0
+            existing_text.extraction_method = extracted_text.extraction_method
+            existing_text.language = extracted_text.language
+        return
+
+    full_text = extracted_text.full_text or ""
+    token_estimate = estimate_tokens(full_text)
+    if existing_text is None:
+        content_text = ContentText(
+            content_item_id=content_item.id,
+            source_file_id=content_file.id,
+            extraction_method=extracted_text.extraction_method,
+            language=extracted_text.language or content_item.language,
+            full_text=full_text,
+            char_count=len(full_text),
+            token_estimate=token_estimate,
+        )
+        db.add(content_text)
+        db.flush()
+    else:
+        content_text = existing_text
+        content_text.extraction_method = extracted_text.extraction_method
+        content_text.language = extracted_text.language or content_item.language
+        content_text.full_text = full_text
+        content_text.char_count = len(full_text)
+        content_text.token_estimate = token_estimate
+        db.execute(delete(TextChunk).where(TextChunk.content_text_id == content_text.id))
+        db.flush()
+
+    for index, chunk in enumerate(extracted_text.chunks or []):
+        char_start = full_text.find(chunk)
+        char_end = char_start + len(chunk) if char_start >= 0 else None
+        db.add(
+            TextChunk(
+                content_text_id=content_text.id,
+                content_item_id=content_item.id,
+                chunk_index=index,
+                section_label=None,
+                locator_json={"chunkIndex": index},
+                chunk_text=chunk,
+                char_start=char_start if char_start >= 0 else None,
+                char_end=char_end,
+                token_count=estimate_tokens(chunk),
+                embedding_status="pending",
+            )
+        )
+
+
+def has_primary_file(db: Session, content_item_id) -> bool:
+    existing_primary = db.scalar(
+        select(ContentFile.id).where(
+            ContentFile.content_item_id == content_item_id,
+            ContentFile.is_primary.is_(True),
+        )
+    )
+    return existing_primary is not None
+
+
+def infer_content_type(storage_root: StorageRoot, file_path: Path) -> str:
+    if storage_root.source_type == "documents" or file_path.suffix.lower() in {".pdf", ".txt"}:
+        return "document"
+    return "book"
+
+
+def infer_extract_status(file_path: Path) -> str:
+    return "indexed" if file_path.suffix.lower() in SUPPORTED_FORMATS else "unsupported"
+
+
+def humanize_title(stem: str) -> str:
+    normalized = stem.replace("_", " ").replace("-", " ").strip()
+    return normalized.title() if normalized else stem
+
+
+def extract_text(file_path: Path, storage_root: StorageRoot) -> ExtractedText:
+    suffix = file_path.suffix.lower()
+    if suffix == ".fb2":
+        return extract_fb2_text(file_path)
+    if suffix == ".epub":
+        return extract_epub_text(file_path)
+    if suffix == ".pdf":
+        return extract_pdf_text(file_path, storage_root)
+    if suffix == ".txt":
+        return extract_txt_text(file_path, storage_root)
+    return ExtractedText()
+
+
+def extract_metadata(file_path: Path, storage_root: StorageRoot) -> ExtractedMetadata:
+    suffix = file_path.suffix.lower()
+    if suffix == ".fb2":
+        return extract_fb2_metadata(file_path)
+    if suffix == ".epub":
+        return extract_epub_metadata(file_path)
+    if suffix == ".pdf":
+        return extract_pdf_metadata(file_path, storage_root)
+    if suffix == ".txt":
+        return extract_txt_metadata(file_path, storage_root)
+    return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
+
+
+def extract_fb2_metadata(file_path: Path) -> ExtractedMetadata:
+    try:
+        tree = ElementTree.parse(file_path)
+    except (ElementTree.ParseError, OSError):
+        return ExtractedMetadata(content_type="book")
+
+    book_title = find_xml_text(tree, ".//{*}book-title")
+    annotation_parts = [
+        element.text.strip()
+        for element in tree.findall(".//{*}annotation/{*}p")
+        if element.text
+    ]
+    language = find_xml_text(tree, ".//{*}lang")
+    date_text = find_xml_text(tree, ".//{*}date")
+    publication_year = extract_year(date_text)
+    has_cover = bool(tree.findall(".//{*}coverpage/{*}image"))
+    return ExtractedMetadata(
+        title=book_title,
+        summary=" ".join(annotation_parts) or None,
+        language=language,
+        publication_year=publication_year,
+        content_type="book",
+        has_cover=has_cover,
+        raw_metadata={"sourceFormat": "fb2"},
+    )
+
+
+def extract_epub_metadata(file_path: Path) -> ExtractedMetadata:
+    try:
+        with zipfile.ZipFile(file_path) as archive:
+            container_xml = archive.read("META-INF/container.xml")
+            container_root = ElementTree.fromstring(container_xml)
+            rootfile = container_root.find(".//{*}rootfile")
+            rootfile_path = rootfile.attrib.get("full-path") if rootfile is not None else None
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError):
+        return ExtractedMetadata(content_type="book")
+
+    if rootfile_path is None:
+        return ExtractedMetadata(content_type="book")
+
+    try:
+        with zipfile.ZipFile(file_path) as archive:
+            package_root = ElementTree.fromstring(archive.read(rootfile_path))
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError):
+        return ExtractedMetadata(content_type="book")
+
+    title = find_xml_text(package_root, ".//{*}title")
+    language = find_xml_text(package_root, ".//{*}language")
+    summary = find_xml_text(package_root, ".//{*}description")
+    publication_year = extract_year(find_xml_text(package_root, ".//{*}date"))
+    has_cover = any(
+        item.attrib.get("properties") == "cover-image" or item.attrib.get("id") == "cover"
+        for item in package_root.findall(".//{*}manifest/{*}item")
+    )
+    return ExtractedMetadata(
+        title=title,
+        summary=summary,
+        language=language,
+        publication_year=publication_year,
+        content_type="book",
+        has_cover=has_cover,
+        raw_metadata={"sourceFormat": "epub"},
+    )
+
+
+def extract_pdf_metadata(file_path: Path, storage_root: StorageRoot) -> ExtractedMetadata:
+    try:
+        content = file_path.read_bytes()
+    except OSError:
+        return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
+
+    title_match = re.search(rb"/Title\s*\((.*?)\)", content, re.DOTALL)
+    subject_match = re.search(rb"/Subject\s*\((.*?)\)", content, re.DOTALL)
+    creation_match = re.search(rb"/CreationDate\s*\((.*?)\)", content, re.DOTALL)
+    return ExtractedMetadata(
+        title=decode_pdf_string(title_match.group(1)) if title_match else None,
+        summary=decode_pdf_string(subject_match.group(1)) if subject_match else None,
+        publication_year=extract_year(
+            decode_pdf_string(creation_match.group(1)) if creation_match else None
+        ),
+        content_type=infer_content_type(storage_root, file_path),
+        raw_metadata={"sourceFormat": "pdf"},
+    )
+
+
+def extract_txt_metadata(file_path: Path, storage_root: StorageRoot) -> ExtractedMetadata:
+    try:
+        first_line = next(
+            (
+                line.strip()
+                for line in file_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ),
+            None,
+        )
+    except OSError:
+        first_line = None
+    return ExtractedMetadata(
+        title=first_line,
+        content_type=infer_content_type(storage_root, file_path),
+        raw_metadata={"sourceFormat": "txt"},
+    )
+
+
+def extract_fb2_text(file_path: Path) -> ExtractedText:
+    try:
+        tree = ElementTree.parse(file_path)
+    except (ElementTree.ParseError, OSError):
+        return ExtractedText(extraction_method="fb2-body")
+
+    body_parts = []
+    for element in tree.findall(".//{*}body//{*}p"):
+        if element.text and element.text.strip():
+            body_parts.append(element.text.strip())
+    full_text = normalize_text("\n\n".join(body_parts))
+    return ExtractedText(
+        full_text=full_text or None,
+        extraction_method="fb2-body",
+        chunks=chunk_text(full_text),
+    )
+
+
+def extract_epub_text(file_path: Path) -> ExtractedText:
+    try:
+        with zipfile.ZipFile(file_path) as archive:
+            html_entries = [
+                name
+                for name in archive.namelist()
+                if name.lower().endswith((".xhtml", ".html", ".htm"))
+            ]
+            html_parts = [
+                strip_markup(archive.read(name).decode("utf-8", errors="ignore"))
+                for name in html_entries
+            ]
+    except (OSError, zipfile.BadZipFile):
+        return ExtractedText(extraction_method="epub-html")
+
+    full_text = normalize_text("\n\n".join(part for part in html_parts if part))
+    return ExtractedText(
+        full_text=full_text or None,
+        extraction_method="epub-html",
+        chunks=chunk_text(full_text),
+    )
+
+
+def extract_pdf_text(file_path: Path, storage_root: StorageRoot) -> ExtractedText:
+    try:
+        content = file_path.read_bytes()
+    except OSError:
+        return ExtractedText(extraction_method="pdf-basic")
+
+    strings = [decode_pdf_string(match) for match in re.findall(rb"\(([^\)]{5,})\)", content)]
+    filtered = [text for text in strings if not text.startswith("D:")]
+    full_text = normalize_text("\n".join(filtered))
+    return ExtractedText(
+        full_text=full_text or None,
+        extraction_method="pdf-basic",
+        language=None,
+        chunks=chunk_text(full_text),
+    )
+
+
+def extract_txt_text(file_path: Path, storage_root: StorageRoot) -> ExtractedText:
+    try:
+        full_text = file_path.read_text(encoding="utf-8")
+    except OSError:
+        return ExtractedText(extraction_method="txt-plain")
+    normalized = normalize_text(full_text)
+    return ExtractedText(
+        full_text=normalized or None,
+        extraction_method="txt-plain",
+        language=None,
+        chunks=chunk_text(normalized),
+    )
+
+
+def normalize_text(value: str) -> str:
+    collapsed = re.sub(r"\s+", " ", unescape(value or "")).strip()
+    return collapsed
+
+
+def strip_markup(value: str) -> str:
+    without_tags = re.sub(r"<[^>]+>", " ", value)
+    return normalize_text(without_tags)
+
+
+def chunk_text(value: str, chunk_size: int = 500) -> list[str]:
+    if not value:
+        return []
+    words = value.split()
+    chunks: list[str] = []
+    current: list[str] = []
+    current_len = 0
+    for word in words:
+        projected = current_len + len(word) + (1 if current else 0)
+        if current and projected > chunk_size:
+            chunks.append(" ".join(current))
+            current = [word]
+            current_len = len(word)
+        else:
+            current.append(word)
+            current_len = projected
+    if current:
+        chunks.append(" ".join(current))
+    return chunks
+
+
+def estimate_tokens(value: str) -> int:
+    return max(1, len(value.split())) if value else 0
+
+
+def find_xml_text(
+    document: ElementTree.ElementTree | ElementTree.Element,
+    query: str,
+) -> str | None:
+    if isinstance(document, ElementTree.ElementTree):
+        element = document.find(query)
+    else:
+        element = document.find(query)
+    if element is None or element.text is None:
+        return None
+    text = element.text.strip()
+    return text or None
+
+
+def extract_year(text: str | None) -> int | None:
+    if not text:
+        return None
+    match = re.search(r"(19|20)\d{2}", text)
+    return int(match.group(0)) if match else None
+
+
+def decode_pdf_string(value: bytes) -> str:
+    return value.decode("latin-1", errors="replace").replace("\\)", ")").replace("\\(", "(")

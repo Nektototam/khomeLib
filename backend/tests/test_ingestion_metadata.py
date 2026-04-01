@@ -1,0 +1,136 @@
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+from app.models import ContentFile, ContentItem, IngestEvent, ScanJob, StorageRoot
+
+FB2_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
+<FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
+  <description>
+    <title-info>
+      <book-title>Пикник на обочине</book-title>
+      <annotation><p>Философская научная фантастика.</p></annotation>
+      <lang>ru</lang>
+      <date>1972</date>
+      <coverpage><image l:href='#cover.jpg' xmlns:l='http://www.w3.org/1999/xlink' /></coverpage>
+    </title-info>
+  </description>
+</FictionBook>
+"""
+
+PDF_SAMPLE = (
+    b"%PDF-1.4\n1 0 obj\n"
+    b"<< /Title (Stoicism Manual) /Subject (Practical notes) "
+    b"/CreationDate (D:20240101000000) >>\nendobj\n"
+)
+
+
+def create_epub(epub_path: Path) -> None:
+    with ZipFile(epub_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "META-INF/container.xml",
+            """<?xml version='1.0'?>
+            <container version='1.0' xmlns='urn:oasis:names:tc:opendocument:xmlns:container'>
+              <rootfiles>
+                <rootfile full-path='OEBPS/content.opf' media-type='application/oebps-package+xml'/>
+              </rootfiles>
+            </container>
+            """,
+        )
+        archive.writestr(
+            "OEBPS/content.opf",
+            """<?xml version='1.0' encoding='utf-8'?>
+            <package xmlns='http://www.idpf.org/2007/opf' version='3.0' unique-identifier='bookid'>
+              <metadata xmlns:dc='http://purl.org/dc/elements/1.1/'>
+                <dc:title>The Pragmatic Stoic</dc:title>
+                <dc:language>en</dc:language>
+                <dc:description>Stoic practices for everyday life.</dc:description>
+                <dc:date>2021-09-10</dc:date>
+              </metadata>
+              <manifest>
+                <item id='cover' href='cover.jpg' media-type='image/jpeg' properties='cover-image'/>
+              </manifest>
+            </package>
+            """,
+        )
+
+
+
+def test_scan_runner_extracts_fb2_metadata(client, db_session, tmp_path) -> None:
+    root_dir = tmp_path / "fb2-library"
+    root_dir.mkdir()
+    (root_dir / "roadside-picnic.fb2").write_text(FB2_SAMPLE, encoding="utf-8")
+    storage_root = StorageRoot(name="FB2 Root", source_type="nas", root_path=str(root_dir))
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Пикник на обочине"
+    assert item.language == "ru"
+    assert item.publication_year == 1972
+    assert item.summary == "Философская научная фантастика."
+    assert item.has_cover is True
+    assert item.metadata_quality == "normalized"
+
+    content_file = db_session.query(ContentFile).one()
+    assert content_file.raw_metadata_json["metadataExtracted"] is True
+    assert content_file.raw_metadata_json["sourceFormat"] == "fb2"
+
+
+
+def test_scan_runner_extracts_epub_metadata(client, db_session, tmp_path) -> None:
+    root_dir = tmp_path / "epub-library"
+    root_dir.mkdir()
+    create_epub(root_dir / "pragmatic-stoic.epub")
+    storage_root = StorageRoot(name="EPUB Root", source_type="nas", root_path=str(root_dir))
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "The Pragmatic Stoic"
+    assert item.language == "en"
+    assert item.publication_year == 2021
+    assert item.summary == "Stoic practices for everyday life."
+    assert item.has_cover is True
+
+
+
+def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
+  client,
+  db_session,
+  tmp_path,
+) -> None:
+    root_dir = tmp_path / "pdf-library"
+    root_dir.mkdir()
+    (root_dir / "stoicism-manual.pdf").write_bytes(PDF_SAMPLE)
+    storage_root = StorageRoot(name="PDF Root", source_type="documents", root_path=str(root_dir))
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Stoicism Manual"
+    assert item.summary == "Practical notes"
+    assert item.publication_year == 2024
+    assert item.content_type == "document"
+
+    job = db_session.query(ScanJob).one()
+    assert job.stats["metadataExtracted"] == 1
+
+    metadata_event = (
+        db_session.query(IngestEvent)
+        .filter(IngestEvent.event_type == "metadata_extract")
+        .one()
+    )
+    assert metadata_event.status == "completed"
+    assert metadata_event.payload_json["title"] == "Stoicism Manual"

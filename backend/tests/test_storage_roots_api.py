@@ -1,0 +1,92 @@
+from sqlalchemy.orm import Session
+
+from app.models.content_item import ContentItem
+from app.models.storage_root import StorageRoot
+
+
+def test_create_and_list_storage_root(client) -> None:
+    create_response = client.post(
+        "/api/v1/storage-roots",
+        json={
+            "name": "Main NAS Library",
+            "source_type": "nas",
+            "root_path": r"\\nas\books",
+            "scan_mode": "scheduled",
+            "trust_level": "high",
+            "priority": 100,
+        },
+    )
+    assert create_response.status_code == 201
+    created = create_response.json()
+    assert created["name"] == "Main NAS Library"
+    assert created["root_path"] == r"\\nas\books"
+
+    list_response = client.get("/api/v1/storage-roots")
+    assert list_response.status_code == 200
+    payload = list_response.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["id"] == created["id"]
+
+
+def test_update_storage_root(client) -> None:
+    create_response = client.post(
+        "/api/v1/storage-roots",
+        json={
+            "name": "Docs",
+            "source_type": "documents",
+            "root_path": r"D:\Docs",
+            "scan_mode": "manual",
+            "trust_level": "normal",
+            "priority": 200,
+        },
+    )
+    storage_root_id = create_response.json()["id"]
+
+    update_response = client.patch(
+        f"/api/v1/storage-roots/{storage_root_id}",
+        json={"name": "Research Docs", "is_enabled": False},
+    )
+    assert update_response.status_code == 200
+    updated = update_response.json()
+    assert updated["name"] == "Research Docs"
+    assert updated["is_enabled"] is False
+
+
+def test_storage_root_stats_from_real_db(client, db_session: Session) -> None:
+    storage_root = StorageRoot(
+        name="Main NAS Library",
+        source_type="nas",
+        root_path=r"\\nas\books",
+        scan_mode="scheduled",
+        trust_level="high",
+        priority=100,
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    db_session.add_all(
+        [
+            ContentItem(storage_root_id=storage_root.id, content_type="book", title="Book A"),
+            ContentItem(storage_root_id=storage_root.id, content_type="document", title="Doc A"),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/storage-roots/{storage_root.id}/stats")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["books_count"] == 1
+    assert payload["documents_count"] == 1
+
+
+def test_duplicate_storage_root_path_returns_conflict(client) -> None:
+    payload = {
+        "name": "Main NAS Library",
+        "source_type": "nas",
+        "root_path": r"\\nas\books",
+        "scan_mode": "scheduled",
+        "trust_level": "high",
+        "priority": 100,
+    }
+    assert client.post("/api/v1/storage-roots", json=payload).status_code == 201
+    duplicate_response = client.post("/api/v1/storage-roots", json=payload)
+    assert duplicate_response.status_code == 409

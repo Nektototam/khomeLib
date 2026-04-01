@@ -1,0 +1,38 @@
+from datetime import datetime
+from typing import Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+ScanMode = Literal["full", "incremental"]
+JobStatus = Literal["queued", "running", "completed", "error"]
+
+
+class ScanRequest(BaseModel):
+    storage_root_ids: list[UUID] = Field(default_factory=list)
+    mode: ScanMode = "incremental"
+
+
+class ScanJobDto(BaseModel):
+    id: UUID
+    storage_root_id: UUID | None = None
+    job_type: str
+    mode: ScanMode = "incremental"
+    status: JobStatus
+    started_at: datetime
+    finished_at: datetime | None = None
+    stats: dict[str, int] = Field(default_factory=dict)
+
+
+class ScanEnqueueResponse(BaseModel):
+    job_id: UUID
+    status: JobStatus
+
+
+class IngestEventDto(BaseModel):
+    id: UUID
+    content_file_id: UUID
+    event_type: str
+    status: str
+    payload_json: dict[str, int | str | bool | None] = Field(default_factory=dict)
+    created_at: datetime

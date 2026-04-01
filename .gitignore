@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node
+node_modules/
+.next/
+out/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/tasks.json
+
+# Runtime data
+.env
+.env.*
+cache/
+logs/
+tmp/
+data/runtime/
+
+# Database / search
+postgres-data/
+qdrant-data/
+redis-data/
+ollama-data/

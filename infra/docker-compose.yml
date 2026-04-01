@@ -1,0 +1,85 @@
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: khomelib-backend
+    env_file:
+      - ../.env
+    environment:
+      KHOMELIB_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-khomelib}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-khomelib}
+      KHOMELIB_REDIS_URL: redis://redis:6379/0
+      KHOMELIB_VECTOR_BACKEND: ${KHOMELIB_VECTOR_BACKEND:-pgvector}
+      KHOMELIB_OLLAMA_BASE_URL: http://ollama:11434
+    command: ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ../backend:/app
+      - backend-venv:/app/.venv
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: khomelib-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-khomelib}
+      POSTGRES_USER: ${POSTGRES_USER:-khomelib}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-khomelib} -d ${POSTGRES_DB:-khomelib}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: khomelib-redis
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: khomelib-qdrant
+    profiles: ["vector"]
+    ports:
+      - "${QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: khomelib-ollama
+    profiles: ["ai"]
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    restart: unless-stopped
+
+volumes:
+  backend-venv:
+  postgres-data:
+  redis-data:
+  qdrant-data:
+  ollama-data:

@@ -1,0 +1,749 @@
+# API Design
+
+## Цель
+
+Зафиксировать REST API для MVP локального AI-книжного сервера. API должен покрывать:
+- управление источниками файлов (`storage_roots`);
+- каталог контента (`content_items`);
+- физические файлы и reader endpoints;
+- коллекции и пользовательские данные;
+- запуск и мониторинг индексации;
+- AI chat и объяснимость ответов;
+- OPDS-поверхность для внешних читалок.
+
+## Общие принципы
+
+1. Основной API — JSON over HTTP.
+2. Публичные reader/download endpoints могут отдавать не только JSON, но и файл/HTML-представление.
+3. Версионирование для MVP: префикс `/api/v1`.
+4. Все списковые endpoints поддерживают пагинацию и фильтры.
+5. Все AI-ответы должны возвращать источники.
+6. Ошибки должны быть структурированными и пригодными для UI.
+
+## Базовые соглашения
+
+### Base URL
+- REST API: `/api/v1`
+- OPDS: `/opds/v1`
+
+### Формат времени
+Все timestamps возвращаются в ISO 8601 UTC.
+
+### Пагинация
+Для списков использовать параметры:
+- `limit`
+- `offset`
+- `sort`
+- `order`
+
+Стандартный ответ списка:
+
+- `items`: массив результатов
+- `total`: общее количество
+- `limit`
+- `offset`
+
+### Формат ошибки
+
+```json
+{
+  "error": {
+    "code": "storage_root_not_found",
+    "message": "Storage root not found",
+    "details": {
+      "storageRootId": "..."
+    }
+  }
+}
+```
+
+### Формат ссылки на источник AI
+
+```json
+{
+  "contentItemId": "uuid",
+  "title": "Название",
+  "sourceFileId": "uuid",
+  "chunkId": "uuid",
+  "reason": "Matched semantic search",
+  "snippet": "...",
+  "locator": {
+    "chapter": "Глава 3",
+    "offset": 1200
+  }
+}
+```
+
+## Основные ресурсы
+
+### `storage_roots`
+Управление подключёнными источниками файлов.
+
+### `content_items`
+Единый каталог книг и документов.
+
+### `content_files`
+Физические файлы, связанные с логическими единицами каталога.
+
+### `collections`
+Пользовательские подборки.
+
+### `scan_jobs`
+Сканирование и переиндексация.
+
+### `ai_chat_sessions`
+История AI-взаимодействия.
+
+## Auth и роли для MVP
+
+Для MVP достаточно простой модели:
+- `admin` — управляет источниками, сканированием и системными действиями;
+- `user` — ищет, читает, создаёт коллекции, использует AI.
+
+На первом этапе можно ограничиться одной встроенной учётной записью администратора и одной обычной пользовательской ролью.
+
+---
+
+## 1. Storage Roots API
+
+### `GET /api/v1/storage-roots`
+Возвращает список зарегистрированных источников.
+
+Параметры:
+- `enabled`
+- `sourceType`
+
+Ответ:
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "name": "Main NAS Library",
+      "sourceType": "nas",
+      "rootPath": "\\\\nas\\books",
+      "isEnabled": true,
+      "scanMode": "scheduled",
+      "trustLevel": "high",
+      "priority": 100,
+      "lastScanAt": "2026-04-01T08:00:00Z"
+    }
+  ],
+  "total": 1,
+  "limit": 50,
+  "offset": 0
+}
+```
+
+### `POST /api/v1/storage-roots`
+Добавляет новый источник.
+
+Request body:
+
+```json
+{
+  "name": "Research Docs",
+  "sourceType": "documents",
+  "rootPath": "D:\\Docs\\Research",
+  "scanMode": "manual",
+  "trustLevel": "normal",
+  "priority": 200,
+  "notes": "Personal notes and papers"
+}
+```
+
+Поведение:
+- валидирует путь;
+- не допускает дубликат `rootPath`;
+- при желании может сразу запустить initial scan.
+
+### `GET /api/v1/storage-roots/{storageRootId}`
+Возвращает одну запись источника.
+
+### `PATCH /api/v1/storage-roots/{storageRootId}`
+Обновляет параметры источника.
+
+Допустимые поля:
+- `name`
+- `isEnabled`
+- `scanMode`
+- `trustLevel`
+- `priority`
+- `notes`
+
+### `DELETE /api/v1/storage-roots/{storageRootId}`
+Логически отключает или удаляет источник.
+
+Для MVP рекомендуется безопасное поведение:
+- по умолчанию только отключать источник (`isEnabled = false`),
+- полное удаление оставлять admin-only с подтверждением.
+
+### `POST /api/v1/storage-roots/{storageRootId}/scan`
+Запускает сканирование одного источника.
+
+Response:
+
+```json
+{
+  "jobId": "uuid",
+  "status": "queued"
+}
+```
+
+### `GET /api/v1/storage-roots/{storageRootId}/stats`
+Возвращает агрегированную статистику по источнику:
+- число файлов;
+- число книг;
+- число документов;
+- ошибки парсинга;
+- последний скан.
+
+---
+
+## 2. Catalog API
+
+### `GET /api/v1/content-items`
+Главный endpoint каталога.
+
+Поддерживаемые параметры:
+- `q`
+- `contentType` (`book`, `document`)
+- `author`
+- `genre`
+- `series`
+- `language`
+- `yearFrom`
+- `yearTo`
+- `storageRootId`
+- `hasText`
+- `hasCover`
+- `tag`
+- `limit`
+- `offset`
+- `sort`
+- `order`
+
+Стандартные варианты `sort`:
+- `title`
+- `author`
+- `year`
+- `updatedAt`
+- `relevance`
+
+Response item:
+
+```json
+{
+  "id": "uuid",
+  "contentType": "book",
+  "title": "Пикник на обочине",
+  "language": "ru",
+  "publicationYear": 1972,
+  "summary": "...",
+  "hasText": true,
+  "hasCover": true,
+  "metadataQuality": "normalized",
+  "contributors": [
+    {
+      "personId": "uuid",
+      "displayName": "Аркадий Стругацкий",
+      "role": "author"
+    }
+  ],
+  "primaryFile": {
+    "id": "uuid",
+    "mediaFormat": "fb2",
+    "storageRootId": "uuid"
+  },
+  "coverUrl": "/api/v1/content-items/uuid/cover"
+}
+```
+
+### `GET /api/v1/content-items/{contentItemId}`
+Детальная карточка контента.
+
+Ответ включает:
+- базовые поля `content_items`;
+- `bookDetails` или `documentDetails`;
+- авторов/редакторов/переводчиков;
+- жанры и теги;
+- список файлов;
+- статус текстовой индексации;
+- рекомендуемые похожие материалы.
+
+### `GET /api/v1/content-items/{contentItemId}/files`
+Список физических файлов для конкретного объекта.
+
+### `GET /api/v1/content-items/{contentItemId}/related`
+Возвращает похожие книги/документы.
+
+Параметры:
+- `strategy` (`metadata`, `semantic`, `hybrid`)
+- `limit`
+
+### `GET /api/v1/content-items/{contentItemId}/cover`
+Возвращает cover asset, если он существует.
+
+### `GET /api/v1/content-items/{contentItemId}/text-status`
+Возвращает состояние текстовой индексации:
+
+```json
+{
+  "contentItemId": "uuid",
+  "hasText": true,
+  "chunkCount": 412,
+  "embeddingStatus": "ready"
+}
+```
+
+---
+
+## 3. Search API
+
+### `GET /api/v1/search`
+Упрощённый endpoint общего поиска.
+
+Параметры:
+- `q`
+- `scope` (`catalog`, `books`, `documents`)
+- `limit`
+- `offset`
+
+Этот endpoint можно реализовать как фасад над `/content-items`.
+
+### `POST /api/v1/search/advanced`
+Расширенный поиск с фильтрами в request body.
+
+```json
+{
+  "query": "русская философская фантастика",
+  "filters": {
+    "contentType": ["book"],
+    "language": ["ru"],
+    "storageRootIds": ["uuid"]
+  },
+  "sort": "relevance",
+  "limit": 20,
+  "offset": 0
+}
+```
+
+### `POST /api/v1/search/semantic`
+Семантический поиск по embeddings.
+
+```json
+{
+  "query": "что-то короткое, мрачное и интеллектуальное",
+  "filters": {
+    "contentType": ["book"]
+  },
+  "limit": 10
+}
+```
+
+Ответ должен содержать:
+- результаты;
+- `semanticScore`;
+- краткое объяснение, почему запись попала в выдачу.
+
+### `POST /api/v1/search/explain`
+Опциональный endpoint для UI, который объясняет ранжирование конкретной выдачи.
+
+---
+
+## 4. Contributors, Genres, Series API
+
+### `GET /api/v1/persons`
+Список авторов и других персон.
+
+Параметры:
+- `q`
+- `role`
+- `limit`
+- `offset`
+
+### `GET /api/v1/persons/{personId}`
+Карточка персоны и связанные элементы каталога.
+
+### `GET /api/v1/genres`
+Иерархия жанров.
+
+### `GET /api/v1/series`
+Список серий.
+
+### `GET /api/v1/series/{seriesId}`
+Карточка серии и входящие книги.
+
+---
+
+## 5. Reader API
+
+### `GET /api/v1/content-files/{contentFileId}/download`
+Скачивает исходный файл.
+
+Заголовки:
+- корректный `Content-Type`
+- `Content-Disposition`
+
+### `GET /api/v1/content-items/{contentItemId}/read`
+Возвращает reader descriptor, который сообщает UI, как открыть книгу.
+
+Пример ответа:
+
+```json
+{
+  "contentItemId": "uuid",
+  "readerType": "fb2-html",
+  "sourceFileId": "uuid",
+  "chapters": [
+    {
+      "id": "c1",
+      "title": "Глава 1",
+      "href": "/api/v1/content-items/uuid/read/chapters/c1"
+    }
+  ]
+}
+```
+
+### `GET /api/v1/content-items/{contentItemId}/read/chapters/{chapterId}`
+Возвращает HTML или JSON-представление главы.
+
+Для MVP допустим JSON-ответ:
+
+```json
+{
+  "chapterId": "c1",
+  "title": "Глава 1",
+  "contentHtml": "<p>...</p>"
+}
+```
+
+### `GET /api/v1/content-items/{contentItemId}/read/locations/{locationId}`
+Опциональный endpoint открытия конкретного фрагмента по locator.
+
+Полезен для AI citations.
+
+---
+
+## 6. Reading Progress and Bookmarks API
+
+### `GET /api/v1/me/reading-progress`
+Возвращает список последних открытых материалов.
+
+### `PUT /api/v1/me/reading-progress/{contentItemId}`
+Сохраняет прогресс чтения.
+
+```json
+{
+  "sourceFileId": "uuid",
+  "progressType": "chapter-offset",
+  "progressValue": "chapter-4:1532",
+  "percentEstimate": 41.7
+}
+```
+
+### `GET /api/v1/me/bookmarks`
+Возвращает закладки пользователя.
+
+### `POST /api/v1/me/bookmarks`
+Создаёт закладку.
+
+### `PATCH /api/v1/me/bookmarks/{bookmarkId}`
+Редактирует заметку/закладку.
+
+### `DELETE /api/v1/me/bookmarks/{bookmarkId}`
+Удаляет закладку.
+
+---
+
+## 7. Collections API
+
+### `GET /api/v1/collections`
+Возвращает коллекции пользователя.
+
+### `POST /api/v1/collections`
+Создаёт новую коллекцию.
+
+### `GET /api/v1/collections/{collectionId}`
+Возвращает коллекцию и её элементы.
+
+### `POST /api/v1/collections/{collectionId}/items`
+Добавляет элемент каталога в коллекцию.
+
+```json
+{
+  "contentItemId": "uuid",
+  "position": 10
+}
+```
+
+### `DELETE /api/v1/collections/{collectionId}/items/{contentItemId}`
+Удаляет элемент из коллекции.
+
+---
+
+## 8. AI API
+
+### `POST /api/v1/ai/chat/library`
+Чат по библиотеке целиком.
+
+Request:
+
+```json
+{
+  "message": "Что у меня есть по античной философии для начинающего?",
+  "sessionId": null,
+  "filters": {
+    "contentType": ["book", "document"],
+    "language": ["ru"]
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "sessionId": "uuid",
+  "messageId": "uuid",
+  "role": "assistant",
+  "content": "В вашей библиотеке есть несколько подходящих материалов...",
+  "sources": [
+    {
+      "contentItemId": "uuid",
+      "title": "История античной философии",
+      "sourceFileId": "uuid",
+      "chunkId": "uuid",
+      "reason": "Matched subject and introductory level",
+      "snippet": "...",
+      "locator": {
+        "section": "Введение"
+      }
+    }
+  ]
+}
+```
+
+### `POST /api/v1/ai/chat/content-items/{contentItemId}`
+Чат по конкретной книге или документу.
+
+Примеры запросов:
+- краткое содержание;
+- основные темы;
+- сравнение с другой книгой;
+- поиск фрагментов по теме.
+
+### `GET /api/v1/ai/chat/sessions`
+Список AI-сессий пользователя.
+
+### `GET /api/v1/ai/chat/sessions/{sessionId}`
+История сообщений в конкретной сессии.
+
+### `POST /api/v1/ai/recommend`
+Генерация рекомендаций.
+
+```json
+{
+  "prompt": "Подбери 5 коротких книг на выходные",
+  "filters": {
+    "contentType": ["book"]
+  },
+  "limit": 5
+}
+```
+
+Ответ должен включать:
+- список рекомендаций;
+- rationale по каждой рекомендации;
+- источники/основания, если использовались retrieval-данные.
+
+### `POST /api/v1/ai/summarize/{contentItemId}`
+Опциональный endpoint для генерации краткого summary по книге или документу.
+
+Для MVP можно оставить как внутренний endpoint, если summary будет генерироваться on demand в UI через chat endpoint.
+
+---
+
+## 9. Scan and Ingestion Admin API
+
+### `POST /api/v1/admin/scan`
+Запускает полный или выборочный скан.
+
+```json
+{
+  "storageRootIds": ["uuid", "uuid"],
+  "mode": "incremental"
+}
+```
+
+### `GET /api/v1/admin/scan-jobs`
+Список задач сканирования.
+
+Параметры:
+- `status`
+- `storageRootId`
+- `limit`
+- `offset`
+
+### `GET /api/v1/admin/scan-jobs/{jobId}`
+Статус одной задачи.
+
+### `POST /api/v1/admin/reindex/{contentItemId}`
+Повторная индексация одного объекта.
+
+### `POST /api/v1/admin/reindex-file/{contentFileId}`
+Повторная обработка одного файла.
+
+### `GET /api/v1/admin/ingest-events`
+Журнал проблем и статусов ingestion.
+
+---
+
+## 10. Health and System API
+
+### `GET /api/v1/health/live`
+Простой liveness probe.
+
+### `GET /api/v1/health/ready`
+Readiness probe, должен проверять:
+- PostgreSQL;
+- очередь/Redis;
+- доступность vector layer;
+- доступность configured storage roots.
+
+### `GET /api/v1/system/stats`
+Системная агрегированная статистика:
+- total items;
+- books/documents split;
+- total files;
+- indexed text count;
+- broken files count;
+- last scans.
+
+---
+
+## 11. OPDS API
+
+Для MVP OPDS можно держать отдельно от JSON API.
+
+### `GET /opds/v1`
+Корень OPDS-каталога.
+
+### `GET /opds/v1/navigation/authors`
+Навигация по авторам.
+
+### `GET /opds/v1/navigation/series`
+Навигация по сериям.
+
+### `GET /opds/v1/navigation/recent`
+Недавно добавленные книги.
+
+### `GET /opds/v1/search?q=...`
+OPDS search.
+
+### `GET /opds/v1/acquisition/{contentItemId}`
+Точка выдачи для скачивания книги через OPDS.
+
+Для документов OPDS-поведение можно сначала ограничить только форматами, подходящими для внешних читалок.
+
+---
+
+## 12. DTO / Response Shapes
+
+## `StorageRootDto`
+
+```json
+{
+  "id": "uuid",
+  "name": "Main NAS Library",
+  "sourceType": "nas",
+  "rootPath": "\\\\nas\\books",
+  "isEnabled": true,
+  "scanMode": "scheduled",
+  "trustLevel": "high",
+  "priority": 100,
+  "lastScanAt": "2026-04-01T08:00:00Z"
+}
+```
+
+## `ContentItemCardDto`
+
+```json
+{
+  "id": "uuid",
+  "contentType": "book",
+  "title": "Пикник на обочине",
+  "language": "ru",
+  "publicationYear": 1972,
+  "summary": "...",
+  "contributors": [],
+  "genres": [],
+  "primaryFile": null,
+  "coverUrl": "/api/v1/content-items/uuid/cover"
+}
+```
+
+## `ContentItemDetailDto`
+
+```json
+{
+  "id": "uuid",
+  "contentType": "document",
+  "title": "Stoicism Notes",
+  "summary": "...",
+  "annotation": "...",
+  "description": "...",
+  "metadataQuality": "normalized",
+  "contributors": [],
+  "genres": [],
+  "tags": [],
+  "bookDetails": null,
+  "documentDetails": {
+    "documentKind": "note",
+    "subjectArea": "philosophy"
+  },
+  "files": []
+}
+```
+
+## `ScanJobDto`
+
+```json
+{
+  "id": "uuid",
+  "storageRootId": "uuid",
+  "jobType": "scan",
+  "status": "running",
+  "startedAt": "2026-04-01T10:00:00Z",
+  "finishedAt": null,
+  "stats": {
+    "discovered": 124,
+    "indexed": 80,
+    "errors": 3
+  }
+}
+```
+
+## Границы MVP
+
+### Входит в v1 API
+- `storage_roots`
+- каталог `content_items`
+- files/download/read
+- progress/bookmarks/collections
+- basic admin scan endpoints
+- AI library chat
+- AI item chat
+- OPDS basic navigation
+
+### Можно отложить
+- explain ranking endpoint
+- summarize endpoint
+- сложные bulk-операции над источниками
+- streaming AI responses через SSE/WebSocket
+- advanced per-user recommendation tuning
+
+## Рекомендация для следующего шага
+
+Следующим шагом логично описать `docs/ingestion.md` или сразу создать backend skeleton с маршрутами, отражающими этот контракт.
