@@ -35,7 +35,9 @@ a {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -63,6 +65,12 @@ input {
   margin: 0;
   color: var(--muted);
   line-height: 1.5;
+}
+
+.app-nav {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .eyebrow {
@@ -93,6 +101,10 @@ input {
 .stack {
   display: grid;
   gap: 16px;
+}
+
+.stack.compact-gap {
+  gap: 8px;
 }
 
 .grid {
@@ -155,6 +167,14 @@ input {
   background: transparent;
   color: var(--foreground);
   border-color: var(--border);
+}
+
+.link-button.disabled,
+.button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+  transform: none;
 }
 
 .button:hover,
@@ -279,6 +299,188 @@ input {
   color: var(--danger);
 }
 
+.status-pill.info {
+  background: rgba(47, 111, 94, 0.12);
+  color: var(--accent);
+}
+
+.notice-banner {
+  border-width: 1px;
+}
+
+.notice-banner.success {
+  border-color: rgba(47, 111, 94, 0.18);
+}
+
+.notice-banner.error {
+  border-color: rgba(160, 61, 61, 0.18);
+}
+
+.admin-nav {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-table-wrapper {
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 760px;
+}
+
+.admin-table th,
+.admin-table td {
+  text-align: left;
+  vertical-align: top;
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-table th {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.admin-path,
+.admin-job-link {
+  word-break: break-word;
+}
+
+.admin-job-link {
+  font-weight: 600;
+}
+
+.admin-actions-group {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.admin-form {
+  gap: 20px;
+}
+
+.form-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.form-grid.two-columns,
+.two-columns-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.form-field {
+  display: grid;
+  gap: 8px;
+}
+
+.form-field span {
+  font-weight: 600;
+}
+
+.form-field.full-width {
+  grid-column: 1 / -1;
+}
+
+.admin-textarea {
+  border-radius: var(--radius-md);
+  min-height: 120px;
+  resize: vertical;
+}
+
+.form-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-form-error {
+  color: var(--danger);
+}
+
+.admin-filter-form {
+  align-items: center;
+}
+
+.admin-live-control {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.admin-live-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-summary-grid,
+.admin-dashboard-columns {
+  align-items: stretch;
+}
+
+.dashboard-list-item {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+}
+
+.admin-stat-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.admin-stat-card {
+  display: grid;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+}
+
+.admin-stat-value {
+  font-size: 1.8rem;
+  font-weight: 700;
+}
+
+.admin-page-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.payload-preview {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: Consolas, 'SFMono-Regular', monospace;
+  font-size: 0.9rem;
+}
+
 .reader-link-row {
   display: flex;
   gap: 12px;
@@ -301,6 +503,20 @@ input {
   gap: 10px;
 }
 
+.reader-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.reader-pagination-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .reader-body {
   display: grid;
   gap: 16px;
@@ -314,6 +530,14 @@ input {
 
 .reader-body p {
   margin: 0;
+}
+
+.reader-chunk {
+  gap: 12px;
+}
+
+.reader-chunk-copy {
+  gap: 14px;
 }
 
 .reader-locator-list {
@@ -332,7 +556,26 @@ input {
     align-items: flex-start;
   }
 
+  .admin-section-header {
+    flex-direction: column;
+  }
+
+  .admin-live-control {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .form-grid.two-columns,
+  .two-columns-grid {
+    grid-template-columns: 1fr;
+  }
+
   .file-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .reader-pagination {
     align-items: flex-start;
     flex-direction: column;
   }

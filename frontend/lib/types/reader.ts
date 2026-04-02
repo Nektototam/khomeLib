@@ -9,6 +9,14 @@ export type ReaderContent = {
   extraction_method: string | null;
 };
 
+export type ReaderChunkPage = {
+  chunk_index: number;
+  section_label: string | null;
+  chunk_text: string;
+  char_start: number | null;
+  char_end: number | null;
+};
+
 export type ReaderLocatorSeed = {
   chunk_index: number;
   label: string | null;
@@ -33,6 +41,10 @@ export type ReaderDescriptor = {
   has_text: boolean;
   content_text_id: string | null;
   content: ReaderContent | null;
+  chunks: ReaderChunkPage[];
+  total_chunks: number;
+  chunk_offset: number;
+  chunk_limit: number;
   locator_seeds: ReaderLocatorSeed[];
   chapters: ReaderChapter[];
   status_message: string | null;

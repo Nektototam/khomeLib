@@ -1,0 +1,46 @@
+import type { StorageRootStatsDto } from '@/lib/types/admin';
+
+type StorageRootStatsPanelProps = {
+  stats: StorageRootStatsDto;
+};
+
+function formatDateTime(value: string | null): string {
+  if (!value) {
+    return '—';
+  }
+
+  return new Date(value).toLocaleString('ru-RU', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
+
+export function StorageRootStatsPanel({ stats }: StorageRootStatsPanelProps) {
+  return (
+    <section className="panel panel-content stack">
+      <div className="stack compact-gap">
+        <span className="kicker">storage stats</span>
+        <h2 className="card-title">Сводка по источнику</h2>
+      </div>
+      <div className="admin-stat-grid">
+        <article className="admin-stat-card">
+          <span className="muted">Books</span>
+          <span className="admin-stat-value">{stats.books_count}</span>
+        </article>
+        <article className="admin-stat-card">
+          <span className="muted">Documents</span>
+          <span className="admin-stat-value">{stats.documents_count}</span>
+        </article>
+        <article className="admin-stat-card">
+          <span className="muted">Files tracked</span>
+          <span className="admin-stat-value">{stats.files_count}</span>
+        </article>
+        <article className="admin-stat-card">
+          <span className="muted">Parse errors</span>
+          <span className="admin-stat-value">{stats.parse_errors_count}</span>
+        </article>
+      </div>
+      <p className="muted">Последний scan: {formatDateTime(stats.last_scan_at)}</p>
+    </section>
+  );
+}

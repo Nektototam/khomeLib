@@ -87,7 +87,10 @@ def test_list_content_items_supports_simple_search_and_pagination(
     assert len(payload["items"]) == 1
     assert payload["items"][0]["title"] == "Stoic Fiction"
 
-    second_page = client.get("/api/v1/content-items", params={"q": "Stoic", "limit": 1, "offset": 1})
+    second_page = client.get(
+        "/api/v1/content-items",
+        params={"q": "Stoic", "limit": 1, "offset": 1},
+    )
     assert second_page.status_code == 200
     second_payload = second_page.json()
     assert second_payload["total"] == 2
@@ -222,7 +225,19 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
     assert payload["reader_type"] == "fb2-html"
     assert payload["reader_status"] == "ready"
     assert payload["source_file_id"] is not None
-    assert payload["content"]["text"] == "The road to the zone was quiet."
+    assert payload["content"] is None
+    assert payload["total_chunks"] == 1
+    assert payload["chunk_offset"] == 0
+    assert payload["chunk_limit"] == 20
+    assert payload["chunks"] == [
+        {
+            "chunk_index": 0,
+            "section_label": "Chapter 1",
+            "chunk_text": "The road to the zone was quiet.",
+            "char_start": 0,
+            "char_end": 30,
+        }
+    ]
     assert payload["locator_seeds"][0]["label"] == "Chapter 1"
     assert payload["chapters"] == []
 

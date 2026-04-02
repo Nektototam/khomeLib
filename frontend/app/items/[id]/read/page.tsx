@@ -6,15 +6,45 @@ import { ErrorState } from '@/components/ui/error-state';
 import { getContentItemReader } from '@/lib/api/reader';
 import { ApiError } from '@/lib/api/client';
 
+type ReaderSearchParams = Record<string, string | string[] | undefined>;
+
 type ContentItemReaderPageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<ReaderSearchParams>;
 };
 
-export default async function ContentItemReaderPage({ params }: ContentItemReaderPageProps) {
-  const { id } = await params;
+function getSingleQueryValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function parseIntegerQueryValue(value: string | undefined, fallback: number): number {
+  if (value === undefined) {
+    return fallback;
+  }
+
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+export default async function ContentItemReaderPage({
+  params,
+  searchParams,
+}: ContentItemReaderPageProps) {
+  const [{ id }, resolvedSearchParams] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve<ReaderSearchParams>({}),
+  ]);
+
+  const rawChunkOffset = getSingleQueryValue(resolvedSearchParams.chunk_offset);
+  const rawChunkLimit = getSingleQueryValue(resolvedSearchParams.chunk_limit);
+  const chunkOffset = parseIntegerQueryValue(rawChunkOffset, 0);
+  const chunkLimit = parseIntegerQueryValue(rawChunkLimit, 20);
 
   try {
-    const descriptor = await getContentItemReader(id);
+    const descriptor = await getContentItemReader(id, {
+      chunkOffset,
+      chunkLimit,
+    });
 
     return (
       <div className="stack">
@@ -26,7 +56,11 @@ export default async function ContentItemReaderPage({ params }: ContentItemReade
             К каталогу
           </Link>
         </div>
-        <ReaderView descriptor={descriptor} />
+        <ReaderView
+          descriptor={descriptor}
+          basePath={`/items/${id}/read`}
+          hasExplicitChunkOffset={rawChunkOffset !== undefined}
+        />
       </div>
     );
   } catch (error) {

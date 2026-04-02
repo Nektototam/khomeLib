@@ -1,0 +1,85 @@
+import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { listStorageRoots } = vi.hoisted(() => ({
+  listStorageRoots: vi.fn(),
+}));
+
+vi.mock('@/lib/api/admin', () => ({
+  listStorageRoots,
+}));
+
+vi.mock('@/app/admin/actions', () => ({
+  startScanAction: vi.fn(),
+  startAllEnabledScanAction: vi.fn(),
+  createStorageRootAction: vi.fn(),
+  toggleStorageRootEnabledAction: vi.fn(),
+}));
+
+import AdminStorageRootsPage from '@/app/admin/storage-roots/page';
+import AdminStorageRootNewPage from '@/app/admin/storage-roots/new/page';
+
+describe('admin storage roots flow', () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders storage roots with scan actions and history links', async () => {
+    listStorageRoots.mockResolvedValue({
+      items: [
+        {
+          id: 'root-1',
+          name: 'Main NAS Library',
+          source_type: 'nas',
+          root_path: 'Z:\\fb2.Flibusta.Net\\',
+          is_enabled: true,
+          scan_mode: 'manual',
+          trust_level: 'high',
+          priority: 100,
+          last_scan_at: '2026-04-02T10:00:00Z',
+        },
+      ],
+      total: 1,
+      limit: 100,
+      offset: 0,
+    });
+
+    render(
+      await AdminStorageRootsPage({
+        searchParams: Promise.resolve({ created: '1' }),
+      }),
+    );
+
+    expect(screen.getByText('Источник успешно создан')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Массовые действия по источникам' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Scan все enabled' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Подключённые источники' })).toBeInTheDocument();
+    expect(screen.getByText('Main NAS Library')).toBeInTheDocument();
+    expect(screen.getByText('Z:\\fb2.Flibusta.Net\\')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Запустить scan' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'История jobs' })).toHaveAttribute(
+      'href',
+      '/admin/scan-jobs?storage_root_id=root-1',
+    );
+    expect(screen.getByRole('link', { name: 'Детали' })).toHaveAttribute(
+      'href',
+      '/admin/storage-roots/root-1',
+    );
+  });
+
+  it('renders new storage root form with expected fields', async () => {
+    render(
+      await AdminStorageRootNewPage({
+        searchParams: Promise.resolve({}),
+      }),
+    );
+
+    expect(screen.getByRole('heading', { name: 'Подключить новый источник' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Название')).toBeInTheDocument();
+    expect(screen.getByLabelText('Тип источника')).toBeInTheDocument();
+    expect(screen.getByLabelText('Путь')).toBeInTheDocument();
+    expect(screen.getByLabelText('Режим scan')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Создать источник' })).toBeInTheDocument();
+  });
+});

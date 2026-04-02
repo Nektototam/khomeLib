@@ -6,18 +6,34 @@ from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.text_chunk import TextChunk
-from app.schemas.reader import ReaderContentDto, ReaderDescriptorDto, ReaderLocatorSeedDto
+from app.schemas.reader import (
+    ReaderChunkPageDto,
+    ReaderContentDto,
+    ReaderDescriptorDto,
+    ReaderLocatorSeedDto,
+)
 from app.services import content_items as content_items_service
 from app.services.ingestion import extract_text_on_demand
 
 
 def build_reader_descriptor(item: ContentItem, db: Session) -> ReaderDescriptorDto:
+    return build_reader_descriptor_paginated(item, chunk_offset=0, chunk_limit=20, db=db)
+
+
+def build_reader_descriptor_paginated(
+    item: ContentItem,
+    chunk_offset: int,
+    chunk_limit: int,
+    db: Session,
+) -> ReaderDescriptorDto:
     source_file = content_items_service.get_primary_file(item)
     preferred_text = get_preferred_content_text(item, source_file)
+    relevant_chunks = get_relevant_chunks(item.text_chunks, preferred_text)
 
     # Lazy-load full_text if not yet cached but the item has indexed text (ADR-0003)
     if (
-        preferred_text is not None
+        not relevant_chunks
+        and preferred_text is not None
         and not (preferred_text.full_text or "").strip()
         and item.has_text
         and source_file is not None
@@ -29,15 +45,17 @@ def build_reader_descriptor(item: ContentItem, db: Session) -> ReaderDescriptorD
             preferred_text.char_count = len(extracted.full_text or "")
             db.flush()
 
-    has_renderable_text = (
+    has_renderable_full_text = (
         preferred_text is not None and bool((preferred_text.full_text or "").strip())
     )
+    has_renderable_text = bool(relevant_chunks) or has_renderable_full_text
 
     reader_type = determine_reader_type(source_file, has_renderable_text)
     reader_status = determine_reader_status(reader_type, has_renderable_text, source_file)
 
+    chunk_page = relevant_chunks[chunk_offset : chunk_offset + chunk_limit]
     content = None
-    if preferred_text is not None and has_renderable_text:
+    if preferred_text is not None and has_renderable_full_text and not relevant_chunks:
         content = ReaderContentDto(
             mime_type="text/plain",
             text=preferred_text.full_text or "",
@@ -56,7 +74,11 @@ def build_reader_descriptor(item: ContentItem, db: Session) -> ReaderDescriptorD
         has_text=item.has_text,
         content_text_id=preferred_text.id if preferred_text is not None else None,
         content=content,
-        locator_seeds=build_locator_seeds(item.text_chunks, preferred_text),
+        chunks=build_chunk_page(chunk_page),
+        total_chunks=len(relevant_chunks),
+        chunk_offset=chunk_offset,
+        chunk_limit=chunk_limit,
+        locator_seeds=build_locator_seeds(chunk_page),
         chapters=[],
         status_message=build_status_message(reader_status, source_file, has_renderable_text),
     )
@@ -86,6 +108,20 @@ def get_preferred_content_text(
                 return content_text
 
     return item.content_texts[0]
+
+
+def get_relevant_chunks(
+    text_chunks: list[TextChunk],
+    preferred_text: ContentText | None,
+) -> list[TextChunk]:
+    if preferred_text is None:
+        return []
+
+    relevant_chunks = [
+        chunk for chunk in text_chunks if chunk.content_text_id == preferred_text.id
+    ]
+    relevant_chunks.sort(key=lambda chunk: chunk.chunk_index)
+    return relevant_chunks
 
 
 def determine_reader_type(source_file: ContentFile | None, has_renderable_text: bool) -> str:
@@ -125,17 +161,21 @@ def determine_reader_status(
     return "pending"
 
 
-def build_locator_seeds(
-    text_chunks: list[TextChunk],
-    preferred_text: ContentText | None,
-) -> list[ReaderLocatorSeedDto]:
-    if preferred_text is None:
-        return []
-
-    relevant_chunks = [
-        chunk for chunk in text_chunks if chunk.content_text_id == preferred_text.id
+def build_chunk_page(chunks: list[TextChunk]) -> list[ReaderChunkPageDto]:
+    return [
+        ReaderChunkPageDto(
+            chunk_index=chunk.chunk_index,
+            section_label=chunk.section_label,
+            chunk_text=chunk.chunk_text,
+            char_start=chunk.char_start,
+            char_end=chunk.char_end,
+        )
+        for chunk in chunks
     ]
-    relevant_chunks.sort(key=lambda chunk: chunk.chunk_index)
+
+
+def build_locator_seeds(chunks: list[TextChunk]) -> list[ReaderLocatorSeedDto]:
+    sorted_chunks = sorted(chunks, key=lambda chunk: chunk.chunk_index)
 
     return [
         ReaderLocatorSeedDto(
@@ -145,7 +185,7 @@ def build_locator_seeds(
             char_end=chunk.char_end,
             locator=chunk.locator_json,
         )
-        for chunk in relevant_chunks
+        for chunk in sorted_chunks
     ]
 
 

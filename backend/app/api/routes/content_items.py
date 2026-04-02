@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -64,8 +64,18 @@ def get_content_item_text_status(content_item_id: UUID, db: DbSession = None) ->
 
 
 @router.get("/{content_item_id}/read", response_model=ReaderDescriptorDto)
-def get_reader_descriptor(content_item_id: UUID, db: DbSession = None) -> ReaderDescriptorDto:
+def get_reader_descriptor(
+    content_item_id: UUID,
+    chunk_offset: int = Query(default=0, ge=0),
+    chunk_limit: int = Query(default=20, ge=1, le=100),
+    db: DbSession = None,
+) -> ReaderDescriptorDto:
     item = content_items_service.get_content_item(db, content_item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content item not found.")
-    return reader_service.build_reader_descriptor(item, db)
+    return reader_service.build_reader_descriptor_paginated(
+        item,
+        chunk_offset=chunk_offset,
+        chunk_limit=chunk_limit,
+        db=db,
+    )
