@@ -57,7 +57,7 @@
 
 **Independent Test**: Existing `test_semantic_search_returns_ranked_result` passes; on a live PG instance `EXPLAIN` shows `ORDER BY cosine_distance`.
 
-- [ ] T006 [US2] Update `semantic_search` in `backend/app/services/semantic.py` — add dialect detection using `db.get_bind().dialect.name == "postgresql"` (or `db.bind.dialect.name`); when PG: build `query_vec` as list, execute SQL `ORDER BY ChunkEmbedding.embedding.cosine_distance(query_vec).limit(payload.limit * 3)`, then apply `calculate_lexical_bonus` re-ranking in Python; when SQLite: keep existing Python cosine loop but read `.embedding` instead of `.embedding_json`; replace `cosine_similarity(query_embedding.vector, chunk_embedding.embedding_json)` → `cosine_similarity(query_embedding.vector, chunk_embedding.embedding)`; update `score` calculation for PG path: `(1 - cosine_distance_value) + lexical_bonus`; remove `or_` and `select` imports that are no longer needed (verify before removing)
+- [ ] T006 [US2] Update `semantic_search` in `backend/app/services/semantic.py` — add dialect detection using `inspect(db.get_bind()).dialect.name == "postgresql"` (requires `from sqlalchemy import inspect`); when PG: build `query_vec` as list, execute SQL `ORDER BY ChunkEmbedding.embedding.cosine_distance(query_vec).limit(payload.limit * 3)`, then apply `calculate_lexical_bonus` re-ranking in Python; when SQLite: keep existing Python cosine loop but read `.embedding` instead of `.embedding_json`; replace `cosine_similarity(query_embedding.vector, chunk_embedding.embedding_json)` → `cosine_similarity(query_embedding.vector, chunk_embedding.embedding)`; update `score` calculation for PG path: `(1 - cosine_distance_value) + lexical_bonus`; remove unused imports after changes (verify before removing)
 
 **Checkpoint**: `uv run pytest tests/ -q` — all 54 tests green.
 
@@ -67,6 +67,7 @@
 
 - [ ] T007 Run `uv run pytest tests/ -q` from `backend/` and confirm all 54 tests pass with no regressions
 - [ ] T008 [P] Run `uv run ruff check app/` from `backend/` and fix any lint violations introduced by model/service changes
+- [ ] T009 [P] Smoke test on live PG: run `uv run alembic upgrade head`, verify `\d chunk_embeddings` shows `embedding | vector(64)` (no `embedding_json`), then run `psql -c "EXPLAIN SELECT chunk_id FROM chunk_embeddings ORDER BY embedding <=> '[0.1,...]'::vector LIMIT 5"` and confirm SQL-level ordering
 
 ---
 
