@@ -1,6 +1,6 @@
 # Specs
 
-Эта папка — рабочий слой для SDD (Specification-Driven Development) в `khomeLib`.
+Эта папка — рабочий слой для Spec Kit в `khomeLib`.
 
 ## Зачем это нужно
 
@@ -10,23 +10,22 @@
 - `worker/` — фоновые jobs, retry, embeddings, тяжёлый ingest;
 - `infra/` — docker/dev/runtime infrastructure.
 
-Чтобы не уйти в бесконечное backend-first развитие без продуктовой сборки, дальше мы ведём крупные изменения через небольшие спецификации.
+Чтобы не уйти в бесконечное backend-first развитие без продуктовой сборки, дальше мы ведём крупные изменения через спецификации, совместимые с официальным GitHub Spec Kit.
 
-## Статусы спецификаций
+## Канонический workflow
 
-- `proposed` — идея зафиксирована, scope обсуждается;
-- `in-progress` — активная реализация идёт;
-- `implemented` — код написан, но acceptance ещё не полностью подтверждён;
-- `verified` — acceptance criteria подтверждены кодом, тестами или ручной проверкой.
+1. Уточнить проектные правила в `.specify/memory/constitution.md`.
+2. Создать или обновить feature spec в `specs/NNN-name/spec.md` по шаблону Spec Kit.
+3. Использовать `/speckit.specify`, затем при необходимости `/speckit.clarify`.
+4. Построить `plan.md` через `/speckit.plan`.
+5. Построить `tasks.md` через `/speckit.tasks`.
+6. Только затем переходить к реализации.
 
-## Рекомендуемый workflow
+## Что считается правильной спецификацией
 
-1. Создать новую папку `specs/NNN-name/`.
-2. Заполнить `spec.md` по шаблону из `specs/_template/spec.md`.
-3. Сначала согласовать user scenarios, scope и acceptance criteria.
-4. Только после этого начинать реализацию.
-5. По мере продвижения обновлять статус и delivery slices.
-6. После проверки перевести spec в `verified`.
+- `spec.md` должен соответствовать структуре Spec Kit: user stories, edge cases, requirements, success criteria, assumptions.
+- Дополнительные артефакты (`plan.md`, `research.md`, `data-model.md`, `quickstart.md`, `contracts/`, `tasks.md`) создаются по мере движения команды Spec Kit.
+- Старые произвольные шаблоны в репозитории больше не являются источником истины.
 
 ## Ритм работы
 
@@ -35,15 +34,13 @@
 - внутри slice желательно затрагивать backend + worker + frontend/API contract, а не только один слой;
 - code-first допустим только для мелких локальных исправлений, но не для новых эпиков.
 
-## Использование Speckit
+## Использование Spec Kit
 
-В текущем shell `speckit` CLI не обнаружен в `PATH`, поэтому репозиторий не зависит от него как от обязательного инструмента.
+Репозиторий уже инициализирован официальным Spec Kit. На Windows текущий рекомендованный запуск для existing repo выглядит так:
 
-Но структура `specs/` подготовлена так, чтобы:
-- вести спецификации вручную уже сейчас;
-- позже легко встроить `speckit`, если CLI будет доступен в окружении.
+- `uvx --from git+https://github.com/github/spec-kit.git specify init . --script ps`
 
-Если `speckit` установлен у тебя в другой shell/окружении, можно поверх этой структуры использовать его как генератор/помощник, а не как единственный источник истины.
+В репозитории уже добавлены slash-команды и agent/prompts для Copilot, поэтому дальше работаем именно через поток `/speckit.*` и артефакты в `.specify/` + `specs/`.
 
 ## Первые активные спецификации
 

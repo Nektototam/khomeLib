@@ -20,6 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 if TYPE_CHECKING:
+    from app.models.chunk_embedding import ChunkEmbedding
     from app.models.content_item import ContentItem
     from app.models.content_text import ContentText
 
@@ -71,3 +72,4 @@ class TextChunk(Base):
 
     content_text: Mapped[ContentText] = relationship(back_populates="text_chunks")
     content_item: Mapped[ContentItem] = relationship(back_populates="text_chunks")
+    chunk_embedding: Mapped[ChunkEmbedding | None] = relationship(back_populates="chunk")

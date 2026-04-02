@@ -26,6 +26,14 @@
 
 - `uv run uvicorn app.main:app --reload`
 
+### Запуск background worker
+
+- `uv run python -m app.worker`
+
+Для разовой обработки одной задачи из очереди:
+
+- `uv run python -m app.worker --once`
+
 ### Запуск тестов
 
 - `uv run pytest`
@@ -77,10 +85,14 @@
 - `ai` routes теперь строят retrieval-based ответы по реальным `content_items` и возвращают источники из каталога;
 - `content_items` detail/files/read теперь используют реальные `content_files`;
 - `admin` получил реальный список `ingest_events` для наблюдаемости ingestion pipeline;
-- `admin/scan` теперь выполняет базовый synchronous discovery runner и создаёт `content_items`, `content_files` и `ingest_events` для поддерживаемых файлов;
+- `admin/scan` теперь ставит `scan_job` в Redis-backed очередь и исполняется через background worker, сохраняя тот же admin-facing API;
 - `admin/scan` теперь также извлекает базовые metadata из `fb2`, `epub`, `pdf` и `txt` на stdlib-based MVP-уровне;
 - `admin/scan` теперь извлекает базовый текст из `fb2`, `epub`, `pdf` и `txt`, сохраняет `content_texts`/`text_chunks` и пишет `text_extract` ingest events;
+- `scan_jobs.stats` теперь обновляются инкрементально по мере фоновой обработки;
 - `content-items/{id}/text-status` теперь использует реальные `text_chunks` для `chunk_count` и статуса embedding preparation;
+- semantic layer MVP теперь включает persisted `chunk_embeddings`, `POST /search/semantic`, retrieval-backed `ai/chat/library`, title-aware reranking и background embedding jobs;
+- `POST /admin/embeddings/backfill` теперь позволяет безопасно добрать embeddings для уже существующих `pending` chunks;
+- embeddings provider теперь переключается через `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER`: локальный `local-hash-v2` остаётся дефолтом, а `ollama` можно включить для более качественных векторов без изменения API-контракта;
 - добавлены API-тесты для create/list/update/stats/conflict сценариев;
 - добавлены API-тесты для list/detail/text-status/read/404 сценариев `content_items`;
 - добавлены API-тесты для enqueue/list/detail/filter/404 сценариев `admin/scan-jobs`;
@@ -98,8 +110,8 @@
 
 ## Ограничения текущего skeleton
 
-- нет worker orchestration и background execution для scan/ingest;
-- scan runner покрывает discovery/classification, metadata extraction и базовое text extraction, но ещё без embeddings и отдельного background worker;
-- нет OPDS-реализации.
+- scan runner уже вынесен в background worker, но пока остаётся coarse-grained job без разбиения на finer-grained stages;
+- pipeline покрывает discovery/classification, metadata extraction, semantic MVP с metadata-aware локальными embeddings и optional `Ollama` provider, но ещё без retry orchestration и richer job graph;
+- базовый OPDS-каталог теперь доступен через `/opds/v1`, включая root feed, recent, search и acquisition redirect для внешних читалок.
 
 Следующий шаг после этого skeleton — подключить модели, миграции и настоящий storage-root scan flow.

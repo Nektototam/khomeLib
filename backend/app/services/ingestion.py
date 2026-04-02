@@ -20,14 +20,35 @@ from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.models.text_chunk import TextChunk
+from app.schemas.admin import ScanRequest
+from app.services import embedding_queue
 
 SUPPORTED_FORMATS = {".fb2", ".epub", ".pdf", ".txt"}
+ARCHIVE_FORMATS = {".zip"}
+ARCHIVE_SUPPORTED_FORMATS = {".fb2"}
+ARCHIVE_MEMBER_DELIMITER = "::"
 MEDIA_FORMATS = {
     ".fb2": "fb2",
     ".epub": "epub",
     ".pdf": "pdf",
     ".txt": "txt",
 }
+
+
+@dataclass(slots=True)
+class DiscoveredFile:
+    source_path: Path
+    relative_path: str
+    file_name: str
+    suffix: str
+    stem: str
+    archive_relative_path: str | None = None
+    archive_member_path: str | None = None
+    file_size_bytes: int | None = None
+
+    @property
+    def is_archive_member(self) -> bool:
+        return self.archive_member_path is not None
 
 
 @dataclass(slots=True)
@@ -66,38 +87,50 @@ class ExtractedText:
         return bool(self.full_text and self.full_text.strip())
 
 
-def run_basic_scan(db: Session, scan_job: ScanJob, storage_roots: Iterable[StorageRoot]) -> ScanJob:
-    stats = {
-        "rootsScanned": 0,
-        "filesDiscovered": 0,
-        "contentItemsCreated": 0,
-        "contentFilesCreated": 0,
-        "contentFilesUpdated": 0,
-        "ingestEventsCreated": 0,
-        "metadataExtracted": 0,
-        "textsExtracted": 0,
-        "chunksCreated": 0,
-        "missingRoots": 0,
-    }
-    scan_job.status = "running"
-    db.commit()
-    db.refresh(scan_job)
+def run_basic_scan(
+    db: Session,
+    scan_job: ScanJob,
+    storage_roots: Iterable[StorageRoot],
+    *,
+    payload: ScanRequest | None = None,
+) -> ScanJob:
+    storage_roots = list(storage_roots)
+    stats = initialize_scan_stats(
+        scan_job,
+        payload=payload,
+        requested_roots=len(storage_roots),
+    )
+    chunks_to_embed: set = set()
+    scan_job.finished_at = None
+    persist_scan_job_progress(db, scan_job, stats, status="running")
 
     for storage_root in storage_roots:
         root_path = Path(storage_root.root_path)
         if not root_path.exists() or not root_path.is_dir():
             stats["missingRoots"] += 1
+            persist_scan_job_progress(db, scan_job, stats)
             continue
 
         stats["rootsScanned"] += 1
-        for file_path in discover_supported_files(root_path):
+        persist_scan_job_progress(db, scan_job, stats)
+        for file_path in discover_supported_files(
+            root_path,
+            max_files=payload.max_files if payload is not None else None,
+            max_archive_members_per_archive=(
+                payload.max_archive_members_per_archive if payload is not None else None
+            ),
+            stats=stats,
+        ):
             stats["filesDiscovered"] += 1
-            content_file, created_content_item, created_content_file = upsert_discovered_file(
+            content_file, created_content_item, created_content_file, chunk_ids = (
+                upsert_discovered_file(
                 db,
                 storage_root,
                 root_path,
                 file_path,
+                )
             )
+            chunks_to_embed.update(chunk_ids)
             if created_content_item:
                 stats["contentItemsCreated"] += 1
             if created_content_file:
@@ -157,31 +190,161 @@ def run_basic_scan(db: Session, scan_job: ScanJob, storage_roots: Iterable[Stora
             )
             stats["ingestEventsCreated"] += 1
 
-        storage_root.last_scan_at = datetime.now(UTC)
+            storage_root.last_scan_at = datetime.now(UTC)
+            persist_scan_job_progress(db, scan_job, stats)
 
-    scan_job.status = "completed"
+        storage_root.last_scan_at = datetime.now(UTC)
+        persist_scan_job_progress(db, scan_job, stats)
+
     scan_job.finished_at = datetime.now(UTC)
-    scan_job.stats = stats
-    db.commit()
-    db.refresh(scan_job)
+    if chunks_to_embed:
+        try:
+            embedding_queue.enqueue_embedding_job(
+                embedding_queue.EmbeddingQueuePayload(chunk_ids=list(chunks_to_embed))
+            )
+            stats["embeddingJobsEnqueued"] = int(stats.get("embeddingJobsEnqueued", 0)) + 1
+            stats["chunksQueuedForEmbeddings"] = len(chunks_to_embed)
+        except embedding_queue.EmbeddingQueueUnavailableError:
+            stats["embeddingQueueUnavailable"] = 1
+    persist_scan_job_progress(db, scan_job, stats, status="completed")
     return scan_job
 
 
-def discover_supported_files(root_path: Path) -> list[Path]:
-    return sorted(
-        file_path
-        for file_path in root_path.rglob("*")
-        if file_path.is_file() and file_path.suffix.lower() in SUPPORTED_FORMATS
-    )
+def initialize_scan_stats(
+    scan_job: ScanJob,
+    *,
+    payload: ScanRequest | None,
+    requested_roots: int,
+) -> dict[str, int]:
+    stats = {
+        "rootsScanned": 0,
+        "archivesScanned": 0,
+        "filesDiscovered": 0,
+        "contentItemsCreated": 0,
+        "contentFilesCreated": 0,
+        "contentFilesUpdated": 0,
+        "ingestEventsCreated": 0,
+        "metadataExtracted": 0,
+        "textsExtracted": 0,
+        "chunksCreated": 0,
+        "missingRoots": 0,
+        "scanLimitReached": 0,
+    }
+    stats.update(scan_job.stats or {})
+    stats["requestedStorageRoots"] = requested_roots
+    if payload is not None and payload.max_files is not None:
+        stats["maxFiles"] = payload.max_files
+    if payload is not None and payload.max_archive_members_per_archive is not None:
+        stats["maxArchiveMembersPerArchive"] = payload.max_archive_members_per_archive
+    return stats
+
+
+def persist_scan_job_progress(
+    db: Session,
+    scan_job: ScanJob,
+    stats: dict[str, int],
+    *,
+    status: str | None = None,
+) -> None:
+    if status is not None:
+        scan_job.status = status
+    scan_job.stats = dict(stats)
+    db.commit()
+    db.refresh(scan_job)
+
+
+def discover_supported_files(
+    root_path: Path,
+    *,
+    max_files: int | None = None,
+    max_archive_members_per_archive: int | None = None,
+    stats: dict[str, int] | None = None,
+) -> Iterable[DiscoveredFile]:
+    discovered_files = 0
+
+    def limit_reached() -> bool:
+        return max_files is not None and discovered_files >= max_files
+
+    for file_path in root_path.rglob("*"):
+        if limit_reached():
+            if stats is not None:
+                stats["scanLimitReached"] = 1
+            break
+
+        if not file_path.is_file():
+            continue
+
+        suffix = file_path.suffix.lower()
+        if suffix in SUPPORTED_FORMATS:
+            relative_path = file_path.relative_to(root_path).as_posix()
+            discovered_files += 1
+            yield DiscoveredFile(
+                source_path=file_path,
+                relative_path=relative_path,
+                file_name=file_path.name,
+                suffix=suffix,
+                stem=file_path.stem,
+            )
+            if limit_reached() and stats is not None:
+                stats["scanLimitReached"] = 1
+            continue
+
+        if suffix not in ARCHIVE_FORMATS:
+            continue
+
+        archive_relative_path = file_path.relative_to(root_path).as_posix()
+        try:
+            with zipfile.ZipFile(file_path) as archive:
+                if stats is not None:
+                    stats["archivesScanned"] += 1
+
+                archive_members_seen = 0
+                for member_info in sorted(archive.infolist(), key=lambda item: item.filename):
+                    if limit_reached():
+                        if stats is not None:
+                            stats["scanLimitReached"] = 1
+                        break
+                    if member_info.is_dir():
+                        continue
+                    member_path = member_info.filename.replace("\\", "/")
+                    member_suffix = Path(member_path).suffix.lower()
+                    if member_suffix not in ARCHIVE_SUPPORTED_FORMATS:
+                        continue
+
+                    archive_members_seen += 1
+                    if (
+                        max_archive_members_per_archive is not None
+                        and archive_members_seen > max_archive_members_per_archive
+                    ):
+                        if stats is not None:
+                            stats["scanLimitReached"] = 1
+                        break
+
+                    member_name = Path(member_path).name
+                    discovered_files += 1
+                    yield DiscoveredFile(
+                        source_path=file_path,
+                        relative_path=(
+                            f"{archive_relative_path}{ARCHIVE_MEMBER_DELIMITER}{member_path}"
+                        ),
+                        file_name=member_name,
+                        suffix=member_suffix,
+                        stem=Path(member_path).stem,
+                        archive_relative_path=archive_relative_path,
+                        archive_member_path=member_path,
+                        file_size_bytes=member_info.file_size,
+                    )
+        except (OSError, zipfile.BadZipFile):
+            continue
 
 
 def upsert_discovered_file(
     db: Session,
     storage_root: StorageRoot,
     root_path: Path,
-    file_path: Path,
-) -> tuple[ContentFile, bool, bool]:
-    relative_path = file_path.relative_to(root_path).as_posix()
+    file_path: DiscoveredFile,
+) -> tuple[ContentFile, bool, bool, list]:
+    relative_path = file_path.relative_path
     extracted_metadata = extract_metadata(file_path, storage_root)
     extracted_text = extract_text(file_path, storage_root)
     existing_file = db.scalar(
@@ -216,11 +379,11 @@ def upsert_discovered_file(
         apply_extracted_metadata(content_item, extracted_metadata, file_path)
         apply_extracted_text_state(content_item, extracted_text)
 
-    stat_result = file_path.stat()
-    guessed_mime_type = mimetypes.guess_type(file_path.name)[0]
+    stat_result = file_path.source_path.stat()
+    guessed_mime_type = mimetypes.guess_type(file_path.file_name)[0]
     extract_status = infer_extract_status(file_path)
     raw_metadata_json = {
-        "discovery": "basic-scan",
+        "discovery": "zip-archive-scan" if file_path.is_archive_member else "basic-scan",
         "metadataExtracted": extracted_metadata.is_meaningful,
         "textExtracted": extracted_text.has_text,
         "title": extracted_metadata.title,
@@ -230,22 +393,30 @@ def upsert_discovered_file(
         "chunkCount": len(extracted_text.chunks or []),
         **(extracted_metadata.raw_metadata or {}),
     }
+    if file_path.is_archive_member:
+        raw_metadata_json.update(
+            {
+                "archiveBacked": True,
+                "archivePath": file_path.archive_relative_path,
+                "archiveMemberPath": file_path.archive_member_path,
+            }
+        )
 
     if existing_file is None:
         content_file = ContentFile(
             content_item_id=content_item.id,
             storage_root_id=storage_root.id,
             relative_path=relative_path,
-            absolute_path_cache=str(file_path),
-            file_name=file_path.name,
+            absolute_path_cache=str(file_path.source_path),
+            file_name=file_path.file_name,
             extension=file_path.suffix.lower() or None,
             media_format=MEDIA_FORMATS.get(file_path.suffix.lower()),
             mime_type=guessed_mime_type,
-            file_size_bytes=stat_result.st_size,
+            file_size_bytes=file_path.file_size_bytes or stat_result.st_size,
             file_mtime=datetime.fromtimestamp(stat_result.st_mtime, tz=UTC),
             file_ctime=datetime.fromtimestamp(stat_result.st_ctime, tz=UTC),
             extract_status=extract_status,
-            is_available=True,
+            is_available=not file_path.is_archive_member,
             is_primary=not has_primary_file(db, content_item.id),
             last_seen_at=datetime.now(UTC),
             discovered_at=datetime.now(UTC),
@@ -257,31 +428,31 @@ def upsert_discovered_file(
         created_content_file = True
     else:
         content_file = existing_file
-        content_file.absolute_path_cache = str(file_path)
-        content_file.file_name = file_path.name
+        content_file.absolute_path_cache = str(file_path.source_path)
+        content_file.file_name = file_path.file_name
         content_file.extension = file_path.suffix.lower() or None
         content_file.media_format = MEDIA_FORMATS.get(file_path.suffix.lower())
         content_file.mime_type = guessed_mime_type
-        content_file.file_size_bytes = stat_result.st_size
+        content_file.file_size_bytes = file_path.file_size_bytes or stat_result.st_size
         content_file.file_mtime = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
         content_file.file_ctime = datetime.fromtimestamp(stat_result.st_ctime, tz=UTC)
         content_file.extract_status = extract_status
-        content_file.is_available = True
+        content_file.is_available = not file_path.is_archive_member
         content_file.last_seen_at = datetime.now(UTC)
         content_file.indexed_at = datetime.now(UTC)
         content_file.raw_metadata_json = raw_metadata_json
 
-    upsert_content_text_and_chunks(db, content_item, content_file, extracted_text)
+    chunk_ids = upsert_content_text_and_chunks(db, content_item, content_file, extracted_text)
 
     if content_file.is_primary:
         content_item.canonical_file_id = content_file.id
-    return content_file, created_content_item, created_content_file
+    return content_file, created_content_item, created_content_file, chunk_ids
 
 
 def apply_extracted_metadata(
     content_item: ContentItem,
     extracted_metadata: ExtractedMetadata,
-    file_path: Path,
+    file_path: DiscoveredFile,
 ) -> None:
     content_item.content_type = extracted_metadata.content_type or content_item.content_type
     content_item.title = (
@@ -308,7 +479,7 @@ def upsert_content_text_and_chunks(
     content_item: ContentItem,
     content_file: ContentFile,
     extracted_text: ExtractedText,
-) -> None:
+) -> list:
     existing_text = db.scalar(
         select(ContentText).where(ContentText.source_file_id == content_file.id)
     )
@@ -320,7 +491,7 @@ def upsert_content_text_and_chunks(
             existing_text.token_estimate = 0
             existing_text.extraction_method = extracted_text.extraction_method
             existing_text.language = extracted_text.language
-        return
+        return []
 
     full_text = extracted_text.full_text or ""
     token_estimate = estimate_tokens(full_text)
@@ -346,23 +517,26 @@ def upsert_content_text_and_chunks(
         db.execute(delete(TextChunk).where(TextChunk.content_text_id == content_text.id))
         db.flush()
 
+    chunk_ids = []
     for index, chunk in enumerate(extracted_text.chunks or []):
         char_start = full_text.find(chunk)
         char_end = char_start + len(chunk) if char_start >= 0 else None
-        db.add(
-            TextChunk(
-                content_text_id=content_text.id,
-                content_item_id=content_item.id,
-                chunk_index=index,
-                section_label=None,
-                locator_json={"chunkIndex": index},
-                chunk_text=chunk,
-                char_start=char_start if char_start >= 0 else None,
-                char_end=char_end,
-                token_count=estimate_tokens(chunk),
-                embedding_status="pending",
-            )
+        text_chunk = TextChunk(
+            content_text_id=content_text.id,
+            content_item_id=content_item.id,
+            chunk_index=index,
+            section_label=None,
+            locator_json={"chunkIndex": index},
+            chunk_text=chunk,
+            char_start=char_start if char_start >= 0 else None,
+            char_end=char_end,
+            token_count=estimate_tokens(chunk),
+            embedding_status="pending",
         )
+        db.add(text_chunk)
+        db.flush()
+        chunk_ids.append(text_chunk.id)
+    return chunk_ids
 
 
 def has_primary_file(db: Session, content_item_id) -> bool:
@@ -375,13 +549,13 @@ def has_primary_file(db: Session, content_item_id) -> bool:
     return existing_primary is not None
 
 
-def infer_content_type(storage_root: StorageRoot, file_path: Path) -> str:
+def infer_content_type(storage_root: StorageRoot, file_path: DiscoveredFile) -> str:
     if storage_root.source_type == "documents" or file_path.suffix.lower() in {".pdf", ".txt"}:
         return "document"
     return "book"
 
 
-def infer_extract_status(file_path: Path) -> str:
+def infer_extract_status(file_path: DiscoveredFile) -> str:
     return "indexed" if file_path.suffix.lower() in SUPPORTED_FORMATS else "unsupported"
 
 
@@ -390,36 +564,35 @@ def humanize_title(stem: str) -> str:
     return normalized.title() if normalized else stem
 
 
-def extract_text(file_path: Path, storage_root: StorageRoot) -> ExtractedText:
+def extract_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     suffix = file_path.suffix.lower()
     if suffix == ".fb2":
         return extract_fb2_text(file_path)
     if suffix == ".epub":
         return extract_epub_text(file_path)
-    if suffix == ".pdf":
+    if suffix == ".pdf" and not file_path.is_archive_member:
         return extract_pdf_text(file_path, storage_root)
-    if suffix == ".txt":
+    if suffix == ".txt" and not file_path.is_archive_member:
         return extract_txt_text(file_path, storage_root)
     return ExtractedText()
 
 
-def extract_metadata(file_path: Path, storage_root: StorageRoot) -> ExtractedMetadata:
+def extract_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
     suffix = file_path.suffix.lower()
     if suffix == ".fb2":
         return extract_fb2_metadata(file_path)
     if suffix == ".epub":
         return extract_epub_metadata(file_path)
-    if suffix == ".pdf":
+    if suffix == ".pdf" and not file_path.is_archive_member:
         return extract_pdf_metadata(file_path, storage_root)
-    if suffix == ".txt":
+    if suffix == ".txt" and not file_path.is_archive_member:
         return extract_txt_metadata(file_path, storage_root)
     return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
 
 
-def extract_fb2_metadata(file_path: Path) -> ExtractedMetadata:
-    try:
-        tree = ElementTree.parse(file_path)
-    except (ElementTree.ParseError, OSError):
+def extract_fb2_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
+    tree = parse_fb2_tree(file_path)
+    if tree is None:
         return ExtractedMetadata(content_type="book")
 
     book_title = find_xml_text(tree, ".//{*}book-title")
@@ -443,9 +616,9 @@ def extract_fb2_metadata(file_path: Path) -> ExtractedMetadata:
     )
 
 
-def extract_epub_metadata(file_path: Path) -> ExtractedMetadata:
+def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
     try:
-        with zipfile.ZipFile(file_path) as archive:
+        with zipfile.ZipFile(file_path.source_path) as archive:
             container_xml = archive.read("META-INF/container.xml")
             container_root = ElementTree.fromstring(container_xml)
             rootfile = container_root.find(".//{*}rootfile")
@@ -457,7 +630,7 @@ def extract_epub_metadata(file_path: Path) -> ExtractedMetadata:
         return ExtractedMetadata(content_type="book")
 
     try:
-        with zipfile.ZipFile(file_path) as archive:
+        with zipfile.ZipFile(file_path.source_path) as archive:
             package_root = ElementTree.fromstring(archive.read(rootfile_path))
     except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError):
         return ExtractedMetadata(content_type="book")
@@ -481,9 +654,9 @@ def extract_epub_metadata(file_path: Path) -> ExtractedMetadata:
     )
 
 
-def extract_pdf_metadata(file_path: Path, storage_root: StorageRoot) -> ExtractedMetadata:
+def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
     try:
-        content = file_path.read_bytes()
+        content = file_path.source_path.read_bytes()
     except OSError:
         return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
 
@@ -501,12 +674,12 @@ def extract_pdf_metadata(file_path: Path, storage_root: StorageRoot) -> Extracte
     )
 
 
-def extract_txt_metadata(file_path: Path, storage_root: StorageRoot) -> ExtractedMetadata:
+def extract_txt_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
     try:
         first_line = next(
             (
                 line.strip()
-                for line in file_path.read_text(encoding="utf-8").splitlines()
+                for line in file_path.source_path.read_text(encoding="utf-8").splitlines()
                 if line.strip()
             ),
             None,
@@ -520,10 +693,9 @@ def extract_txt_metadata(file_path: Path, storage_root: StorageRoot) -> Extracte
     )
 
 
-def extract_fb2_text(file_path: Path) -> ExtractedText:
-    try:
-        tree = ElementTree.parse(file_path)
-    except (ElementTree.ParseError, OSError):
+def extract_fb2_text(file_path: DiscoveredFile) -> ExtractedText:
+    tree = parse_fb2_tree(file_path)
+    if tree is None:
         return ExtractedText(extraction_method="fb2-body")
 
     body_parts = []
@@ -538,9 +710,9 @@ def extract_fb2_text(file_path: Path) -> ExtractedText:
     )
 
 
-def extract_epub_text(file_path: Path) -> ExtractedText:
+def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
     try:
-        with zipfile.ZipFile(file_path) as archive:
+        with zipfile.ZipFile(file_path.source_path) as archive:
             html_entries = [
                 name
                 for name in archive.namelist()
@@ -561,9 +733,9 @@ def extract_epub_text(file_path: Path) -> ExtractedText:
     )
 
 
-def extract_pdf_text(file_path: Path, storage_root: StorageRoot) -> ExtractedText:
+def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
-        content = file_path.read_bytes()
+        content = file_path.source_path.read_bytes()
     except OSError:
         return ExtractedText(extraction_method="pdf-basic")
 
@@ -578,9 +750,9 @@ def extract_pdf_text(file_path: Path, storage_root: StorageRoot) -> ExtractedTex
     )
 
 
-def extract_txt_text(file_path: Path, storage_root: StorageRoot) -> ExtractedText:
+def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
-        full_text = file_path.read_text(encoding="utf-8")
+        full_text = file_path.source_path.read_text(encoding="utf-8")
     except OSError:
         return ExtractedText(extraction_method="txt-plain")
     normalized = normalize_text(full_text)
@@ -625,6 +797,18 @@ def chunk_text(value: str, chunk_size: int = 500) -> list[str]:
 
 def estimate_tokens(value: str) -> int:
     return max(1, len(value.split())) if value else 0
+
+
+def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
+    try:
+        if file_path.is_archive_member:
+            with zipfile.ZipFile(file_path.source_path) as archive:
+                content = archive.read(file_path.archive_member_path or "")
+            root = ElementTree.fromstring(content)
+            return ElementTree.ElementTree(root)
+        return ElementTree.parse(file_path.source_path)
+    except (ElementTree.ParseError, OSError, KeyError, zipfile.BadZipFile):
+        return None
 
 
 def find_xml_text(

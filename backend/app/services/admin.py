@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import Select, select
@@ -8,8 +9,15 @@ from sqlalchemy.orm import Session
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
-from app.schemas.admin import IngestEventDto, ScanJobDto, ScanRequest
-from app.services import ingestion
+from app.schemas.admin import (
+    EmbeddingBackfillResponse,
+    EmbeddingQueuePayload,
+    IngestEventDto,
+    ScanJobDto,
+    ScanQueuePayload,
+    ScanRequest,
+)
+from app.services import embedding_queue, scan_queue, semantic
 
 
 class ScanJobTargetNotFoundError(Exception):
@@ -18,6 +26,14 @@ class ScanJobTargetNotFoundError(Exception):
 
 class ScanJobNotFoundError(Exception):
     """Raised when a requested scan job does not exist."""
+
+
+class ScanQueueUnavailableError(Exception):
+    """Raised when a scan job cannot be enqueued for background execution."""
+
+
+class EmbeddingQueueUnavailableError(Exception):
+    """Raised when embedding jobs cannot be enqueued."""
 
 
 
@@ -39,15 +55,53 @@ def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
     requested_root_ids = payload.storage_root_ids
     storage_roots = resolve_scan_roots(db, requested_root_ids)
 
+    initial_stats = {"requestedStorageRoots": len(storage_roots)}
+    if payload.max_files is not None:
+        initial_stats["maxFiles"] = payload.max_files
+    if payload.max_archive_members_per_archive is not None:
+        initial_stats["maxArchiveMembersPerArchive"] = payload.max_archive_members_per_archive
+
     scan_job = ScanJob(
         storage_root_id=requested_root_ids[0] if len(requested_root_ids) == 1 else None,
         mode=payload.mode,
-        stats={"requestedStorageRoots": len(storage_roots)},
+        status="queued",
+        stats=initial_stats,
     )
     db.add(scan_job)
     db.commit()
     db.refresh(scan_job)
-    return ingestion.run_basic_scan(db, scan_job, storage_roots)
+
+    queue_payload = ScanQueuePayload(
+        job_id=scan_job.id,
+        storage_root_ids=[storage_root.id for storage_root in storage_roots],
+        mode=payload.mode,
+        max_files=payload.max_files,
+        max_archive_members_per_archive=payload.max_archive_members_per_archive,
+    )
+
+    try:
+        scan_queue.enqueue_scan_job(queue_payload)
+    except scan_queue.ScanQueueUnavailableError as exc:
+        errored_stats = dict(scan_job.stats or {})
+        errored_stats["queueUnavailable"] = 1
+        scan_job.status = "error"
+        scan_job.finished_at = datetime.now(UTC)
+        scan_job.stats = errored_stats
+        db.commit()
+        db.refresh(scan_job)
+        raise ScanQueueUnavailableError() from exc
+
+    return scan_job
+
+
+def enqueue_pending_embeddings(db: Session, limit: int) -> EmbeddingBackfillResponse:
+    chunk_ids = semantic.get_pending_chunk_ids(db, limit)
+    if chunk_ids:
+        try:
+            embedding_queue.enqueue_embedding_job(EmbeddingQueuePayload(chunk_ids=chunk_ids))
+        except embedding_queue.EmbeddingQueueUnavailableError as exc:
+            raise EmbeddingQueueUnavailableError() from exc
+    return EmbeddingBackfillResponse(chunk_count=len(chunk_ids))
 
 
 def resolve_scan_roots(db: Session, requested_root_ids: list[UUID]) -> list[StorageRoot]:

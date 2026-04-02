@@ -11,6 +11,29 @@ JobStatus = Literal["queued", "running", "completed", "error"]
 class ScanRequest(BaseModel):
     storage_root_ids: list[UUID] = Field(default_factory=list)
     mode: ScanMode = "incremental"
+    max_files: int | None = Field(default=None, ge=1)
+    max_archive_members_per_archive: int | None = Field(default=None, ge=1)
+
+
+class ScanQueuePayload(BaseModel):
+    job_id: UUID
+    storage_root_ids: list[UUID] = Field(default_factory=list)
+    mode: ScanMode = "incremental"
+    max_files: int | None = Field(default=None, ge=1)
+    max_archive_members_per_archive: int | None = Field(default=None, ge=1)
+
+
+class EmbeddingBackfillRequest(BaseModel):
+    limit: int = Field(default=100, ge=1, le=1000)
+
+
+class EmbeddingBackfillResponse(BaseModel):
+    status: str = "queued"
+    chunk_count: int
+
+
+class EmbeddingQueuePayload(BaseModel):
+    chunk_ids: list[UUID] = Field(default_factory=list)
 
 
 class ScanJobDto(BaseModel):

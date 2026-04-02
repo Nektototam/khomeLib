@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,6 +16,37 @@ class Settings(BaseSettings):
         alias="KHOMELIB_DATABASE_URL",
     )
     redis_url: str = Field(default="redis://localhost:6379/0", alias="KHOMELIB_REDIS_URL")
+    scan_queue_name: str = Field(
+        default="khomelib:scan-jobs",
+        alias="KHOMELIB_SCAN_QUEUE_NAME",
+    )
+    embedding_queue_name: str = Field(
+        default="khomelib:embedding-jobs",
+        alias="KHOMELIB_EMBEDDING_QUEUE_NAME",
+    )
+    worker_poll_timeout_seconds: int = Field(
+        default=5,
+        alias="KHOMELIB_WORKER_POLL_TIMEOUT_SECONDS",
+        ge=1,
+    )
+    semantic_embedding_provider: Literal["local-hash", "ollama"] = Field(
+        default="local-hash",
+        alias="KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER",
+    )
+    semantic_embedding_model: str = Field(
+        default="local-hash-v2",
+        alias="KHOMELIB_SEMANTIC_EMBEDDING_MODEL",
+    )
+    semantic_embedding_dimensions: int = Field(
+        default=64,
+        alias="KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS",
+        ge=8,
+    )
+    semantic_embedding_timeout_seconds: int = Field(
+        default=15,
+        alias="KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS",
+        ge=1,
+    )
     vector_backend: str = Field(default="pgvector", alias="KHOMELIB_VECTOR_BACKEND")
     ollama_base_url: str = Field(
         default="http://localhost:11434", alias="KHOMELIB_OLLAMA_BASE_URL"

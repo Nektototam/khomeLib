@@ -12,7 +12,8 @@ from app.schemas.content_items import (
     ContentItemDetailDto,
     TextStatusDto,
 )
-from app.services import content_items as content_items_service
+from app.schemas.reader import ReaderDescriptorDto
+from app.services import content_items as content_items_service, reader as reader_service
 
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
@@ -20,13 +21,14 @@ DbSession = Annotated[Session, Depends(get_db)]
 
 @router.get("", response_model=PaginatedResponse[ContentItemCardDto])
 def get_content_items(
+    q: str | None = None,
     limit: int = 20,
     offset: int = 0,
     db: DbSession = None,
 ) -> PaginatedResponse[ContentItemCardDto]:
     items = [
         content_items_service.to_card_dto(item)
-        for item in content_items_service.list_content_items(db)
+        for item in content_items_service.list_content_items(db, q=q)
     ]
     return PaginatedResponse[ContentItemCardDto](
         items=items[offset : offset + limit],
@@ -63,15 +65,9 @@ def get_content_item_text_status(content_item_id: UUID, db: DbSession = None) ->
     return content_items_service.get_text_status(item)
 
 
-@router.get("/{content_item_id}/read")
-def get_reader_descriptor(content_item_id: UUID, db: DbSession = None) -> dict[str, object]:
+@router.get("/{content_item_id}/read", response_model=ReaderDescriptorDto)
+def get_reader_descriptor(content_item_id: UUID, db: DbSession = None) -> ReaderDescriptorDto:
     item = content_items_service.get_content_item(db, content_item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content item not found.")
-    source_file = content_items_service.get_primary_file(item)
-    return {
-        "contentItemId": str(content_item_id),
-        "readerType": content_items_service.get_reader_type(item),
-        "sourceFileId": str(source_file.id) if source_file else None,
-        "chapters": [],
-    }
+    return reader_service.build_reader_descriptor(item)

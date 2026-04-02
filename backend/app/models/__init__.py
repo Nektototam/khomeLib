@@ -1,5 +1,6 @@
 """ORM models package."""
 
+from app.models.chunk_embedding import ChunkEmbedding
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
@@ -12,6 +13,7 @@ __all__ = [
 	"ContentFile",
 	"ContentItem",
 	"ContentText",
+	"ChunkEmbedding",
 	"IngestEvent",
 	"ScanJob",
 	"StorageRoot",

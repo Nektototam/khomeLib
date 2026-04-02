@@ -1,80 +1,98 @@
-# Spec: Admin ingestion MVP
+# Feature Specification: Admin ingestion MVP
 
-- ID: `001-admin-ingestion-mvp`
-- Status: `in-progress`
-- Owners: `platform`
-- Last Updated: `2026-04-01`
+**Feature Branch**: `[001-admin-ingestion-mvp]`  
+**Created**: 2026-04-01  
+**Status**: In Progress  
+**Input**: User description: "Нужен управляемый admin ingestion-контур: добавить источник, запустить scan, видеть jobs и ingest events, понимать, что получилось и где сломалось."
 
-## Problem
+## User Scenarios & Testing *(mandatory)*
 
-Backend уже умеет хранить `storage_roots`, `scan_jobs`, `content_files`, `ingest_events`, metadata и базовый text extraction. Но это пока выглядит как технический pipeline, а не как управляемый admin capability.
+### User Story 1 - Добавление источника и запуск scan (Priority: P1)
 
-Нужен специфицированный вертикальный контур, где администратор:
-- добавляет источник;
-- запускает scan;
-- видит jobs/events;
-- понимает, что было найдено, извлечено и где возникли проблемы.
+Администратор добавляет `storage_root` и запускает индексирующий проход для одного или нескольких источников.
 
-## User Scenarios
+**Why this priority**: Без этого нет управляемой точки входа в ingestion pipeline и невозможно пополнять каталог.
 
-1. Администратор добавляет `storage_root` и запускает scan.
-2. Система создаёт `scan_job`, находит файлы, создаёт/обновляет catalog records и пишет события ingestion.
-3. Администратор видит статус job, ingest events и может понять, почему конкретный файл обработан частично.
+**Independent Test**: Сценарий полностью проверяется через API: создать `storage_root`, вызвать `POST /api/v1/admin/scan`, получить успешный `scan_job` и начальные результаты.
 
-## Scope
+**Acceptance Scenarios**:
 
-### In
-- `storage_roots` CRUD;
-- `admin/scan`;
-- `admin/scan-jobs`;
-- `admin/ingest-events`;
-- базовый synchronous discovery/metadata/text pipeline;
-- тестируемая статистика по job и visibility по событиям.
+1. **Given** настроенный и включённый `storage_root`, **When** администратор запускает scan, **Then** система создаёт `scan_job` и начинает обработку файлов из выбранного источника.
+2. **Given** несуществующий или недоступный источник, **When** администратор запускает scan, **Then** система не падает молча и отражает проблему в результате job или событиях ingest.
 
-### Out
-- background worker execution;
-- retry orchestration;
-- embeddings;
-- advanced dedupe;
-- полноценный admin web UI.
+---
 
-## Design Notes
+### User Story 2 - Наблюдаемость хода ingest (Priority: P1)
 
-### Domain / Data
-- `scan_jobs` хранит агрегированную статистику шага;
-- `ingest_events` является основным наблюдаемым журналом пайплайна;
-- `content_files`, `content_texts`, `text_chunks` образуют фактический output ingest.
+Администратор просматривает `scan_jobs` и `ingest_events`, чтобы понять, какие файлы были обнаружены, какие этапы выполнены и где возникли ошибки.
 
-### API / Contracts
-- `POST /api/v1/admin/scan`
-- `GET /api/v1/admin/scan-jobs`
-- `GET /api/v1/admin/scan-jobs/{jobId}`
-- `GET /api/v1/admin/ingest-events`
+**Why this priority**: Ingestion без прозрачности превращается в чёрный ящик и не даёт управляемой эксплуатации.
 
-### UI / UX
-- даже до появления frontend UI API должен поддерживать таблицу jobs и event log;
-- response payloads должны быть пригодны для будущего admin dashboard.
+**Independent Test**: После scan можно отдельно вызвать `GET /api/v1/admin/scan-jobs`, `GET /api/v1/admin/scan-jobs/{jobId}` и `GET /api/v1/admin/ingest-events` и убедиться, что события и агрегаты согласованы.
 
-### Operational Notes
-- текущая реализация синхронная;
-- позже этот spec станет базой для выноса scan в worker без поломки контрактов.
+**Acceptance Scenarios**:
 
-## Acceptance Criteria
+1. **Given** завершённый scan, **When** администратор запрашивает список jobs, **Then** он видит статус, агрегированную статистику и идентификатор конкретного прогона.
+2. **Given** завершённый или частично успешный scan, **When** администратор смотрит ingest events, **Then** он видит этапы discovery, metadata extraction и text extraction для затронутых файлов.
 
-- [x] Scan job можно создать через API.
-- [x] Scan job создаёт реальные `content_items`, `content_files`, `content_texts`, `text_chunks`.
-- [x] Ingest events отражают discovery, metadata extraction и text extraction.
-- [x] Есть API-тесты для happy path и missing-root path.
-- [ ] Подготовлен admin UI slice для визуализации jobs/events.
+---
 
-## Delivery Slices
+### User Story 3 - Понимание результата обработки файла (Priority: P2)
 
-1. Slice A — backend ingest foundation.
-2. Slice B — admin API visibility.
-3. Slice C — admin UI и background worker migration.
+Администратор может понять, почему конкретный файл обработан частично: найден, но без текста; с метаданными, но без reader-ready результата; пропущен или завершён с ошибкой.
 
-## Verification
+**Why this priority**: Это главный мост между текущим backend ingestion и будущим admin UI/worker flow.
 
-- `uv run pytest`
-- `uv run ruff check .`
-- ручной сценарий: создать root -> scan -> проверить jobs/events/content items.
+**Independent Test**: На тестовых данных с разными форматами можно отдельно проверить, что persisted output и ingest events объясняют результат обработки файла.
+
+**Acceptance Scenarios**:
+
+1. **Given** файл с успешно извлечённым текстом, **When** администратор смотрит связанные артефакты, **Then** система показывает согласованные `content_files`, `content_texts`, `text_chunks` и события пайплайна.
+2. **Given** файл, для которого часть этапов не выполнена, **When** администратор анализирует job и events, **Then** он может определить, на каком шаге обработка остановилась.
+
+### Edge Cases
+
+- Что происходит, если `storage_root` включён, но физический путь больше не существует?
+- Как система ведёт себя при повторном scan того же каталога с уже известными файлами?
+- Что происходит, если формат файла поддерживает metadata extraction, но не даёт usable text?
+- Как отражается частичная обработка, когда discovery успешен, но последующие этапы отрабатывают неполно?
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: Система MUST позволять администратору создавать, обновлять, просматривать и отключать `storage_roots` через API.
+- **FR-002**: Система MUST позволять запускать `scan_job` для одного, нескольких или всех включённых источников.
+- **FR-003**: Система MUST создавать или обновлять `content_items` и `content_files` на основании результатов discovery.
+- **FR-004**: Система MUST сохранять результаты metadata extraction и базового text extraction в persisted модели каталога.
+- **FR-005**: Система MUST записывать ingest events, достаточные для объяснения discovery, metadata extraction, text extraction и отказов обработки.
+- **FR-006**: Система MUST предоставлять API для просмотра списка scan jobs и деталей конкретного job.
+- **FR-007**: Система MUST предоставлять API для просмотра ingest events с привязкой к результатам обработки.
+- **FR-008**: Система MUST сохранять совместимость контрактов так, чтобы следующий шаг мог вынести scan в background worker без разрушения admin-facing API.
+- **FR-009**: Система MUST иметь автоматические тесты для happy path и для недоступного или отсутствующего источника.
+- **FR-010**: Система SHOULD подготовить payload-структуры, пригодные для будущего admin dashboard.
+
+### Key Entities *(include if feature involves data)*
+
+- **Storage Root**: Подключаемый источник данных с типом, физическим путём и флагом доступности для scan.
+- **Scan Job**: Агрегированный запуск ingestion с метаданными о времени, статусе и статистике обработки.
+- **Ingest Event**: Наблюдаемая запись о конкретном этапе обработки файла или элемента каталога.
+- **Content Item**: Каталожная сущность, представляющая книгу или документ.
+- **Content File**: Физический файл-источник, связанный с записью каталога.
+- **Content Text / Text Chunk**: Persisted text-артефакты, подтверждающие результат text extraction.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Администратор может пройти базовый ingest flow через API без ручного вмешательства в БД или файловую модель.
+- **SC-002**: Не менее 90% файлов в тестовом happy-path наборе порождают согласованный набор persisted сущностей (`content_items`, `content_files`, а при доступности текста — `content_texts` и `text_chunks`).
+- **SC-003**: Для каждого обработанного тестового файла существует наблюдаемая трасса ingest по событиям, достаточная для диагностики статуса обработки.
+- **SC-004**: Негативный сценарий с отсутствующим root завершается контролируемо и проверяется автоматическим тестом.
+
+## Assumptions
+
+- Текущая версия MVP допускает synchronous scan как промежуточную форму перед выносом в `worker/`.
+- Полноценный admin web UI не обязателен для завершения backend части этого feature, но API и данные должны быть к нему готовы.
+- Продвинутый dedupe, embeddings и retry orchestration остаются вне рамок этого feature.
+- Текущие ORM-модели и миграции уже являются базой для реализации данного spec.

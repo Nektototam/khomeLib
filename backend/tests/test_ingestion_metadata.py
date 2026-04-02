@@ -54,8 +54,19 @@ def create_epub(epub_path: Path) -> None:
         )
 
 
+def create_fb2_zip(zip_path: Path, member_path: str = "flibusta/roadside-picnic.fb2") -> None:
+    with ZipFile(zip_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr(member_path, FB2_SAMPLE)
 
-def test_scan_runner_extracts_fb2_metadata(client, db_session, tmp_path) -> None:
+
+
+def test_scan_runner_extracts_fb2_metadata(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
     root_dir = tmp_path / "fb2-library"
     root_dir.mkdir()
     (root_dir / "roadside-picnic.fb2").write_text(FB2_SAMPLE, encoding="utf-8")
@@ -66,6 +77,8 @@ def test_scan_runner_extracts_fb2_metadata(client, db_session, tmp_path) -> None
 
     response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
+
+    process_single_queued_scan()
 
     item = db_session.query(ContentItem).one()
     assert item.title == "Пикник на обочине"
@@ -81,7 +94,13 @@ def test_scan_runner_extracts_fb2_metadata(client, db_session, tmp_path) -> None
 
 
 
-def test_scan_runner_extracts_epub_metadata(client, db_session, tmp_path) -> None:
+def test_scan_runner_extracts_epub_metadata(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
     root_dir = tmp_path / "epub-library"
     root_dir.mkdir()
     create_epub(root_dir / "pragmatic-stoic.epub")
@@ -93,6 +112,8 @@ def test_scan_runner_extracts_epub_metadata(client, db_session, tmp_path) -> Non
     response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
+    process_single_queued_scan()
+
     item = db_session.query(ContentItem).one()
     assert item.title == "The Pragmatic Stoic"
     assert item.language == "en"
@@ -103,9 +124,11 @@ def test_scan_runner_extracts_epub_metadata(client, db_session, tmp_path) -> Non
 
 
 def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
-  client,
-  db_session,
-  tmp_path,
+    client,
+    db_session,
+    tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
 ) -> None:
     root_dir = tmp_path / "pdf-library"
     root_dir.mkdir()
@@ -117,6 +140,8 @@ def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
 
     response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
+
+    process_single_queued_scan()
 
     item = db_session.query(ContentItem).one()
     assert item.title == "Stoicism Manual"
@@ -134,3 +159,38 @@ def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
     )
     assert metadata_event.status == "completed"
     assert metadata_event.payload_json["title"] == "Stoicism Manual"
+
+
+def test_scan_runner_extracts_fb2_metadata_from_zip_archive(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
+    root_dir = tmp_path / "zip-library"
+    root_dir.mkdir()
+    create_fb2_zip(root_dir / "f.fb2-001-042.zip")
+    storage_root = StorageRoot(name="Flibusta ZIP Root", source_type="nas", root_path=str(root_dir))
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+
+    process_single_queued_scan()
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Пикник на обочине"
+    assert item.language == "ru"
+    assert item.publication_year == 1972
+
+    content_file = db_session.query(ContentFile).one()
+    assert content_file.relative_path == "f.fb2-001-042.zip::flibusta/roadside-picnic.fb2"
+    assert content_file.file_name == "roadside-picnic.fb2"
+    assert content_file.media_format == "fb2"
+    assert content_file.is_available is False
+    assert content_file.raw_metadata_json["archiveBacked"] is True
+    assert content_file.raw_metadata_json["archivePath"] == "f.fb2-001-042.zip"
+    assert content_file.raw_metadata_json["archiveMemberPath"] == "flibusta/roadside-picnic.fb2"

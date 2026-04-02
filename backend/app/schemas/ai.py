@@ -9,6 +9,7 @@ class AiSourceDto(BaseModel):
     title: str
     source_file_id: UUID | None = None
     chunk_id: UUID | None = None
+    semantic_score: float | None = None
     reason: str
     snippet: str | None = None
     locator: dict[str, Any] = Field(default_factory=dict)

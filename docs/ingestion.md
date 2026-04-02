@@ -69,6 +69,12 @@ Ingestion pipeline работает не с абстрактной библио�
 - `mtime`
 - `ctime` при наличии
 
+### Archive-backed discovery в текущем MVP
+- `.zip` может выступать контейнером для книг в формате `fb2`;
+- внутренняя книга получает identity в формате `archive.zip::inner/path/book.fb2`;
+- `raw_metadata_json` хранит `archivePath` и `archiveMemberPath` для диагностики и повторного scan;
+- archive-backed записи пока не считаются напрямую downloadable file paths.
+
 ### Правила MVP
 - использовать incremental scan по `mtime` и наличию файла в БД;
 - помечать ранее известные, но исчезнувшие файлы как `is_available = false`;
@@ -91,7 +97,7 @@ Ingestion pipeline работает не с абстрактной библио�
 
 Игнорируемые на старте:
 - `djvu`
-- архивы без явной стратегии разбора
+- архивы без явной стратегии разбора, кроме MVP-пути для `fb2` внутри `.zip`
 - бинарные нерелевантные файлы
 
 ### Выход
@@ -133,6 +139,8 @@ Ingestion pipeline работает не с абстрактной библио�
 - язык
 - дата
 - обложка
+
+Тот же metadata extraction применяется и к `fb2`, обнаруженным внутри `.zip`-контейнеров.
 
 ### Для `epub`
 Извлекаются:
@@ -186,6 +194,8 @@ Ingestion pipeline работает не с абстрактной библио�
 - извлекать body sections;
 - сохранять структуру глав;
 - готовить HTML-представление для reader.
+
+Текущий MVP также выполняет text extraction для `fb2` внутри `.zip` без обязательной предварительной распаковки библиотеки вручную.
 
 ### Для `epub`
 - извлекать spine/documents;
@@ -343,6 +353,7 @@ Ingestion pipeline работает не с абстрактной библио�
 ### Хранение
 - на старте возможно `pgvector`;
 - позже допускается миграция во внешний vector store.
+- в текущем semantic MVP persisted linkage хранится в `chunk_embeddings`, а сами embeddings строятся в background worker.
 
 ### Ошибки
 Если embeddings временно недоступны:
@@ -374,7 +385,7 @@ Ingestion pipeline работает не с абстрактной библио�
 ## Разделение задач
 
 ### Lightweight synchronous steps
-Можно выполнять в основном процессе scan job:
+Можно выполнять в основном процессе API или worker job:
 - file discovery
 - первичную классификацию
 - дешёвое сравнение по mtime/size
@@ -417,6 +428,9 @@ Ingestion pipeline работает не с абстрактной библио�
 - ошибки логируются в `ingest_events`;
 - файл или объект получает корректный статус (`error`, `partial`, `unsupported`);
 - пайплайн не должен валить весь scan job из-за одного плохого файла;
+- для больших NAS/ZIP корпусов test/smoke scan должен поддерживать ограничители вроде `max_files` и `max_archive_members_per_archive`, чтобы не запускать полный разбор архива на сотни гигабайт в рамках одного HTTP-запроса.
+- текущий `POST /api/v1/admin/scan` уже использует Redis-backed queue и background worker для выполнения scan вне HTTP request lifecycle;
+- новые или обновлённые chunks после scan ставятся в background embedding queue, а для старого каталога доступен bounded backfill pending chunks;
 - допускается retry для временных ошибок.
 
 ## Idempotency

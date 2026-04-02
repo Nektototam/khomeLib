@@ -8,6 +8,29 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
+from app.services import embedding_queue, embedding_worker, scan_queue, scan_worker
+
+
+class FakeRedis:
+    def __init__(self) -> None:
+        self._items: list[tuple[str, str]] = []
+
+    def rpush(self, key: str, value: str) -> int:
+        self._items.append((key, value))
+        return len(self._items)
+
+    def lpop(self, key: str) -> str | None:
+        if not self._items:
+            return None
+        queued_key, value = self._items.pop(0)
+        assert queued_key == key
+        return value
+
+    def blpop(self, key: str, timeout: int = 0) -> tuple[str, str] | None:
+        value = self.lpop(key)
+        if value is None:
+            return None
+        return key, value
 
 
 @pytest.fixture()
@@ -43,3 +66,45 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def fake_scan_queue(monkeypatch) -> FakeRedis:
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(scan_queue, "get_redis_client", lambda: fake_redis)
+    return fake_redis
+
+
+@pytest.fixture()
+def fake_embedding_queue(monkeypatch) -> FakeRedis:
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(embedding_queue, "get_redis_client", lambda: fake_redis)
+    return fake_redis
+
+
+@pytest.fixture()
+def fake_worker_queues(monkeypatch) -> FakeRedis:
+    fake_redis = FakeRedis()
+    monkeypatch.setattr(scan_queue, "get_redis_client", lambda: fake_redis)
+    monkeypatch.setattr(embedding_queue, "get_redis_client", lambda: fake_redis)
+    return fake_redis
+
+
+@pytest.fixture()
+def process_single_queued_scan(db_session: Session):
+    def _process_single_queued_scan():
+        payload = scan_queue.dequeue_scan_job(block=False)
+        assert payload is not None
+        return scan_worker.process_scan_payload(db_session, payload)
+
+    return _process_single_queued_scan
+
+
+@pytest.fixture()
+def process_single_queued_embedding(db_session: Session):
+    def _process_single_queued_embedding():
+        payload = embedding_queue.dequeue_embedding_job(block=False)
+        assert payload is not None
+        return embedding_worker.process_embedding_payload(db_session, payload)
+
+    return _process_single_queued_embedding

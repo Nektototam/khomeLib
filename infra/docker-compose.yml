@@ -24,6 +24,29 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  worker:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    container_name: khomelib-worker
+    env_file:
+      - ../.env
+    environment:
+      KHOMELIB_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-khomelib}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-khomelib}
+      KHOMELIB_REDIS_URL: redis://redis:6379/0
+      KHOMELIB_VECTOR_BACKEND: ${KHOMELIB_VECTOR_BACKEND:-pgvector}
+      KHOMELIB_OLLAMA_BASE_URL: http://ollama:11434
+    command: ["uv", "run", "python", "-m", "app.worker"]
+    volumes:
+      - ../backend:/app
+      - backend-venv:/app/.venv
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
   postgres:
     image: pgvector/pgvector:pg17
     container_name: khomelib-postgres

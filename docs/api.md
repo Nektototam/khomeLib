@@ -191,6 +191,22 @@ Response:
 }
 ```
 
+Для больших архивных корпусов безопаснее использовать ограничители тестового прогона через `POST /api/v1/admin/scan`:
+
+- `max_files` — ограничивает общее число ingestable файлов/entries в одном запуске;
+- `max_archive_members_per_archive` — ограничивает число читаемых поддерживаемых entries из каждого архива.
+
+Пример щадящего smoke-запуска для Flibusta-style UNC root:
+
+```json
+{
+  "storageRootIds": ["uuid"],
+  "mode": "incremental",
+  "maxFiles": 25,
+  "maxArchiveMembersPerArchive": 5
+}
+```
+
 ### `GET /api/v1/storage-roots/{storageRootId}/stats`
 Возвращает агрегированную статистику по источнику:
 - число файлов;
@@ -346,6 +362,30 @@ Response item:
 - результаты;
 - `semanticScore`;
 - краткое объяснение, почему запись попала в выдачу.
+
+Пример ответа MVP:
+
+```json
+{
+  "query": "что-то мрачное и интеллектуальное",
+  "total": 1,
+  "items": [
+    {
+      "contentItemId": "uuid",
+      "title": "Roadside Picnic",
+      "contentType": "book",
+      "sourceFileId": "uuid",
+      "chunkId": "uuid",
+      "semanticScore": 0.8123,
+      "reason": "Matched semantic similarity against persisted text chunk",
+      "snippet": "Мрачная интеллектуальная фантастика о зоне...",
+      "locator": {
+        "chunkIndex": 0
+      }
+    }
+  ]
+}
+```
 
 ### `POST /api/v1/search/explain`
 Опциональный endpoint для UI, который объясняет ранжирование конкретной выдачи.
@@ -515,6 +555,7 @@ Response:
       "title": "История античной философии",
       "sourceFileId": "uuid",
       "chunkId": "uuid",
+      "semanticScore": 0.731,
       "reason": "Matched subject and introductory level",
       "snippet": "...",
       "locator": {
@@ -570,10 +611,26 @@ Response:
 ### `POST /api/v1/admin/scan`
 Запускает полный или выборочный скан.
 
+Endpoint создаёт persisted `scan_job`, ставит его в Redis-backed очередь и быстро возвращает `job_id` без ожидания полного завершения большого scan.
+
 ```json
 {
   "storageRootIds": ["uuid", "uuid"],
   "mode": "incremental"
+}
+```
+
+Дополнительно для щадящих smoke-прогонов на больших archive-backed источниках поддерживаются:
+
+- `maxFiles`
+- `maxArchiveMembersPerArchive`
+
+Типичный ответ:
+
+```json
+{
+  "jobId": "uuid",
+  "status": "queued"
 }
 ```
 
@@ -588,6 +645,28 @@ Response:
 
 ### `GET /api/v1/admin/scan-jobs/{jobId}`
 Статус одной задачи.
+
+Во время выполнения `stats` обновляются инкрементально: например, `rootsScanned`, `archivesScanned`, `filesDiscovered`, `contentItemsCreated`, `ingestEventsCreated`, `scanLimitReached`.
+
+### `POST /api/v1/admin/embeddings/backfill`
+Ставит в очередь bounded batch для `pending`/`error` text chunks, чтобы добрать semantic layer для уже существующего каталога.
+
+Пример request:
+
+```json
+{
+  "limit": 100
+}
+```
+
+Пример response:
+
+```json
+{
+  "status": "queued",
+  "chunkCount": 100
+}
+```
 
 ### `POST /api/v1/admin/reindex/{contentItemId}`
 Повторная индексация одного объекта.
@@ -626,6 +705,17 @@ Readiness probe, должен проверять:
 ## 11. OPDS API
 
 Для MVP OPDS можно держать отдельно от JSON API.
+
+Реализованный текущий MVP-срез:
+- `GET /opds/v1`
+- `GET /opds/v1/navigation/recent`
+- `GET /opds/v1/navigation/authors`
+- `GET /opds/v1/navigation/series`
+- `GET /opds/v1/search?q=...`
+- `GET /opds/v1/acquisition/{contentItemId}`
+
+Текущее упрощение MVP:
+- `authors` и `series` пока отдают navigation placeholder feeds, пока в каталоге не введён нормализованный contributor/series index.
 
 ### `GET /opds/v1`
 Корень OPDS-каталога.

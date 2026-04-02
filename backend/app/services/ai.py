@@ -7,6 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.models.content_item import ContentItem
 from app.schemas.ai import AiChatResponse, AiSourceDto, LibraryChatRequest
+from app.schemas.search import SemanticSearchRequest
+from app.services import semantic
 
 
 class AiContentItemNotFoundError(Exception):
@@ -44,6 +46,24 @@ def _build_sources(items: list[ContentItem]) -> list[AiSourceDto]:
     return sources
 
 
+def _build_retrieval_sources(
+    results,
+) -> list[AiSourceDto]:
+    return [
+        AiSourceDto(
+            content_item_id=result.content_item_id,
+            title=result.title,
+            source_file_id=result.source_file_id,
+            chunk_id=result.chunk_id,
+            semantic_score=result.semantic_score,
+            reason=result.reason,
+            snippet=result.snippet,
+            locator=result.locator,
+        )
+        for result in results
+    ]
+
+
 
 def _format_library_answer(message: str, items: list[ContentItem]) -> str:
     if not items:
@@ -61,6 +81,26 @@ def _format_library_answer(message: str, items: list[ContentItem]) -> str:
 
 
 def chat_over_library(db: Session, payload: LibraryChatRequest) -> AiChatResponse:
+    semantic_results = semantic.semantic_search(
+        db,
+        SemanticSearchRequest(
+            query=payload.message,
+            filters=payload.filters,
+            limit=3,
+        ),
+    )
+    if semantic_results.items:
+        top_titles = ", ".join(item.title for item in semantic_results.items[:3])
+        return AiChatResponse(
+            session_id=payload.session_id or uuid4(),
+            message_id=uuid4(),
+            content=(
+                f"По запросу «{payload.message}» я нашёл смыслово близкие материалы. "
+                f"Сначала стоит посмотреть: {top_titles}."
+            ),
+            sources=_build_retrieval_sources(semantic_results.items),
+        )
+
     stmt = select(ContentItem).where(ContentItem.is_deleted.is_(False))
     stmt = _apply_filters(stmt, payload)
 
