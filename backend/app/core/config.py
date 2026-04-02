@@ -2,8 +2,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+EMBEDDING_DIMENSIONS_REVISION_20260404_0007 = 64
 
 
 class Settings(BaseSettings):
@@ -40,7 +42,7 @@ class Settings(BaseSettings):
         alias="KHOMELIB_SEMANTIC_EMBEDDING_MODEL",
     )
     semantic_embedding_dimensions: int = Field(
-        default=64,
+        default=EMBEDDING_DIMENSIONS_REVISION_20260404_0007,
         alias="KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS",
         ge=8,
     )
@@ -49,7 +51,10 @@ class Settings(BaseSettings):
         alias="KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS",
         ge=1,
     )
-    vector_backend: str = Field(default="pgvector", alias="KHOMELIB_VECTOR_BACKEND")
+    vector_backend: Literal["pgvector", "python", "json"] = Field(
+        default="pgvector",
+        alias="KHOMELIB_VECTOR_BACKEND",
+    )
     ollama_base_url: str = Field(
         default="http://localhost:11434", alias="KHOMELIB_OLLAMA_BASE_URL"
     )
@@ -63,6 +68,22 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_semantic_runtime(self) -> "Settings":
+        if self.semantic_embedding_dimensions != EMBEDDING_DIMENSIONS_REVISION_20260404_0007:
+            raise ValueError(
+                "KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS must remain 64 for revision "
+                "20260404_0007. Update the pgvector migration and ORM model before "
+                "changing embedding dimensions."
+            )
+        return self
+
+    @property
+    def resolved_vector_backend(self) -> Literal["pgvector", "python"]:
+        if self.vector_backend == "json":
+            return "python"
+        return self.vector_backend
 
 
 @lru_cache(maxsize=1)

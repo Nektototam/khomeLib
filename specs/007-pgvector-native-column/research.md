@@ -22,12 +22,12 @@
 
 ## Decision 2: Handling Dynamic Dimensions
 
-**Decision**: Fix dimension at migration time via `VECTOR(64)` DDL. Model uses `Vector(None)` to allow column reuse without hardcoding in Python code. Runtime dimension controlled by `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` (default: 64).
+**Decision**: Fix dimension at `64` in both migration DDL and SQLAlchemy model. `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` stays operationally pinned to `64` for this revision.
 
 **Rationale**:
 - pgvector requires dimension in DDL for HNSW/IVFFlat indexing.
-- `Vector(None)` in SQLAlchemy skips dimension enforcement at ORM level — dimension mismatch is caught by PostgreSQL at INSERT time.
-- If dimensions change, a new migration is required anyway (HNSW index re-build).
+- Keeping the ORM type aligned with the schema avoids silent drift between Python and PostgreSQL expectations.
+- If dimensions change, a new migration is required anyway (and the HNSW index must be rebuilt).
 
 **Alternatives considered**:
 - Compute dimension from settings at `upgrade()` time via `op.get_bind()` — makes migration non-repeatable.
@@ -37,14 +37,14 @@
 
 ## Decision 3: SQLite Test Compatibility
 
-**Decision**: Keep `embedding_json` column in tests by using a conditional SQLAlchemy type: `Vector(N)` on PostgreSQL, `JSON` on SQLite. Implement via `@compiles` or a runtime column switch in `conftest.py`.
+**Decision**: Keep a single `embedding` attribute across dialects and rely on dialect-based query branching for SQLite tests.
 
-**Chosen approach**: Add a `VECTOR_AVAILABLE` flag that detects pgvector import availability. In `ChunkEmbedding`, use `Vector(settings.semantic_embedding_dimensions)` when pgvector is importable, otherwise `JSON`. `conftest.py` SQLite engine already falls back transparently.
+**Chosen approach**: Add a `_PGVECTOR_AVAILABLE` import guard for environments that do not install the `pgvector` package at all. In the normal dev/test environment the package is installed, so ORM metadata still exposes `VECTOR(64)` even on SQLite; the semantic service stays safe because it branches on SQL dialect and never uses pgvector distance operators outside PostgreSQL.
 
 **Rationale**:
 - All 54 existing tests run on SQLite in-memory — we cannot break them.
-- `pgvector.sqlalchemy.Vector` silently falls back to text representation on SQLite (not supported), causing errors.
-- Using a runtime branch on column type is the minimal pattern used across the pgvector community for SQLite CI.
+- The critical compatibility point is the retrieval path, not the column label: SQLite must stay on Python cosine ranking.
+- A small dedicated PostgreSQL smoke test can cover the live pgvector path without slowing down the fast SQLite suite.
 
 **Alternatives considered**:
 - Separate column name per dialect — breaks ORM layer; confusing schema.
@@ -55,17 +55,14 @@
 ```python
 # app/models/chunk_embedding.py
 try:
-    from pgvector.sqlalchemy import Vector as _Vector
+    from pgvector.sqlalchemy import Vector as _PgVector
     _PGVECTOR_AVAILABLE = True
 except ImportError:
     _PGVECTOR_AVAILABLE = False
 
-def _embedding_column_type(dimensions: int):
-    if _PGVECTOR_AVAILABLE:
-        return _Vector(dimensions)
-    return JSON  # SQLite fallback
+embedding = mapped_column(_PgVector(64) if _PGVECTOR_AVAILABLE else JSON, nullable=False)
 ```
-The `embedding_json` column is renamed to `embedding`. Tests that access `chunk_embedding.embedding_json` must be updated to `.embedding`.
+The `embedding_json` column is renamed to `embedding`. Query behavior, not column naming, is what differs between PostgreSQL and SQLite.
 
 ---
 
@@ -121,11 +118,11 @@ stmt = (
 
 ## Decision 6: SQLite Test Path for Semantic Search
 
-**Decision**: On SQLite (tests), preserve the existing Python cosine loop using the `embedding` column as `JSON`. No separate code path needed — the `_PGVECTOR_AVAILABLE` flag controls the query branch.
+**Decision**: On SQLite (tests), preserve the existing Python cosine loop using the `embedding` attribute and branch purely on SQL dialect.
 
 **Query branching**:
 ```python
-if _PGVECTOR_AVAILABLE and dialect == "postgresql":
+if dialect == "postgresql":
     # SQL ORDER BY embedding <=> ...
 else:
     # Load all rows, Python cosine loop (existing behavior)

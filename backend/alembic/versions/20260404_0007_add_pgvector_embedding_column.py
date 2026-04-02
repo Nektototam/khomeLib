@@ -28,6 +28,27 @@ def upgrade() -> None:
     # Enable pgvector extension (idempotent)
     op.execute("CREATE EXTENSION IF NOT EXISTS vector")
 
+    # Fail fast if legacy rows still contain empty embedding payloads.
+    # PostgreSQL JSON does not support equality operators directly, so we
+    # cast to jsonb for the guard check.
+    op.execute(
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1
+                FROM chunk_embeddings
+                WHERE embedding_json IS NOT NULL
+                  AND embedding_json::jsonb = '[]'::jsonb
+            ) THEN
+                RAISE EXCEPTION
+                    'chunk_embeddings contains empty embedding_json rows; delete them before applying revision 20260404_0007';
+            END IF;
+        END
+        $$;
+        """
+    )
+
     # Add nullable column first to allow data migration
     op.add_column(
         "chunk_embeddings",
@@ -43,7 +64,6 @@ def upgrade() -> None:
         UPDATE chunk_embeddings
         SET embedding = embedding_json::text::vector
         WHERE embedding_json IS NOT NULL
-          AND embedding_json != '[]'::json
         """
     )
 
@@ -87,7 +107,7 @@ def downgrade() -> None:
     op.execute(
         """
         UPDATE chunk_embeddings
-        SET embedding_json = to_json(embedding::text)
+        SET embedding_json = (embedding::text)::json
         """
     )
 

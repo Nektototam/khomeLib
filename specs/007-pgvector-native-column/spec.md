@@ -1,6 +1,6 @@
 # Spec 007 — pgvector Native VECTOR Column
 
-**Status:** Planned  
+**Status:** Completed  
 **Branch:** `007-pgvector-native-column`  
 **Depends on:** Spec 006 (semantic layer MVP)
 
@@ -34,10 +34,11 @@ with an optional HNSW or IVFFlat index for sub-linear retrieval.
 
 | In scope | Out of scope |
 |---|---|
-| Alembic migration: drop `embedding_json`, add `embedding VECTOR(N)` | Switching embedding model or dimensions |
-| Update `ChunkEmbedding` SQLAlchemy model | HNSW/IVFFlat index (deferred to perf tuning) |
+| Alembic migration: drop `embedding_json`, add `embedding VECTOR(64)` | Switching embedding model or dimensions |
+| Update `ChunkEmbedding` SQLAlchemy model | IVFFlat tuning or HNSW parameter tuning |
 | Update `semantic.py` to store/query using pgvector operators | Frontend changes |
-| Keep SQLite fallback (JSON column) for test suite | Re-embedding existing data |
+| Keep SQLite on the Python cosine path for the test suite | Re-embedding existing data |
+| Create initial HNSW cosine index in migration | |
 | Update `embedding_worker.py` save path | |
 
 ---
@@ -51,7 +52,7 @@ try:
     from pgvector.sqlalchemy import Vector as _PgVector
     _PGVECTOR_AVAILABLE = True
 except ImportError:
-    _PGVECTOR_AVAILABLE = False  # SQLite fallback in test suite
+    _PGVECTOR_AVAILABLE = False  # last-resort fallback when pgvector package is absent
 
 # Replace:
 embedding_json: Mapped[list[float]] = mapped_column(JSON, nullable=False, default=list)
@@ -62,8 +63,8 @@ embedding: Mapped[list[float]] = mapped_column(
 ```
 
 > Dimension `64` matches `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` default.  
-> When `pgvector` is not installed (test suite uses SQLite), the column type falls back to `JSON` transparently.  
-> The dimension **must match** `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` (default: 64).
+> When the `pgvector` Python package is unavailable, the column type falls back to `JSON`.  
+> The current revision is pinned to `64`, so `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` must stay `64` unless a follow-up migration updates both schema and model.
 
 ---
 
@@ -74,16 +75,32 @@ File: `alembic/versions/20260404_0007_add_pgvector_embedding_column.py`
 ```sql
 -- upgrade
 CREATE EXTENSION IF NOT EXISTS vector;
-ALTER TABLE chunk_embeddings ADD COLUMN embedding vector(64);
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM chunk_embeddings
+        WHERE embedding_json IS NOT NULL
+          AND embedding_json::jsonb = '[]'::jsonb
+    ) THEN
+        RAISE EXCEPTION 'chunk_embeddings contains empty embedding_json rows; delete them before applying revision 20260404_0007';
+    END IF;
+END
+$$;
+ALTER TABLE chunk_embeddings ADD COLUMN embedding text;
 UPDATE chunk_embeddings
     SET embedding = embedding_json::text::vector
-    WHERE embedding_json IS NOT NULL AND embedding_json != '[]'::json;
+    WHERE embedding_json IS NOT NULL;
+ALTER TABLE chunk_embeddings ALTER COLUMN embedding TYPE vector(64) USING embedding::vector(64);
 ALTER TABLE chunk_embeddings ALTER COLUMN embedding SET NOT NULL;
 ALTER TABLE chunk_embeddings DROP COLUMN embedding_json;
+CREATE INDEX ix_chunk_embeddings_embedding_hnsw
+    ON chunk_embeddings USING hnsw (embedding vector_cosine_ops);
 
 -- downgrade
 ALTER TABLE chunk_embeddings ADD COLUMN embedding_json json NOT NULL DEFAULT '[]'::json;
-UPDATE chunk_embeddings SET embedding_json = to_json(embedding);
+UPDATE chunk_embeddings SET embedding_json = (embedding::text)::json;
+DROP INDEX IF EXISTS ix_chunk_embeddings_embedding_hnsw;
 ALTER TABLE chunk_embeddings DROP COLUMN embedding;
 ```
 
@@ -118,12 +135,11 @@ stmt = (
 
 ## Compatibility
 
-- Tests use SQLite → pgvector is not available.  
-  The `_PGVECTOR_AVAILABLE` flag (import-time check) causes `ChunkEmbedding.embedding` to use `JSON` on SQLite.  
-  `semantic_search` detects the dialect at query time and falls back to the Python cosine loop when not on PostgreSQL.  
+- Tests use SQLite for the default fast suite.  
+    `semantic_search` detects the dialect at query time and falls back to the Python cosine loop when not on PostgreSQL.  
   All 54 existing tests continue to run and pass on SQLite with no mocking or skipping required.
 
-- `KHOMELIB_VECTOR_BACKEND` env var (`pgvector` / `json`) is available in config for future explicit gating.
+- `KHOMELIB_VECTOR_BACKEND` now controls retrieval behavior on PostgreSQL: `pgvector` uses SQL `<=>`, `python` forces the legacy Python cosine loop, and legacy `json` is accepted as a backwards-compatible alias for `python`.
 
 ---
 
@@ -156,13 +172,13 @@ stmt = (
 
 ## Acceptance Criteria
 
-- [ ] Alembic migration applies cleanly on pgvector/pgvector:pg17 Docker image.
-- [ ] `ChunkEmbedding.embedding` is a `VECTOR(64)` column after migration.
-- [ ] Rows with `embedding_json = '[]'` must be deleted before migration; migration aborts on non-empty zero-dim rows.
-- [ ] `semantic.py` uses SQL `<=>` operator for top-k retrieval on PostgreSQL (no Python cosine loop on PG path).
-- [ ] All existing 54 tests pass on SQLite (Python cosine fallback path unaffected).
-- [ ] `uv run pytest` green.
-- [ ] Smoke test: `alembic upgrade head` on a live PG, then `EXPLAIN SELECT ... ORDER BY embedding <=> '...'::vector LIMIT 5` confirms SQL-level ordering.
+- [x] Alembic migration applies cleanly on pgvector/pgvector:pg17 Docker image.
+- [x] `ChunkEmbedding.embedding` is a `VECTOR(64)` column after migration.
+- [x] Rows with `embedding_json = '[]'` must be deleted before migration; migration aborts on non-empty zero-dim rows.
+- [x] `semantic.py` uses SQL `<=>` operator for top-k retrieval on PostgreSQL (no Python cosine loop on PG path).
+- [x] All existing 54 tests pass on SQLite (Python cosine fallback path unaffected).
+- [x] `uv run pytest` green.
+- [x] Smoke test: `alembic upgrade head` on a live PG, then `EXPLAIN SELECT ... ORDER BY embedding <=> '...'::vector LIMIT 5` confirms SQL-level ordering.
 
 ---
 

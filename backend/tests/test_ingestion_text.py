@@ -84,12 +84,13 @@ def test_scan_runner_extracts_fb2_text_and_chunks(
     process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
-    assert "The road to the zone was quiet." in (content_text.full_text or "")
-    assert content_text.extraction_method == "fb2-body"
+    assert content_text.full_text is None  # not stored during ingestion (ADR-0003)
     assert content_text.char_count > 20
+    assert content_text.extraction_method == "fb2-body"
 
     chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
     assert len(chunks) >= 1
+    assert any("The road to the zone was quiet." in c.chunk_text for c in chunks)
     assert chunks[0].embedding_status == "pending"
 
     item = db_session.query(ContentItem).one()
@@ -158,8 +159,13 @@ def test_scan_runner_extracts_epub_text(
     process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
-    assert "Stoic practice starts with attention." in (content_text.full_text or "")
+    assert content_text.full_text is None  # not stored during ingestion (ADR-0003)
+    assert content_text.char_count > 20
     assert content_text.extraction_method == "epub-html"
+
+    chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
+    assert len(chunks) >= 1
+    assert any("Stoic practice starts with attention." in c.chunk_text for c in chunks)
 
 
 def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
@@ -183,11 +189,13 @@ def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
     process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
-    assert "The road to the zone was quiet." in (content_text.full_text or "")
+    assert content_text.full_text is None  # not stored during ingestion (ADR-0003)
+    assert content_text.char_count > 20
     assert content_text.extraction_method == "fb2-body"
 
     chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
     assert len(chunks) >= 1
+    assert any("The road to the zone was quiet." in c.chunk_text for c in chunks)
     assert chunks[0].embedding_status == "pending"
 
     item = db_session.query(ContentItem).one()

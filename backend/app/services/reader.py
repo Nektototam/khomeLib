@@ -1,16 +1,34 @@
 from __future__ import annotations
 
+from sqlalchemy.orm import Session
+
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.text_chunk import TextChunk
 from app.schemas.reader import ReaderContentDto, ReaderDescriptorDto, ReaderLocatorSeedDto
 from app.services import content_items as content_items_service
+from app.services.ingestion import extract_text_on_demand
 
 
-def build_reader_descriptor(item: ContentItem) -> ReaderDescriptorDto:
+def build_reader_descriptor(item: ContentItem, db: Session) -> ReaderDescriptorDto:
     source_file = content_items_service.get_primary_file(item)
     preferred_text = get_preferred_content_text(item, source_file)
+
+    # Lazy-load full_text if not yet cached but the item has indexed text (ADR-0003)
+    if (
+        preferred_text is not None
+        and not (preferred_text.full_text or "").strip()
+        and item.has_text
+        and source_file is not None
+        and source_file.is_available
+    ):
+        extracted = extract_text_on_demand(source_file)
+        if extracted.has_text:
+            preferred_text.full_text = extracted.full_text
+            preferred_text.char_count = len(extracted.full_text or "")
+            db.flush()
+
     has_renderable_text = (
         preferred_text is not None and bool((preferred_text.full_text or "").strip())
     )

@@ -32,6 +32,9 @@ packages = ["app"]
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = [
+    "pg_integration: requires a live PostgreSQL database with pgvector and migrated schema",
+]
 
 [tool.ruff]
 line-length = 100

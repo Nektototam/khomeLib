@@ -68,4 +68,4 @@ def get_reader_descriptor(content_item_id: UUID, db: DbSession = None) -> Reader
     item = content_items_service.get_content_item(db, content_item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content item not found.")
-    return reader_service.build_reader_descriptor(item)
+    return reader_service.build_reader_descriptor(item, db)

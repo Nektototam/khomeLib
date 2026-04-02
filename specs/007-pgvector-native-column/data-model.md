@@ -30,16 +30,32 @@ Changing dimensions requires a new migration + re-backfill.
 ```sql
 -- upgrade
 CREATE EXTENSION IF NOT EXISTS vector;
-ALTER TABLE chunk_embeddings ADD COLUMN embedding vector(64);
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM chunk_embeddings
+        WHERE embedding_json IS NOT NULL
+          AND embedding_json::jsonb = '[]'::jsonb
+    ) THEN
+        RAISE EXCEPTION 'chunk_embeddings contains empty embedding_json rows; delete them before applying revision 20260404_0007';
+    END IF;
+END
+$$;
+ALTER TABLE chunk_embeddings ADD COLUMN embedding text;
 UPDATE chunk_embeddings
     SET embedding = embedding_json::text::vector
-    WHERE embedding_json IS NOT NULL AND embedding_json != '[]'::json;
+    WHERE embedding_json IS NOT NULL;
+ALTER TABLE chunk_embeddings ALTER COLUMN embedding TYPE vector(64) USING embedding::vector(64);
 ALTER TABLE chunk_embeddings ALTER COLUMN embedding SET NOT NULL;
 ALTER TABLE chunk_embeddings DROP COLUMN embedding_json;
+CREATE INDEX ix_chunk_embeddings_embedding_hnsw
+    ON chunk_embeddings USING hnsw (embedding vector_cosine_ops);
 
 -- downgrade
 ALTER TABLE chunk_embeddings ADD COLUMN embedding_json json NOT NULL DEFAULT '[]'::json;
-UPDATE chunk_embeddings SET embedding_json = to_json(embedding::text::json);
+UPDATE chunk_embeddings SET embedding_json = (embedding::text)::json;
+DROP INDEX IF EXISTS ix_chunk_embeddings_embedding_hnsw;
 ALTER TABLE chunk_embeddings DROP COLUMN embedding;
 ```
 
@@ -58,11 +74,11 @@ try:
 except ImportError:
     _PGVECTOR_AVAILABLE = False
 
-def _embedding_type():
-    from app.core.config import get_settings
-    if _PGVECTOR_AVAILABLE:
-        return _PgVector(get_settings().semantic_embedding_dimensions)
-    return JSON  # SQLite fallback in test suite
+embedding: Mapped[list[float]] = mapped_column(
+    _PgVector(64) if _PGVECTOR_AVAILABLE else JSON,
+    nullable=False,
+    default=list,
+)
 ```
 
 **Column rename**: `embedding_json` → `embedding`  
@@ -72,7 +88,7 @@ def _embedding_type():
 
 ## Settings: No Changes
 
-`KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` (default `64`) and `KHOMELIB_VECTOR_BACKEND` (default `"pgvector"`) already exist in `config.py`.
+`KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` (default `64`) and `KHOMELIB_VECTOR_BACKEND` (default `"pgvector"`) already exist in `config.py`. For revision `20260404_0007`, the effective embedding dimension is pinned to `64`; changing it requires a follow-up migration and ORM update. On PostgreSQL, `KHOMELIB_VECTOR_BACKEND=pgvector` enables SQL `<=>` retrieval, while `python` (or legacy alias `json`) forces the Python cosine fallback for diagnostics.
 
 ---
 

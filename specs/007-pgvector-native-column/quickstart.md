@@ -29,8 +29,9 @@ uv run alembic upgrade head
 
 Migration `20260404_0007` runs:
 1. `CREATE EXTENSION IF NOT EXISTS vector`
-2. Renames `embedding_json → embedding` as `VECTOR(64)`
-3. Migrates existing data inline
+2. Aborts early if `chunk_embeddings.embedding_json` still contains empty `[]` payloads
+3. Adds `embedding`, migrates existing data inline, converts it to `VECTOR(64)`
+4. Creates the initial HNSW cosine index
 
 ---
 
@@ -84,13 +85,29 @@ curl -s -X POST http://localhost:8000/api/v1/search/semantic \
 
 ```bash
 psql -c "EXPLAIN SELECT chunk_id FROM chunk_embeddings ORDER BY embedding <=> '[0.1,0.2,...]'::vector LIMIT 5;"
-# With HNSW index: shows "Index Scan using ... on chunk_embeddings"
-# Without index: shows "Seq Scan" — acceptable before indexing step
+# Expected: ORDER BY embedding <=> ... on chunk_embeddings
+# Typical plan on migrated DB: "Index Scan using ix_chunk_embeddings_embedding_hnsw"
 ```
 
 ---
 
-## 7. Lint check
+## 7. Optional automated PostgreSQL smoke test
+
+```bash
+cd backend
+KHOMELIB_RUN_PG_SMOKE_TESTS=1 uv run pytest tests/test_pgvector_integration.py -q
+```
+
+Optional override for a dedicated smoke database:
+
+```bash
+cd backend
+KHOMELIB_RUN_PG_SMOKE_TESTS=1 KHOMELIB_PG_TEST_DATABASE_URL=postgresql+psycopg://khomelib:change-me@localhost:5432/khomelib uv run pytest tests/test_pgvector_integration.py -q
+```
+
+---
+
+## 8. Lint check
 
 ```bash
 cd backend
@@ -108,4 +125,4 @@ cd backend
 uv run alembic downgrade 20260403_0006
 ```
 
-The downgrade re-adds `embedding_json JSON` and reconstructs values from the vector column.
+The downgrade re-adds `embedding_json JSON`, reconstructs values from the vector column, and drops the HNSW index.

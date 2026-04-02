@@ -44,10 +44,10 @@
 | Property | Before (JSON path) | After (pgvector path) |
 |---|---|---|
 | Retrieval | Full table scan → Python cosine loop | SQL `ORDER BY embedding <=> :q LIMIT k*3` |
-| Re-ranking | Python cosine + lexical bonus | Python lexical bonus only (SQL pre-ranks) |
+| Re-ranking | Python cosine + lexical bonus | Python lexical bonus on SQL pre-ranked candidates |
 | Score semantics | `cosine_similarity(a, b) + lexical_bonus` | `(1 - cosine_distance) + lexical_bonus` approx. |
-| SQLite (tests) | Python cosine on `embedding_json` JSON | Python cosine on `embedding` JSON (same logic) |
-| Scale | O(N) per query | O(log N) with HNSW (after future index) |
+| SQLite (tests) | Python cosine on `embedding_json` | Python cosine on `embedding` via the non-PostgreSQL branch |
+| Scale | O(N) per query | O(log N) with the initial HNSW cosine index |
 
 ---
 
@@ -64,7 +64,8 @@ The numeric values of `semantic_score` may shift slightly due to floating point 
 
 | Condition | Behaviour |
 |---|---|
-| `KHOMELIB_VECTOR_BACKEND=json` | Not implemented in v1; raises config warning, uses pgvector path |
+| `KHOMELIB_VECTOR_BACKEND=python` | Forces the Python cosine fallback even on PostgreSQL (useful for diagnostics and ranking comparisons) |
+| `KHOMELIB_VECTOR_BACKEND=json` | Legacy alias for `python`; accepted for backward compatibility and logged as deprecated |
 | pgvector extension missing on PG | `ProgrammingError` at query time → 500 error |
 | SQLite / test env | Falls back to Python cosine loop automatically (via dialect check) |
 | Dimension mismatch | PostgreSQL raises `ERROR: different vector dimensions` → 500 |

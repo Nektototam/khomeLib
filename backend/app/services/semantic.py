@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
-from sqlalchemy import Select, inspect, or_, select
+from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
@@ -27,6 +27,7 @@ from app.schemas.search import (
 logger = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"\w+")
 LOCAL_HASH_FALLBACK_MODEL = "local-hash-v2"
+_LEGACY_VECTOR_BACKEND_WARNING_EMITTED = False
 
 
 @dataclass(slots=True)
@@ -97,6 +98,24 @@ def get_target_model_name() -> str:
     if settings.semantic_embedding_provider == "ollama":
         return f"ollama:{settings.semantic_embedding_model}"
     return settings.semantic_embedding_model
+
+
+def should_use_native_pgvector(db: Session) -> bool:
+    global _LEGACY_VECTOR_BACKEND_WARNING_EMITTED
+
+    settings = get_settings()
+    dialect_name = db.get_bind().dialect.name
+    if dialect_name != "postgresql":
+        return False
+
+    if settings.vector_backend == "json" and not _LEGACY_VECTOR_BACKEND_WARNING_EMITTED:
+        logger.warning(
+            "KHOMELIB_VECTOR_BACKEND=json is deprecated; using Python retrieval fallback. "
+            "Use KHOMELIB_VECTOR_BACKEND=python instead."
+        )
+        _LEGACY_VECTOR_BACKEND_WARNING_EMITTED = True
+
+    return settings.resolved_vector_backend == "pgvector"
 
 
 def build_embedding_text(text_chunk: TextChunk) -> str:
@@ -272,7 +291,7 @@ def get_pending_chunk_ids(db: Session, limit: int) -> list[UUID]:
 def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSearchResponse:
     query_embedding = build_embeddings([payload.query])[0]
 
-    is_pg = inspect(db.get_bind()).dialect.name == "postgresql"
+    use_native_pgvector = should_use_native_pgvector(db)
 
     base_stmt = (
         select(TextChunk, ChunkEmbedding, ContentItem, ContentText.source_file_id)
@@ -287,35 +306,55 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
     )
     base_stmt = apply_content_filters(base_stmt, payload.filters)
 
-    if is_pg:
+    if use_native_pgvector:
         # PostgreSQL: use native cosine distance operator <=> for fast ANN retrieval
         query_vec = query_embedding.vector
-        candidate_stmt = base_stmt.order_by(
-            ChunkEmbedding.embedding.cosine_distance(query_vec)
-        ).limit(payload.limit * 3)
+        cosine_distance = ChunkEmbedding.embedding.cosine_distance(query_vec)
+        candidate_stmt = (
+            base_stmt.add_columns(cosine_distance.label("cosine_distance"))
+            .order_by(cosine_distance)
+            .limit(payload.limit * 3)
+        )
         rows = db.execute(candidate_stmt).all()
     else:
-        # SQLite (test environment): full table scan with Python cosine loop
+        # SQLite and explicit Python backend: full table scan with Python cosine loop
         rows = db.execute(base_stmt).all()
 
     hits: list[RetrievalHit] = []
-    for text_chunk, chunk_embedding, content_item, source_file_id in rows:
-        lexical_bonus = calculate_lexical_bonus(payload.query, content_item, text_chunk)
-        score = (
-            cosine_similarity(query_embedding.vector, chunk_embedding.embedding)
-            + lexical_bonus
-        )
-        if score <= 0:
-            continue
-        hits.append(
-            RetrievalHit(
-                content_item=content_item,
-                text_chunk=text_chunk,
-                source_file_id=source_file_id,
-                semantic_score=score,
-                lexical_bonus=lexical_bonus,
+    if use_native_pgvector:
+        for text_chunk, _chunk_embedding, content_item, source_file_id, cosine_distance in rows:
+            lexical_bonus = calculate_lexical_bonus(payload.query, content_item, text_chunk)
+            semantic_similarity = max(0.0, 1 - float(cosine_distance))
+            score = semantic_similarity + lexical_bonus
+            if score <= 0:
+                continue
+            hits.append(
+                RetrievalHit(
+                    content_item=content_item,
+                    text_chunk=text_chunk,
+                    source_file_id=source_file_id,
+                    semantic_score=score,
+                    lexical_bonus=lexical_bonus,
+                )
             )
-        )
+    else:
+        for text_chunk, chunk_embedding, content_item, source_file_id in rows:
+            lexical_bonus = calculate_lexical_bonus(payload.query, content_item, text_chunk)
+            score = (
+                cosine_similarity(query_embedding.vector, chunk_embedding.embedding)
+                + lexical_bonus
+            )
+            if score <= 0:
+                continue
+            hits.append(
+                RetrievalHit(
+                    content_item=content_item,
+                    text_chunk=text_chunk,
+                    source_file_id=source_file_id,
+                    semantic_score=score,
+                    lexical_bonus=lexical_bonus,
+                )
+            )
 
     hits.sort(key=lambda hit: hit.semantic_score, reverse=True)
     unique_hits: list[RetrievalHit] = []
