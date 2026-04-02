@@ -58,7 +58,18 @@ def create_text_epub(epub_path) -> None:
         archive.writestr("OEBPS/chapter1.xhtml", EPUB_HTML)
 
 
-def test_scan_runner_extracts_fb2_text_and_chunks(client, db_session, tmp_path) -> None:
+def create_fb2_zip(zip_path, member_path: str = "flibusta/roadside-picnic.fb2") -> None:
+    with ZipFile(zip_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr(member_path, FB2_TEXT_SAMPLE)
+
+
+def test_scan_runner_extracts_fb2_text_and_chunks(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
     root_dir = tmp_path / "fb2-texts"
     root_dir.mkdir()
     (root_dir / "roadside-picnic.fb2").write_text(FB2_TEXT_SAMPLE, encoding="utf-8")
@@ -69,6 +80,8 @@ def test_scan_runner_extracts_fb2_text_and_chunks(client, db_session, tmp_path) 
 
     response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
+
+    process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
     assert "The road to the zone was quiet." in (content_text.full_text or "")
@@ -92,7 +105,13 @@ def test_scan_runner_extracts_fb2_text_and_chunks(client, db_session, tmp_path) 
     assert text_event.payload_json["chunk_count"] >= 1
 
 
-def test_content_item_text_status_uses_real_chunks(client, db_session, tmp_path) -> None:
+def test_content_item_text_status_uses_real_chunks(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
     root_dir = tmp_path / "txt-texts"
     root_dir.mkdir()
     (root_dir / "notes.txt").write_text(
@@ -107,6 +126,8 @@ def test_content_item_text_status_uses_real_chunks(client, db_session, tmp_path)
     response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
+    process_single_queued_scan()
+
     item = db_session.query(ContentItem).one()
     status_response = client.get(f"/api/v1/content-items/{item.id}/text-status")
     assert status_response.status_code == 200
@@ -116,7 +137,13 @@ def test_content_item_text_status_uses_real_chunks(client, db_session, tmp_path)
     assert payload["embedding_status"] == "pending"
 
 
-def test_scan_runner_extracts_epub_text(client, db_session, tmp_path) -> None:
+def test_scan_runner_extracts_epub_text(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
     root_dir = tmp_path / "epub-texts"
     root_dir.mkdir()
     create_text_epub(root_dir / "stoic-primer.epub")
@@ -128,6 +155,49 @@ def test_scan_runner_extracts_epub_text(client, db_session, tmp_path) -> None:
     response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
+    process_single_queued_scan()
+
     content_text = db_session.query(ContentText).one()
     assert "Stoic practice starts with attention." in (content_text.full_text or "")
     assert content_text.extraction_method == "epub-html"
+
+
+def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
+    client,
+    db_session,
+    tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
+    root_dir = tmp_path / "zip-texts"
+    root_dir.mkdir()
+    create_fb2_zip(root_dir / "f.fb2-777.zip")
+    storage_root = StorageRoot(name="ZIP Text Root", source_type="nas", root_path=str(root_dir))
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+
+    process_single_queued_scan()
+
+    content_text = db_session.query(ContentText).one()
+    assert "The road to the zone was quiet." in (content_text.full_text or "")
+    assert content_text.extraction_method == "fb2-body"
+
+    chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
+    assert len(chunks) >= 1
+    assert chunks[0].embedding_status == "pending"
+
+    item = db_session.query(ContentItem).one()
+    assert item.has_text is True
+    assert item.ingest_status == "indexed"
+
+    text_event = (
+        db_session.query(IngestEvent)
+        .filter(IngestEvent.event_type == "text_extract")
+        .one()
+    )
+    assert text_event.status == "completed"
+    assert text_event.payload_json["chunk_count"] >= 1

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FictionBook>
+  <description>
+    <title-info>
+      <book-title>Roadside Picnic</book-title>
+      <author>
+        <first-name>Arkady</first-name>
+        <last-name>Strugatsky</last-name>
+      </author>
+      <author>
+        <first-name>Boris</first-name>
+        <last-name>Strugatsky</last-name>
+      </author>
+      <annotation>
+        <p>A quiet but unsettling science fiction classic.</p>
+      </annotation>
+      <lang>en</lang>
+    </title-info>
+  </description>
+  <body>
+    <section>
+      <title><p>Chapter 1</p></title>
+      <p>Harmont was an ordinary town, except for the Zone nearby.</p>
+      <p>Redrick Schuhart knew that every trip into the Zone would change him.</p>
+    </section>
+  </body>
+</FictionBook>

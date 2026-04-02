@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.content_file import ContentFile
@@ -31,11 +31,13 @@ def to_file_dto(model: ContentFile) -> ContentFileDto:
 
 def get_primary_file(model: ContentItem) -> ContentFile | None:
     for content_file in model.content_files:
-        if content_file.is_primary and content_file.is_available:
+        if content_file.is_primary:
             return content_file
     for content_file in model.content_files:
         if content_file.is_available:
             return content_file
+    if model.content_files:
+        return model.content_files[0]
     return None
 
 
@@ -96,16 +98,30 @@ def to_detail_dto(model: ContentItem) -> ContentItemDetailDto:
     )
 
 
-def list_content_items(db: Session) -> list[ContentItem]:
+def list_content_items(db: Session, q: str | None = None) -> list[ContentItem]:
     stmt = (
         select(ContentItem)
         .where(ContentItem.is_deleted.is_(False))
         .options(
             selectinload(ContentItem.content_files),
+            selectinload(ContentItem.content_texts),
             selectinload(ContentItem.text_chunks),
         )
         .order_by(ContentItem.title.asc())
     )
+
+    normalized_query = (q or "").strip()
+    if normalized_query:
+        search_pattern = f"%{normalized_query}%"
+        stmt = stmt.where(
+            or_(
+                ContentItem.title.ilike(search_pattern),
+                ContentItem.summary.ilike(search_pattern),
+                ContentItem.annotation.ilike(search_pattern),
+                ContentItem.description.ilike(search_pattern),
+            )
+        )
+
     return list(db.scalars(stmt))
 
 
@@ -115,6 +131,7 @@ def get_content_item(db: Session, content_item_id: UUID) -> ContentItem | None:
         ContentItem.is_deleted.is_(False),
     ).options(
         selectinload(ContentItem.content_files),
+        selectinload(ContentItem.content_texts),
         selectinload(ContentItem.text_chunks),
     )
     return db.scalar(stmt)

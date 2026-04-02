@@ -1,8 +1,12 @@
+from pathlib import Path
+
 from sqlalchemy.orm import Session
 
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
+from app.models.content_text import ContentText
 from app.models.storage_root import StorageRoot
+from app.models.text_chunk import TextChunk
 
 
 def test_list_content_items_from_db(client, db_session: Session) -> None:
@@ -34,6 +38,61 @@ def test_list_content_items_from_db(client, db_session: Session) -> None:
     assert payload["total"] == 1
     assert payload["items"][0]["title"] == "Пикник на обочине"
     assert payload["items"][0]["has_text"] is True
+
+
+def test_list_content_items_supports_simple_search_and_pagination(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Search Root",
+        source_type="documents",
+        root_path=r"D:\Search",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    db_session.add_all(
+        [
+            ContentItem(
+                storage_root_id=storage_root.id,
+                content_type="document",
+                title="Stoicism Notes",
+                summary="Практики стоицизма",
+                has_text=True,
+            ),
+            ContentItem(
+                storage_root_id=storage_root.id,
+                content_type="document",
+                title="Epicurean Notes",
+                summary="Практики эпикуреизма",
+                has_text=False,
+            ),
+            ContentItem(
+                storage_root_id=storage_root.id,
+                content_type="book",
+                title="Stoic Fiction",
+                summary="Роман с философским оттенком",
+                has_text=True,
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get("/api/v1/content-items", params={"q": "Stoic", "limit": 1, "offset": 0})
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    assert payload["limit"] == 1
+    assert payload["offset"] == 0
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["title"] == "Stoic Fiction"
+
+    second_page = client.get("/api/v1/content-items", params={"q": "Stoic", "limit": 1, "offset": 1})
+    assert second_page.status_code == 200
+    second_payload = second_page.json()
+    assert second_payload["total"] == 2
+    assert len(second_payload["items"]) == 1
+    assert second_payload["items"][0]["title"] == "Stoicism Notes"
 
 
 def test_get_content_item_detail_and_text_status(client, db_session: Session) -> None:
@@ -123,6 +182,32 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
             extract_status="indexed",
         )
     )
+    db_session.flush()
+    content_text = ContentText(
+        content_item_id=item.id,
+        source_file_id=item.content_files[0].id,
+        extraction_method="fb2-body",
+        language="en",
+        full_text="The road to the zone was quiet.",
+        char_count=30,
+        token_estimate=7,
+    )
+    db_session.add(content_text)
+    db_session.flush()
+    db_session.add(
+        TextChunk(
+            content_text_id=content_text.id,
+            content_item_id=item.id,
+            chunk_index=0,
+            section_label="Chapter 1",
+            locator_json={"chunkIndex": 0},
+            chunk_text="The road to the zone was quiet.",
+            char_start=0,
+            char_end=30,
+            token_count=7,
+            embedding_status="pending",
+        )
+    )
     db_session.commit()
     db_session.refresh(item)
 
@@ -134,9 +219,54 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
     response = client.get(f"/api/v1/content-items/{item.id}/read")
     assert response.status_code == 200
     payload = response.json()
-    assert payload["readerType"] == "fb2-html"
-    assert payload["sourceFileId"] is not None
+    assert payload["reader_type"] == "fb2-html"
+    assert payload["reader_status"] == "ready"
+    assert payload["source_file_id"] is not None
+    assert payload["content"]["text"] == "The road to the zone was quiet."
+    assert payload["locator_seeds"][0]["label"] == "Chapter 1"
     assert payload["chapters"] == []
+
+
+def test_download_content_file(client, db_session: Session, tmp_path: Path) -> None:
+    root_dir = tmp_path / "downloads"
+    root_dir.mkdir()
+    file_path = root_dir / "roadside-picnic.fb2"
+    file_path.write_text("Roadside Picnic", encoding="utf-8")
+
+    storage_root = StorageRoot(
+        name="Downloads Root",
+        source_type="local",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Picnic",
+        has_text=True,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+    content_file = ContentFile(
+        content_item_id=item.id,
+        storage_root_id=storage_root.id,
+        relative_path="roadside-picnic.fb2",
+        file_name="roadside-picnic.fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        is_primary=True,
+        is_available=True,
+        extract_status="indexed",
+    )
+    db_session.add(content_file)
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-files/{content_file.id}/download")
+    assert response.status_code == 200
+    assert response.content == b"Roadside Picnic"
+    assert 'attachment; filename="roadside-picnic.fb2"' in response.headers["content-disposition"]
 
 
 def test_missing_content_item_returns_404(client) -> None:

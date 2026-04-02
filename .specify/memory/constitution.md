@@ -1,50 +1,42 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# khomeLib Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Local-First and Privacy-First
+`khomeLib` exists to serve a private local library. Core features MUST work in a local deployment over NAS and other attached storage roots without requiring cloud services. External services are optional accelerators, not mandatory dependencies. AI capabilities MUST prefer explainable answers with source attribution over opaque convenience.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. Vertical Slices over Layer-Only Work
+Major work MUST be specified and delivered as user-visible or operator-visible vertical slices. A slice should connect contracts, storage, backend behavior, and UI or operational visibility where appropriate. Pure backend-first expansion is acceptable only for small internal refactors or enabling work that is clearly tied to an approved feature spec.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. Persisted Ingestion Truth
+Catalog, ingestion, and AI features MUST build on persisted artifacts rather than ad hoc request-time reconstruction whenever durability matters. `storage_roots`, `content_items`, `content_files`, `content_texts`, `text_chunks`, `scan_jobs`, and `ingest_events` are the operational source of truth. User-facing and admin-facing capabilities MUST be able to explain what was discovered, extracted, skipped, or failed.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. Contract-Driven, Test-Backed Delivery
+Every meaningful change MUST preserve or improve explicit contracts: API payloads, persisted states, and workflow expectations. Backend changes MUST include automated verification where practical, with API and integration coverage preferred for contract-bearing behavior. Frontend and reader slices MUST include at least a smoke path that proves the primary user journey end to end.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. Simplicity, Observability, and Evolutionary Design
+Start with the smallest implementation that satisfies the current slice, but design it so it can evolve into worker execution, richer reader preparation, OPDS, and semantic retrieval without breaking public contracts unnecessarily. New subsystems MUST earn their complexity. Operational flows SHOULD emit observable states and events before they become asynchronous or distributed.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## Technical Constraints
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+- Backend baseline: Python `3.13`, FastAPI, SQLAlchemy 2, Alembic, `uv`.
+- Primary persistent store: PostgreSQL in development/production, SQLite allowed for tests.
+- Frontend target: Next.js web application.
+- Background execution target: dedicated `worker/` service with Redis-backed orchestration.
+- Local AI target: Ollama or equivalent local runtime; AI features must degrade gracefully when unavailable.
+- Storage model MUST support multiple `storage_roots` of different source types (`nas`, `local`, `external`, `documents`).
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+## Development Workflow and Quality Gates
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+- All major work starts from a Spec Kit feature folder under `specs/[###-feature-name]/`.
+- The canonical workflow is: `/speckit.constitution` → `/speckit.specify` → optional `/speckit.clarify` → `/speckit.plan` → optional `/speckit.checklist` or `/speckit.analyze` → `/speckit.tasks` → implementation.
+- Specs MUST define independently testable user stories, explicit functional requirements, edge cases, and measurable success criteria.
+- Backend slices are not complete until relevant tests pass and lint is clean.
+- UI-oriented slices are not complete until the main user journey can be manually exercised against the local backend.
+- Changes that intentionally violate this constitution MUST be called out in the plan under Complexity Tracking with a concrete justification.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+This constitution supersedes older repository notes about ad hoc SDD structure. Repository guidance, plans, and tasks MUST align with it. Amendments require updating this file, reflecting the change in active or future specs where needed, and documenting why the previous rule is no longer sufficient.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-04-01 | **Last Amended**: 2026-04-01

@@ -5,7 +5,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.db import get_db
-from app.schemas.admin import IngestEventDto, ScanEnqueueResponse, ScanJobDto, ScanRequest
+from app.schemas.admin import (
+    EmbeddingBackfillRequest,
+    EmbeddingBackfillResponse,
+    IngestEventDto,
+    ScanEnqueueResponse,
+    ScanJobDto,
+    ScanRequest,
+)
 from app.schemas.common import PaginatedResponse
 from app.services import admin as admin_service
 
@@ -22,7 +29,30 @@ def start_scan(payload: ScanRequest, db: DbSession = None) -> ScanEnqueueRespons
             status_code=status.HTTP_404_NOT_FOUND,
             detail="One or more storage roots were not found.",
         ) from exc
+    except admin_service.ScanQueueUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Scan queue is unavailable.",
+        ) from exc
     return ScanEnqueueResponse(job_id=job.id, status=job.status)
+
+
+@router.post(
+    "/embeddings/backfill",
+    response_model=EmbeddingBackfillResponse,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def backfill_embeddings(
+    payload: EmbeddingBackfillRequest,
+    db: DbSession = None,
+) -> EmbeddingBackfillResponse:
+    try:
+        return admin_service.enqueue_pending_embeddings(db, payload.limit)
+    except admin_service.EmbeddingQueueUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Embedding queue is unavailable.",
+        ) from exc
 
 
 @router.get("/scan-jobs", response_model=PaginatedResponse[ScanJobDto])

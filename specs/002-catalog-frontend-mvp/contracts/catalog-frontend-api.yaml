@@ -1,0 +1,252 @@
+openapi: 3.1.0
+info:
+  title: Catalog Frontend MVP Contract
+  version: 0.1.0
+paths:
+  /api/v1/content-items:
+    get:
+      summary: List catalog items for MVP frontend
+      parameters:
+        - in: query
+          name: q
+          schema:
+            type: string
+          required: false
+          description: Simple text search across title and summary-like fields.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            default: 20
+        - in: query
+          name: offset
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Paginated catalog response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedContentItems'
+  /api/v1/content-items/{contentItemId}:
+    get:
+      summary: Get catalog detail page payload
+      parameters:
+        - in: path
+          name: contentItemId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Detail payload for a catalog item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemDetail'
+        '404':
+          description: Item not found
+  /api/v1/content-items/{contentItemId}/files:
+    get:
+      summary: Get downloadable file metadata for a content item
+      parameters:
+        - in: path
+          name: contentItemId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: File list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContentFile'
+        '404':
+          description: Item not found
+  /api/v1/content-items/{contentItemId}/text-status:
+    get:
+      summary: Get text readiness information for a content item
+      parameters:
+        - in: path
+          name: contentItemId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Text status payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TextStatus'
+        '404':
+          description: Item not found
+  /api/v1/content-files/{contentFileId}/download:
+    get:
+      summary: Download a file referenced on the detail page
+      parameters:
+        - in: path
+          name: contentFileId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Binary file response
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: File not found or unavailable
+components:
+  schemas:
+    PaginatedContentItems:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentItemCard'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+    ContentItemCard:
+      type: object
+      required: [id, content_type, title, has_text, has_cover, metadata_quality]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [book, document]
+        title:
+          type: string
+        language:
+          type: string
+          nullable: true
+        publication_year:
+          type: integer
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        has_text:
+          type: boolean
+        has_cover:
+          type: boolean
+        metadata_quality:
+          type: string
+        primary_file:
+          $ref: '#/components/schemas/PrimaryFile'
+        cover_url:
+          type: string
+          nullable: true
+    PrimaryFile:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        media_format:
+          type: string
+        storage_root_id:
+          type: string
+          format: uuid
+    ContentItemDetail:
+      type: object
+      required: [id, content_type, title, metadata_quality, contributors, genres, tags, files]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [book, document]
+        title:
+          type: string
+        summary:
+          type: string
+          nullable: true
+        annotation:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        metadata_quality:
+          type: string
+        contributors:
+          type: array
+          items:
+            type: object
+        genres:
+          type: array
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        book_details:
+          nullable: true
+        document_details:
+          nullable: true
+        files:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentFile'
+    ContentFile:
+      type: object
+      required: [id, storage_root_id, file_name, is_primary, is_available]
+      properties:
+        id:
+          type: string
+          format: uuid
+        storage_root_id:
+          type: string
+          format: uuid
+        file_name:
+          type: string
+        media_format:
+          type: string
+          nullable: true
+        mime_type:
+          type: string
+          nullable: true
+        is_primary:
+          type: boolean
+        is_available:
+          type: boolean
+    TextStatus:
+      type: object
+      required: [content_item_id, has_text, chunk_count, embedding_status]
+      properties:
+        content_item_id:
+          type: string
+          format: uuid
+        has_text:
+          type: boolean
+        chunk_count:
+          type: integer
+        embedding_status:
+          type: string
+          enum: [not-indexed, pending, ready, error, partial]

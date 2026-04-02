@@ -299,19 +299,18 @@ PK:
 
 ### `chunk_embeddings`
 
-Используется только если embeddings хранятся в PostgreSQL.
+В текущем MVP хранит persisted embedding payload, связанный с `text_chunks`.
 
 Поля:
 - `chunk_id` UUID PK FK -> `text_chunks.id`
 - `model_name` text not null
-- `embedding` vector null
+- `embedding_json` json/jsonb not null
 - `created_at` timestamptz not null
+- `updated_at` timestamptz not null
 
-Если будет выбран внешний vector store, в таблице можно хранить только:
-- `chunk_id`
-- `model_name`
-- `external_point_id`
-- `created_at`
+Замечание:
+- локальный MVP использует deterministic embedding representation, совместимую с SQLite-тестами и простым PostgreSQL storage;
+- позже таблица может быть адаптирована под `pgvector` или внешний vector store без смены связи `chunk_id -> vector artifact`.
 
 ## Reader и пользовательские данные
 
