@@ -10,7 +10,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, inspect, or_, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
@@ -175,7 +175,7 @@ def build_embeddings(texts: list[str]) -> list[EmbeddingArtifact]:
 
 
 def cosine_similarity(left: list[float], right: list[float]) -> float:
-    if not left or not right:
+    if not left or len(right) == 0:
         return 0.0
     return float(sum(a * b for a, b in zip(left, right, strict=False)))
 
@@ -238,12 +238,12 @@ def build_embeddings_for_chunks(db: Session, chunk_ids: list[UUID]) -> int:
                 ChunkEmbedding(
                     chunk_id=chunk.id,
                     model_name=embedding_artifact.model_name,
-                    embedding_json=embedding_artifact.vector,
+                    embedding=embedding_artifact.vector,
                 )
             )
         else:
             existing.model_name = embedding_artifact.model_name
-            existing.embedding_json = embedding_artifact.vector
+            existing.embedding = embedding_artifact.vector
         chunk.embedding_status = "ready"
         built += 1
 
@@ -271,7 +271,10 @@ def get_pending_chunk_ids(db: Session, limit: int) -> list[UUID]:
 
 def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSearchResponse:
     query_embedding = build_embeddings([payload.query])[0]
-    candidate_stmt = (
+
+    is_pg = inspect(db.get_bind()).dialect.name == "postgresql"
+
+    base_stmt = (
         select(TextChunk, ChunkEmbedding, ContentItem, ContentText.source_file_id)
         .join(ChunkEmbedding, ChunkEmbedding.chunk_id == TextChunk.id)
         .join(ContentItem, ContentItem.id == TextChunk.content_item_id)
@@ -282,14 +285,24 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
             ChunkEmbedding.model_name == query_embedding.model_name,
         )
     )
-    candidate_stmt = apply_content_filters(candidate_stmt, payload.filters)
+    base_stmt = apply_content_filters(base_stmt, payload.filters)
 
-    rows = db.execute(candidate_stmt).all()
+    if is_pg:
+        # PostgreSQL: use native cosine distance operator <=> for fast ANN retrieval
+        query_vec = query_embedding.vector
+        candidate_stmt = base_stmt.order_by(
+            ChunkEmbedding.embedding.cosine_distance(query_vec)
+        ).limit(payload.limit * 3)
+        rows = db.execute(candidate_stmt).all()
+    else:
+        # SQLite (test environment): full table scan with Python cosine loop
+        rows = db.execute(base_stmt).all()
+
     hits: list[RetrievalHit] = []
     for text_chunk, chunk_embedding, content_item, source_file_id in rows:
         lexical_bonus = calculate_lexical_bonus(payload.query, content_item, text_chunk)
         score = (
-            cosine_similarity(query_embedding.vector, chunk_embedding.embedding_json)
+            cosine_similarity(query_embedding.vector, chunk_embedding.embedding)
             + lexical_bonus
         )
         if score <= 0:
