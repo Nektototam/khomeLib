@@ -501,7 +501,7 @@ def upsert_content_text_and_chunks(
             source_file_id=content_file.id,
             extraction_method=extracted_text.extraction_method,
             language=extracted_text.language or content_item.language,
-            full_text=full_text,
+            full_text=None,  # not persisted; lazy-loaded by reader on first open (ADR-0003)
             char_count=len(full_text),
             token_estimate=token_estimate,
         )
@@ -511,7 +511,7 @@ def upsert_content_text_and_chunks(
         content_text = existing_text
         content_text.extraction_method = extracted_text.extraction_method
         content_text.language = extracted_text.language or content_item.language
-        content_text.full_text = full_text
+        # full_text is not overwritten: preserve any cached value from a previous reader open
         content_text.char_count = len(full_text)
         content_text.token_estimate = token_estimate
         db.execute(delete(TextChunk).where(TextChunk.content_text_id == content_text.id))
@@ -762,6 +762,37 @@ def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
         language=None,
         chunks=chunk_text(normalized),
     )
+
+
+def extract_text_on_demand(content_file: ContentFile) -> ExtractedText:
+    """Extract full text from a content file on demand.
+
+    Used by the reader service to lazily populate content_texts.full_text
+    for books that were ingested without storing the full text (ADR-0003).
+    Returns an empty ExtractedText when the file is unavailable or unsupported.
+    """
+    if not content_file.absolute_path_cache:
+        return ExtractedText()
+    source_path = Path(content_file.absolute_path_cache)
+    if not source_path.exists():
+        return ExtractedText()
+    extension = (content_file.extension or "").lower()
+    discovered = DiscoveredFile(
+        source_path=source_path,
+        relative_path=content_file.relative_path,
+        file_name=content_file.file_name,
+        suffix=extension,
+        stem=source_path.stem,
+    )
+    if extension == ".fb2":
+        return extract_fb2_text(discovered)
+    if extension == ".epub":
+        return extract_epub_text(discovered)
+    if extension == ".pdf":
+        return extract_pdf_text(discovered, None)  # type: ignore[arg-type]
+    if extension == ".txt":
+        return extract_txt_text(discovered, None)  # type: ignore[arg-type]
+    return ExtractedText()
 
 
 def normalize_text(value: str) -> str:

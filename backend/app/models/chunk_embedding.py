@@ -9,6 +9,13 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 
+try:
+    from pgvector.sqlalchemy import Vector as _PgVector
+
+    _PGVECTOR_AVAILABLE = True
+except ImportError:  # pragma: no cover — only on SQLite test runs
+    _PGVECTOR_AVAILABLE = False
+
 if TYPE_CHECKING:
     from app.models.text_chunk import TextChunk
 
@@ -22,7 +29,11 @@ class ChunkEmbedding(Base):
         primary_key=True,
     )
     model_name: Mapped[str] = mapped_column(Text, nullable=False)
-    embedding_json: Mapped[list[float]] = mapped_column(JSON, nullable=False, default=list)
+    embedding: Mapped[list[float]] = mapped_column(
+        _PgVector(64) if _PGVECTOR_AVAILABLE else JSON,
+        nullable=False,
+        default=list,
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

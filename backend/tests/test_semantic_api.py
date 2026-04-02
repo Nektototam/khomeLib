@@ -164,7 +164,7 @@ def test_embedding_backfill_refreshes_stale_embeddings_for_new_model(
         ChunkEmbedding(
             chunk_id=chunk.id,
             model_name="local-hash-v1",
-            embedding_json=[0.1, 0.2, 0.3],
+            embedding=[0.1] + [0.0] * 63,
         )
     )
     chunk.embedding_status = "ready"
@@ -193,7 +193,7 @@ def test_embedding_builder_uses_ollama_provider_when_configured(
     monkeypatch.setattr(
         semantic,
         "_embed_with_ollama",
-        lambda texts: [[0.2182178902359924, 0.4364357804719848, 0.8728715609439696] for _ in texts],
+        lambda texts: [[0.2182178902359924] + [0.0] * 63 for _ in texts],
     )
     get_settings.cache_clear()
 
@@ -207,11 +207,8 @@ def test_embedding_builder_uses_ollama_provider_when_configured(
         embedding = db_session.get(ChunkEmbedding, chunk.id)
         assert embedding is not None
         assert embedding.model_name == "ollama:nomic-embed-text"
-        assert embedding.embedding_json == [
-            0.2182178902359924,
-            0.4364357804719848,
-            0.8728715609439696,
-        ]
+        assert abs(list(embedding.embedding)[0] - 0.2182178902359924) < 1e-5
+        assert list(embedding.embedding)[1:] == [0.0] * 63
     finally:
         get_settings.cache_clear()
 
