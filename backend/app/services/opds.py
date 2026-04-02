@@ -6,7 +6,7 @@ from uuid import UUID
 from xml.etree.ElementTree import Element, SubElement, tostring
 
 from fastapi import Request
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models.content_item import ContentItem
@@ -39,17 +39,12 @@ def search_items(db: Session, query: str, limit: int = 20) -> list[ContentItem]:
     if not normalized_query:
         return []
 
-    search_pattern = f"%{normalized_query}%"
+    where_clause = content_items_service._build_text_search_clause(db, normalized_query)
     stmt = (
         select(ContentItem)
         .where(
             ContentItem.is_deleted.is_(False),
-            or_(
-                ContentItem.title.ilike(search_pattern),
-                ContentItem.summary.ilike(search_pattern),
-                ContentItem.annotation.ilike(search_pattern),
-                ContentItem.description.ilike(search_pattern),
-            ),
+            where_clause,
         )
         .options(selectinload(ContentItem.content_files))
         .order_by(ContentItem.title.asc())

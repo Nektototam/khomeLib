@@ -22,6 +22,12 @@ def process_scan_payload(db: Session, payload: ScanQueuePayload) -> ScanJob:
     if scan_job.status == "completed":
         return scan_job
 
+    # Record the moment the worker actually begins processing this job.
+    # started_at defaults to job creation time; we override it here so that
+    # the field accurately reflects when work started, not when it was queued.
+    scan_job.started_at = datetime.now(UTC)
+    db.commit()
+
     request = ScanRequest(
         storage_root_ids=payload.storage_root_ids,
         mode=payload.mode,

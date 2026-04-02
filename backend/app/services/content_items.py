@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.sql.elements import ClauseElement
 
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
@@ -98,31 +99,67 @@ def to_detail_dto(model: ContentItem) -> ContentItemDetailDto:
     )
 
 
-def list_content_items(db: Session, q: str | None = None) -> list[ContentItem]:
-    stmt = (
-        select(ContentItem)
-        .where(ContentItem.is_deleted.is_(False))
-        .options(
-            selectinload(ContentItem.content_files),
-            selectinload(ContentItem.content_texts),
-            selectinload(ContentItem.text_chunks),
+def _build_text_search_clause(db: Session, q: str) -> ClauseElement:
+    """Return a WHERE clause for text search.
+
+    Uses PostgreSQL full-text search (tsvector/tsquery) when connected to PostgreSQL,
+    and falls back to case-insensitive LIKE for other dialects (e.g. SQLite in tests).
+    """
+    try:
+        is_pg = db.get_bind().dialect.name == "postgresql"
+    except Exception:
+        is_pg = False
+
+    if is_pg:
+        search_text = func.concat_ws(
+            " ",
+            func.coalesce(ContentItem.title, ""),
+            func.coalesce(ContentItem.summary, ""),
+            func.coalesce(ContentItem.annotation, ""),
+            func.coalesce(ContentItem.description, ""),
         )
-        .order_by(ContentItem.title.asc())
+        return func.to_tsvector("simple", search_text).op("@@")(
+            func.plainto_tsquery("simple", q)
+        )
+
+    pattern = f"%{q}%"
+    return or_(
+        ContentItem.title.ilike(pattern),
+        ContentItem.summary.ilike(pattern),
+        ContentItem.annotation.ilike(pattern),
+        ContentItem.description.ilike(pattern),
     )
+
+
+def list_content_items(
+    db: Session,
+    q: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[ContentItem], int]:
+    """Return a paginated page of content items and the total matching count.
+
+    Pagination is performed at the database level (SQL LIMIT/OFFSET + COUNT).
+    """
+    filters = [ContentItem.is_deleted.is_(False)]
 
     normalized_query = (q or "").strip()
     if normalized_query:
-        search_pattern = f"%{normalized_query}%"
-        stmt = stmt.where(
-            or_(
-                ContentItem.title.ilike(search_pattern),
-                ContentItem.summary.ilike(search_pattern),
-                ContentItem.annotation.ilike(search_pattern),
-                ContentItem.description.ilike(search_pattern),
-            )
-        )
+        filters.append(_build_text_search_clause(db, normalized_query))
 
-    return list(db.scalars(stmt))
+    count_stmt = select(func.count()).select_from(ContentItem).where(*filters)
+    total: int = db.scalar(count_stmt) or 0
+
+    data_stmt = (
+        select(ContentItem)
+        .where(*filters)
+        .options(selectinload(ContentItem.content_files))
+        .order_by(ContentItem.title.asc())
+        .limit(limit)
+        .offset(offset)
+    )
+    items = list(db.scalars(data_stmt))
+    return items, total
 
 
 def get_content_item(db: Session, content_item_id: UUID) -> ContentItem | None:

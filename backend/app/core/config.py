@@ -9,7 +9,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = Field(default="khomeLib API", alias="KHOMELIB_APP_NAME")
     env: str = Field(default="development", alias="KHOMELIB_ENV")
-    debug: bool = Field(default=True, alias="KHOMELIB_DEBUG")
+    debug: bool = Field(default=False, alias="KHOMELIB_DEBUG")
     api_prefix: str = Field(default="/api/v1", alias="KHOMELIB_API_PREFIX")
     database_url: str = Field(
         default="postgresql+psycopg://khomelib:change-me@localhost:5432/khomelib",
@@ -29,6 +29,8 @@ class Settings(BaseSettings):
         alias="KHOMELIB_WORKER_POLL_TIMEOUT_SECONDS",
         ge=1,
     )
+    # "local-hash": lexical CRC32-based hashing (fast, no GPU required, not true semantic).
+    # "ollama": true semantic embeddings via Ollama (requires running Ollama service).
     semantic_embedding_provider: Literal["local-hash", "ollama"] = Field(
         default="local-hash",
         alias="KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER",
@@ -51,6 +53,9 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         default="http://localhost:11434", alias="KHOMELIB_OLLAMA_BASE_URL"
     )
+    # Admin HTTP Basic Auth. Set KHOMELIB_ADMIN_PASSWORD to enable; empty string disables auth.
+    admin_username: str = Field(default="admin", alias="KHOMELIB_ADMIN_USERNAME")
+    admin_password: str = Field(default="", alias="KHOMELIB_ADMIN_PASSWORD")
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[3] / ".env",

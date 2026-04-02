@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.auth import verify_admin_credentials
 from app.db import get_db
 from app.schemas.admin import (
     EmbeddingBackfillRequest,
@@ -16,7 +17,7 @@ from app.schemas.admin import (
 from app.schemas.common import PaginatedResponse
 from app.services import admin as admin_service
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(verify_admin_credentials)])
 DbSession = Annotated[Session, Depends(get_db)]
 
 

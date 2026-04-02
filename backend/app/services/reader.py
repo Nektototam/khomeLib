@@ -11,7 +11,9 @@ from app.services import content_items as content_items_service
 def build_reader_descriptor(item: ContentItem) -> ReaderDescriptorDto:
     source_file = content_items_service.get_primary_file(item)
     preferred_text = get_preferred_content_text(item, source_file)
-    has_renderable_text = preferred_text is not None and bool((preferred_text.full_text or "").strip())
+    has_renderable_text = (
+        preferred_text is not None and bool((preferred_text.full_text or "").strip())
+    )
 
     reader_type = determine_reader_type(source_file, has_renderable_text)
     reader_status = determine_reader_status(reader_type, has_renderable_text, source_file)
@@ -51,7 +53,9 @@ def get_preferred_content_text(
 
     if source_file is not None:
         for content_text in item.content_texts:
-            if content_text.source_file_id == source_file.id and (content_text.full_text or "").strip():
+            if content_text.source_file_id == source_file.id and (
+                content_text.full_text or ""
+            ).strip():
                 return content_text
 
     for content_text in item.content_texts:
@@ -136,14 +140,20 @@ def build_status_message(
         return "Используется базовое текстовое представление из persisted text layer."
 
     if reader_status == "pending":
-        return "Persisted text layer для этого материала ещё не готов. Попробуйте открыть reader позже."
+        return (
+            "Persisted text layer для этого материала ещё не готов."
+            " Попробуйте открыть reader позже."
+        )
 
     if source_file is None:
         return "Для этого материала нет доступного reader-capable источника."
 
     source_format = (source_file.media_format or "").casefold()
     if source_format == "pdf":
-        return "PDF browser reader пока не входит в MVP; станет доступен text fallback после подготовки подходящего текстового слоя."
+        return (
+            "PDF browser reader пока не входит в MVP;"
+            " станет доступен text fallback после подготовки подходящего текстового слоя."
+        )
 
     if reader_status == "unavailable":
         return "Reader для этого материала пока недоступен в MVP."

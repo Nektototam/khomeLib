@@ -13,7 +13,8 @@ from app.schemas.content_items import (
     TextStatusDto,
 )
 from app.schemas.reader import ReaderDescriptorDto
-from app.services import content_items as content_items_service, reader as reader_service
+from app.services import content_items as content_items_service
+from app.services import reader as reader_service
 
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
@@ -26,13 +27,10 @@ def get_content_items(
     offset: int = 0,
     db: DbSession = None,
 ) -> PaginatedResponse[ContentItemCardDto]:
-    items = [
-        content_items_service.to_card_dto(item)
-        for item in content_items_service.list_content_items(db, q=q)
-    ]
+    items, total = content_items_service.list_content_items(db, q=q, limit=limit, offset=offset)
     return PaginatedResponse[ContentItemCardDto](
-        items=items[offset : offset + limit],
-        total=len(items),
+        items=[content_items_service.to_card_dto(item) for item in items],
+        total=total,
         limit=limit,
         offset=offset,
     )
