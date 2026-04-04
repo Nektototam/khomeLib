@@ -1,6 +1,4 @@
-import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
-import { NoticeBanner } from '@/components/admin/notice-banner';
-import { ScanJobDetail } from '@/components/admin/scan-job-detail';
+import { LiveScanJobDetail } from '@/components/admin/live-scan-job-detail';
 import { ErrorState } from '@/components/ui/error-state';
 import { getScanJob, listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
@@ -23,37 +21,27 @@ export default async function AdminScanJobDetailPage({
     searchParams ?? Promise.resolve<Record<string, string | string[] | undefined>>({}),
   ]);
   const queued = getSingleValue(resolvedSearchParams.queued);
+  const resumed = getSingleValue(resolvedSearchParams.resumed);
+  const pauseRequested = getSingleValue(resolvedSearchParams.pause_requested);
+  const cancelRequested = getSingleValue(resolvedSearchParams.cancel_requested);
+  const error = getSingleValue(resolvedSearchParams.error);
 
   try {
     const [job, storageRootsResponse] = await Promise.all([
       getScanJob(id),
       listStorageRoots(),
     ]);
-    const storageRoot = storageRootsResponse.items.find((item) => item.id === job.storage_root_id) ?? null;
 
     return (
-      <div className="stack">
-        <AutoRefreshControl
-          defaultEnabled={job.status === 'queued' || job.status === 'running'}
-          intervalSeconds={6}
-          label="Live scan job"
-        />
-        {queued ? (
-          <NoticeBanner
-            tone="success"
-            title="Scan job поставлен в очередь"
-            description="Worker подхватит задачу и обновит статистику после начала обработки."
-          />
-        ) : null}
-        {job.status === 'queued' || job.status === 'running' ? (
-          <NoticeBanner
-            tone="info"
-            title="Job ещё выполняется"
-            description="Страница настроена на автообновление, чтобы статус и статистика подтягивались без ручного refresh."
-          />
-        ) : null}
-        <ScanJobDetail job={job} storageRoot={storageRoot} />
-      </div>
+      <LiveScanJobDetail
+        initialJob={job}
+        storageRoots={storageRootsResponse.items}
+        queued={queued}
+        resumed={resumed}
+        pauseRequested={pauseRequested}
+        cancelRequested={cancelRequested}
+        error={error}
+      />
     );
   } catch (error) {
     const message = error instanceof ApiError

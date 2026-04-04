@@ -64,7 +64,7 @@ describe('content item detail smoke flow', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
-    expect(screen.getByText('Тихая и тревожная классика научной фантастики.')).toBeInTheDocument();
+    expect(screen.getAllByText('Тихая и тревожная классика научной фантастики.').length).toBeGreaterThan(0);
     expect(screen.getByText('Путешествия в Зону меняют человека.')).toBeInTheDocument();
     expect(screen.getByText('roadside-picnic.fb2')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Скачать' })).toHaveAttribute(

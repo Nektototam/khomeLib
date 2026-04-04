@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   buildCatalogHref,
   getPageNumber,
@@ -34,25 +36,25 @@ export function CatalogPagination({
       <div className="search-form">
         {hasPreviousPage ? (
           <Link
-            className="link-button secondary"
-            href={buildCatalogHref(currentParams, { offset: previousOffset })}
+            className={buttonVariants({ variant: 'secondary' })}
+            href={buildCatalogHref(currentParams, { offset: previousOffset, selected: null })}
           >
             Назад
           </Link>
         ) : (
-          <span className="link-button secondary" aria-disabled="true">
+          <span className={cn(buttonVariants({ variant: 'secondary' }), 'pointer-events-none opacity-50')} aria-disabled="true">
             Назад
           </span>
         )}
         {hasNextPage ? (
           <Link
-            className="link-button secondary"
-            href={buildCatalogHref(currentParams, { offset: nextOffset })}
+            className={buttonVariants({ variant: 'secondary' })}
+            href={buildCatalogHref(currentParams, { offset: nextOffset, selected: null })}
           >
             Дальше
           </Link>
         ) : (
-          <span className="link-button secondary" aria-disabled="true">
+          <span className={cn(buttonVariants({ variant: 'secondary' }), 'pointer-events-none opacity-50')} aria-disabled="true">
             Дальше
           </span>
         )}

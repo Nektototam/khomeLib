@@ -1,5 +1,7 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+
 type ErrorStateProps = {
   title: string;
   description: string;
@@ -14,14 +16,14 @@ export function ErrorState({
   onAction,
 }: ErrorStateProps) {
   return (
-    <section className="panel panel-content stack">
+    <section className="panel panel-content stack state-card state-card-error">
       <span className="kicker">error</span>
-      <h2>{title}</h2>
-      <p className="muted">{description}</p>
+      <h2 className="state-title">{title}</h2>
+      <p className="muted state-description">{description}</p>
       {actionLabel && onAction ? (
-        <button type="button" className="button secondary" onClick={onAction}>
+        <Button type="button" variant="secondary" onClick={onAction}>
           {actionLabel}
-        </button>
+        </Button>
       ) : null}
     </section>
   );

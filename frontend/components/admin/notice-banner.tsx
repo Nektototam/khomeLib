@@ -1,3 +1,6 @@
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
+
 type NoticeBannerProps = {
   tone?: 'success' | 'error' | 'info';
   title: string;
@@ -9,12 +12,16 @@ export function NoticeBanner({
   title,
   description,
 }: NoticeBannerProps) {
+  const toneVariant = tone === 'error' ? 'destructive' : tone;
+  const Icon = tone === 'success' ? CheckCircle2 : tone === 'error' ? AlertCircle : Info;
+
   return (
-    <section className={`panel panel-content notice-banner ${tone}`}>
-      <div className="stack">
-        <strong>{title}</strong>
-        {description ? <span className="muted">{description}</span> : null}
+    <Alert className="notice-banner flex items-start gap-3 panel panel-content" variant={toneVariant}>
+      <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+      <div className="grid gap-1.5">
+        <AlertTitle>{title}</AlertTitle>
+        {description ? <AlertDescription className="muted">{description}</AlertDescription> : null}
       </div>
-    </section>
+    </Alert>
   );
 }

@@ -1,5 +1,8 @@
+import Link from 'next/link';
+
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { StorageRootsTable } from '@/components/admin/storage-roots-table';
+import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
@@ -25,23 +28,59 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
 
   try {
     const response = await listStorageRoots();
+    const enabledRoots = response.items.filter((item) => item.is_enabled).length;
+    const disabledRoots = response.total - enabledRoots;
+    const watchRoots = response.items.filter((item) => item.scan_mode === 'watch').length;
 
     return (
-      <div className="stack">
-        <section className="panel panel-content stack">
+      <div className="stack admin-page-shell">
+        <section className="panel panel-content stack admin-hero">
           <div className="admin-section-header">
-            <div className="stack compact-gap">
-              <span className="kicker">bulk actions</span>
-              <h2 className="card-title">Массовые действия по источникам</h2>
+            <div className="stack admin-hero-copy">
+              <span className="kicker">storage roots</span>
+              <h1 className="detail-title">Источники и точки сканирования</h1>
+              <p className="card-summary admin-page-summary">
+                Управляйте подключёнными библиотечными источниками, проверяйте их режимы и быстро запускайте новый scan без блуждания по служебным страницам.
+              </p>
+              <div className="meta-list admin-context-list">
+                <span>всего источников {response.total}</span>
+                <span>enabled {enabledRoots}</span>
+                <span>disabled {disabledRoots}</span>
+                <span>watch mode {watchRoots}</span>
+              </div>
             </div>
-            <div className="admin-actions-group">
+            <div className="admin-actions-group admin-hero-actions">
               <form action={startAllEnabledScanAction}>
                 <input type="hidden" name="mode" value="incremental" />
                 <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                <button type="submit" className="button secondary">Scan все enabled</button>
+                <Button type="submit">Scan все enabled</Button>
               </form>
+              <Button asChild>
+                <Link href="/admin/storage-roots/new">Добавить источник</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/admin">Dashboard</Link>
+              </Button>
             </div>
           </div>
+        </section>
+
+        <section className="admin-stat-grid admin-summary-grid">
+          <article className="admin-stat-card">
+            <span className="kicker">enabled</span>
+            <strong className="admin-stat-value">{enabledRoots}</strong>
+            <p className="card-summary">Источники, которые будут участвовать в следующих scan jobs.</p>
+          </article>
+          <article className="admin-stat-card">
+            <span className="kicker">disabled</span>
+            <strong className="admin-stat-value">{disabledRoots}</strong>
+            <p className="card-summary">Временно отключённые источники, исключённые из массового сканирования.</p>
+          </article>
+          <article className="admin-stat-card">
+            <span className="kicker">watch mode</span>
+            <strong className="admin-stat-value">{watchRoots}</strong>
+            <p className="card-summary">Источники с режимом наблюдения, где особенно важна стабильность очереди.</p>
+          </article>
         </section>
 
         {updated ? (

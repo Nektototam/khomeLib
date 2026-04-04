@@ -4,6 +4,8 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useEffect } from 'react';
 
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import type { ReaderChunkPage, ReaderDescriptor } from '@/lib/types/reader';
 
 type ReaderViewProps = {
@@ -33,6 +35,21 @@ const statusLabelMap: Record<ReaderDescriptor['reader_status'], string> = {
   unavailable: 'Reader недоступен',
 };
 
+const statusDescriptionMap: Record<ReaderDescriptor['reader_status'], string> = {
+  ready: 'Материал подготовлен для спокойного чтения и удобной навигации по тексту.',
+  fallback: 'Доступно упрощённое текстовое представление: читать уже можно, но часть структуры может быть потеряна.',
+  pending: 'Текстовый слой ещё собирается. Reader откроется в более полном виде после завершения обработки.',
+  unavailable: 'Сейчас материал нельзя открыть в читательском режиме — попробуйте позже или вернитесь к исходному файлу.',
+};
+
+const readerTypeLabelMap: Record<ReaderDescriptor['reader_type'], string> = {
+  'fb2-html': 'FB2 reader',
+  'epub-html': 'EPUB reader',
+  'plain-text': 'Plain text reader',
+  'pdf-placeholder': 'PDF placeholder',
+  unavailable: 'Reader unavailable',
+};
+
 function splitIntoParagraphs(text: string): string[] {
   return text
     .split(/\n\s*\n/g)
@@ -50,6 +67,14 @@ function buildReaderHref(basePath: string, chunkOffset: number, chunkLimit: numb
 
 function getReaderStorageKey(contentItemId: string): string {
   return `${READER_STORAGE_PREFIX}${contentItemId}`;
+}
+
+function getChunkPageOffset(chunkIndex: number, chunkLimit: number): number {
+  return Math.floor(chunkIndex / chunkLimit) * chunkLimit;
+}
+
+function formatSourceFormat(value: string | null): string | null {
+  return value ? value.toUpperCase() : null;
 }
 
 function readStoredReaderPosition(contentItemId: string): StoredReaderPosition | null {
@@ -102,6 +127,11 @@ export function ReaderView({
   const currentChunkStart = descriptor.chunks.length > 0 ? descriptor.chunk_offset + 1 : 0;
   const currentChunkEnd =
     descriptor.chunks.length > 0 ? descriptor.chunk_offset + descriptor.chunks.length : 0;
+  const readerTypeLabel = readerTypeLabelMap[descriptor.reader_type];
+  const statusDescription = statusDescriptionMap[descriptor.reader_status];
+  const sourceFormatLabel = formatSourceFormat(descriptor.source_format);
+  const visibleLocatorSeeds = descriptor.locator_seeds.slice(0, 6);
+  const visibleChapters = descriptor.chapters.slice(0, 8);
 
   useEffect(() => {
     if (!hasChunkedContent || hasExplicitChunkOffset) {
@@ -154,14 +184,14 @@ export function ReaderView({
 
   if (!descriptor.content && !hasChunkedContent) {
     return (
-      <section className="panel panel-content stack reader-shell">
+      <section className="panel panel-content stack reader-shell reader-empty-state">
         <span className="kicker">reader</span>
-        <h2 className="detail-title">{descriptor.title}</h2>
+        <h1 className="detail-title">{descriptor.title}</h1>
         <span className={`status-pill${tone === 'warn' ? ' warn' : ''}`}>
           {statusLabelMap[descriptor.reader_status]}
         </span>
         <p className="muted">
-          {descriptor.status_message ?? 'Reader пока не может показать readable представление этого материала.'}
+          {descriptor.status_message ?? statusDescription}
         </p>
       </section>
     );
@@ -169,112 +199,192 @@ export function ReaderView({
 
   return (
     <section className="panel panel-content stack reader-shell">
-      <div className="reader-toolbar">
-        <div className="stack reader-toolbar-copy">
+      <div className="reader-hero">
+        <div className="stack reader-hero-copy">
           <span className="kicker">reader</span>
-          <h2 className="detail-title">{descriptor.title}</h2>
-          <div className="meta-list">
-            <span>{descriptor.reader_type}</span>
-            {descriptor.source_format ? <span>{descriptor.source_format}</span> : null}
-            {hasChunkedContent ? (
-              <span>
-                {descriptor.total_chunks} chunks total
-              </span>
-            ) : descriptor.content ? (
-              <span>{descriptor.content.char_count} chars</span>
-            ) : null}
-            {hasChunkedContent ? (
-              <span>
-                {descriptor.chunks.length > 0
-                  ? `chunks ${currentChunkStart}-${currentChunkEnd}`
-                  : 'empty chunk page'}
-              </span>
-            ) : null}
+          <h1 className="detail-title">{descriptor.title}</h1>
+          <p className="reader-hero-summary">
+            {descriptor.status_message ?? statusDescription}
+          </p>
+          <div className="meta-list reader-meta-list">
+            <span>{readerTypeLabel}</span>
+            {sourceFormatLabel ? <span>{sourceFormatLabel}</span> : null}
             {descriptor.content?.language ? <span>{descriptor.content.language}</span> : null}
+            {hasChunkedContent ? <span>{descriptor.total_chunks} фрагментов</span> : null}
+            {!hasChunkedContent && descriptor.content ? <span>{descriptor.content.char_count} символов</span> : null}
+            <span>позиция сохраняется локально</span>
           </div>
         </div>
-        <span className={`status-pill${tone === 'warn' ? ' warn' : ''}`}>
-          {statusLabelMap[descriptor.reader_status]}
-        </span>
+        <div className="reader-status-panel">
+          <span className={`status-pill${tone === 'warn' ? ' warn' : ''}`}>
+            {statusLabelMap[descriptor.reader_status]}
+          </span>
+          <div className="reader-stat-grid">
+            <article className="reader-stat-card">
+              <span className="detail-fact-label">Тип reader</span>
+              <strong>{readerTypeLabel}</strong>
+            </article>
+            <article className="reader-stat-card">
+              <span className="detail-fact-label">Текущее окно</span>
+              <strong>
+                {hasChunkedContent
+                  ? descriptor.chunks.length > 0
+                    ? `${currentChunkStart}-${currentChunkEnd}`
+                    : 'пустая страница'
+                  : 'полный текст'}
+              </strong>
+            </article>
+            <article className="reader-stat-card">
+              <span className="detail-fact-label">Навигация</span>
+              <strong>{hasChunkedContent ? `${descriptor.total_chunks} фрагментов` : 'один поток чтения'}</strong>
+            </article>
+          </div>
+        </div>
       </div>
 
-      {descriptor.status_message ? <p className="muted">{descriptor.status_message}</p> : null}
-
-      {hasChunkedContent ? (
-        <div className="reader-pagination">
-          <span className="muted">
-            {descriptor.chunks.length > 0
-              ? `Показаны чанки ${currentChunkStart}-${currentChunkEnd} из ${descriptor.total_chunks}`
-              : `Чанки не найдены на этой странице. Всего чанков: ${descriptor.total_chunks}`}
-          </span>
-          <div className="reader-pagination-actions">
-            {hasPreviousPage ? (
-              <Link
-                href={buildReaderHref(basePath, previousOffset, descriptor.chunk_limit)}
-                className="link-button secondary"
-              >
-                ← Предыдущая страница
-              </Link>
-            ) : (
-              <span className="link-button secondary disabled" aria-disabled="true">
-                ← Предыдущая страница
+      <div className="reader-content-layout">
+        <div className="stack reader-main-column">
+          {hasChunkedContent ? (
+            <div className="reader-pagination reader-toolbar-panel">
+              <span className="muted">
+                {descriptor.chunks.length > 0
+                  ? `Показаны фрагменты ${currentChunkStart}-${currentChunkEnd} из ${descriptor.total_chunks}`
+                  : `На этой странице нет фрагментов. Всего подготовлено ${descriptor.total_chunks}`}
               </span>
-            )}
+              <div className="reader-pagination-actions">
+                {hasPreviousPage ? (
+                  <Link
+                    href={buildReaderHref(basePath, previousOffset, descriptor.chunk_limit)}
+                    className={buttonVariants({ variant: 'secondary' })}
+                  >
+                    ← Предыдущая страница
+                  </Link>
+                ) : (
+                  <span
+                    className={cn(buttonVariants({ variant: 'secondary' }), 'pointer-events-none opacity-50')}
+                    aria-disabled="true"
+                  >
+                    ← Предыдущая страница
+                  </span>
+                )}
 
-            {hasNextPage ? (
-              <Link
-                href={buildReaderHref(basePath, nextOffset, descriptor.chunk_limit)}
-                className="link-button secondary"
-              >
-                Следующая страница →
-              </Link>
-            ) : (
-              <span className="link-button secondary disabled" aria-disabled="true">
-                Следующая страница →
-              </span>
-            )}
-          </div>
-        </div>
-      ) : null}
-
-      <article className="reader-body">
-        {hasChunkedContent ? (
-          descriptor.chunks.length > 0 ? (
-            descriptor.chunks.map((chunk) => (
-              <section key={`${descriptor.content_item_id}-${chunk.chunk_index}`} className="reader-chunk stack">
-                {chunk.section_label ? <span className="kicker">{chunk.section_label}</span> : null}
-                <div className="stack reader-chunk-copy">{renderChunkParagraphs(chunk)}</div>
-              </section>
-            ))
-          ) : (
-            <p className="muted">На этой странице больше нет чанков.</p>
-          )
-        ) : paragraphs.length > 0 ? (
-          paragraphs.map((paragraph, index) => <p key={`${descriptor.content_text_id}-${index}`}>{paragraph}</p>)
-        ) : (
-          <p>{descriptor.content?.text ?? ''}</p>
-        )}
-      </article>
-
-      {descriptor.locator_seeds.length > 0 ? (
-        <section className="stack">
-          <span className="kicker">locator seeds</span>
-          <div className="reader-locator-list">
-            {descriptor.locator_seeds.slice(0, 5).map((seed) => (
-              <div key={`${descriptor.content_item_id}-${seed.chunk_index}`} className="file-item">
-                <div className="file-meta">
-                  <strong>{seed.label ?? `Chunk ${seed.chunk_index + 1}`}</strong>
-                  <div className="meta-list">
-                    <span>chunk #{seed.chunk_index}</span>
-                    {seed.char_start !== null ? <span>start {seed.char_start}</span> : null}
-                    {seed.char_end !== null ? <span>end {seed.char_end}</span> : null}
-                  </div>
-                </div>
+                {hasNextPage ? (
+                  <Link
+                    href={buildReaderHref(basePath, nextOffset, descriptor.chunk_limit)}
+                    className={buttonVariants({ variant: 'secondary' })}
+                  >
+                    Следующая страница →
+                  </Link>
+                ) : (
+                  <span
+                    className={cn(buttonVariants({ variant: 'secondary' }), 'pointer-events-none opacity-50')}
+                    aria-disabled="true"
+                  >
+                    Следующая страница →
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
+            </div>
+          ) : null}
+
+          <article className="reader-body reader-reading-surface">
+            {hasChunkedContent ? (
+              descriptor.chunks.length > 0 ? (
+                descriptor.chunks.map((chunk) => (
+                  <section key={`${descriptor.content_item_id}-${chunk.chunk_index}`} className="reader-chunk stack">
+                    <div className="reader-chunk-header">
+                      {chunk.section_label ? (
+                        <span className="kicker">{chunk.section_label}</span>
+                      ) : (
+                        <span className="reader-chunk-index">Фрагмент #{chunk.chunk_index + 1}</span>
+                      )}
+                    </div>
+                    <div className="stack reader-chunk-copy">{renderChunkParagraphs(chunk)}</div>
+                  </section>
+                ))
+              ) : (
+                <p className="muted">На этой странице больше нет подготовленных фрагментов.</p>
+              )
+            ) : paragraphs.length > 0 ? (
+              paragraphs.map((paragraph, index) => <p key={`${descriptor.content_text_id}-${index}`}>{paragraph}</p>)
+            ) : (
+              <p>{descriptor.content?.text ?? ''}</p>
+            )}
+          </article>
+        </div>
+
+        <aside className="reader-sidebar stack">
+          <section className="panel panel-content stack reader-sidebar-card">
+            <span className="kicker">reading notes</span>
+            <h2 className="card-title">О режиме чтения</h2>
+            <p className="muted">
+              Reader запоминает последнюю позицию на этом устройстве и старается вернуть вас к ней при следующем открытии материала.
+            </p>
+          </section>
+
+          {visibleChapters.length > 0 ? (
+            <section className="panel panel-content stack reader-sidebar-card">
+              <span className="kicker">chapters</span>
+              <h2 className="card-title">Навигация по главам</h2>
+              <div className="reader-sidebar-list">
+                {visibleChapters.map((chapter, index) => {
+                  const chapterSeed =
+                    chapter.locator_seed_index !== null
+                      ? descriptor.locator_seeds[chapter.locator_seed_index] ?? null
+                      : null;
+                  const chapterHref =
+                    chapterSeed !== null
+                      ? buildReaderHref(
+                          basePath,
+                          getChunkPageOffset(chapterSeed.chunk_index, descriptor.chunk_limit),
+                          descriptor.chunk_limit,
+                        )
+                      : null;
+
+                  return chapterHref ? (
+                    <Link key={chapter.id} href={chapterHref} className="reader-sidebar-link">
+                      <strong>{chapter.title}</strong>
+                      <span className="muted">Глава {index + 1}</span>
+                    </Link>
+                  ) : (
+                    <div key={chapter.id} className="reader-sidebar-link static">
+                      <strong>{chapter.title}</strong>
+                      <span className="muted">Глава {index + 1}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {visibleLocatorSeeds.length > 0 ? (
+            <section className="panel panel-content stack reader-sidebar-card">
+              <span className="kicker">locator seeds</span>
+              <h2 className="card-title">Быстрый переход по фрагментам</h2>
+              <div className="reader-sidebar-list">
+                {visibleLocatorSeeds.map((seed) => (
+                  <Link
+                    key={`${descriptor.content_item_id}-${seed.chunk_index}`}
+                    href={buildReaderHref(
+                      basePath,
+                      getChunkPageOffset(seed.chunk_index, descriptor.chunk_limit),
+                      descriptor.chunk_limit,
+                    )}
+                    className="reader-sidebar-link"
+                  >
+                    <strong>{seed.label ?? `Фрагмент ${seed.chunk_index + 1}`}</strong>
+                    <span className="muted">
+                      chunk #{seed.chunk_index}
+                      {seed.char_start !== null ? ` · start ${seed.char_start}` : ''}
+                      {seed.char_end !== null ? ` · end ${seed.char_end}` : ''}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          ) : null}
+        </aside>
+      </div>
     </section>
   );
 }

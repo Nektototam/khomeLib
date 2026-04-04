@@ -1,5 +1,8 @@
 import Link from 'next/link';
 
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
 type QueryValue = string | string[] | undefined;
 
 type AdminPaginationProps = {
@@ -68,25 +71,25 @@ export function AdminPagination({
       <div className="search-form">
         {hasPreviousPage ? (
           <Link
-            className="link-button secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             href={buildAdminHref(pathname, currentParams, { offset: previousOffset, limit })}
           >
             Назад
           </Link>
         ) : (
-          <span className="link-button secondary disabled" aria-disabled="true">
+          <span className={cn(buttonVariants({ variant: 'secondary' }), 'opacity-50 pointer-events-none')} aria-disabled="true">
             Назад
           </span>
         )}
         {hasNextPage ? (
           <Link
-            className="link-button secondary"
+            className={buttonVariants({ variant: 'secondary' })}
             href={buildAdminHref(pathname, currentParams, { offset: nextOffset, limit })}
           >
             Дальше
           </Link>
         ) : (
-          <span className="link-button secondary disabled" aria-disabled="true">
+          <span className={cn(buttonVariants({ variant: 'secondary' }), 'opacity-50 pointer-events-none')} aria-disabled="true">
             Дальше
           </span>
         )}

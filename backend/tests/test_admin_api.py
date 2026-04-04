@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -7,6 +8,7 @@ from app.models.content_item import ContentItem
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
+from app.schemas.admin import ScanQueuePayload
 from app.services import scan_queue, scan_worker
 
 
@@ -30,6 +32,12 @@ class FakeRedis:
         if value is None:
             return None
         return key, value
+
+    def lrange(self, key: str, start: int, end: int) -> list[str]:
+        values = [value for queued_key, value in self._items if queued_key == key]
+        if end == -1:
+            return values[start:]
+        return values[start : end + 1]
 
 
 def install_fake_scan_queue(monkeypatch) -> FakeRedis:
@@ -128,6 +136,277 @@ def test_scan_runner_discovers_files_and_creates_events(
     assert content_items[0].title == "Roadside Picnic"
     assert content_items[0].content_type == "book"
     assert content_items[1].content_type == "document"
+
+
+def test_incremental_scan_skips_unchanged_existing_files(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "incremental-library"
+    root_dir.mkdir()
+    source_file = root_dir / "alpha.fb2"
+    source_file.write_text(
+        "<?xml version='1.0' encoding='utf-8'?>"
+        "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+        "</title-info></description><body><section><p>Alpha text</p>"
+        "</section></body></FictionBook>",
+        encoding="utf-8",
+    )
+
+    storage_root = StorageRoot(
+        name="Incremental Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    first_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert first_response.status_code == 202
+    first_job = process_single_queued_scan(db_session)
+    assert first_job.status == "completed"
+
+    content_file = db_session.query(ContentFile).one()
+    first_indexed_at = content_file.indexed_at
+    first_last_seen_at = content_file.last_seen_at
+    initial_ingest_events = db_session.query(IngestEvent).count()
+
+    second_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert second_response.status_code == 202
+    second_job = process_single_queued_scan(db_session)
+    assert second_job.status == "completed"
+    assert second_job.stats["filesDiscovered"] == 1
+    assert second_job.stats["contentFilesSkipped"] == 1
+    assert second_job.stats["contentFilesCreated"] == 0
+    assert second_job.stats["contentFilesUpdated"] == 0
+    assert second_job.stats["ingestEventsCreated"] == 0
+
+    db_session.refresh(content_file)
+    assert db_session.query(IngestEvent).count() == initial_ingest_events
+    assert content_file.indexed_at == first_indexed_at
+    assert content_file.last_seen_at is not None
+    assert first_last_seen_at is not None
+    assert content_file.last_seen_at >= first_last_seen_at
+
+
+def test_incremental_scan_reprocesses_changed_existing_files(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    import os
+
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "incremental-changed-library"
+    root_dir.mkdir()
+    source_file = root_dir / "alpha.fb2"
+    source_file.write_text(
+        "<?xml version='1.0' encoding='utf-8'?>"
+        "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+        "</title-info></description><body><section><p>Alpha text</p>"
+        "</section></body></FictionBook>",
+        encoding="utf-8",
+    )
+
+    storage_root = StorageRoot(
+        name="Incremental Changed Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    first_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert first_response.status_code == 202
+    first_job = process_single_queued_scan(db_session)
+    assert first_job.status == "completed"
+
+    content_file = db_session.query(ContentFile).one()
+    first_indexed_at = content_file.indexed_at
+    first_signature = content_file.content_signature
+
+    source_file.write_text(
+        "<?xml version='1.0' encoding='utf-8'?>"
+        "<FictionBook><description><title-info><book-title>Beta</book-title>"
+        "</title-info></description><body><section><p>Beta text changed</p>"
+        "</section></body></FictionBook>",
+        encoding="utf-8",
+    )
+    file_stat = source_file.stat()
+    os.utime(source_file, ns=(file_stat.st_atime_ns, file_stat.st_mtime_ns + 5_000_000_000))
+
+    second_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert second_response.status_code == 202
+    second_job = process_single_queued_scan(db_session)
+    assert second_job.status == "completed"
+    assert second_job.stats["filesDiscovered"] == 1
+    assert second_job.stats["contentFilesSkipped"] == 0
+    assert second_job.stats["contentFilesUpdated"] == 1
+    assert second_job.stats["ingestEventsCreated"] == 3
+
+    db_session.expire_all()
+    updated_content_file = db_session.query(ContentFile).one()
+    updated_content_item = db_session.query(ContentItem).one()
+    assert db_session.query(IngestEvent).count() == 6
+    assert updated_content_file.indexed_at != first_indexed_at
+    assert updated_content_file.content_signature != first_signature
+    assert updated_content_item.title == "Beta"
+
+
+def test_incremental_scan_marks_missing_files_and_hides_item(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "incremental-missing-library"
+    root_dir.mkdir()
+    source_file = root_dir / "alpha.fb2"
+    source_file.write_text(
+        "<?xml version='1.0' encoding='utf-8'?>"
+        "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+        "</title-info></description><body><section><p>Alpha text</p>"
+        "</section></body></FictionBook>",
+        encoding="utf-8",
+    )
+
+    storage_root = StorageRoot(
+        name="Incremental Missing Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    first_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert first_response.status_code == 202
+    first_job = process_single_queued_scan(db_session)
+    assert first_job.status == "completed"
+
+    content_file = db_session.query(ContentFile).one()
+    content_item = db_session.query(ContentItem).one()
+    source_file.unlink()
+
+    second_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert second_response.status_code == 202
+    second_job = process_single_queued_scan(db_session)
+    assert second_job.status == "completed"
+    assert second_job.stats["filesDiscovered"] == 0
+    assert second_job.stats["contentFilesMarkedMissing"] == 1
+    assert second_job.stats["contentItemsMarkedDeleted"] == 1
+
+    db_session.refresh(content_file)
+    db_session.refresh(content_item)
+    assert content_file.is_available is False
+    assert content_item.is_deleted is True
+
+    content_items_response = client.get("/api/v1/content-items")
+    assert content_items_response.status_code == 200
+    assert content_items_response.json()["total"] == 0
+
+
+def test_incremental_scan_restores_item_when_file_reappears(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "incremental-restore-library"
+    root_dir.mkdir()
+    source_file = root_dir / "alpha.fb2"
+    source_file.write_text(
+        "<?xml version='1.0' encoding='utf-8'?>"
+        "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+        "</title-info></description><body><section><p>Alpha text</p>"
+        "</section></body></FictionBook>",
+        encoding="utf-8",
+    )
+
+    storage_root = StorageRoot(
+        name="Incremental Restore Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert response.status_code == 202
+    initial_job = process_single_queued_scan(db_session)
+    assert initial_job.status == "completed"
+
+    content_file = db_session.query(ContentFile).one()
+    content_item = db_session.query(ContentItem).one()
+
+    source_file.unlink()
+    delete_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert delete_response.status_code == 202
+    delete_job = process_single_queued_scan(db_session)
+    assert delete_job.stats["contentItemsMarkedDeleted"] == 1
+
+    source_file.write_text(
+        "<?xml version='1.0' encoding='utf-8'?>"
+        "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+        "</title-info></description><body><section><p>Alpha text</p>"
+        "</section></body></FictionBook>",
+        encoding="utf-8",
+    )
+
+    restore_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert restore_response.status_code == 202
+    restore_job = process_single_queued_scan(db_session)
+    assert restore_job.status == "completed"
+    assert restore_job.stats["contentItemsRestored"] == 1
+
+    db_session.refresh(content_file)
+    db_session.refresh(content_item)
+    assert content_file.is_available is True
+    assert content_item.is_deleted is False
+
+    content_items_response = client.get("/api/v1/content-items")
+    assert content_items_response.status_code == 200
+    assert content_items_response.json()["total"] == 1
 
 
 def test_scan_runner_marks_missing_root_in_stats(
@@ -292,6 +571,8 @@ def test_enqueue_scan_job_returns_503_when_queue_is_unavailable(
     assert len(stored_jobs) == 1
     assert stored_jobs[0].status == "error"
     assert stored_jobs[0].stats["queueUnavailable"] == 1
+    assert stored_jobs[0].stats["errorReason"] == "queueUnavailable"
+    assert stored_jobs[0].stats["errorStage"] == "admin-enqueue"
 
 
 def test_enqueue_scan_job_returns_404_for_missing_root(client) -> None:
@@ -300,6 +581,291 @@ def test_enqueue_scan_job_returns_404_for_missing_root(client) -> None:
         json={"storage_root_ids": ["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"]},
     )
     assert response.status_code == 404
+
+
+def test_enqueue_scan_job_returns_409_for_overlapping_active_target(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Busy Library",
+        source_type="nas",
+        root_path=r"\\nas\busy-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    active_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="running",
+        mode="incremental",
+        started_at=datetime.now(UTC),
+        stats={"lastProgressAtTs": int(datetime.now(UTC).timestamp())},
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(active_job)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+
+    assert response.status_code == 409
+    assert "already covers this target" in response.json()["detail"]
+
+
+def test_enqueue_scan_job_returns_409_when_aggregate_job_overlaps_requested_root(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root_a = StorageRoot(
+        name="Root A",
+        source_type="nas",
+        root_path=r"\\nas\root-a",
+    )
+    storage_root_b = StorageRoot(
+        name="Root B",
+        source_type="nas",
+        root_path=r"\\nas\root-b",
+    )
+    db_session.add_all([storage_root_a, storage_root_b])
+    db_session.flush()
+
+    active_job = ScanJob(
+        status="running",
+        mode="incremental",
+        started_at=datetime.now(UTC),
+        stats={"lastProgressAtTs": int(datetime.now(UTC).timestamp())},
+        request_payload_json={
+            "storage_root_ids": [str(storage_root_a.id), str(storage_root_b.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(active_job)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root_b.id)], "mode": "incremental"},
+    )
+
+    assert response.status_code == 409
+    assert "already covers this target" in response.json()["detail"]
+
+
+def test_enqueue_scan_job_marks_stale_running_overlap_as_error_and_allows_retry(
+    client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    storage_root = StorageRoot(
+        name="Stale Library",
+        source_type="nas",
+        root_path=r"\\nas\stale-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    stale_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="running",
+        mode="incremental",
+        started_at=datetime.now(UTC) - timedelta(minutes=30),
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(stale_job)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+
+    assert response.status_code == 202
+    db_session.refresh(stale_job)
+    assert stale_job.status == "error"
+    assert stale_job.stats["staleDetected"] == 1
+    assert stale_job.stats["staleBeforeFirstCheckpoint"] == 1
+    assert stale_job.stats["errorReason"] == "staleBeforeFirstCheckpoint"
+
+
+def test_list_scan_jobs_reconciles_stale_running_job_before_rendering(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Stale Visible Library",
+        source_type="nas",
+        root_path=r"\\nas\stale-visible-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    stale_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="running",
+        mode="incremental",
+        started_at=datetime.now(UTC) - timedelta(minutes=30),
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(stale_job)
+    db_session.commit()
+
+    response = client.get("/api/v1/admin/scan-jobs")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["items"][0]["status"] == "error"
+
+    db_session.refresh(stale_job)
+    assert stale_job.status == "error"
+
+
+def test_list_scan_jobs_suppresses_overlapping_queued_duplicates(
+    client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    storage_root = StorageRoot(
+        name="Queued Duplicate Library",
+        source_type="nas",
+        root_path=r"\\nas\queued-duplicate-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    now = datetime.now(UTC)
+    first_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="queued",
+        mode="incremental",
+        started_at=now - timedelta(minutes=2),
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    duplicate_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="queued",
+        mode="incremental",
+        started_at=now - timedelta(minutes=1),
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add_all([first_job, duplicate_job])
+    db_session.commit()
+
+    scan_queue.enqueue_scan_job(
+        ScanQueuePayload(
+            job_id=first_job.id,
+            storage_root_ids=[storage_root.id],
+            mode="incremental",
+        )
+    )
+
+    response = client.get("/api/v1/admin/scan-jobs")
+
+    assert response.status_code == 200
+    payload = response.json()
+    returned_statuses = {item["id"]: item["status"] for item in payload["items"]}
+    assert returned_statuses[str(first_job.id)] == "queued"
+    assert returned_statuses[str(duplicate_job.id)] == "error"
+
+    db_session.refresh(first_job)
+    db_session.refresh(duplicate_job)
+    assert first_job.status == "queued"
+    assert duplicate_job.status == "error"
+    assert duplicate_job.stats["duplicateSuppressed"] == 1
+    assert duplicate_job.stats["errorReason"] == "duplicateSuppressed"
+
+
+def test_list_scan_jobs_marks_orphaned_queued_job_as_error(
+    client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    storage_root = StorageRoot(
+        name="Orphaned Queue Library",
+        source_type="nas",
+        root_path=r"\\nas\orphaned-queue-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    orphaned_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="queued",
+        mode="incremental",
+        started_at=datetime.now(UTC) - timedelta(minutes=2),
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(orphaned_job)
+    db_session.commit()
+
+    response = client.get("/api/v1/admin/scan-jobs")
+
+    assert response.status_code == 200
+    payload = response.json()
+    returned_statuses = {item["id"]: item["status"] for item in payload["items"]}
+    assert returned_statuses[str(orphaned_job.id)] == "error"
+
+    db_session.refresh(orphaned_job)
+    assert orphaned_job.status == "error"
+    assert orphaned_job.stats["queueOrphaned"] == 1
+    assert orphaned_job.stats["errorReason"] == "queueOrphaned"
+
+
+def test_list_scan_jobs_still_responds_when_queue_is_unavailable(
+    client,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    job = ScanJob(
+        status="queued",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+
+    monkeypatch.setattr(
+        scan_queue,
+        "list_queued_scan_jobs",
+        lambda: (_ for _ in ()).throw(scan_queue.ScanQueueUnavailableError()),
+    )
+
+    response = client.get("/api/v1/admin/scan-jobs")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert payload["items"][0]["id"] == str(job.id)
+    assert payload["items"][0]["status"] == "queued"
 
 
 def test_list_scan_jobs_with_filters(client, db_session: Session) -> None:
@@ -341,6 +907,316 @@ def test_get_scan_job_detail(client, db_session: Session) -> None:
 def test_get_missing_scan_job_returns_404(client) -> None:
     response = client.get("/api/v1/admin/scan-jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
     assert response.status_code == 404
+
+def test_pause_running_scan_job_registers_pending_action(client, db_session: Session) -> None:
+    job = ScanJob(
+        status="running",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "running"
+    assert payload["requested_action"] == "pause"
+    assert payload["requested_action_at"] is not None
+
+
+def test_pause_stale_running_scan_job_acknowledges_immediately(client, db_session: Session) -> None:
+    job = ScanJob(
+        status="running",
+        mode="incremental",
+        stats={"lastProgressAtTs": int((datetime.now(UTC) - timedelta(minutes=2)).timestamp())},
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "paused"
+    assert payload["requested_action"] is None
+
+    db_session.refresh(job)
+    assert job.status == "paused"
+    assert job.checkpoint_json is not None
+    assert job.stats["forcedPauseAcknowledged"] == 1
+
+
+def test_cancel_stale_running_scan_job_acknowledges_immediately(
+    client,
+    db_session: Session,
+) -> None:
+    job = ScanJob(
+        status="running",
+        mode="incremental",
+        stats={"lastProgressAtTs": int((datetime.now(UTC) - timedelta(minutes=2)).timestamp())},
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/cancel")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "cancelled"
+    assert payload["requested_action"] is None
+
+    db_session.refresh(job)
+    assert job.status == "cancelled"
+    assert job.stats["forcedCancelAcknowledged"] == 1
+
+
+def test_get_scan_job_reconciles_stale_pending_pause_request(client, db_session: Session) -> None:
+    requested_at = datetime.now(UTC) - timedelta(minutes=2)
+    job = ScanJob(
+        status="running",
+        mode="incremental",
+        stats={"lastProgressAtTs": int((datetime.now(UTC) - timedelta(minutes=3)).timestamp())},
+        checkpoint_json={
+            "storage_root_index": 0,
+            "processed_files": 5,
+            "last_completed_relative_path": "alpha.fb2",
+            "last_completed_archive_member_path": None,
+            "root_started": True,
+            "updated_at": requested_at.isoformat(),
+        },
+        control_request_json={
+            "action": "pause",
+            "requested_at": requested_at.isoformat(),
+        },
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.get(f"/api/v1/admin/scan-jobs/{job.id}")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "paused"
+    assert payload["requested_action"] is None
+
+    db_session.refresh(job)
+    assert job.status == "paused"
+    assert job.control_request_json is None
+    assert job.stats["forcedPauseAcknowledged"] == 1
+
+def test_cancel_queued_scan_job_finishes_immediately(client, db_session: Session) -> None:
+    job = ScanJob(
+        status="queued",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/cancel")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "cancelled"
+    assert payload["requested_action"] is None
+
+    db_session.refresh(job)
+    assert job.finished_at is not None
+    assert job.stats["cancelAcknowledged"] == 1
+
+def test_resume_paused_scan_job_requeues_same_job(client, db_session: Session, monkeypatch) -> None:
+    fake_queue = install_fake_scan_queue(monkeypatch)
+
+    storage_root = StorageRoot(
+        name="Resume Library",
+        source_type="nas",
+        root_path=r"\\nas\resume-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="paused",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+            "max_files": 5,
+        },
+        checkpoint_json={
+            "storage_root_index": 0,
+            "processed_files": 2,
+            "last_completed_relative_path": "alpha.fb2",
+            "root_started": True,
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/resume")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "queued"
+
+    db_session.refresh(job)
+    assert job.status == "queued"
+    assert job.stats["resumeCount"] == 1
+    queued_payload = scan_queue.dequeue_scan_job(block=False)
+    assert queued_payload is not None
+    assert queued_payload.job_id == job.id
+    assert queued_payload.storage_root_ids == [storage_root.id]
+    assert queued_payload.max_files == 5
+    assert fake_queue._items == []
+
+def test_delete_terminal_scan_job_archives_it_from_history(client, db_session: Session) -> None:
+    job = ScanJob(
+        status="completed",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.delete(f"/api/v1/admin/scan-jobs/{job.id}")
+
+    assert response.status_code == 204
+    db_session.refresh(job)
+    assert job.archived_at is not None
+    assert client.get(f"/api/v1/admin/scan-jobs/{job.id}").status_code == 404
+    listed = client.get("/api/v1/admin/scan-jobs")
+    assert listed.status_code == 200
+    assert listed.json()["total"] == 0
+
+def test_delete_active_scan_job_returns_conflict(client, db_session: Session) -> None:
+    job = ScanJob(
+        status="running",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.delete(f"/api/v1/admin/scan-jobs/{job.id}")
+
+    assert response.status_code == 409
+    assert "completed, cancelled, or errored" in response.json()["detail"]
+
+
+def test_bulk_archive_terminal_scan_jobs_respects_statuses_and_storage_root(
+    client,
+    db_session: Session,
+) -> None:
+    target_root = StorageRoot(
+        name="Cleanup Target Root",
+        source_type="nas",
+        root_path=r"\\nas\cleanup-target",
+    )
+    other_root = StorageRoot(
+        name="Cleanup Other Root",
+        source_type="nas",
+        root_path=r"\\nas\cleanup-other",
+    )
+    db_session.add_all([target_root, other_root])
+    db_session.flush()
+
+    target_error_job = ScanJob(
+        storage_root_id=target_root.id,
+        status="error",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [str(target_root.id)],
+            "mode": "incremental",
+        },
+    )
+    target_completed_job = ScanJob(
+        storage_root_id=target_root.id,
+        status="completed",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [str(target_root.id)],
+            "mode": "incremental",
+        },
+    )
+    other_error_job = ScanJob(
+        storage_root_id=other_root.id,
+        status="error",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [str(other_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add_all([target_error_job, target_completed_job, other_error_job])
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/admin/scan-jobs/archive-terminal",
+        json={
+            "statuses": ["error"],
+            "storage_root_id": str(target_root.id),
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"archived_count": 1}
+
+    db_session.refresh(target_error_job)
+    db_session.refresh(target_completed_job)
+    db_session.refresh(other_error_job)
+    assert target_error_job.archived_at is not None
+    assert target_completed_job.archived_at is None
+    assert other_error_job.archived_at is None
+
+
+def test_bulk_archive_terminal_scan_jobs_rejects_non_terminal_statuses(
+    client,
+) -> None:
+    response = client.post(
+        "/api/v1/admin/scan-jobs/archive-terminal",
+        json={"statuses": ["running"]},
+    )
+
+    assert response.status_code == 409
+    assert (
+        "Bulk cleanup only supports completed, cancelled, or errored"
+        in response.json()["detail"]
+    )
 
 
 def test_list_ingest_events_with_filters(client, db_session: Session) -> None:

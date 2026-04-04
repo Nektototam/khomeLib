@@ -2,11 +2,14 @@ import type { ReactNode } from 'react';
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
+
+import { AppNav } from '@/components/app/app-nav';
+import { Button } from '@/components/ui/button';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'khomeLib Catalog',
-  description: 'Local-first catalog for books and documents in khomeLib.',
+  title: 'khomeLib',
+  description: 'Локальная библиотека с каталогом, reader и смысловым поиском.',
 };
 
 export default function RootLayout({
@@ -15,25 +18,22 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="ru">
+    <html lang="ru" suppressHydrationWarning>
       <body>
         <div className="app-shell">
-          <header className="app-header">
-            <div className="stack compact-gap">
-              <p className="eyebrow">local-first library</p>
-              <h1>khomeLib</h1>
-              <nav className="app-nav" aria-label="Основная навигация">
-                <Link href="/" className="link-button secondary">
-                  Каталог
-                </Link>
-                <Link href="/admin/storage-roots" className="link-button secondary">
-                  Оператор
-                </Link>
-              </nav>
+          <header className="app-topbar panel">
+            <Link href="/" className="app-brand" aria-label="Перейти на главную страницу khomeLib">
+              <span className="app-brand-mark">khomeLib</span>
+              <span className="app-brand-copy">
+                <span className="eyebrow">local-first library</span>
+                <span className="app-brand-subtitle">
+                  Каталог, чтение и semantic-поиск поверх домашней библиотеки
+                </span>
+              </span>
+            </Link>
+            <div className="app-topbar-actions">
+              <AppNav />
             </div>
-            <p className="app-subtitle">
-              Каталог материалов, найденных ingest-пайплайном.
-            </p>
           </header>
           <main className="app-main">{children}</main>
         </div>

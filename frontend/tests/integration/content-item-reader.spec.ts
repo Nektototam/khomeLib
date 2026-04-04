@@ -145,7 +145,7 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
-    expect(screen.getByText('На этой странице больше нет чанков.')).toBeInTheDocument();
+    expect(screen.getByText('На этой странице больше нет подготовленных фрагментов.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '← Предыдущая страница' })).toHaveAttribute(
       'href',
       '/items/item-1/read?chunk_offset=79&chunk_limit=20',

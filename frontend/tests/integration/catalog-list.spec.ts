@@ -1,17 +1,21 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { listContentItems, searchSemanticContent } = vi.hoisted(() => ({
+const { listContentItems, searchSemanticContent, getContentItemDetail, getContentItemTextStatus } = vi.hoisted(() => ({
   listContentItems: vi.fn(),
   searchSemanticContent: vi.fn(),
+  getContentItemDetail: vi.fn(),
+  getContentItemTextStatus: vi.fn(),
 }));
 
 vi.mock('@/lib/api/content-items', () => ({
   listContentItems,
   searchSemanticContent,
+  getContentItemDetail,
+  getContentItemTextStatus,
 }));
 
-import CatalogPage from '@/app/page';
+import CatalogPage from '@/app/catalog/page';
 
 describe('catalog list smoke flow', () => {
   afterEach(() => {
@@ -77,30 +81,83 @@ describe('catalog list smoke flow', () => {
         },
       ],
     });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Stoic Fiction',
+      summary: 'Роман с философским оттенком.',
+      annotation: 'Аннотация о стойкости и дисциплине.',
+      description: null,
+      metadata_quality: 'normalized',
+      contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
+      genres: ['philosophy'],
+      tags: ['stoic'],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: true,
+      chunk_count: 42,
+      embedding_status: 'ready',
+    });
 
-    render(
-      await CatalogPage({
-        searchParams: Promise.resolve({ q: 'Stoic', limit: '20', offset: '20' }),
-      }),
-    );
+    await act(async () => {
+      render(
+        await CatalogPage({
+          searchParams: Promise.resolve({
+            q: 'Stoic',
+            limit: '20',
+            offset: '20',
+            content_type: 'book',
+            language: 'en',
+            media_format: 'fb2',
+            has_text: 'true',
+            metadata_quality: 'normalized',
+            selected: 'item-1',
+          }),
+        }),
+      );
+    });
 
-    expect(listContentItems).toHaveBeenCalledWith({ q: 'Stoic', limit: 20, offset: 20 });
+    expect(listContentItems).toHaveBeenCalledWith({
+      q: 'Stoic',
+      contentType: 'book',
+      language: 'en',
+      mediaFormat: 'fb2',
+      hasText: true,
+      metadataQuality: 'normalized',
+      limit: 20,
+      offset: 20,
+    });
     expect(searchSemanticContent).toHaveBeenCalledWith({ query: 'Stoic', limit: 4 });
-    expect(screen.getByDisplayValue('Stoic')).toBeInTheDocument();
-    expect(screen.getByText('semantic preview')).toBeInTheDocument();
-    expect(screen.getByText('1 смысловых совпадений')).toBeInTheDocument();
-    expect(screen.getByText('score 0.9412')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Поиск по локальной библиотеке' })).toHaveValue('Stoic');
+    expect(screen.getByText('45 записей в выдаче')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('en')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('fb2')).toBeInTheDocument();
+    expect(await screen.findByText('Тип: Книга')).toBeInTheDocument();
+    expect(await screen.findByText('Текст: Готов к чтению')).toBeInTheDocument();
+    expect(await screen.findByText('semantic assist')).toBeInTheDocument();
+    expect(await screen.findByText('1 совпадений')).toBeInTheDocument();
+    expect(await screen.findByText('semantic score 0.941')).toBeInTheDocument();
 
-    const semanticSection = screen.getByText('semantic preview').closest('section');
+    const semanticSection = (await screen.findByText('semantic assist')).closest('section');
     expect(semanticSection).not.toBeNull();
-    expect(within(semanticSection as HTMLElement).getByText('query: Stoic')).toBeInTheDocument();
+    expect(within(semanticSection as HTMLElement).getByText(/запросу «Stoic»/)).toBeInTheDocument();
     expect(within(semanticSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction' })).toBeInTheDocument();
 
-    const catalogSection = screen.getByText('catalog').closest('section');
+    const catalogSection = (await screen.findByText('catalog explorer')).closest('section');
     expect(catalogSection).not.toBeNull();
-    expect(within(catalogSection as HTMLElement).getByText('query: Stoic')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText('по запросу «Stoic»')).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoicism Notes' })).toBeInTheDocument();
+
+    const previewSection = (await screen.findByText('Быстрый просмотр')).closest('aside');
+    expect(previewSection).not.toBeNull();
+    expect(within(previewSection as HTMLElement).getByText('Быстрый просмотр')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByText('Marcus Example')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByText('Текст готов')).toBeInTheDocument();
 
     const pagination = screen.getByRole('navigation', { name: 'Пагинация каталога' });
     expect(
@@ -108,11 +165,11 @@ describe('catalog list smoke flow', () => {
     ).toBeInTheDocument();
     expect(within(pagination).getByRole('link', { name: 'Назад' })).toHaveAttribute(
       'href',
-      '/?q=Stoic',
+      '/catalog?q=Stoic&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
     );
     expect(within(pagination).getByRole('link', { name: 'Дальше' })).toHaveAttribute(
       'href',
-      '/?q=Stoic&offset=40',
+      '/catalog?q=Stoic&offset=40&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
     );
   });
 
@@ -137,10 +194,35 @@ describe('catalog list smoke flow', () => {
       limit: 20,
       offset: 0,
     });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Catalog Only',
+      summary: 'Обычный каталог без semantic preview.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'raw',
+      contributors: [],
+      genres: [],
+      tags: [],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: false,
+      chunk_count: 0,
+      embedding_status: 'not-indexed',
+    });
 
-    render(await CatalogPage({ searchParams: Promise.resolve({}) }));
+    await act(async () => {
+      render(await CatalogPage({ searchParams: Promise.resolve({}) }));
+    });
 
     expect(searchSemanticContent).not.toHaveBeenCalled();
-    expect(screen.queryByText('semantic preview')).not.toBeInTheDocument();
+    expect(await screen.findByText('1 записей в корпусе')).toBeInTheDocument();
+    expect(await screen.findByText('catalog explorer')).toBeInTheDocument();
+    expect(screen.queryByText('semantic assist')).not.toBeInTheDocument();
   });
 });

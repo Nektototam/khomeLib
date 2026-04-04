@@ -2,7 +2,10 @@ export type SourceType = 'nas' | 'local' | 'external' | 'documents';
 export type StorageRootScanMode = 'scheduled' | 'manual' | 'watch';
 export type StorageRootTrustLevel = 'low' | 'normal' | 'high';
 export type ScanJobMode = 'full' | 'incremental';
-export type ScanJobStatus = 'queued' | 'running' | 'completed' | 'error';
+export type ScanJobRequestedAction = 'pause' | 'cancel';
+export type ScanJobStatus = 'queued' | 'running' | 'paused' | 'cancelled' | 'completed' | 'error';
+export type ScanJobStatValue = string | number | boolean | null;
+export type ScanJobStats = Record<string, ScanJobStatValue>;
 
 export type PaginatedResponse<T> = {
   items: T[];
@@ -59,12 +62,23 @@ export type ScanJobDto = {
   status: ScanJobStatus;
   started_at: string;
   finished_at: string | null;
-  stats: Record<string, number>;
+  stats: ScanJobStats;
+  requested_action: ScanJobRequestedAction | null;
+  requested_action_at: string | null;
 };
 
 export type ScanEnqueueResponse = {
   job_id: string;
   status: ScanJobStatus;
+};
+
+export type ArchiveTerminalScanJobsInput = {
+  statuses?: ScanJobStatus[];
+  storageRootId?: string;
+};
+
+export type ArchiveTerminalScanJobsResponse = {
+  archived_count: number;
 };
 
 export type IngestEventDto = {
@@ -74,4 +88,13 @@ export type IngestEventDto = {
   status: string;
   payload_json: Record<string, string | number | boolean | null>;
   created_at: string;
+};
+
+export type ScanJobsCatalogSummary = {
+  scopeLabel: string;
+  rootsInScope: number;
+  entriesTotal: number;
+  booksTotal: number;
+  documentsTotal: number;
+  latestScanAt: string | null;
 };

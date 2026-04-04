@@ -98,6 +98,174 @@ def test_list_content_items_supports_simple_search_and_pagination(
     assert second_payload["items"][0]["title"] == "Stoicism Notes"
 
 
+def test_list_content_items_supports_server_side_filters(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Filtered Root",
+        source_type="nas",
+        root_path=r"D:\Filtered",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    matching_item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Picnic",
+        language="ru",
+        summary="Зона и артефакты",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    excluded_by_type = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="document",
+        title="Roadside Notes",
+        language="ru",
+        summary="Документ про зону",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    excluded_by_format = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Manual",
+        language="ru",
+        summary="Технический PDF",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    excluded_by_has_text = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Archive",
+        language="ru",
+        summary="Без текстового слоя",
+        has_text=False,
+        metadata_quality="normalized",
+    )
+    excluded_by_quality = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Draft",
+        language="ru",
+        summary="Сырые метаданные",
+        has_text=True,
+        metadata_quality="raw",
+    )
+    excluded_by_language = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Essay",
+        language="en",
+        summary="English edition",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+
+    db_session.add_all(
+        [
+            matching_item,
+            excluded_by_type,
+            excluded_by_format,
+            excluded_by_has_text,
+            excluded_by_quality,
+            excluded_by_language,
+        ]
+    )
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            ContentFile(
+                content_item_id=matching_item.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-picnic.fb2",
+                file_name="roadside-picnic.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+            ),
+            ContentFile(
+                content_item_id=excluded_by_type.id,
+                storage_root_id=storage_root.id,
+                relative_path="docs/roadside-notes.fb2",
+                file_name="roadside-notes.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+            ),
+            ContentFile(
+                content_item_id=excluded_by_format.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-manual.pdf",
+                file_name="roadside-manual.pdf",
+                media_format="pdf",
+                mime_type="application/pdf",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+            ),
+            ContentFile(
+                content_item_id=excluded_by_has_text.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-archive.fb2",
+                file_name="roadside-archive.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="partial",
+            ),
+            ContentFile(
+                content_item_id=excluded_by_quality.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-draft.fb2",
+                file_name="roadside-draft.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+            ),
+            ContentFile(
+                content_item_id=excluded_by_language.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-essay.fb2",
+                file_name="roadside-essay.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/api/v1/content-items",
+        params={
+            "q": "Roadside",
+            "content_type": "book",
+            "language": "RU",
+            "media_format": "FB2",
+            "has_text": "true",
+            "metadata_quality": "normalized",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert [item["title"] for item in payload["items"]] == ["Roadside Picnic"]
+
+
 def test_get_content_item_detail_and_text_status(client, db_session: Session) -> None:
     storage_root = StorageRoot(
         name="Notes Root",

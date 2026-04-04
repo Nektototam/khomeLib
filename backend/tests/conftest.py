@@ -32,6 +32,12 @@ class FakeRedis:
             return None
         return key, value
 
+    def lrange(self, key: str, start: int, end: int) -> list[str]:
+        values = [value for queued_key, value in self._items if queued_key == key]
+        if end == -1:
+            return values[start:]
+        return values[start : end + 1]
+
 
 @pytest.fixture()
 def db_session() -> Generator[Session, None, None]:

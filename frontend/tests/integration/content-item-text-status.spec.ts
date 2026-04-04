@@ -60,10 +60,11 @@ describe('content item text readiness', () => {
       embedding_status: 'ready',
     });
 
-    expect(screen.getByText('Готовность для reader / AI')).toBeInTheDocument();
+    expect(screen.getByText('Готовность для reader и AI')).toBeInTheDocument();
     expect(screen.getByText('Текст готов')).toBeInTheDocument();
-    expect(screen.getByText('has text')).toBeInTheDocument();
-    expect(screen.getByText('12 chunks')).toBeInTheDocument();
+    expect(screen.getByText('доступен')).toBeInTheDocument();
+    expect(screen.getByText('12')).toBeInTheDocument();
+    expect(screen.getByText('ready')).toBeInTheDocument();
   });
 
   it('shows pending text state on the detail page', async () => {
@@ -74,7 +75,8 @@ describe('content item text readiness', () => {
     });
 
     expect(screen.getByText('Текст готовится')).toBeInTheDocument();
-    expect(screen.getByText('no text')).toBeInTheDocument();
+    expect(screen.getByText('пока нет')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
     expect(screen.getByText('pending')).toBeInTheDocument();
   });
 });

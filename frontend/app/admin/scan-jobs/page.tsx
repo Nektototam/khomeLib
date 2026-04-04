@@ -1,10 +1,8 @@
-import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
-import { AdminPagination } from '@/components/admin/admin-pagination';
-import { NoticeBanner } from '@/components/admin/notice-banner';
-import { ScanJobsTable } from '@/components/admin/scan-jobs-table';
+import { LiveScanJobsPage } from '@/components/admin/live-scan-jobs-page';
 import { ErrorState } from '@/components/ui/error-state';
-import { listScanJobs, listStorageRoots } from '@/lib/api/admin';
+import { getStorageRootStats, listScanJobs, listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import type { ScanJobsCatalogSummary, StorageRootDto, StorageRootStatsDto } from '@/lib/types/admin';
 
 type ScanJobsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -23,6 +21,54 @@ function parseInteger(value: string | undefined, fallback: number): number {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
+function buildCatalogSummary(
+  storageRoots: StorageRootDto[],
+  statsEntries: ReadonlyArray<readonly [string, StorageRootStatsDto]>,
+  storageRootId: string | undefined,
+): ScanJobsCatalogSummary {
+  const statsMap = new Map(statsEntries);
+  const rootsInScope = storageRootId
+    ? storageRoots.filter((item) => item.id === storageRootId)
+    : storageRoots;
+
+  const latestScanAt = rootsInScope.reduce<string | null>((latestValue, root) => {
+    const candidate = statsMap.get(root.id)?.last_scan_at ?? root.last_scan_at;
+    if (!candidate) {
+      return latestValue;
+    }
+    if (!latestValue) {
+      return candidate;
+    }
+    return new Date(candidate).getTime() > new Date(latestValue).getTime()
+      ? candidate
+      : latestValue;
+  }, null);
+
+  const totals = rootsInScope.reduce(
+    (result, root) => {
+      const stats = statsMap.get(root.id);
+      result.booksTotal += stats?.books_count ?? 0;
+      result.documentsTotal += stats?.documents_count ?? 0;
+      return result;
+    },
+    {
+      booksTotal: 0,
+      documentsTotal: 0,
+    },
+  );
+
+  return {
+    scopeLabel: storageRootId
+      ? (rootsInScope[0]?.name ?? 'выбранный источник')
+      : 'все источники',
+    rootsInScope: rootsInScope.length,
+    entriesTotal: totals.booksTotal + totals.documentsTotal,
+    booksTotal: totals.booksTotal,
+    documentsTotal: totals.documentsTotal,
+    latestScanAt,
+  };
+}
+
 export default async function AdminScanJobsPage({ searchParams }: ScanJobsPageProps) {
   const resolvedSearchParams = (await searchParams) ?? {};
   const status = getSingleValue(resolvedSearchParams.status);
@@ -30,6 +76,12 @@ export default async function AdminScanJobsPage({ searchParams }: ScanJobsPagePr
   const limit = parseInteger(getSingleValue(resolvedSearchParams.limit), 50);
   const offset = parseInteger(getSingleValue(resolvedSearchParams.offset), 0);
   const error = getSingleValue(resolvedSearchParams.error);
+  const deleted = getSingleValue(resolvedSearchParams.deleted);
+  const bulkDeleted = getSingleValue(resolvedSearchParams.bulk_deleted);
+  const archivedCount = getSingleValue(resolvedSearchParams.archived_count);
+  const pauseRequested = getSingleValue(resolvedSearchParams.pause_requested);
+  const cancelRequested = getSingleValue(resolvedSearchParams.cancel_requested);
+  const resumed = getSingleValue(resolvedSearchParams.resumed);
 
   try {
     const [jobsResponse, storageRootsResponse] = await Promise.all([
@@ -41,62 +93,36 @@ export default async function AdminScanJobsPage({ searchParams }: ScanJobsPagePr
       }),
       listStorageRoots(),
     ]);
+    const rootsInScope = storageRootId
+      ? storageRootsResponse.items.filter((item) => item.id === storageRootId)
+      : storageRootsResponse.items;
+    const statsEntries = await Promise.all(
+      rootsInScope.map(async (root) => [root.id, await getStorageRootStats(root.id)] as const),
+    );
+    const catalogSummary = buildCatalogSummary(
+      storageRootsResponse.items,
+      statsEntries,
+      storageRootId,
+    );
 
     return (
-      <div className="stack">
-        <AutoRefreshControl
-          defaultEnabled={status === 'running' || status === 'queued' || status === undefined}
-          intervalSeconds={8}
-          label="Live scan jobs"
-        />
-        {error ? (
-          <NoticeBanner tone="error" title="Не удалось выполнить действие" description={error} />
-        ) : null}
-
-        <section className="panel panel-content stack">
-          <div className="admin-section-header">
-            <div className="stack compact-gap">
-              <span className="kicker">filters</span>
-              <h2 className="detail-title">Фильтры scan jobs</h2>
-            </div>
-          </div>
-
-          <form className="search-form admin-filter-form" method="get">
-            <select className="search-input" name="status" defaultValue={status ?? ''}>
-              <option value="">Все статусы</option>
-              <option value="queued">queued</option>
-              <option value="running">running</option>
-              <option value="completed">completed</option>
-              <option value="error">error</option>
-            </select>
-            <select
-              className="search-input"
-              name="storage_root_id"
-              defaultValue={storageRootId ?? ''}
-            >
-              <option value="">Все источники</option>
-              {storageRootsResponse.items.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="button secondary">
-              Применить
-            </button>
-          </form>
-        </section>
-
-        <ScanJobsTable items={jobsResponse.items} storageRoots={storageRootsResponse.items} />
-        <AdminPagination
-          total={jobsResponse.total}
-          limit={jobsResponse.limit}
-          offset={jobsResponse.offset}
-          pathname="/admin/scan-jobs"
-          currentParams={resolvedSearchParams}
-          label="Пагинация scan jobs"
-        />
-      </div>
+      <LiveScanJobsPage
+        initialJobsResponse={jobsResponse}
+        storageRoots={storageRootsResponse.items}
+        catalogSummary={catalogSummary}
+        status={status}
+        storageRootId={storageRootId}
+        limit={limit}
+        offset={offset}
+        error={error}
+        deleted={deleted}
+        bulkDeleted={bulkDeleted}
+        archivedCount={archivedCount}
+        pauseRequested={pauseRequested}
+        cancelRequested={cancelRequested}
+        resumed={resumed}
+        currentParams={resolvedSearchParams}
+      />
     );
   } catch (error) {
     const message = error instanceof ApiError

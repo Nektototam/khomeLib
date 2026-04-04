@@ -4,6 +4,7 @@ import { startScanAction, updateStorageRootAction } from '@/app/admin/actions';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { StorageRootEditForm } from '@/components/admin/storage-root-edit-form';
 import { StorageRootStatsPanel } from '@/components/admin/storage-root-stats-panel';
+import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { getStorageRoot, getStorageRootStats } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
@@ -35,20 +36,20 @@ export default async function AdminStorageRootDetailPage({
     ]);
 
     return (
-      <div className="stack">
+      <div className="stack admin-page-shell">
         <div className="admin-page-actions">
-          <Link href="/admin/storage-roots" className="link-button secondary">
-            ← К списку источников
-          </Link>
+          <Button asChild variant="secondary">
+            <Link href="/admin/storage-roots">← К списку источников</Link>
+          </Button>
           <form action={startScanAction}>
             <input type="hidden" name="storage_root_id" value={storageRoot.id} />
             <input type="hidden" name="mode" value="incremental" />
             <input type="hidden" name="return_path" value={`/admin/storage-roots/${storageRoot.id}`} />
-            <button type="submit" className="button secondary">Запустить incremental scan</button>
+            <Button type="submit" variant="secondary">Запустить incremental scan</Button>
           </form>
-          <Link href={`/admin/scan-jobs?storage_root_id=${storageRoot.id}`} className="link-button secondary">
-            История jobs
-          </Link>
+          <Button asChild variant="secondary">
+            <Link href={`/admin/scan-jobs?storage_root_id=${storageRoot.id}`}>История jobs</Link>
+          </Button>
         </div>
 
         {updated ? (
@@ -62,10 +63,13 @@ export default async function AdminStorageRootDetailPage({
           <NoticeBanner tone="error" title="Не удалось выполнить действие" description={error} />
         ) : null}
 
-        <section className="panel panel-content stack">
+        <section className="panel panel-content stack admin-hero">
           <span className="kicker">storage root</span>
           <h1 className="detail-title">{storageRoot.name}</h1>
-          <div className="meta-list">
+          <p className="card-summary admin-page-summary">
+            Здесь собраны ключевые параметры источника, его текущий режим работы и базовая статистика по уже обработанным данным.
+          </p>
+          <div className="meta-list admin-context-list">
             <span>{storageRoot.source_type}</span>
             <span>{storageRoot.scan_mode}</span>
             <span>{storageRoot.trust_level}</span>

@@ -1,3 +1,5 @@
+# ruff: noqa: I001
+
 """add pgvector embedding column
 
 Replaces the JSON embedding_json column on chunk_embeddings with a native
@@ -42,7 +44,8 @@ def upgrade() -> None:
                   AND embedding_json::jsonb = '[]'::jsonb
             ) THEN
                 RAISE EXCEPTION
-                    'chunk_embeddings contains empty embedding_json rows; delete them before applying revision 20260404_0007';
+                    'chunk_embeddings contains empty embedding_json rows; '
+                    'delete them before applying revision 20260404_0007';
             END IF;
         END
         $$;
@@ -70,7 +73,8 @@ def upgrade() -> None:
     # Use raw DDL to change the type to vector(64) — SQLAlchemy column type
     # alteration does not know about pgvector, so we do it via raw SQL.
     op.execute(
-        "ALTER TABLE chunk_embeddings ALTER COLUMN embedding TYPE vector(64) USING embedding::vector(64)"
+        "ALTER TABLE chunk_embeddings ALTER COLUMN embedding "
+        "TYPE vector(64) USING embedding::vector(64)"
     )
 
     # Enforce NOT NULL (will fail if any row still has NULL, i.e. had empty embedding_json)

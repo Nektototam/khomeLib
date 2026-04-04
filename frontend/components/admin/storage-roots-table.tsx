@@ -1,6 +1,18 @@
+"use client";
+
 import Link from 'next/link';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 
 import type { StorageRootDto } from '@/lib/types/admin';
+import { Button } from '@/components/ui/button';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 type StorageRootsTableProps = {
   items: StorageRootDto[];
@@ -24,6 +36,106 @@ export function StorageRootsTable({
   startScanAction,
   toggleEnabledAction,
 }: StorageRootsTableProps) {
+  const columns: ColumnDef<StorageRootDto>[] = [
+    {
+      accessorKey: 'name',
+      header: 'Источник',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="stack compact-gap admin-cell-stack">
+            <Link href={`/admin/storage-roots/${item.id}`} className="admin-row-heading">
+              {item.name}
+            </Link>
+            <div className="meta-list">
+              <span>{item.source_type}</span>
+              <span>priority {item.priority}</span>
+              <span>{item.trust_level}</span>
+            </div>
+            <span className="muted admin-path">{item.root_path}</span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'scan_mode',
+      header: 'Режим',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="stack compact-gap admin-cell-stack">
+            <strong>{item.scan_mode}</strong>
+            <span className="muted">id: {item.id}</span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'is_enabled',
+      header: 'Состояние',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <span className={`status-pill${item.is_enabled ? '' : ' warn'}`}>
+            {item.is_enabled ? 'enabled' : 'disabled'}
+          </span>
+        );
+      },
+    },
+    {
+      accessorKey: 'last_scan_at',
+      header: 'Последний scan',
+      cell: ({ row }) => formatDateTime(row.original.last_scan_at),
+    },
+    {
+      id: 'actions',
+      header: 'Действия',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="admin-actions-group admin-action-stack">
+            <form action={startScanAction}>
+              <input type="hidden" name="storage_root_id" value={item.id} />
+              <input type="hidden" name="mode" value="incremental" />
+              <input type="hidden" name="return_path" value="/admin/storage-roots" />
+              <Button type="submit" variant="secondary">
+                Запустить scan
+              </Button>
+            </form>
+            <form action={toggleEnabledAction}>
+              <input type="hidden" name="storage_root_id" value={item.id} />
+              <input type="hidden" name="next_enabled" value={item.is_enabled ? 'false' : 'true'} />
+              <input type="hidden" name="return_path" value="/admin/storage-roots" />
+              <Button type="submit" variant="secondary">
+                {item.is_enabled ? 'Disable' : 'Enable'}
+              </Button>
+            </form>
+            <Button asChild variant="secondary">
+              <Link href={`/admin/scan-jobs?storage_root_id=${item.id}`}>
+                История jobs
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href={`/admin/storage-roots/${item.id}`}>
+                Детали
+              </Link>
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+
+  const table = useReactTable({
+    data: items,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
   if (items.length === 0) {
     return (
       <section className="panel panel-content stack">
@@ -33,9 +145,9 @@ export function StorageRootsTable({
           Сначала подключите хотя бы один NAS share или каталог документов, затем запустите scan.
         </p>
         <div>
-          <Link href="/admin/storage-roots/new" className="link-button">
-            Добавить первый источник
-          </Link>
+          <Button asChild>
+            <Link href="/admin/storage-roots/new">Добавить первый источник</Link>
+          </Button>
         </div>
       </section>
     );
@@ -47,89 +159,42 @@ export function StorageRootsTable({
         <div className="stack compact-gap">
           <span className="kicker">storage roots</span>
           <h2 className="detail-title">Подключённые источники</h2>
+          <p className="card-summary admin-section-summary">
+            Список активных и отключённых корней с быстрыми действиями: запустить scan, изменить статус, перейти в историю jobs или открыть детали источника.
+          </p>
         </div>
-        <Link href="/admin/storage-roots/new" className="link-button">
-          Добавить источник
-        </Link>
+        <Button asChild>
+          <Link href="/admin/storage-roots/new">Добавить источник</Link>
+        </Button>
       </div>
 
       <div className="admin-table-wrapper">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Источник</th>
-              <th>Режим</th>
-              <th>Состояние</th>
-              <th>Последний scan</th>
-              <th>Действия</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <div className="stack compact-gap">
-                    <strong>{item.name}</strong>
-                    <div className="meta-list">
-                      <span>{item.source_type}</span>
-                      <span>priority {item.priority}</span>
-                      <span>{item.trust_level}</span>
-                    </div>
-                    <span className="muted admin-path">{item.root_path}</span>
-                  </div>
-                </td>
-                <td>
-                  <div className="stack compact-gap">
-                    <span>{item.scan_mode}</span>
-                    <span className="muted">id: {item.id}</span>
-                  </div>
-                </td>
-                <td>
-                  <span className={`status-pill${item.is_enabled ? '' : ' warn'}`}>
-                    {item.is_enabled ? 'enabled' : 'disabled'}
-                  </span>
-                </td>
-                <td>{formatDateTime(item.last_scan_at)}</td>
-                <td>
-                  <div className="admin-actions-group">
-                    <form action={startScanAction}>
-                      <input type="hidden" name="storage_root_id" value={item.id} />
-                      <input type="hidden" name="mode" value="incremental" />
-                      <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                      <button type="submit" className="button secondary">
-                        Запустить scan
-                      </button>
-                    </form>
-                    <form action={toggleEnabledAction}>
-                      <input type="hidden" name="storage_root_id" value={item.id} />
-                      <input
-                        type="hidden"
-                        name="next_enabled"
-                        value={item.is_enabled ? 'false' : 'true'}
-                      />
-                      <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                      <button type="submit" className="button secondary">
-                        {item.is_enabled ? 'Disable' : 'Enable'}
-                      </button>
-                    </form>
-                    <Link
-                      href={`/admin/scan-jobs?storage_root_id=${item.id}`}
-                      className="link-button secondary"
-                    >
-                      История jobs
-                    </Link>
-                    <Link
-                      href={`/admin/storage-roots/${item.id}`}
-                      className="link-button secondary"
-                    >
-                      Детали
-                    </Link>
-                  </div>
-                </td>
-              </tr>
+        <Table className="admin-table">
+          <TableHeader>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id}>
+                {headerGroup.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
     </section>
   );

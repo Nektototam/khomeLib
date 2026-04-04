@@ -30,9 +30,28 @@
 
 - `uv run python -m app.worker`
 
+Для явного пакетного прогона накопившейся очереди с автоматическим завершением после idle:
+
+- `uv run python -m app.worker --batch`
+
 Для разовой обработки одной задачи из очереди:
 
 - `uv run python -m app.worker --once`
+
+## Логи и ротация
+
+Backend и worker теперь пишут rotating logs в файловую систему.
+
+- API/application log: `backend/logs/backend/backend.log`
+- Uvicorn access log: `backend/logs/backend/access.log`
+- Worker log: `backend/logs/worker/worker.log`
+
+Ротация настраивается через переменные окружения:
+
+- `KHOMELIB_LOG_DIR` — базовый каталог логов (по умолчанию `backend/logs`)
+- `KHOMELIB_LOG_LEVEL` — уровень логирования (`INFO` по умолчанию)
+- `KHOMELIB_LOG_MAX_BYTES` — размер файла до ротации
+- `KHOMELIB_LOG_BACKUP_COUNT` — число backup-файлов
 
 ### Запуск тестов
 

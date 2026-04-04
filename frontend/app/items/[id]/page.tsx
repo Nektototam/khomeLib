@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ContentItemDetail } from '@/components/catalog/content-item-detail';
 import { ContentItemFiles } from '@/components/catalog/content-item-files';
 import { ContentItemTextStatus } from '@/components/catalog/content-item-text-status';
+import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import {
   getContentItemDetail,
@@ -31,22 +32,24 @@ export default async function ContentItemPage({ params }: ContentItemPageProps) 
     const textStatus = textStatusResult.status === 'fulfilled' ? textStatusResult.value : null;
 
     return (
-      <div className="stack">
-        <div>
-          <Link href="/" className="link-button secondary">
-            ← К каталогу
-          </Link>
+      <div className="stack detail-page-shell">
+        <div className="detail-page-topbar">
+          <Button asChild variant="secondary">
+            <Link href="/catalog">← К каталогу</Link>
+          </Button>
         </div>
-        <ContentItemDetail item={detail} />
+        <section className="detail-overview-grid">
+          <ContentItemDetail item={detail} />
+          {textStatus ? (
+            <ContentItemTextStatus textStatus={textStatus} />
+          ) : (
+            <ErrorState
+              title="Не удалось получить состояние текста"
+              description="Карточка материала загружена, но слой готовности reader / AI сейчас временно недоступен."
+            />
+          )}
+        </section>
         <ContentItemFiles files={files} apiBaseUrl={apiBaseUrl} />
-        {textStatus ? (
-          <ContentItemTextStatus textStatus={textStatus} />
-        ) : (
-          <ErrorState
-            title="Не удалось получить text readiness"
-            description="Детальная информация о текстовом слое временно недоступна, но карточка материала загружена."
-          />
-        )}
       </div>
     );
   } catch (error) {
