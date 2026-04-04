@@ -53,6 +53,21 @@ Backend и worker теперь пишут rotating logs в файловую си
 - `KHOMELIB_LOG_MAX_BYTES` — размер файла до ротации
 - `KHOMELIB_LOG_BACKUP_COUNT` — число backup-файлов
 
+## Аутентификация и сессии
+
+В feature-срезе базовой аутентификации backend становится source of truth для пользователей,
+ролей и revocable session cookie.
+
+Поддерживаются следующие runtime-переменные окружения:
+
+- `KHOMELIB_SESSION_COOKIE_NAME` — имя session cookie (по умолчанию `khomelib_session`)
+- `KHOMELIB_SESSION_TTL_HOURS` — срок жизни server-side session в часах
+- `KHOMELIB_SESSION_SECURE` — выставлять ли cookie-флаг `Secure`
+- `KHOMELIB_SESSION_SAMESITE` — значение `SameSite` для cookie (`lax` по умолчанию)
+
+Для локальной разработки frontend обычно общается с backend auth через same-origin internal proxy,
+поэтому браузеру не нужны отдельные Basic Auth credentials.
+
 ### Запуск тестов
 
 - `uv run pytest`

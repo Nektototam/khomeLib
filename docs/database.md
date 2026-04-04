@@ -318,6 +318,55 @@ PK:
 
 ## Reader и пользовательские данные
 
+Текущая реализованная auth/personalization-модель для feature `011-auth-personalization` использует более явные таблицы, чем ранний эскиз ниже:
+
+### `user_accounts`
+
+Поля MVP:
+- `id` UUID PK
+- `username` text unique not null
+- `password_hash` text not null
+- `is_admin` boolean not null
+- `is_active` boolean not null
+- `last_login_at` timestamptz null
+- `disabled_at` timestamptz null
+- `created_at` timestamptz not null
+- `updated_at` timestamptz not null
+
+### `user_sessions`
+
+Поля MVP:
+- `id` UUID PK
+- `user_id` UUID FK -> `user_accounts.id`
+- `session_token_hash` text unique not null
+- `expires_at` timestamptz not null
+- `last_seen_at` timestamptz not null
+- `revoked_at` timestamptz null
+- `revoke_reason` text null
+- `created_at` timestamptz not null
+
+Назначение:
+- revocable backend sessions для web UI;
+- forced logout при disable аккаунта и чувствительных admin-изменениях.
+
+### `user_reader_states`
+
+Поля MVP:
+- `id` UUID PK
+- `user_id` UUID FK -> `user_accounts.id`
+- `content_item_id` UUID FK -> `content_items.id`
+- `current_locator_json` jsonb not null default '{}'
+- `progress_percent` numeric/float not null default 0
+- `first_opened_at` timestamptz null
+- `last_opened_at` timestamptz null
+- `completed_at` timestamptz null
+- `open_count` integer not null default 0
+- `view_preferences_json` jsonb not null default '{}'
+
+Назначение:
+- per-user continue-reading и recent-reading контекст;
+- изоляция reader state между разными аккаунтами на одном deployment.
+
 ### `users`
 
 Поля:

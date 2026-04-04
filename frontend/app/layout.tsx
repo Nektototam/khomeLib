@@ -5,6 +5,7 @@ import Link from 'next/link';
 
 import { AppNav } from '@/components/app/app-nav';
 import { getAppVersionLabel } from '@/lib/app-version';
+import { getCurrentSessionUser } from '@/lib/server/session';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -12,12 +13,19 @@ export const metadata: Metadata = {
   description: 'Локальная библиотека с каталогом, reader и смысловым поиском.',
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
   const appVersionLabel = getAppVersionLabel();
+  const currentUser = await (async () => {
+    try {
+      return await getCurrentSessionUser();
+    } catch {
+      return null;
+    }
+  })();
 
   return (
     <html lang="ru" suppressHydrationWarning>
@@ -43,7 +51,7 @@ export default function RootLayout({
               </span>
             </Link>
             <div className="app-topbar-actions">
-              <AppNav />
+              <AppNav currentUser={currentUser} />
             </div>
           </header>
           <main className="app-main">{children}</main>

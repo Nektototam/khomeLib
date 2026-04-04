@@ -1,0 +1,56 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.auth import get_current_user
+from app.db import get_db
+from app.models.user_account import UserAccount
+from app.schemas.personalization import PersonalContextResponse, ReaderStateDto, SaveReaderStateRequest
+from app.services import personalization as personalization_service
+
+router = APIRouter()
+DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
+
+
+@router.get("/context", response_model=PersonalContextResponse)
+def get_personal_context(
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> PersonalContextResponse:
+    return personalization_service.get_personal_context(db, current_user)
+
+
+@router.get("/content-items/{content_item_id}/reader-state", response_model=ReaderStateDto)
+def get_reader_state(
+    content_item_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> ReaderStateDto:
+    state = personalization_service.get_reader_state(db, current_user.id, content_item_id)
+    if state is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Reader state not found.")
+    return personalization_service.to_reader_state_dto(state)
+
+
+@router.put("/content-items/{content_item_id}/reader-state", response_model=ReaderStateDto)
+def put_reader_state(
+    content_item_id: UUID,
+    payload: SaveReaderStateRequest,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> ReaderStateDto:
+    try:
+        state = personalization_service.save_reader_state(
+            db,
+            user=current_user,
+            content_item_id=content_item_id,
+            current_locator=payload.current_locator,
+            progress_percent=payload.progress_percent,
+            view_preferences=payload.view_preferences,
+        )
+    except personalization_service.ReaderStateTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return personalization_service.to_reader_state_dto(state)

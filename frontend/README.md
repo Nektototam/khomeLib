@@ -25,6 +25,15 @@
 
 Если переменная не задана, используется этот же localhost URL по умолчанию.
 
+## Аутентификация и персонализация
+
+Frontend-поток логина, регистрации и personal/admin access теперь рассчитан на same-origin
+session cookie. В обычной локальной разработке браузер работает через internal proxy routes,
+а server components / server actions проксируют текущую session cookie в backend.
+
+Это означает, что для типового dev-сценария больше не требуется отдельный frontend-side bridge
+для backend admin HTTP Basic Auth.
+
 ## Логи и ротация
 
 Frontend runtime теперь запускается через тонкий wrapper, который пишет stdout/stderr Next.js в rotating log-файлы:

@@ -14,6 +14,19 @@ export type PaginatedResponse<T> = {
   offset: number;
 };
 
+export type AdminUserSummary = {
+  id: string;
+  username: string;
+  is_admin: boolean;
+  is_active: boolean;
+  last_login_at: string | null;
+};
+
+export type AdminUserUpdateInput = {
+  is_admin?: boolean;
+  is_active?: boolean;
+};
+
 export type StorageRootDto = {
   id: string;
   name: string;

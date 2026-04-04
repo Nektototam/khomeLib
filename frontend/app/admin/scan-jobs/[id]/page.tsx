@@ -1,7 +1,7 @@
 import { LiveScanJobDetail } from '@/components/admin/live-scan-job-detail';
 import { ErrorState } from '@/components/ui/error-state';
-import { getScanJob, listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import { getScanJob, listStorageRoots } from '@/lib/server/admin';
 
 type ScanJobDetailPageProps = {
   params: Promise<{ id: string }>;

@@ -1,5 +1,7 @@
-import { ApiError, fetchApi, fetchApiByUrl } from '@/lib/api/client';
+import { ApiError, fetchApi, fetchAuthenticatedApiByUrl } from '@/lib/api/client';
 import type {
+  AdminUserSummary,
+  AdminUserUpdateInput,
   ArchiveTerminalScanJobsInput,
   ArchiveTerminalScanJobsResponse,
   IngestEventDto,
@@ -21,6 +23,11 @@ type AdminAuthCredentials = {
 };
 
 type ListStorageRootsParams = {
+  limit?: number;
+  offset?: number;
+};
+
+type ListUsersParams = {
   limit?: number;
   offset?: number;
 };
@@ -78,7 +85,7 @@ function getAdminProxyUrl(path: string): string {
 
 async function fetchAdminApi<T>(path: string, init?: RequestInit): Promise<T> {
   if (isBrowserRuntime()) {
-    return fetchApiByUrl<T>(getAdminProxyUrl(path), {
+    return fetchAuthenticatedApiByUrl<T>(getAdminProxyUrl(path), {
       ...init,
       headers: {
         ...(init?.headers ?? {}),
@@ -115,6 +122,30 @@ export async function listStorageRoots(
     offset: params.offset ?? 0,
   });
   return fetchAdminApi<PaginatedResponse<StorageRootDto>>(`/storage-roots?${query}`);
+}
+
+export async function listUsers(
+  params: ListUsersParams = {},
+): Promise<PaginatedResponse<AdminUserSummary>> {
+  const query = buildQueryString({
+    limit: params.limit ?? 100,
+    offset: params.offset ?? 0,
+  });
+
+  return fetchAdminApi<PaginatedResponse<AdminUserSummary>>(`/admin/users?${query}`);
+}
+
+export async function updateUserAccount(
+  userId: string,
+  payload: AdminUserUpdateInput,
+): Promise<AdminUserSummary> {
+  return fetchAdminApi<AdminUserSummary>(`/admin/users/${userId}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
 }
 
 export async function createStorageRoot(

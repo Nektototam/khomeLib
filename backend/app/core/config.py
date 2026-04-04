@@ -98,6 +98,23 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         default="http://localhost:11434", alias="KHOMELIB_OLLAMA_BASE_URL"
     )
+    session_cookie_name: str = Field(
+        default="khomelib_session",
+        alias="KHOMELIB_SESSION_COOKIE_NAME",
+    )
+    session_ttl_hours: int = Field(
+        default=24 * 30,
+        alias="KHOMELIB_SESSION_TTL_HOURS",
+        ge=1,
+    )
+    session_secure: bool = Field(
+        default=False,
+        alias="KHOMELIB_SESSION_SECURE",
+    )
+    session_samesite: Literal["lax", "strict", "none"] = Field(
+        default="lax",
+        alias="KHOMELIB_SESSION_SAMESITE",
+    )
     # Admin HTTP Basic Auth. Set KHOMELIB_ADMIN_PASSWORD to enable; empty string disables auth.
     admin_username: str = Field(default="admin", alias="KHOMELIB_ADMIN_USERNAME")
     admin_password: str = Field(default="", alias="KHOMELIB_ADMIN_PASSWORD")

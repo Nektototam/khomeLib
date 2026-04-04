@@ -5,7 +5,7 @@ const { listIngestEvents } = vi.hoisted(() => ({
   listIngestEvents: vi.fn(),
 }));
 
-vi.mock('@/lib/api/admin', () => ({
+vi.mock('@/lib/server/admin', () => ({
   listIngestEvents,
 }));
 

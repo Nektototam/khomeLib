@@ -1,3 +1,4 @@
+import logging
 from pathlib import Path
 
 from app.core.config import Settings
@@ -48,3 +49,30 @@ def test_build_logging_config_adds_rotating_access_log_for_backend(tmp_path: Pat
     loggers = config["loggers"]
     assert isinstance(loggers, dict)
     assert loggers["uvicorn.access"]["handlers"] == ["console", "access_file"]
+
+
+def test_backend_access_formatter_handles_uvicorn_style_access_records(tmp_path: Path) -> None:
+    settings = build_test_settings(log_dir=tmp_path)
+
+    config = build_logging_config(settings, "backend")
+    formatters = config["formatters"]
+    assert isinstance(formatters, dict)
+    access_formatter = logging.Formatter(
+        fmt=formatters["access"]["format"],
+        datefmt=formatters["access"]["datefmt"],
+    )
+
+    record = logging.LogRecord(
+        name="uvicorn.access",
+        level=logging.INFO,
+        pathname=__file__,
+        lineno=1,
+        msg='%s - "%s %s HTTP/%s" %d',
+        args=("127.0.0.1:57095", "GET", "/api/v1/auth/me", "1.1", 401),
+        exc_info=None,
+    )
+
+    rendered = access_formatter.format(record)
+
+    assert 'uvicorn.access' in rendered
+    assert '127.0.0.1:57095 - "GET /api/v1/auth/me HTTP/1.1" 401' in rendered

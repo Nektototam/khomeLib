@@ -2,10 +2,15 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { buttonVariants } from '@/components/ui/button';
+import { getCurrentUser } from '@/lib/api/auth';
+import { AuthRequiredError, redirectToLogin } from '@/lib/api/client';
+import { getReaderState, saveReaderState } from '@/lib/api/personalization';
 import { cn } from '@/lib/utils';
+import type { UserSummary } from '@/lib/types/auth';
+import type { ReaderState } from '@/lib/types/personalization';
 import type { ReaderChunkPage, ReaderDescriptor } from '@/lib/types/reader';
 
 type ReaderViewProps = {
@@ -101,6 +106,21 @@ function readStoredReaderPosition(contentItemId: string): StoredReaderPosition |
   }
 }
 
+function normalizeRemoteReaderPosition(state: ReaderState): StoredReaderPosition | null {
+  const locator = state.current_locator as Record<string, unknown>;
+  const chunkOffset = Number(locator.chunk_offset);
+  const chunkLimit = Number(locator.chunk_limit);
+
+  if (!Number.isFinite(chunkOffset) || !Number.isFinite(chunkLimit) || chunkLimit <= 0) {
+    return null;
+  }
+
+  return {
+    chunkOffset,
+    chunkLimit,
+  };
+}
+
 function renderChunkParagraphs(chunk: ReaderChunkPage): ReactNode {
   const paragraphs = splitIntoParagraphs(chunk.chunk_text);
 
@@ -116,6 +136,7 @@ export function ReaderView({
   basePath,
   hasExplicitChunkOffset = false,
 }: ReaderViewProps) {
+  const [sessionUser, setSessionUser] = useState<UserSummary | null | undefined>(undefined);
   const paragraphs = descriptor.content ? splitIntoParagraphs(descriptor.content.text) : [];
   const tone = toneMap[descriptor.reader_status];
   const hasChunkedContent = descriptor.total_chunks > 0;
@@ -134,28 +155,79 @@ export function ReaderView({
   const visibleChapters = descriptor.chapters.slice(0, 8);
 
   useEffect(() => {
-    if (!hasChunkedContent || hasExplicitChunkOffset) {
+    let cancelled = false;
+
+    getCurrentUser()
+      .then((user) => {
+        if (!cancelled) {
+          setSessionUser(user);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSessionUser(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hasChunkedContent || hasExplicitChunkOffset || sessionUser === undefined) {
       return;
     }
 
-    const savedPosition = readStoredReaderPosition(descriptor.content_item_id);
-    if (
-      savedPosition === null
-      || savedPosition.chunkOffset <= 0
-      || savedPosition.chunkOffset === descriptor.chunk_offset
-    ) {
-      return;
+    let cancelled = false;
+
+    async function hydrateReaderPosition() {
+      let savedPosition: StoredReaderPosition | null = null;
+
+      if (sessionUser) {
+        try {
+          const remoteState = await getReaderState(descriptor.content_item_id);
+          savedPosition = normalizeRemoteReaderPosition(remoteState);
+        } catch (error) {
+          if (error instanceof AuthRequiredError) {
+            redirectToLogin(error.returnTo);
+            return;
+          }
+
+          savedPosition = null;
+        }
+      }
+
+      if (savedPosition === null) {
+        savedPosition = readStoredReaderPosition(descriptor.content_item_id);
+      }
+
+      if (
+        cancelled
+        || savedPosition === null
+        || savedPosition.chunkOffset <= 0
+        || savedPosition.chunkOffset === descriptor.chunk_offset
+      ) {
+        return;
+      }
+
+      window.location.replace(
+        buildReaderHref(basePath, savedPosition.chunkOffset, savedPosition.chunkLimit),
+      );
     }
 
-    window.location.replace(
-      buildReaderHref(basePath, savedPosition.chunkOffset, savedPosition.chunkLimit),
-    );
+    void hydrateReaderPosition();
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     basePath,
     descriptor.chunk_offset,
     descriptor.content_item_id,
     hasChunkedContent,
     hasExplicitChunkOffset,
+    sessionUser,
   ]);
 
   useEffect(() => {
@@ -174,12 +246,42 @@ export function ReaderView({
     } catch {
       // Ignore storage persistence failures in local/dev environments.
     }
+
+    if (sessionUser) {
+      void saveReaderState(descriptor.content_item_id, {
+        current_locator: {
+          chunk_offset: descriptor.chunk_offset,
+          chunk_limit: descriptor.chunk_limit,
+          reader_type: descriptor.reader_type,
+        },
+        progress_percent:
+          descriptor.total_chunks > 0
+            ? Math.min(100, ((descriptor.chunk_offset + descriptor.chunks.length) / descriptor.total_chunks) * 100)
+            : 0,
+        view_preferences: {
+          source_format: descriptor.source_format,
+          chunk_limit: descriptor.chunk_limit,
+        },
+      }).catch((error) => {
+        if (error instanceof AuthRequiredError) {
+          redirectToLogin(error.returnTo);
+          return;
+        }
+
+        // Ignore sync hiccups; local fallback still preserves the reading position.
+      });
+    }
   }, [
+    descriptor.chunks.length,
     descriptor.chunk_limit,
     descriptor.chunk_offset,
     descriptor.content_item_id,
+    descriptor.reader_type,
+    descriptor.source_format,
+    descriptor.total_chunks,
     hasChunkedContent,
     hasExplicitChunkOffset,
+    sessionUser,
   ]);
 
   if (!descriptor.content && !hasChunkedContent) {
@@ -212,7 +314,7 @@ export function ReaderView({
             {descriptor.content?.language ? <span>{descriptor.content.language}</span> : null}
             {hasChunkedContent ? <span>{descriptor.total_chunks} фрагментов</span> : null}
             {!hasChunkedContent && descriptor.content ? <span>{descriptor.content.char_count} символов</span> : null}
-            <span>позиция сохраняется локально</span>
+            <span>{sessionUser ? 'позиция синхронизируется с профилем' : 'позиция сохраняется локально'}</span>
           </div>
         </div>
         <div className="reader-status-panel">

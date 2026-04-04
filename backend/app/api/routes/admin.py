@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import verify_admin_credentials
 from app.db import get_db
+from app.schemas.admin_users import UpdateAdminUserRequest, UserListResponse
 from app.schemas.admin import (
     ArchiveTerminalScanJobsRequest,
     ArchiveTerminalScanJobsResponse,
@@ -17,7 +18,10 @@ from app.schemas.admin import (
     ScanRequest,
 )
 from app.schemas.common import PaginatedResponse
+from app.schemas.auth import UserSummary
 from app.services import admin as admin_service
+from app.services import auth as auth_service
+from app.services import users as users_service
 
 router = APIRouter(dependencies=[Depends(verify_admin_credentials)])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -205,3 +209,38 @@ def list_ingest_events(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/users", response_model=UserListResponse)
+def list_users(
+    limit: int = 100,
+    offset: int = 0,
+    db: DbSession = None,
+) -> UserListResponse:
+    items, total = users_service.list_users(db, limit=limit, offset=offset)
+    return UserListResponse(
+        items=[auth_service.to_user_summary(item) for item in items],
+        total=total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.patch("/users/{user_id}", response_model=UserSummary)
+def update_user(
+    user_id: UUID,
+    payload: UpdateAdminUserRequest,
+    db: DbSession = None,
+) -> UserSummary:
+    try:
+        user = users_service.update_user(
+            db,
+            user_id,
+            is_active=payload.is_active,
+            is_admin=payload.is_admin,
+        )
+    except users_service.UserNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except users_service.LastAdminProtectionError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return auth_service.to_user_summary(user)

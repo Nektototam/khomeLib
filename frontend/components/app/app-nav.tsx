@@ -3,7 +3,9 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
+import { AccountMenu } from '@/components/app/account-menu';
 import { Button } from '@/components/ui/button';
+import type { UserSummary } from '@/lib/types/auth';
 
 type NavItem = {
   href: string;
@@ -11,7 +13,7 @@ type NavItem = {
   isActive: (pathname: string) => boolean;
 };
 
-const navItems: NavItem[] = [
+const publicNavItems: NavItem[] = [
   {
     href: '/',
     label: 'Главная',
@@ -22,33 +24,36 @@ const navItems: NavItem[] = [
     label: 'Каталог',
     isActive: (pathname) => pathname === '/catalog' || pathname.startsWith('/items/'),
   },
-  {
-    href: '/admin/storage-roots',
-    label: 'Оператор',
-    isActive: (pathname) => pathname.startsWith('/admin'),
-  },
 ];
 
-export function AppNav() {
+type AppNavProps = {
+  currentUser: UserSummary | null;
+};
+
+export function AppNav({ currentUser }: AppNavProps) {
   const pathname = usePathname();
+  const navItems = publicNavItems;
 
   return (
-    <nav className="app-nav" aria-label="Основная навигация">
-      {navItems.map((item) => {
-        const active = item.isActive(pathname);
+    <div className="app-nav-shell">
+      <nav className="app-nav" aria-label="Основная навигация">
+        {navItems.map((item) => {
+          const active = item.isActive(pathname);
 
-        return (
-          <Button key={item.href} asChild variant={active ? 'default' : 'secondary'}>
-            <Link
-              href={item.href}
-              aria-current={active ? 'page' : undefined}
-              className={active ? 'app-nav-link-active' : undefined}
-            >
-              {item.label}
-            </Link>
-          </Button>
-        );
-      })}
-    </nav>
+          return (
+            <Button key={item.href} asChild variant={active ? 'default' : 'secondary'}>
+              <Link
+                href={item.href}
+                aria-current={active ? 'page' : undefined}
+                className={active ? 'app-nav-link-active' : undefined}
+              >
+                {item.label}
+              </Link>
+            </Button>
+          );
+        })}
+      </nav>
+      <AccountMenu currentUser={currentUser} />
+    </div>
   );
 }

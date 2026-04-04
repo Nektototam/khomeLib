@@ -1,7 +1,7 @@
 import { LiveScanJobsPage } from '@/components/admin/live-scan-jobs-page';
 import { ErrorState } from '@/components/ui/error-state';
-import { getStorageRootStats, listScanJobs, listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import { getStorageRootStats, listScanJobs, listStorageRoots } from '@/lib/server/admin';
 import type { ScanJobsCatalogSummary, StorageRootDto, StorageRootStatsDto } from '@/lib/types/admin';
 
 type ScanJobsPageProps = {

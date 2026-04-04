@@ -1,0 +1,86 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from app.core.auth import (
+    clear_session_cookie,
+    get_current_user,
+    get_optional_current_user,
+    get_session_cookie_value,
+    set_session_cookie,
+)
+from app.db import get_db
+from app.models.user_account import UserAccount
+from app.schemas.auth import AuthSessionResponse, LoginRequest, RegisterRequest, UserSummary
+from app.services import auth as auth_service
+
+router = APIRouter()
+DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
+
+
+@router.post("/register", response_model=AuthSessionResponse, status_code=status.HTTP_201_CREATED)
+def register(
+    payload: RegisterRequest,
+    response: Response,
+    db: DbSession = None,
+) -> AuthSessionResponse:
+    try:
+        user, session_token = auth_service.register_user(db, payload.username, payload.password)
+    except auth_service.RegistrationConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
+    set_session_cookie(response, session_token)
+    return AuthSessionResponse(user=auth_service.to_user_summary(user))
+
+
+@router.post("/login", response_model=AuthSessionResponse)
+def login(
+    payload: LoginRequest,
+    response: Response,
+    db: DbSession = None,
+) -> AuthSessionResponse:
+    try:
+        user, session_token = auth_service.login_user(db, payload.username, payload.password)
+    except (auth_service.InvalidCredentialsError, auth_service.InactiveAccountError) as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exc)) from exc
+
+    set_session_cookie(response, session_token)
+    return AuthSessionResponse(user=auth_service.to_user_summary(user))
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(
+    request: Request,
+    db: DbSession = None,
+) -> Response:
+    session_token = get_session_cookie_value(request)
+    if session_token:
+        auth_service.revoke_session_token(db, session_token, reason="logout")
+
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    clear_session_cookie(response)
+    return response
+
+
+@router.get("/me", response_model=UserSummary)
+def get_me(request: Request, db: DbSession = None) -> UserSummary | JSONResponse:
+    session_token = get_session_cookie_value(request)
+    if not session_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required.",
+        )
+
+    current_user = get_optional_current_user(request, db)
+    if current_user is None:
+        response = JSONResponse(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            content={"detail": "Authentication required."},
+        )
+        clear_session_cookie(response)
+        return response
+
+    return auth_service.to_user_summary(current_user)

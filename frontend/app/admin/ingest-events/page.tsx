@@ -1,7 +1,7 @@
 import { LiveIngestEventsPage } from '@/components/admin/live-ingest-events-page';
 import { ErrorState } from '@/components/ui/error-state';
-import { listIngestEvents } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import { listIngestEvents } from '@/lib/server/admin';
 
 type IngestEventsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

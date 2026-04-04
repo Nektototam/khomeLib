@@ -95,6 +95,9 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
               <input type="hidden" name="return_path" value="/admin" />
               <Button type="submit">Scan все enabled</Button>
             </form>
+            <Button asChild variant="secondary">
+              <Link href="/admin/users">Пользователи</Link>
+            </Button>
             <Button asChild>
               <Link href="/admin/storage-roots/new">Добавить источник</Link>
             </Button>

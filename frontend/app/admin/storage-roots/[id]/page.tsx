@@ -6,8 +6,8 @@ import { StorageRootEditForm } from '@/components/admin/storage-root-edit-form';
 import { StorageRootStatsPanel } from '@/components/admin/storage-root-stats-panel';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { getStorageRoot, getStorageRootStats } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import { getStorageRoot, getStorageRootStats } from '@/lib/server/admin';
 
 type StorageRootDetailPageProps = {
   params: Promise<{ id: string }>;

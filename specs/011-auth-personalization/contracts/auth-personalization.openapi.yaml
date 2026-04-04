@@ -1,0 +1,307 @@
+openapi: 3.1.0
+info:
+  title: khomeLib Auth & Personalization API
+  version: 0.1.0
+  description: >-
+    Planned contract for feature 011-auth-personalization. Covers self-registration,
+    session auth, current-user context, admin user management, and persisted reader state.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: khomelib_session
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+        password:
+          type: string
+          minLength: 8
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+    UserSummary:
+      type: object
+      required: [id, username, is_admin, is_active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        is_admin:
+          type: boolean
+        is_active:
+          type: boolean
+        last_login_at:
+          type: string
+          format: date-time
+          nullable: true
+    AuthSessionResponse:
+      type: object
+      required: [user]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+    ReaderState:
+      type: object
+      required: [content_item_id, progress_percent, current_locator]
+      properties:
+        content_item_id:
+          type: string
+          format: uuid
+        progress_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+        current_locator:
+          type: object
+          additionalProperties: true
+        first_opened_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_opened_at:
+          type: string
+          format: date-time
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        view_preferences:
+          type: object
+          additionalProperties: true
+    SaveReaderStateRequest:
+      type: object
+      required: [current_locator, progress_percent]
+      properties:
+        current_locator:
+          type: object
+          additionalProperties: true
+        progress_percent:
+          type: number
+          minimum: 0
+          maximum: 100
+        view_preferences:
+          type: object
+          additionalProperties: true
+    PersonalContextResponse:
+      type: object
+      required: [user, continue_reading, recently_opened]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        continue_reading:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReaderState'
+        recently_opened:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReaderState'
+    UserListResponse:
+      type: object
+      required: [items, total, limit, offset]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSummary'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+    UpdateAdminUserRequest:
+      type: object
+      properties:
+        is_active:
+          type: boolean
+        is_admin:
+          type: boolean
+paths:
+  /auth/register:
+    post:
+      summary: Register a new account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Account created and authenticated
+          headers:
+            Set-Cookie:
+              description: HttpOnly authenticated session cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '409':
+          description: Username already exists
+  /auth/login:
+    post:
+      summary: Sign in with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated
+          headers:
+            Set-Cookie:
+              description: HttpOnly authenticated session cookie
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSessionResponse'
+        '401':
+          description: Invalid credentials or disabled account
+  /auth/logout:
+    post:
+      summary: Revoke current authenticated session
+      security:
+        - sessionCookie: []
+      responses:
+        '204':
+          description: Logged out
+  /auth/me:
+    get:
+      summary: Return current authenticated user
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '401':
+          description: Not authenticated
+  /me/context:
+    get:
+      summary: Return personal library context for authenticated user
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Personal context
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalContextResponse'
+        '401':
+          description: Not authenticated
+  /me/content-items/{contentItemId}/reader-state:
+    get:
+      summary: Get persisted reader state for current user and content item
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: contentItemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Reader state found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReaderState'
+        '404':
+          description: No reader state yet for this user/item
+    put:
+      summary: Create or update persisted reader state for current user and content item
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: contentItemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveReaderStateRequest'
+      responses:
+        '200':
+          description: Reader state updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReaderState'
+  /admin/users:
+    get:
+      summary: List registered users for admin management
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: User list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '403':
+          description: Admin role required
+  /admin/users/{userId}:
+    patch:
+      summary: Update user admin/active flags
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAdminUserRequest'
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSummary'
+        '403':
+          description: Admin role required
+        '409':
+          description: Last-admin protection or conflicting state transition

@@ -8,7 +8,7 @@ const { listScanJobs, listStorageRoots, getScanJob, getStorageRootStats } = vi.h
   getStorageRootStats: vi.fn(),
 }));
 
-vi.mock('@/lib/api/admin', () => ({
+vi.mock('@/lib/server/admin', () => ({
   listScanJobs,
   listStorageRoots,
   getScanJob,

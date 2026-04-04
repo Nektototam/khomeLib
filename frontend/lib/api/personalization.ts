@@ -1,0 +1,48 @@
+import { fetchAuthenticatedApi, fetchAuthenticatedApiByUrl } from '@/lib/api/client';
+import type { PersonalContext, ReaderState, SaveReaderStateInput } from '@/lib/types/personalization';
+
+function isBrowserRuntime(): boolean {
+  return typeof window !== 'undefined';
+}
+
+function getAuthProxyUrl(path: string): string {
+  return `/api/internal/auth-proxy${path}`;
+}
+
+async function fetchPersonalizationApi<T>(path: string, init?: RequestInit): Promise<T> {
+  if (isBrowserRuntime()) {
+    return fetchAuthenticatedApiByUrl<T>(getAuthProxyUrl(path), {
+      ...init,
+      headers: {
+        ...(init?.headers ?? {}),
+      },
+    });
+  }
+
+  return fetchAuthenticatedApi<T>(path, init);
+}
+
+export async function getPersonalContext(): Promise<PersonalContext> {
+  return fetchPersonalizationApi<PersonalContext>('/me/context');
+}
+
+export async function getReaderState(contentItemId: string): Promise<ReaderState> {
+  return fetchPersonalizationApi<ReaderState>(`/me/content-items/${contentItemId}/reader-state`);
+}
+
+export async function saveReaderState(
+  contentItemId: string,
+  payload: SaveReaderStateInput,
+): Promise<ReaderState> {
+  return fetchPersonalizationApi<ReaderState>(`/me/content-items/${contentItemId}/reader-state`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      current_locator: payload.current_locator,
+      progress_percent: payload.progress_percent,
+      view_preferences: payload.view_preferences ?? {},
+    }),
+  });
+}

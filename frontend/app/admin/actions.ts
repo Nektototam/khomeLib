@@ -11,11 +11,13 @@ import {
   pauseScanJob,
   resumeScanJob,
   startScan,
+  updateUserAccount,
   updateStorageRoot,
-} from '@/lib/api/admin';
+} from '@/lib/server/admin';
 import { ApiError } from '@/lib/api/client';
 import { logServerError, logServerInfo } from '@/lib/server/logger';
 import type {
+  AdminUserUpdateInput,
   ScanJobMode,
   ScanJobStatus,
   StorageRootCreateInput,
@@ -400,4 +402,39 @@ export async function bulkDeleteTerminalScanJobsAction(formData: FormData): Prom
     bulk_deleted: '1',
     archived_count: archivedCount,
   });
+}
+
+export async function updateAdminUserAction(formData: FormData): Promise<never> {
+  const userId = getStringValue(formData, 'user_id');
+  const field = getStringValue(formData, 'field');
+  const value = getStringValue(formData, 'value');
+  const returnPath = getStringValue(formData, 'return_path') || '/admin/users';
+
+  if (!userId || !field || !value) {
+    redirectWithError(returnPath, 'Недостаточно данных для обновления пользователя.');
+  }
+
+  const payload: AdminUserUpdateInput = {};
+  if (field === 'is_admin') {
+    payload.is_admin = value === 'true';
+  } else if (field === 'is_active') {
+    payload.is_active = value === 'true';
+  } else {
+    redirectWithError(returnPath, 'Неизвестное поле обновления пользователя.');
+  }
+
+  try {
+    await updateUserAccount(userId, payload);
+  } catch (error) {
+    logAdminActionFailure('update_admin_user', error, { userId, payload });
+    const message = error instanceof ApiError
+      ? error.message
+      : 'Не удалось обновить пользователя.';
+    redirectWithError(returnPath, message);
+  }
+
+  logAdminActionSuccess('update_admin_user', { userId, payload });
+  revalidatePath('/admin');
+  revalidatePath('/admin/users');
+  redirectWithFlag(returnPath, 'updated');
 }

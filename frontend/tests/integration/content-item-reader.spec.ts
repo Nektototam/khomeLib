@@ -1,20 +1,69 @@
-import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { getContentItemReader } = vi.hoisted(() => ({
   getContentItemReader: vi.fn(),
+}));
+
+const { getCurrentUser, getReaderState, saveReaderState } = vi.hoisted(() => ({
+  getCurrentUser: vi.fn(),
+  getReaderState: vi.fn(),
+  saveReaderState: vi.fn(),
 }));
 
 vi.mock('@/lib/api/reader', () => ({
   getContentItemReader,
 }));
 
+vi.mock('@/lib/api/auth', () => ({
+  getCurrentUser,
+}));
+
+vi.mock('@/lib/api/personalization', () => ({
+  getReaderState,
+  saveReaderState,
+}));
+
 import ContentItemReaderPage from '@/app/items/[id]/read/page';
+
+async function renderReaderPage(element: ReactNode) {
+  await act(async () => {
+    render(element);
+    await Promise.resolve();
+  });
+}
 
 describe('content item reader smoke flow', () => {
   afterEach(() => {
     vi.clearAllMocks();
     window.localStorage.clear();
+  });
+
+  beforeEach(() => {
+    getCurrentUser.mockResolvedValue(null);
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {},
+      first_opened_at: null,
+      last_opened_at: null,
+      completed_at: null,
+      open_count: 0,
+      view_preferences: {},
+    });
+    saveReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {},
+      first_opened_at: null,
+      last_opened_at: null,
+      completed_at: null,
+      open_count: 0,
+      view_preferences: {},
+    });
   });
 
   it('renders first chunk page for a text-capable item and forwards query params', async () => {
@@ -60,7 +109,7 @@ describe('content item reader smoke flow', () => {
       status_message: null,
     });
 
-    render(
+    await renderReaderPage(
       await ContentItemReaderPage({
         params: Promise.resolve({ id: 'item-1' }),
         searchParams: Promise.resolve({ chunk_offset: '0', chunk_limit: '20' }),
@@ -108,7 +157,7 @@ describe('content item reader smoke flow', () => {
       status_message: 'Используется базовое текстовое представление из persisted text layer.',
     });
 
-    render(
+    await renderReaderPage(
       await ContentItemReaderPage({
         params: Promise.resolve({ id: 'item-1' }),
       }),
@@ -138,7 +187,7 @@ describe('content item reader smoke flow', () => {
       status_message: null,
     });
 
-    render(
+    await renderReaderPage(
       await ContentItemReaderPage({
         params: Promise.resolve({ id: 'item-1' }),
         searchParams: Promise.resolve({ chunk_offset: '99', chunk_limit: '20' }),

@@ -100,7 +100,21 @@
 - `admin` — управляет источниками, сканированием и системными действиями;
 - `user` — ищет, читает, создаёт коллекции, использует AI.
 
-На первом этапе можно ограничиться одной встроенной учётной записью администратора и одной обычной пользовательской ролью.
+Реализованный auth/personality slice для feature `011-auth-personalization` использует более конкретную модель:
+- саморегистрация по `логин + пароль`;
+- первый успешно зарегистрированный пользователь автоматически становится `admin`;
+- все следующие регистрации получают обычную пользовательскую роль;
+- backend выдаёт revocable session cookie `khomelib_session`;
+- `GET /api/v1/auth/me` возвращает текущего пользователя по активной сессии;
+- `GET /api/v1/me/context` и `GET|PUT /api/v1/me/content-items/{contentItemId}/reader-state` работают только в рамках текущего пользователя.
+
+Дополнительные auth endpoints текущего MVP:
+- `POST /api/v1/auth/register`
+- `POST /api/v1/auth/login`
+- `POST /api/v1/auth/logout`
+- `GET /api/v1/auth/me`
+- `GET /api/v1/admin/users`
+- `PATCH /api/v1/admin/users/{userId}`
 
 ---
 

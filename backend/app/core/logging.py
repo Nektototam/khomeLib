@@ -102,8 +102,7 @@ def build_logging_config(settings: Settings, component: LoggingComponent) -> dic
             },
             "access": {
                 "format": (
-                    "%(asctime)s | %(levelname)-8s | %(process)d | uvicorn.access | "
-                    "%(client_addr)s | \"%(request_line)s\" | %(status_code)s"
+                    "%(asctime)s | %(levelname)-8s | %(process)d | uvicorn.access | %(message)s"
                 ),
                 "datefmt": "%Y-%m-%d %H:%M:%S",
             },

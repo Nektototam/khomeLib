@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { listContentItems } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
 import { buildCatalogHref } from '@/lib/formatters/catalog-query';
+import { getCurrentSessionUser } from '@/lib/server/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,6 +56,13 @@ const discoveryRoutes = [
 
 export default async function HomePage() {
   let totalRecords: number | null = null;
+  let currentUser = null;
+
+  try {
+    currentUser = await getCurrentSessionUser();
+  } catch {
+    currentUser = null;
+  }
 
   try {
     const response = await listContentItems({ limit: 1, offset: 0 });
@@ -82,6 +90,31 @@ export default async function HomePage() {
               <span className="hero-feature-pill">Hub вместо стартовой ленты</span>
               <span className="hero-feature-pill">Отдельный рабочий каталог</span>
               <span className="hero-feature-pill">Semantic-вход по идее запроса</span>
+              <span className="hero-feature-pill">Личный читательский контекст</span>
+            </div>
+
+            <div className="hub-actions-row">
+              {currentUser ? (
+                <>
+                  <Button asChild>
+                    <Link href="/me">Моё чтение</Link>
+                  </Button>
+                  {currentUser.is_admin ? (
+                    <Button asChild variant="secondary">
+                      <Link href="/admin">Операторская консоль</Link>
+                    </Button>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <Button asChild>
+                    <Link href="/register">Создать аккаунт</Link>
+                  </Button>
+                  <Button asChild variant="secondary">
+                    <Link href="/login">Войти</Link>
+                  </Button>
+                </>
+              )}
             </div>
           </div>
 
@@ -155,7 +188,7 @@ export default async function HomePage() {
           <div className="section-heading-meta">
             <span>{typeof totalRecords === 'number' ? `${totalRecords} записей` : 'локальный индекс'}</span>
             <span>hybrid mode B</span>
-            <span>hub + explorer + semantic</span>
+            <span>hub + explorer + semantic + personal</span>
           </div>
         </div>
 
@@ -172,6 +205,45 @@ export default async function HomePage() {
               </div>
             </article>
           ))}
+        </div>
+      </section>
+
+      <section className="panel panel-content stack">
+        <div className="section-heading">
+          <div className="stack compact-gap section-heading-copy">
+            <span className="kicker">personalization</span>
+            <h2 className="detail-title">Личный слой теперь тоже часть маршрута</h2>
+            <p className="card-summary section-summary-text">
+              Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним открытым книгам, а для admin-пользователей — быстро прыгнуть в operator shell.
+            </p>
+          </div>
+          <div className="section-heading-meta">
+            <span>auth + sessions</span>
+            <span>continue reading</span>
+            <span>per-user history</span>
+          </div>
+        </div>
+
+        <div className="hub-actions-row">
+          {currentUser ? (
+            <>
+              <Button asChild>
+                <Link href="/me">Открыть личный контекст</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/catalog">Выбрать следующую книгу</Link>
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button asChild>
+                <Link href="/register">Начать с регистрации</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/login">У меня уже есть аккаунт</Link>
+              </Button>
+            </>
+          )}
         </div>
       </section>
 
@@ -197,7 +269,9 @@ export default async function HomePage() {
             <Link href="/catalog">Открыть каталог</Link>
           </Button>
           <Button asChild variant="secondary">
-            <Link href="/admin/storage-roots">Перейти в операторскую консоль</Link>
+            <Link href={currentUser?.is_admin ? '/admin' : '/register'}>
+              {currentUser?.is_admin ? 'Перейти в операторскую консоль' : 'Подготовить личный доступ'}
+            </Link>
           </Button>
         </div>
       </section>

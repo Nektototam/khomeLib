@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 
 const adminLinks = [
   { href: '/admin', label: 'Dashboard' },
+  { href: '/admin/users', label: 'Пользователи' },
   { href: '/admin/storage-roots', label: 'Источники' },
   { href: '/admin/scan-jobs', label: 'Scan jobs' },
   { href: '/admin/ingest-events', label: 'Ingest events' },

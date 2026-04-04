@@ -4,8 +4,8 @@ import { NoticeBanner } from '@/components/admin/notice-banner';
 import { StorageRootsTable } from '@/components/admin/storage-roots-table';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import { listStorageRoots } from '@/lib/server/admin';
 import {
   startAllEnabledScanAction,
   startScanAction,

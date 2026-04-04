@@ -6,7 +6,7 @@ const { getStorageRoot, getStorageRootStats } = vi.hoisted(() => ({
   getStorageRootStats: vi.fn(),
 }));
 
-vi.mock('@/lib/api/admin', () => ({
+vi.mock('@/lib/server/admin', () => ({
   getStorageRoot,
   getStorageRootStats,
 }));

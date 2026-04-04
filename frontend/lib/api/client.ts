@@ -8,14 +8,67 @@ export class ApiError extends Error {
   }
 }
 
+export class AuthRequiredError extends ApiError {
+  constructor(
+    status: number = 401,
+    message: string = 'Сессия истекла или была отозвана. Войдите снова.',
+    public readonly returnTo?: string,
+  ) {
+    super(status, message);
+    this.name = 'AuthRequiredError';
+  }
+}
+
 const DEFAULT_API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+
+export function isAuthErrorStatus(status: number): boolean {
+  return status === 401 || status === 403;
+}
 
 export function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/$/, '');
 }
 
+function getBrowserReturnTo(): string | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+
+  const { pathname, search, hash } = window.location;
+  return `${pathname}${search}${hash}` || '/';
+}
+
+export function buildLoginHref(returnTo?: string): string {
+  if (!returnTo || returnTo === '/login') {
+    return '/login';
+  }
+
+  const searchParams = new URLSearchParams({ return_to: returnTo });
+  return `/login?${searchParams.toString()}`;
+}
+
+export function redirectToLogin(returnTo?: string): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+
+  window.location.assign(buildLoginHref(returnTo ?? getBrowserReturnTo()));
+}
+
 function getApiUnavailableMessage(): string {
   return 'API временно недоступен. Проверьте, что backend запущен и NEXT_PUBLIC_API_BASE_URL настроен корректно.';
+}
+
+function rethrowAuthenticatedApiError(error: unknown): never {
+  if (error instanceof ApiError && isAuthErrorStatus(error.status)) {
+    throw new AuthRequiredError(
+      error.status,
+      'Сессия истекла или была отозвана. Войдите снова.',
+      getBrowserReturnTo(),
+    );
+  }
+
+  throw error;
 }
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -58,4 +111,16 @@ export async function fetchApi<T>(path: string, init?: RequestInit): Promise<T> 
 
 export async function fetchApiByUrl<T>(url: string, init?: RequestInit): Promise<T> {
   return fetchJson<T>(url, init);
+}
+
+export async function fetchAuthenticatedApi<T>(path: string, init?: RequestInit): Promise<T> {
+  return fetchAuthenticatedApiByUrl<T>(`${getApiBaseUrl()}${path}`, init);
+}
+
+export async function fetchAuthenticatedApiByUrl<T>(url: string, init?: RequestInit): Promise<T> {
+  try {
+    return await fetchJson<T>(url, init);
+  } catch (error) {
+    rethrowAuthenticatedApiError(error);
+  }
 }

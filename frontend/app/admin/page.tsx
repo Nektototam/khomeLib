@@ -1,7 +1,7 @@
 import { LiveAdminDashboard } from '@/components/admin/live-admin-dashboard';
 import { ErrorState } from '@/components/ui/error-state';
-import { listIngestEvents, listScanJobs, listStorageRoots } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
+import { listIngestEvents, listScanJobs, listStorageRoots } from '@/lib/server/admin';
 
 export default async function AdminIndexPage() {
   try {

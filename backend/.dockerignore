@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
+.dockerignore
 .env
 .env.*
 dist/
@@ -10,3 +11,8 @@ dist/
 logs/
 .git/
 .gitignore
+.vscode/
+.idea/
+htmlcov/
+*.tmp
+*.swp

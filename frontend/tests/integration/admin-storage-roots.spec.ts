@@ -5,7 +5,7 @@ const { listStorageRoots } = vi.hoisted(() => ({
   listStorageRoots: vi.fn(),
 }));
 
-vi.mock('@/lib/api/admin', () => ({
+vi.mock('@/lib/server/admin', () => ({
   listStorageRoots,
 }));
 
