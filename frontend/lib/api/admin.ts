@@ -1,5 +1,7 @@
-import { ApiError, fetchApi } from '@/lib/api/client';
+import { ApiError, fetchApi, fetchApiByUrl } from '@/lib/api/client';
 import type {
+  ArchiveTerminalScanJobsInput,
+  ArchiveTerminalScanJobsResponse,
   IngestEventDto,
   PaginatedResponse,
   ScanEnqueueResponse,
@@ -10,6 +12,8 @@ import type {
   StorageRootStatsDto,
   StorageRootUpdateInput,
 } from '@/lib/types/admin';
+
+type ScanJobLifecycleAction = 'cancel' | 'pause' | 'resume';
 
 type AdminAuthCredentials = {
   username: string;
@@ -64,7 +68,24 @@ function getAdminAuthHeaders(): HeadersInit {
   };
 }
 
+function isBrowserRuntime(): boolean {
+  return typeof window !== 'undefined';
+}
+
+function getAdminProxyUrl(path: string): string {
+  return `/api/internal/admin-proxy${path}`;
+}
+
 async function fetchAdminApi<T>(path: string, init?: RequestInit): Promise<T> {
+  if (isBrowserRuntime()) {
+    return fetchApiByUrl<T>(getAdminProxyUrl(path), {
+      ...init,
+      headers: {
+        ...(init?.headers ?? {}),
+      },
+    });
+  }
+
   return fetchApi<T>(path, {
     ...init,
     headers: {
@@ -145,6 +166,72 @@ export async function getScanJob(jobId: string): Promise<ScanJobDto> {
   return fetchAdminApi<ScanJobDto>(`/admin/scan-jobs/${jobId}`);
 }
 
+async function postScanJobLifecycleAction(
+  jobId: string,
+  action: ScanJobLifecycleAction,
+): Promise<ScanJobDto> {
+  try {
+    return await fetchAdminApi<ScanJobDto>(`/admin/scan-jobs/${jobId}/${action}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(500, `Не удалось выполнить действие ${action} для scan job.`);
+  }
+}
+
+export async function cancelScanJob(jobId: string): Promise<ScanJobDto> {
+  return postScanJobLifecycleAction(jobId, 'cancel');
+}
+
+export async function pauseScanJob(jobId: string): Promise<ScanJobDto> {
+  return postScanJobLifecycleAction(jobId, 'pause');
+}
+
+export async function resumeScanJob(jobId: string): Promise<ScanJobDto> {
+  return postScanJobLifecycleAction(jobId, 'resume');
+}
+
+export async function deleteScanJob(jobId: string): Promise<void> {
+  try {
+    await fetchAdminApi<void>(`/admin/scan-jobs/${jobId}`, {
+      method: 'DELETE',
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(500, 'Не удалось удалить scan job из истории.');
+  }
+}
+
+export async function archiveTerminalScanJobs(
+  payload: ArchiveTerminalScanJobsInput = {},
+): Promise<ArchiveTerminalScanJobsResponse> {
+  try {
+    return await fetchAdminApi<ArchiveTerminalScanJobsResponse>('/admin/scan-jobs/archive-terminal', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        statuses: payload.statuses ?? [],
+        storage_root_id: payload.storageRootId ?? null,
+      }),
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(500, 'Не удалось очистить terminal history scan jobs.');
+  }
+}
+
 export async function listIngestEvents(
   params: ListIngestEventsParams = {},
 ): Promise<PaginatedResponse<IngestEventDto>> {
@@ -179,3 +266,5 @@ export async function startScan(payload: {
     throw new ApiError(500, 'Не удалось запустить scan job.');
   }
 }
+
+export { getAdminAuthHeaders };

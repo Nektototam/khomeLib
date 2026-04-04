@@ -8,10 +8,10 @@ type EmptyStateProps = {
 
 export function EmptyState({ title, description, action }: EmptyStateProps) {
   return (
-    <section className="panel panel-content stack">
+    <section className="panel panel-content stack state-card">
       <span className="kicker">empty</span>
-      <h2>{title}</h2>
-      <p className="muted">{description}</p>
+      <h2 className="state-title">{title}</h2>
+      <p className="muted state-description">{description}</p>
       {action}
     </section>
   );

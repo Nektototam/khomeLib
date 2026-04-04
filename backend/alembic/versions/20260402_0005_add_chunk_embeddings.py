@@ -1,3 +1,5 @@
+# ruff: noqa: I001
+
 """add chunk embeddings
 
 Revision ID: 20260402_0005
@@ -6,10 +8,9 @@ Create Date: 2026-04-02 06:20:00
 """
 from __future__ import annotations
 
+from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
-
-from alembic import op
 
 
 revision = "20260402_0005"

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import mimetypes
 import re
 import zipfile
@@ -8,6 +9,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from html import unescape
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree
 
 from sqlalchemy import delete, select
@@ -33,6 +35,90 @@ MEDIA_FORMATS = {
     ".pdf": "pdf",
     ".txt": "txt",
 }
+LIFECYCLE_ACTIONS = {"pause", "cancel"}
+logger = logging.getLogger(__name__)
+SCAN_PROGRESS_LOG_EVERY_FILES = 250
+SCAN_PROGRESS_LOG_MIN_SECONDS = 30
+
+
+def summarize_exception(exc: BaseException) -> str:
+    message = str(exc).strip()
+    if not message:
+        return exc.__class__.__name__
+    return f"{exc.__class__.__name__}: {message}"
+
+
+def update_checkpoint_stats(
+    stats: dict[str, Any],
+    checkpoint: dict[str, Any] | None,
+) -> None:
+    if not isinstance(checkpoint, dict):
+        return
+
+    storage_root_index = checkpoint.get("storage_root_index")
+    if isinstance(storage_root_index, int) and storage_root_index >= 0:
+        stats["lastStorageRootIndex"] = storage_root_index
+
+    relative_path = checkpoint.get("last_completed_relative_path")
+    if isinstance(relative_path, str) and relative_path.strip():
+        stats["lastCompletedRelativePath"] = relative_path
+
+    archive_member_path = checkpoint.get("last_completed_archive_member_path")
+    if isinstance(archive_member_path, str) and archive_member_path.strip():
+        stats["lastCompletedArchiveMemberPath"] = archive_member_path
+
+
+def maybe_log_scan_progress(
+    scan_job: ScanJob,
+    storage_root: StorageRoot,
+    stats: dict[str, Any],
+    checkpoint: dict[str, Any] | None,
+    progress_log_state: dict[str, Any],
+) -> None:
+    files_discovered = int(stats.get("filesDiscovered", 0))
+    if files_discovered <= 0:
+        return
+
+    now = datetime.now(UTC)
+    last_logged_files = int(progress_log_state.get("last_logged_files", 0))
+    last_logged_at = progress_log_state.get("last_logged_at")
+    if not isinstance(last_logged_at, datetime):
+        last_logged_at = now
+
+    enough_files = files_discovered - last_logged_files >= SCAN_PROGRESS_LOG_EVERY_FILES
+    enough_time = (
+        now - last_logged_at
+    ).total_seconds() >= SCAN_PROGRESS_LOG_MIN_SECONDS
+    if not enough_files and not enough_time:
+        return
+
+    logger.info(
+        (
+            "Scan progress job=%s root=%s (%s) files=%s created=%s updated=%s "
+            "skipped=%s texts=%s chunks=%s last_path=%s archive_member=%s"
+        ),
+        scan_job.id,
+        storage_root.id,
+        storage_root.name,
+        files_discovered,
+        int(stats.get("contentFilesCreated", 0)),
+        int(stats.get("contentFilesUpdated", 0)),
+        int(stats.get("contentFilesSkipped", 0)),
+        int(stats.get("textsExtracted", 0)),
+        int(stats.get("chunksCreated", 0)),
+        (
+            checkpoint.get("last_completed_relative_path")
+            if isinstance(checkpoint, dict)
+            else None
+        ),
+        (
+            checkpoint.get("last_completed_archive_member_path")
+            if isinstance(checkpoint, dict)
+            else None
+        ),
+    )
+    progress_log_state["last_logged_files"] = files_discovered
+    progress_log_state["last_logged_at"] = now
 
 
 @dataclass(slots=True)
@@ -100,101 +186,258 @@ def run_basic_scan(
         payload=payload,
         requested_roots=len(storage_roots),
     )
+    resume_checkpoint = normalize_scan_checkpoint(scan_job.checkpoint_json)
+    checkpoint = resume_checkpoint or build_scan_checkpoint(
+        storage_root_index=0,
+        processed_files=int(stats.get("filesDiscovered", 0)),
+        root_started=False,
+    )
     chunks_to_embed: set = set()
+    progress_log_state: dict[str, Any] = {
+        "last_logged_files": int(stats.get("filesDiscovered", 0)),
+        "last_logged_at": datetime.now(UTC),
+    }
     scan_job.finished_at = None
-    persist_scan_job_progress(db, scan_job, stats, status="running")
+    logger.info(
+        (
+            "Starting scan job %s (mode=%s, requested_roots=%s, max_files=%s, "
+            "max_archive_members_per_archive=%s)"
+        ),
+        scan_job.id,
+        payload.mode if payload is not None else scan_job.mode,
+        len(storage_roots),
+        payload.max_files if payload is not None else None,
+        payload.max_archive_members_per_archive if payload is not None else None,
+    )
+    persist_scan_job_progress(db, scan_job, stats, status="running", checkpoint=checkpoint)
+    control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+    if control_result is not None:
+        return control_result
 
-    for storage_root in storage_roots:
+    for storage_root_index, storage_root in enumerate(storage_roots):
+        root_scan_started_at = datetime.now(UTC)
+        checkpoint = build_scan_checkpoint(
+            storage_root_index=storage_root_index,
+            processed_files=int(stats.get("filesDiscovered", 0)),
+            root_started=False,
+        )
+        control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+        if control_result is not None:
+            return control_result
+
+        root_checkpoint = (
+            resume_checkpoint
+            if resume_checkpoint is not None
+            and int(resume_checkpoint.get("storage_root_index", -1)) == storage_root_index
+            else None
+        )
+        resume_from_started_root = bool(root_checkpoint and root_checkpoint.get("root_started"))
         root_path = Path(storage_root.root_path)
         if not root_path.exists() or not root_path.is_dir():
             stats["missingRoots"] += 1
-            persist_scan_job_progress(db, scan_job, stats)
+            logger.warning(
+                "Storage root %s (%s) is missing or not a directory: %s",
+                storage_root.id,
+                storage_root.name,
+                root_path,
+            )
+            persist_scan_job_progress(db, scan_job, stats, checkpoint=checkpoint)
+            if root_checkpoint is not None:
+                resume_checkpoint = None
             continue
 
-        stats["rootsScanned"] += 1
-        persist_scan_job_progress(db, scan_job, stats)
-        for file_path in discover_supported_files(
+        if not resume_from_started_root:
+            stats["rootsScanned"] += 1
+        logger.info(
+            "Scanning storage root %s (%s) for scan job %s at %s (resume=%s)",
+            storage_root.id,
+            storage_root.name,
+            scan_job.id,
+            root_path,
+            resume_from_started_root,
+        )
+        checkpoint = build_scan_checkpoint(
+            storage_root_index=storage_root_index,
+            processed_files=int(stats.get("filesDiscovered", 0)),
+            root_started=True,
+        )
+        persist_scan_job_progress(db, scan_job, stats, checkpoint=checkpoint)
+        control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+        if control_result is not None:
+            return control_result
+
+        discovered_files = list(
+            discover_supported_files(
             root_path,
             max_files=payload.max_files if payload is not None else None,
             max_archive_members_per_archive=(
                 payload.max_archive_members_per_archive if payload is not None else None
             ),
             stats=stats,
-        ):
+            )
+        )
+        files_to_process = discovered_files
+        if root_checkpoint is not None:
+            files_to_process = select_files_after_checkpoint(discovered_files, root_checkpoint)
+            resume_checkpoint = None
+
+        for file_path in files_to_process:
+            control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+            if control_result is not None:
+                return control_result
             stats["filesDiscovered"] += 1
-            content_file, created_content_item, created_content_file, chunk_ids = (
-                upsert_discovered_file(
-                db,
-                storage_root,
-                root_path,
-                file_path,
+            try:
+                (
+                    content_file,
+                    created_content_item,
+                    created_content_file,
+                    chunk_ids,
+                    skipped_unchanged,
+                    restored_content_item,
+                ) = (
+                    upsert_discovered_file(
+                        db,
+                        storage_root,
+                        root_path,
+                        file_path,
+                        skip_unchanged=(
+                            payload is not None and payload.mode == "incremental"
+                        ),
+                    )
                 )
-            )
-            chunks_to_embed.update(chunk_ids)
-            if created_content_item:
-                stats["contentItemsCreated"] += 1
-            if created_content_file:
-                stats["contentFilesCreated"] += 1
+            except Exception:
+                logger.exception(
+                    (
+                        "Scan job %s failed while ingesting file relative_path=%s "
+                        "archive_member=%s source_path=%s storage_root=%s (%s)"
+                    ),
+                    scan_job.id,
+                    file_path.relative_path,
+                    file_path.archive_member_path,
+                    file_path.source_path,
+                    storage_root.id,
+                    storage_root.name,
+                )
+                raise
+            if skipped_unchanged:
+                stats["contentFilesSkipped"] = int(stats.get("contentFilesSkipped", 0)) + 1
             else:
-                stats["contentFilesUpdated"] += 1
+                chunks_to_embed.update(chunk_ids)
+                if created_content_item:
+                    stats["contentItemsCreated"] += 1
+                if created_content_file:
+                    stats["contentFilesCreated"] += 1
+                else:
+                    stats["contentFilesUpdated"] += 1
+                if restored_content_item:
+                    stats["contentItemsRestored"] = int(
+                        stats.get("contentItemsRestored", 0)
+                    ) + 1
 
-            if content_file.raw_metadata_json.get("metadataExtracted"):
-                stats["metadataExtracted"] += 1
-            if content_file.raw_metadata_json.get("textExtracted"):
-                stats["textsExtracted"] += 1
-                stats["chunksCreated"] += int(content_file.raw_metadata_json.get("chunkCount", 0))
+                if content_file.raw_metadata_json.get("metadataExtracted"):
+                    stats["metadataExtracted"] += 1
+                if content_file.raw_metadata_json.get("textExtracted"):
+                    stats["textsExtracted"] += 1
+                    stats["chunksCreated"] += int(
+                        content_file.raw_metadata_json.get("chunkCount", 0)
+                    )
 
-            db.add(
-                IngestEvent(
-                    content_file_id=content_file.id,
-                    event_type="discover",
-                    status="completed",
-                    payload_json={
-                        "relative_path": content_file.relative_path,
-                        "media_format": content_file.media_format,
-                    },
+                db.add(
+                    IngestEvent(
+                        content_file_id=content_file.id,
+                        event_type="discover",
+                        status="completed",
+                        payload_json={
+                            "relative_path": content_file.relative_path,
+                            "media_format": content_file.media_format,
+                        },
+                    )
                 )
-            )
-            stats["ingestEventsCreated"] += 1
-            db.add(
-                IngestEvent(
-                    content_file_id=content_file.id,
-                    event_type="metadata_extract",
-                    status=(
-                        "completed"
-                        if content_file.raw_metadata_json.get("metadataExtracted")
-                        else "partial"
-                    ),
-                    payload_json={
-                        "title": content_file.content_item.title,
-                        "language": content_file.content_item.language,
-                        "publication_year": content_file.content_item.publication_year,
-                    },
+                stats["ingestEventsCreated"] += 1
+                db.add(
+                    IngestEvent(
+                        content_file_id=content_file.id,
+                        event_type="metadata_extract",
+                        status=(
+                            "completed"
+                            if content_file.raw_metadata_json.get("metadataExtracted")
+                            else "partial"
+                        ),
+                        payload_json={
+                            "title": content_file.content_item.title,
+                            "language": content_file.content_item.language,
+                            "publication_year": content_file.content_item.publication_year,
+                        },
+                    )
                 )
-            )
-            stats["ingestEventsCreated"] += 1
-            db.add(
-                IngestEvent(
-                    content_file_id=content_file.id,
-                    event_type="text_extract",
-                    status=(
-                        "completed"
-                        if content_file.raw_metadata_json.get("textExtracted")
-                        else "partial"
-                    ),
-                    payload_json={
-                        "char_count": content_file.raw_metadata_json.get("charCount", 0),
-                        "chunk_count": content_file.raw_metadata_json.get("chunkCount", 0),
-                    },
+                stats["ingestEventsCreated"] += 1
+                db.add(
+                    IngestEvent(
+                        content_file_id=content_file.id,
+                        event_type="text_extract",
+                        status=(
+                            "completed"
+                            if content_file.raw_metadata_json.get("textExtracted")
+                            else "partial"
+                        ),
+                        payload_json={
+                            "char_count": content_file.raw_metadata_json.get("charCount", 0),
+                            "chunk_count": content_file.raw_metadata_json.get("chunkCount", 0),
+                        },
+                    )
                 )
-            )
-            stats["ingestEventsCreated"] += 1
+                stats["ingestEventsCreated"] += 1
 
             storage_root.last_scan_at = datetime.now(UTC)
-            persist_scan_job_progress(db, scan_job, stats)
+            checkpoint = build_scan_checkpoint(
+                storage_root_index=storage_root_index,
+                processed_files=int(stats.get("filesDiscovered", 0)),
+                root_started=True,
+                relative_path=file_path.relative_path,
+                archive_member_path=file_path.archive_member_path,
+            )
+            persist_scan_job_progress(db, scan_job, stats, checkpoint=checkpoint)
+            maybe_log_scan_progress(
+                scan_job,
+                storage_root,
+                stats,
+                checkpoint,
+                progress_log_state,
+            )
 
         storage_root.last_scan_at = datetime.now(UTC)
-        persist_scan_job_progress(db, scan_job, stats)
+        if not resume_from_started_root:
+            reconcile_storage_root_missing_files(
+                db,
+                storage_root=storage_root,
+                seen_cutoff=root_scan_started_at,
+                stats=stats,
+            )
+        checkpoint = build_scan_checkpoint(
+            storage_root_index=storage_root_index + 1,
+            processed_files=int(stats.get("filesDiscovered", 0)),
+            root_started=False,
+        )
+        persist_scan_job_progress(db, scan_job, stats, checkpoint=checkpoint)
+        logger.info(
+            (
+                "Finished storage root %s for scan job %s "
+                "(files_discovered=%s, created=%s, updated=%s, skipped=%s, "
+                "missing=%s, restored=%s)"
+            ),
+            storage_root.id,
+            scan_job.id,
+            stats.get("filesDiscovered", 0),
+            stats.get("contentFilesCreated", 0),
+            stats.get("contentFilesUpdated", 0),
+            stats.get("contentFilesSkipped", 0),
+            stats.get("contentFilesMarkedMissing", 0),
+            stats.get("contentItemsRestored", 0),
+        )
+
+    control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+    if control_result is not None:
+        return control_result
 
     scan_job.finished_at = datetime.now(UTC)
     if chunks_to_embed:
@@ -206,8 +449,125 @@ def run_basic_scan(
             stats["chunksQueuedForEmbeddings"] = len(chunks_to_embed)
         except embedding_queue.EmbeddingQueueUnavailableError:
             stats["embeddingQueueUnavailable"] = 1
+    scan_job.checkpoint_json = None
+    scan_job.control_request_json = None
     persist_scan_job_progress(db, scan_job, stats, status="completed")
+    logger.info("Completed scan job %s with stats=%s", scan_job.id, scan_job.stats)
     return scan_job
+
+
+def normalize_scan_checkpoint(raw_checkpoint: Any) -> dict[str, Any] | None:
+    if not isinstance(raw_checkpoint, dict):
+        return None
+
+    storage_root_index = raw_checkpoint.get("storage_root_index")
+    if not isinstance(storage_root_index, int) or storage_root_index < 0:
+        return None
+
+    processed_files = raw_checkpoint.get("processed_files")
+    return {
+        "storage_root_index": storage_root_index,
+        "processed_files": processed_files if isinstance(processed_files, int) else 0,
+        "last_completed_relative_path": (
+            raw_checkpoint.get("last_completed_relative_path")
+            if isinstance(raw_checkpoint.get("last_completed_relative_path"), str)
+            else None
+        ),
+        "last_completed_archive_member_path": (
+            raw_checkpoint.get("last_completed_archive_member_path")
+            if isinstance(raw_checkpoint.get("last_completed_archive_member_path"), str)
+            else None
+        ),
+        "root_started": bool(raw_checkpoint.get("root_started", False)),
+    }
+
+
+def build_scan_checkpoint(
+    *,
+    storage_root_index: int,
+    processed_files: int,
+    root_started: bool,
+    relative_path: str | None = None,
+    archive_member_path: str | None = None,
+) -> dict[str, Any]:
+    return {
+        "storage_root_index": storage_root_index,
+        "processed_files": processed_files,
+        "last_completed_relative_path": relative_path,
+        "last_completed_archive_member_path": archive_member_path,
+        "root_started": root_started,
+        "updated_at": datetime.now(UTC).isoformat(),
+    }
+
+
+def get_requested_scan_job_action(scan_job: ScanJob) -> str | None:
+    raw_control_request = scan_job.control_request_json
+    if not isinstance(raw_control_request, dict):
+        return None
+    action = raw_control_request.get("action")
+    if action in LIFECYCLE_ACTIONS:
+        return action
+    return None
+
+
+def maybe_apply_scan_job_control(
+    db: Session,
+    scan_job: ScanJob,
+    stats: dict[str, Any],
+    checkpoint: dict[str, Any],
+) -> ScanJob | None:
+    db.refresh(scan_job)
+    requested_action = get_requested_scan_job_action(scan_job)
+    if requested_action is None:
+        return None
+
+    if requested_action == "cancel":
+        stats["cancelAcknowledged"] = int(stats.get("cancelAcknowledged", 0)) + 1
+        stats["lastProgressAtTs"] = int(datetime.now(UTC).timestamp())
+        scan_job.status = "cancelled"
+        scan_job.finished_at = datetime.now(UTC)
+        scan_job.stats = dict(stats)
+        scan_job.control_request_json = None
+        scan_job.checkpoint_json = None
+        db.commit()
+        db.refresh(scan_job)
+        logger.info("Acknowledged cancel request for scan job %s", scan_job.id)
+        return scan_job
+
+    stats["pauseCount"] = int(stats.get("pauseCount", 0)) + 1
+    stats["lastProgressAtTs"] = int(datetime.now(UTC).timestamp())
+    scan_job.status = "paused"
+    scan_job.finished_at = None
+    scan_job.stats = dict(stats)
+    scan_job.control_request_json = None
+    scan_job.checkpoint_json = dict(checkpoint)
+    db.commit()
+    db.refresh(scan_job)
+    logger.info(
+        "Acknowledged pause request for scan job %s at checkpoint=%s",
+        scan_job.id,
+        checkpoint,
+    )
+    return scan_job
+
+
+def select_files_after_checkpoint(
+    discovered_files: list[DiscoveredFile],
+    checkpoint: dict[str, Any],
+) -> list[DiscoveredFile]:
+    relative_path = checkpoint.get("last_completed_relative_path")
+    archive_member_path = checkpoint.get("last_completed_archive_member_path")
+    if not isinstance(relative_path, str):
+        return discovered_files
+
+    for index, discovered_file in enumerate(discovered_files):
+        if (
+            discovered_file.relative_path == relative_path
+            and discovered_file.archive_member_path == archive_member_path
+        ):
+            return discovered_files[index + 1 :]
+
+    return discovered_files
 
 
 def initialize_scan_stats(
@@ -215,7 +575,7 @@ def initialize_scan_stats(
     *,
     payload: ScanRequest | None,
     requested_roots: int,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     stats = {
         "rootsScanned": 0,
         "archivesScanned": 0,
@@ -223,6 +583,10 @@ def initialize_scan_stats(
         "contentItemsCreated": 0,
         "contentFilesCreated": 0,
         "contentFilesUpdated": 0,
+        "contentFilesSkipped": 0,
+        "contentFilesMarkedMissing": 0,
+        "contentItemsMarkedDeleted": 0,
+        "contentItemsRestored": 0,
         "ingestEventsCreated": 0,
         "metadataExtracted": 0,
         "textsExtracted": 0,
@@ -242,13 +606,18 @@ def initialize_scan_stats(
 def persist_scan_job_progress(
     db: Session,
     scan_job: ScanJob,
-    stats: dict[str, int],
+    stats: dict[str, Any],
     *,
     status: str | None = None,
+    checkpoint: dict[str, Any] | None = None,
 ) -> None:
     if status is not None:
         scan_job.status = status
+    stats["lastProgressAtTs"] = int(datetime.now(UTC).timestamp())
+    update_checkpoint_stats(stats, checkpoint)
     scan_job.stats = dict(stats)
+    if checkpoint is not None:
+        scan_job.checkpoint_json = dict(checkpoint)
     db.commit()
     db.refresh(scan_job)
 
@@ -258,7 +627,7 @@ def discover_supported_files(
     *,
     max_files: int | None = None,
     max_archive_members_per_archive: int | None = None,
-    stats: dict[str, int] | None = None,
+    stats: dict[str, Any] | None = None,
 ) -> Iterable[DiscoveredFile]:
     discovered_files = 0
 
@@ -334,7 +703,16 @@ def discover_supported_files(
                         archive_member_path=member_path,
                         file_size_bytes=member_info.file_size,
                     )
-        except (OSError, zipfile.BadZipFile):
+        except (OSError, zipfile.BadZipFile) as exc:
+            logger.warning(
+                (
+                    "Skipping unreadable archive during discovery relative_path=%s "
+                    "source_path=%s error=%s"
+                ),
+                archive_relative_path,
+                file_path,
+                summarize_exception(exc),
+            )
             continue
 
 
@@ -343,10 +721,20 @@ def upsert_discovered_file(
     storage_root: StorageRoot,
     root_path: Path,
     file_path: DiscoveredFile,
-) -> tuple[ContentFile, bool, bool, list]:
+    *,
+    skip_unchanged: bool = False,
+) -> tuple[ContentFile, bool, bool, list, bool, bool]:
     relative_path = file_path.relative_path
-    extracted_metadata = extract_metadata(file_path, storage_root)
-    extracted_text = extract_text(file_path, storage_root)
+    stat_result = file_path.source_path.stat()
+    current_file_size = file_path.file_size_bytes or stat_result.st_size
+    current_file_mtime = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
+    current_file_ctime = datetime.fromtimestamp(stat_result.st_ctime, tz=UTC)
+    current_signature = build_discovered_file_signature(
+        file_path,
+        source_file_size=stat_result.st_size,
+        source_file_mtime_ns=stat_result.st_mtime_ns,
+        current_file_size=current_file_size,
+    )
     existing_file = db.scalar(
         select(ContentFile).where(
             ContentFile.storage_root_id == storage_root.id,
@@ -355,6 +743,36 @@ def upsert_discovered_file(
     )
     created_content_item = False
     created_content_file = False
+    restored_content_item = False
+    guessed_mime_type = mimetypes.guess_type(file_path.file_name)[0]
+
+    if skip_unchanged and existing_file is not None and is_existing_content_file_unchanged(
+        existing_file,
+        file_path=file_path,
+        current_file_size=current_file_size,
+        current_file_mtime=current_file_mtime,
+        current_signature=current_signature,
+    ):
+        restored_content_item = False
+        if existing_file.content_item is not None and existing_file.content_item.is_deleted:
+            existing_file.content_item.is_deleted = False
+            restored_content_item = True
+        existing_file.absolute_path_cache = str(file_path.source_path)
+        existing_file.file_name = file_path.file_name
+        existing_file.extension = file_path.suffix.lower() or None
+        existing_file.media_format = MEDIA_FORMATS.get(file_path.suffix.lower())
+        existing_file.mime_type = guessed_mime_type
+        existing_file.file_size_bytes = current_file_size
+        existing_file.file_mtime = current_file_mtime
+        existing_file.file_ctime = current_file_ctime
+        existing_file.is_available = not file_path.is_archive_member
+        existing_file.last_seen_at = datetime.now(UTC)
+        existing_file.content_signature = current_signature
+        db.flush()
+        return existing_file, False, False, [], True, restored_content_item
+
+    extracted_metadata = extract_metadata(file_path, storage_root)
+    extracted_text = extract_text(file_path, storage_root)
 
     content_item = existing_file.content_item if existing_file is not None else None
     if content_item is None:
@@ -376,11 +794,12 @@ def upsert_discovered_file(
         db.flush()
         created_content_item = True
     else:
+        if content_item.is_deleted:
+            content_item.is_deleted = False
+            restored_content_item = True
         apply_extracted_metadata(content_item, extracted_metadata, file_path)
         apply_extracted_text_state(content_item, extracted_text)
 
-    stat_result = file_path.source_path.stat()
-    guessed_mime_type = mimetypes.guess_type(file_path.file_name)[0]
     extract_status = infer_extract_status(file_path)
     raw_metadata_json = {
         "discovery": "zip-archive-scan" if file_path.is_archive_member else "basic-scan",
@@ -412,9 +831,10 @@ def upsert_discovered_file(
             extension=file_path.suffix.lower() or None,
             media_format=MEDIA_FORMATS.get(file_path.suffix.lower()),
             mime_type=guessed_mime_type,
-            file_size_bytes=file_path.file_size_bytes or stat_result.st_size,
-            file_mtime=datetime.fromtimestamp(stat_result.st_mtime, tz=UTC),
-            file_ctime=datetime.fromtimestamp(stat_result.st_ctime, tz=UTC),
+            file_size_bytes=current_file_size,
+            file_mtime=current_file_mtime,
+            file_ctime=current_file_ctime,
+            content_signature=current_signature,
             extract_status=extract_status,
             is_available=not file_path.is_archive_member,
             is_primary=not has_primary_file(db, content_item.id),
@@ -433,9 +853,10 @@ def upsert_discovered_file(
         content_file.extension = file_path.suffix.lower() or None
         content_file.media_format = MEDIA_FORMATS.get(file_path.suffix.lower())
         content_file.mime_type = guessed_mime_type
-        content_file.file_size_bytes = file_path.file_size_bytes or stat_result.st_size
-        content_file.file_mtime = datetime.fromtimestamp(stat_result.st_mtime, tz=UTC)
-        content_file.file_ctime = datetime.fromtimestamp(stat_result.st_ctime, tz=UTC)
+        content_file.file_size_bytes = current_file_size
+        content_file.file_mtime = current_file_mtime
+        content_file.file_ctime = current_file_ctime
+        content_file.content_signature = current_signature
         content_file.extract_status = extract_status
         content_file.is_available = not file_path.is_archive_member
         content_file.last_seen_at = datetime.now(UTC)
@@ -446,7 +867,129 @@ def upsert_discovered_file(
 
     if content_file.is_primary:
         content_item.canonical_file_id = content_file.id
-    return content_file, created_content_item, created_content_file, chunk_ids
+    return (
+        content_file,
+        created_content_item,
+        created_content_file,
+        chunk_ids,
+        False,
+        restored_content_item,
+    )
+
+
+def reconcile_storage_root_missing_files(
+    db: Session,
+    *,
+    storage_root: StorageRoot,
+    seen_cutoff: datetime,
+    stats: dict[str, Any],
+) -> None:
+    stale_files_stmt = select(ContentFile).where(
+        ContentFile.storage_root_id == storage_root.id,
+        (ContentFile.last_seen_at.is_(None)) | (ContentFile.last_seen_at < seen_cutoff),
+    )
+    stale_files = list(db.scalars(stale_files_stmt))
+    if not stale_files:
+        return
+
+    affected_item_ids = {content_file.content_item_id for content_file in stale_files}
+    for content_file in stale_files:
+        content_file.is_available = False
+
+    stats["contentFilesMarkedMissing"] = int(
+        stats.get("contentFilesMarkedMissing", 0)
+    ) + len(stale_files)
+
+    affected_items = list(
+        db.scalars(select(ContentItem).where(ContentItem.id.in_(affected_item_ids)))
+    )
+    for content_item in affected_items:
+        has_seen_file = any(
+            was_seen_after_cutoff(content_file.last_seen_at, seen_cutoff)
+            for content_file in content_item.content_files
+        )
+        if has_seen_file:
+            continue
+        if not content_item.is_deleted:
+            content_item.is_deleted = True
+            stats["contentItemsMarkedDeleted"] = int(
+                stats.get("contentItemsMarkedDeleted", 0)
+            ) + 1
+
+    logger.info(
+        (
+            "Reconciled missing files for storage root %s: "
+            "files_marked_missing=%s, items_marked_deleted=%s"
+        ),
+        storage_root.id,
+        len(stale_files),
+        stats.get("contentItemsMarkedDeleted", 0),
+    )
+
+
+def was_seen_after_cutoff(last_seen_at: datetime | None, seen_cutoff: datetime) -> bool:
+    if last_seen_at is None:
+        return False
+
+    normalized_last_seen = last_seen_at
+    normalized_cutoff = seen_cutoff
+    if normalized_last_seen.tzinfo is None and normalized_cutoff.tzinfo is not None:
+        normalized_cutoff = normalized_cutoff.replace(tzinfo=None)
+    elif normalized_last_seen.tzinfo is not None and normalized_cutoff.tzinfo is None:
+        normalized_last_seen = normalized_last_seen.replace(tzinfo=None)
+
+    return normalized_last_seen >= normalized_cutoff
+
+
+def build_discovered_file_signature(
+    file_path: DiscoveredFile,
+    *,
+    source_file_size: int,
+    source_file_mtime_ns: int,
+    current_file_size: int,
+) -> str:
+    return "|".join(
+        [
+            "v1",
+            str(source_file_size),
+            str(source_file_mtime_ns),
+            str(current_file_size),
+            file_path.archive_relative_path or "",
+            file_path.archive_member_path or "",
+        ]
+    )
+
+
+def is_existing_content_file_unchanged(
+    existing_file: ContentFile,
+    *,
+    file_path: DiscoveredFile,
+    current_file_size: int,
+    current_file_mtime: datetime,
+    current_signature: str,
+) -> bool:
+    if existing_file.extract_status == "error" or existing_file.parse_error:
+        return False
+
+    if existing_file.content_signature:
+        return existing_file.content_signature == current_signature
+
+    if existing_file.file_size_bytes != current_file_size:
+        return False
+
+    existing_file_mtime_ts = int(existing_file.file_mtime.timestamp())
+    current_file_mtime_ts = int(current_file_mtime.timestamp())
+    if existing_file_mtime_ts != current_file_mtime_ts:
+        return False
+
+    if file_path.is_archive_member:
+        raw_metadata = existing_file.raw_metadata_json or {}
+        if raw_metadata.get("archivePath") != file_path.archive_relative_path:
+            return False
+        if raw_metadata.get("archiveMemberPath") != file_path.archive_member_path:
+            return False
+
+    return True
 
 
 def apply_extracted_metadata(
@@ -623,7 +1166,13 @@ def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
             container_root = ElementTree.fromstring(container_xml)
             rootfile = container_root.find(".//{*}rootfile")
             rootfile_path = rootfile.attrib.get("full-path") if rootfile is not None else None
-    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError):
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        logger.warning(
+            "Failed to read EPUB container relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return ExtractedMetadata(content_type="book")
 
     if rootfile_path is None:
@@ -632,7 +1181,13 @@ def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
     try:
         with zipfile.ZipFile(file_path.source_path) as archive:
             package_root = ElementTree.fromstring(archive.read(rootfile_path))
-    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError):
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        logger.warning(
+            "Failed to parse EPUB package relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return ExtractedMetadata(content_type="book")
 
     title = find_xml_text(package_root, ".//{*}title")
@@ -657,7 +1212,13 @@ def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
 def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
     try:
         content = file_path.source_path.read_bytes()
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "Failed to read PDF metadata relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
 
     title_match = re.search(rb"/Title\s*\((.*?)\)", content, re.DOTALL)
@@ -684,7 +1245,13 @@ def extract_txt_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -
             ),
             None,
         )
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "Failed to read TXT metadata relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         first_line = None
     return ExtractedMetadata(
         title=first_line,
@@ -722,7 +1289,13 @@ def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
                 strip_markup(archive.read(name).decode("utf-8", errors="ignore"))
                 for name in html_entries
             ]
-    except (OSError, zipfile.BadZipFile):
+    except (OSError, zipfile.BadZipFile) as exc:
+        logger.warning(
+            "Failed to extract EPUB text relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return ExtractedText(extraction_method="epub-html")
 
     full_text = normalize_text("\n\n".join(part for part in html_parts if part))
@@ -736,7 +1309,13 @@ def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
 def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
         content = file_path.source_path.read_bytes()
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "Failed to read PDF text relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return ExtractedText(extraction_method="pdf-basic")
 
     strings = [decode_pdf_string(match) for match in re.findall(rb"\(([^\)]{5,})\)", content)]
@@ -753,7 +1332,13 @@ def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
 def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
         full_text = file_path.source_path.read_text(encoding="utf-8")
-    except OSError:
+    except OSError as exc:
+        logger.warning(
+            "Failed to read TXT text relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return ExtractedText(extraction_method="txt-plain")
     normalized = normalize_text(full_text)
     return ExtractedText(
@@ -838,7 +1423,17 @@ def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
             root = ElementTree.fromstring(content)
             return ElementTree.ElementTree(root)
         return ElementTree.parse(file_path.source_path)
-    except (ElementTree.ParseError, OSError, KeyError, zipfile.BadZipFile):
+    except (ElementTree.ParseError, OSError, KeyError, zipfile.BadZipFile) as exc:
+        logger.warning(
+            (
+                "Failed to parse FB2 relative_path=%s archive_member=%s "
+                "source_path=%s error=%s"
+            ),
+            file_path.relative_path,
+            file_path.archive_member_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
         return None
 
 

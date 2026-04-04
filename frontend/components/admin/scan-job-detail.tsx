@@ -1,7 +1,11 @@
 import Link from 'next/link';
 
+import { ScanJobControls } from '@/components/admin/scan-job-controls';
+import { ScanJobProgressPanel } from '@/components/admin/scan-job-progress';
 import type { ScanJobDto, StorageRootDto } from '@/lib/types/admin';
+import { getScanJobFailureDetails } from '@/lib/formatters/scan-job-progress';
 import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';
+import { Button } from '@/components/ui/button';
 
 type ScanJobDetailProps = {
   job: ScanJobDto;
@@ -20,22 +24,45 @@ function formatDateTime(value: string | null): string {
 }
 
 export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
+  const failure = getScanJobFailureDetails(job.stats);
+  const failureRows = [
+    ['Причина', failure.reasonLabel],
+    ['Стадия', failure.stage],
+    ['Сообщение', failure.message],
+    ['Последний checkpoint', failure.lastCompletedRelativePath],
+  ].filter(([, value]) => Boolean(value));
+
   return (
-    <div className="stack">
-      <div>
-        <Link href="/admin/scan-jobs" className="link-button secondary">
-          ← К списку jobs
-        </Link>
+    <div className="stack admin-page-shell">
+      <div className="admin-page-actions">
+        <Button asChild variant="secondary">
+          <Link href="/admin/scan-jobs">← К списку jobs</Link>
+        </Button>
       </div>
 
-      <section className="panel panel-content stack">
+      <section className="panel panel-content stack admin-hero">
         <div className="admin-section-header">
-          <div className="stack compact-gap">
+          <div className="stack admin-hero-copy">
             <span className="kicker">scan job</span>
-            <h2 className="detail-title">{job.id}</h2>
+            <h1 className="detail-title">{job.id}</h1>
+            <p className="card-summary admin-page-summary">
+              Детали конкретного scan job: статус выполнения, связанный источник и накопленная статистика по обработке файлов и текстов.
+            </p>
+            <div className="meta-list admin-context-list">
+              <span>{job.job_type}</span>
+              <span>{job.mode}</span>
+              <span>{storageRoot?.name ?? job.storage_root_id ?? 'несколько источников'}</span>
+              <span>start {formatDateTime(job.started_at)}</span>
+            </div>
           </div>
           <ScanJobStatusBadge status={job.status} />
         </div>
+
+        <ScanJobControls
+          job={job}
+          returnPath={`/admin/scan-jobs/${job.id}`}
+          deleteReturnPath="/admin/scan-jobs"
+        />
 
         <div className="definition-list two-columns-grid">
           <div className="definition-row">
@@ -62,8 +89,33 @@ export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
             <dt>Storage root id</dt>
             <dd>{job.storage_root_id ?? '—'}</dd>
           </div>
+          <div className="definition-row">
+            <dt>Ожидаемое действие</dt>
+            <dd>{job.requested_action ?? '—'}</dd>
+          </div>
+          <div className="definition-row">
+            <dt>Запрошено</dt>
+            <dd>{formatDateTime(job.requested_action_at)}</dd>
+          </div>
         </div>
       </section>
+
+      <ScanJobProgressPanel job={job} />
+
+      {job.status === 'error' && failureRows.length > 0 ? (
+        <section className="panel panel-content stack">
+          <span className="kicker">failure context</span>
+          <h3 className="card-title">Причина ошибки</h3>
+          <div className="definition-list two-columns-grid">
+            {failureRows.map(([label, value]) => (
+              <div key={label} className="definition-row">
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="panel panel-content stack">
         <span className="kicker">stats</span>

@@ -1,3 +1,4 @@
+import type { ContentType } from '@/lib/types/content-items';
 import { fetchApi } from '@/lib/api/client';
 import type {
   ContentFileDto,
@@ -10,12 +11,32 @@ import type {
 
 export async function listContentItems(params: {
   q?: string;
+  contentType?: ContentType;
+  language?: string;
+  mediaFormat?: string;
+  hasText?: boolean;
+  metadataQuality?: 'raw' | 'normalized' | 'verified';
   limit: number;
   offset: number;
 }): Promise<PaginatedResponse<ContentItemCardDto>> {
   const searchParams = new URLSearchParams();
   if (params.q?.trim()) {
     searchParams.set('q', params.q.trim());
+  }
+  if (params.contentType) {
+    searchParams.set('content_type', params.contentType);
+  }
+  if (params.language?.trim()) {
+    searchParams.set('language', params.language.trim());
+  }
+  if (params.mediaFormat?.trim()) {
+    searchParams.set('media_format', params.mediaFormat.trim());
+  }
+  if (typeof params.hasText === 'boolean') {
+    searchParams.set('has_text', String(params.hasText));
+  }
+  if (params.metadataQuality) {
+    searchParams.set('metadata_quality', params.metadataQuality);
   }
   searchParams.set('limit', String(params.limit));
   searchParams.set('offset', String(params.offset));

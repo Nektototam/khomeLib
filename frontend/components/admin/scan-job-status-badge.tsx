@@ -7,12 +7,14 @@ type ScanJobStatusBadgeProps = {
 const labelMap: Record<ScanJobStatus, string> = {
   queued: 'queued',
   running: 'running',
+  paused: 'paused',
+  cancelled: 'cancelled',
   completed: 'completed',
   error: 'error',
 };
 
 export function ScanJobStatusBadge({ status }: ScanJobStatusBadgeProps) {
-  const warnStatuses: ScanJobStatus[] = ['error'];
+  const warnStatuses: ScanJobStatus[] = ['error', 'cancelled'];
   const activeStatuses: ScanJobStatus[] = ['running', 'queued'];
   const className = warnStatuses.includes(status)
     ? 'status-pill warn'

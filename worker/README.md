@@ -25,9 +25,15 @@
 
 - `uv run python -m app.worker --once`
 
+Для явного пакетного режима: обработать накопившиеся `scan` и `embedding` jobs и завершиться, когда обе очереди опустеют:
+
+- `uv run python -m app.worker --batch`
+
 Для controlled exit после первого пустого poll-цикла:
 
 - `uv run python -m app.worker --idle-exit`
+
+Логи worker пишутся в `backend/logs/worker/worker.log` с ротацией. Тот же logging stack пишет API/runtime логи в `backend/logs/backend/`.
 
 ### Через compose
 

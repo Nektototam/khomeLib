@@ -67,7 +67,7 @@ services:
     restart: unless-stopped
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     container_name: khomelib-redis
     ports:
       - "${REDIS_PORT:-6379}:6379"
@@ -81,7 +81,7 @@ services:
     restart: unless-stopped
 
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.16.3
     container_name: khomelib-qdrant
     profiles: ["vector"]
     ports:
@@ -91,7 +91,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.19.0
     container_name: khomelib-ollama
     profiles: ["ai"]
     ports:

@@ -18,10 +18,20 @@ Thumbs.db
 # Runtime data
 .env
 .env.*
+.python-version
 cache/
 logs/
+backend/logs/
+frontend/logs/
 tmp/
 data/runtime/
+
+# Python build outputs
+*.egg-info/
+dist/
+htmlcov/
+.pytest_cache/
+.ruff_cache/
 
 # Database / search
 postgres-data/

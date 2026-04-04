@@ -1,0 +1,161 @@
+version: '3'
+
+dotenv:
+  - .env
+
+vars:
+  BACKEND_DIR: backend
+  FRONTEND_DIR: frontend
+  COMPOSE_FILE: infra/docker-compose.yml
+  COMPOSE_CMD: podman compose
+
+tasks:
+  default:
+    desc: Показать доступные задачи
+    silent: true
+    cmds:
+      - task --list-all
+
+  setup:
+    desc: Подготовить backend и frontend зависимости
+    cmds:
+      - task backend:setup
+      - task frontend:setup
+
+  dev:bootstrap:
+    desc: Подготовить рекомендуемый гибридный dev-режим
+    cmds:
+      - task infra:up
+      - task backend:setup
+      - task backend:migrate
+      - task frontend:setup
+
+  backend:setup:
+    desc: Синхронизировать backend окружение через uv
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv sync --dev
+
+  backend:dev:
+    desc: Запустить FastAPI backend в dev-режиме
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run uvicorn app.main:app --reload
+
+  backend:worker:
+    desc: Запустить background worker
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run python -m app.worker
+
+  backend:worker-batch:
+    desc: Обработать накопившуюся очередь worker и завершиться после idle
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run python -m app.worker --batch
+
+  backend:worker-once:
+    desc: Обработать одну задачу очереди и завершиться
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run python -m app.worker --once
+
+  backend:migrate:
+    desc: Применить миграции Alembic
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run alembic upgrade head
+
+  backend:revision:
+    desc: Создать новую Alembic миграцию (task backend:revision NAME=add_feature)
+    requires:
+      vars: [NAME]
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - 'uv run alembic revision -m "{{.NAME}}"'
+
+  backend:test:
+    desc: Запустить backend тесты
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run pytest
+
+  backend:lint:
+    desc: Запустить Ruff для backend
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run ruff check .
+
+  frontend:setup:
+    desc: Установить frontend зависимости
+    dir: '{{.FRONTEND_DIR}}'
+    cmds:
+      - npm install
+
+  frontend:dev:
+    desc: Запустить Next.js dev server
+    dir: '{{.FRONTEND_DIR}}'
+    cmds:
+      - npm run dev
+
+  frontend:build:
+    desc: Собрать production build frontend
+    dir: '{{.FRONTEND_DIR}}'
+    cmds:
+      - npm run build
+
+  frontend:typecheck:
+    desc: Проверить TypeScript типы frontend
+    dir: '{{.FRONTEND_DIR}}'
+    cmds:
+      - npm run typecheck
+
+  frontend:test:
+    desc: Запустить frontend тесты
+    dir: '{{.FRONTEND_DIR}}'
+    cmds:
+      - npm run test
+
+  release:check:
+    desc: Прогнать release preflight для backend и frontend
+    cmds:
+      - task quality
+      - task frontend:build
+
+  infra:up:
+    desc: Поднять PostgreSQL и Redis через compose
+    cmds:
+      - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} up -d postgres redis'
+
+  infra:up-vector:
+    desc: Поднять опциональный Qdrant profile
+    cmds:
+      - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} --profile vector up -d qdrant'
+
+  infra:up-ai:
+    desc: Поднять опциональный Ollama profile
+    cmds:
+      - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} --profile ai up -d ollama'
+
+  infra:up-full:
+    desc: Поднять PostgreSQL, Redis, backend и worker через compose
+    cmds:
+      - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} up -d postgres redis backend worker'
+
+  infra:down:
+    desc: Остановить compose-стек
+    cmds:
+      - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} down'
+
+  infra:logs:
+    desc: Смотреть compose-логи всех сервисов
+    cmds:
+      - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} logs -f'
+
+  quality:
+    desc: Прогнать основной quality-набор backend и frontend
+    cmds:
+      - task backend:lint
+      - task backend:test
+      - task frontend:typecheck
+      - task frontend:test

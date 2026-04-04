@@ -1,126 +1,206 @@
 import Link from 'next/link';
 
-import { CatalogList } from '@/components/catalog/catalog-list';
-import { CatalogPagination } from '@/components/catalog/catalog-pagination';
-import { CatalogSearchForm } from '@/components/catalog/catalog-search-form';
-import { SemanticSearchResults } from '@/components/catalog/semantic-search-results';
-import { EmptyState } from '@/components/ui/empty-state';
+import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { listContentItems, searchSemanticContent } from '@/lib/api/content-items';
+import { Input } from '@/components/ui/input';
+import { listContentItems } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
-import {
-  buildCatalogHref,
-  normalizeCatalogSearchParams,
-} from '@/lib/formatters/catalog-query';
+import { buildCatalogHref } from '@/lib/formatters/catalog-query';
 
-type CatalogPageProps = {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-};
+export const dynamic = 'force-dynamic';
 
-export default async function CatalogPage({ searchParams }: CatalogPageProps) {
-  const currentParams = normalizeCatalogSearchParams((await searchParams) ?? {});
+const hubQuickQueries = [
+  'Пикник на обочине',
+  'мрачная короткая фантастика',
+  'Stoicism',
+  'PDF manuals',
+];
+
+const discoveryRoutes = [
+  {
+    title: 'Точный поиск',
+    description:
+      'Когда вы уже знаете, что ищете: название, фамилия автора, формат файла или фрагмент известной темы.',
+    href: '/catalog',
+    action: 'Открыть рабочий каталог',
+  },
+  {
+    title: 'Смысловой вход',
+    description:
+      'Формулируйте запрос как идею или настроение, а semantic-слой поможет вытащить смысловые совпадения.',
+    href: buildCatalogHref(
+      {
+        q: '',
+        limit: 20,
+        offset: 0,
+        contentType: '',
+        language: '',
+        mediaFormat: '',
+        hasText: '',
+        metadataQuality: '',
+        selected: '',
+      },
+      { q: 'антиутопия про контроль и страх', offset: 0, selected: null },
+    ),
+    action: 'Попробовать semantic маршрут',
+  },
+  {
+    title: 'Исследование корпуса',
+    description:
+      'Переходите в отдельный каталоговый маршрут и работайте с корпусом как с инструментом, а не бесконечной лентой.',
+    href: '/catalog',
+    action: 'Перейти в explorer',
+  },
+];
+
+export default async function HomePage() {
+  let totalRecords: number | null = null;
 
   try {
-    const response = await listContentItems(currentParams);
-    let semanticResults = null;
-    let semanticError: string | null = null;
-
-    if (currentParams.q) {
-      try {
-        semanticResults = await searchSemanticContent({
-          query: currentParams.q,
-          limit: Math.min(currentParams.limit, 4),
-        });
-      } catch (error) {
-        semanticError =
-          error instanceof ApiError ? error.message : 'Не удалось загрузить semantic preview.';
-      }
-    }
-
-    if (response.total === 0) {
-      return (
-        <div className="stack">
-          <CatalogSearchForm defaultQuery={currentParams.q} pageSize={currentParams.limit} />
-          <SemanticSearchResults
-            query={currentParams.q}
-            items={semanticResults?.items ?? []}
-            errorMessage={semanticError}
-          />
-          <EmptyState
-            title={currentParams.q ? 'Ничего не найдено' : 'Каталог пока пуст'}
-            description={
-              currentParams.q
-                ? 'Попробуйте другой запрос или сбросьте поиск.'
-                : 'Сначала выполните ingest, чтобы в каталоге появились материалы.'
-            }
-            action={
-              currentParams.q ? (
-                <Link href="/" className="link-button secondary">
-                  Сбросить поиск
-                </Link>
-              ) : undefined
-            }
-          />
-        </div>
-      );
-    }
-
-    if (currentParams.offset >= response.total && currentParams.offset > 0) {
-      return (
-        <div className="stack">
-          <CatalogSearchForm defaultQuery={currentParams.q} pageSize={currentParams.limit} />
-          <EmptyState
-            title="Страница больше недоступна"
-            description="Вероятно, поисковый запрос или размер выдачи изменились. Вернитесь на первую страницу."
-            action={
-              <Link
-                href={buildCatalogHref(currentParams, { offset: 0 })}
-                className="link-button"
-              >
-                На первую страницу
-              </Link>
-            }
-          />
-        </div>
-      );
-    }
-
-    return (
-      <div className="stack">
-        <CatalogSearchForm defaultQuery={currentParams.q} pageSize={currentParams.limit} />
-        <SemanticSearchResults
-          query={currentParams.q}
-          items={semanticResults?.items ?? []}
-          errorMessage={semanticError}
-        />
-        <section className="panel panel-content stack">
-          <span className="kicker">catalog</span>
-          <div className="meta-list">
-            <span>{response.total} записей</span>
-            <span>{currentParams.q ? `query: ${currentParams.q}` : 'без фильтров'}</span>
-            <span>анонимный доступ</span>
-          </div>
-          <CatalogList items={response.items} />
-        </section>
-        <CatalogPagination
-          total={response.total}
-          limit={response.limit}
-          offset={response.offset}
-          currentParams={currentParams}
-        />
-      </div>
-    );
+    const response = await listContentItems({ limit: 1, offset: 0 });
+    totalRecords = response.total;
   } catch (error) {
-    const message =
-      error instanceof ApiError
-        ? error.message
-        : 'Не удалось загрузить список материалов из backend API.';
+    if (error instanceof ApiError) {
+      return <ErrorState title="Главная временно недоступна" description={error.message} />;
+    }
 
-    return (
-      <div className="stack">
-        <CatalogSearchForm defaultQuery={currentParams.q} pageSize={currentParams.limit} />
-        <ErrorState title="Каталог недоступен" description={message} />
-      </div>
-    );
   }
+
+  return (
+    <div className="stack hub-shell">
+      <section className="panel panel-content hero-panel hub-panel">
+        <div className="hero-grid hub-grid">
+          <div className="stack hero-copy hub-copy">
+            <span className="kicker">library hub</span>
+            <h1 className="hero-title hub-title">Домашняя библиотека без бесконечной ленты</h1>
+            <p className="hero-summary">
+              Главная теперь служит точкой входа: отсюда удобно запускать точный поиск, semantic-маршруты
+              и переходить в отдельный рабочий каталог, не пролистывая случайную выдачу на старте.
+            </p>
+
+            <div className="hero-feature-list" aria-label="Режимы входа в библиотеку">
+              <span className="hero-feature-pill">Hub вместо стартовой ленты</span>
+              <span className="hero-feature-pill">Отдельный рабочий каталог</span>
+              <span className="hero-feature-pill">Semantic-вход по идее запроса</span>
+            </div>
+          </div>
+
+          <div className="hero-search-card hub-search-card">
+            <form action="/catalog" method="get" className="stack hero-search-form">
+              <label className="hero-search-label" htmlFor="home-catalog-query">
+                С чего начнём?
+              </label>
+              <div className="hero-search-row">
+                <Input
+                  id="home-catalog-query"
+                  type="search"
+                  name="q"
+                  className="hero-search-input flex-1 basis-[320px]"
+                  placeholder="Например: Strugatsky, stoicism, PDF manuals, тревожная антиутопия"
+                  aria-label="Поиск по домашней библиотеке"
+                />
+                <input type="hidden" name="limit" value="20" />
+                <Button type="submit" size="lg" className="hero-search-button">
+                  Перейти к результатам
+                </Button>
+              </div>
+            </form>
+
+            <div className="stack compact-gap">
+              <span className="hero-suggestions-label">Быстрые входы</span>
+              <div className="hero-suggestions">
+                {hubQuickQueries.map((query) => (
+                  <Link
+                    key={query}
+                    href={buildCatalogHref(
+                      {
+                        q: '',
+                        limit: 20,
+                        offset: 0,
+                        contentType: '',
+                        language: '',
+                        mediaFormat: '',
+                        hasText: '',
+                        metadataQuality: '',
+                        selected: '',
+                      },
+                      { q: query, offset: 0, selected: null },
+                    )}
+                    className="hero-suggestion-chip"
+                  >
+                    {query}
+                  </Link>
+                ))}
+              </div>
+            </div>
+
+            <div className="hero-meta-list">
+              <span>{typeof totalRecords === 'number' ? `${totalRecords} записей в корпусе` : 'Каталог доступен локально'}</span>
+              <span>Главная показывает маршруты, а не случайный срез каталога</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel panel-content stack">
+        <div className="section-heading">
+          <div className="stack compact-gap section-heading-copy">
+            <span className="kicker">entry points</span>
+            <h2 className="detail-title">Три нормальных способа войти в большой корпус</h2>
+            <p className="card-summary section-summary-text">
+              Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться каталогом.
+              Поэтому стартовый экран теперь направляет в точный поиск, semantic-вход и отдельный explorer.
+            </p>
+          </div>
+          <div className="section-heading-meta">
+            <span>{typeof totalRecords === 'number' ? `${totalRecords} записей` : 'локальный индекс'}</span>
+            <span>hybrid mode B</span>
+            <span>hub + explorer + semantic</span>
+          </div>
+        </div>
+
+        <div className="hub-entry-grid">
+          {discoveryRoutes.map((route) => (
+            <article key={route.title} className="panel hub-entry-card stack">
+              <span className="kicker">route</span>
+              <h3 className="hub-entry-title">{route.title}</h3>
+              <p className="card-summary">{route.description}</p>
+              <div className="hub-entry-actions">
+                <Button asChild variant="secondary">
+                  <Link href={route.href}>{route.action}</Link>
+                </Button>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="panel panel-content stack">
+        <div className="section-heading">
+          <div className="stack compact-gap section-heading-copy">
+            <span className="kicker">next step</span>
+            <h2 className="detail-title">Каталог теперь живёт отдельно</h2>
+            <p className="card-summary section-summary-text">
+              Следующий шаг — развивать `/catalog` в полноценный split-pane explorer: с левой навигацией,
+              центральной выдачей и preview-панелью справа. Сейчас мы уже отделили рабочую выдачу от стартового экрана.
+            </p>
+          </div>
+          <div className="section-heading-meta">
+            <span>маршрут `/catalog`</span>
+            <span>готов для дальнейшего explorer UX</span>
+            <span>оператор остаётся отдельно</span>
+          </div>
+        </div>
+
+        <div className="hub-actions-row">
+          <Button asChild>
+            <Link href="/catalog">Открыть каталог</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/admin/storage-roots">Перейти в операторскую консоль</Link>
+          </Button>
+        </div>
+      </section>
+    </div>
+  );
 }

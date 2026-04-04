@@ -12,6 +12,7 @@ from sqlalchemy import (
     Text,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -26,7 +27,7 @@ class ScanJob(Base):
     __table_args__ = (
         CheckConstraint("job_type IN ('scan')", name="ck_scan_jobs_job_type"),
         CheckConstraint(
-            "status IN ('queued', 'running', 'completed', 'error')",
+            "status IN ('queued', 'running', 'paused', 'cancelled', 'completed', 'error')",
             name="ck_scan_jobs_status",
         ),
         CheckConstraint(
@@ -64,5 +65,14 @@ class ScanJob(Base):
     )
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     stats: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    request_payload_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'"),
+    )
+    checkpoint_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    control_request_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     storage_root: Mapped[StorageRoot | None] = relationship(back_populates="scan_jobs")

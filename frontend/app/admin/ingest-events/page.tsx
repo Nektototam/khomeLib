@@ -1,6 +1,4 @@
-import { AdminPagination } from '@/components/admin/admin-pagination';
-import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
-import { IngestEventsTable } from '@/components/admin/ingest-events-table';
+import { LiveIngestEventsPage } from '@/components/admin/live-ingest-events-page';
 import { ErrorState } from '@/components/ui/error-state';
 import { listIngestEvents } from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
@@ -38,47 +36,14 @@ export default async function AdminIngestEventsPage({ searchParams }: IngestEven
     });
 
     return (
-      <div className="stack">
-        <AutoRefreshControl
-          defaultEnabled={status === 'error'}
-          intervalSeconds={12}
-          label="Live ingest events"
-        />
-        <section className="panel panel-content stack">
-          <div className="admin-section-header">
-            <div className="stack compact-gap">
-              <span className="kicker">filters</span>
-              <h2 className="detail-title">Фильтры ingest events</h2>
-            </div>
-          </div>
-          <form className="search-form admin-filter-form" method="get">
-            <select className="search-input" name="status" defaultValue={status ?? ''}>
-              <option value="">Все статусы</option>
-              <option value="pending">pending</option>
-              <option value="completed">completed</option>
-              <option value="error">error</option>
-            </select>
-            <input
-              className="search-input"
-              type="text"
-              name="content_file_id"
-              defaultValue={contentFileId ?? ''}
-              placeholder="content_file_id"
-            />
-            <button type="submit" className="button secondary">Применить</button>
-          </form>
-        </section>
-
-        <IngestEventsTable items={response.items} />
-        <AdminPagination
-          total={response.total}
-          limit={response.limit}
-          offset={response.offset}
-          pathname="/admin/ingest-events"
-          currentParams={resolvedSearchParams}
-          label="Пагинация ingest events"
-        />
-      </div>
+      <LiveIngestEventsPage
+        initialResponse={response}
+        status={status}
+        contentFileId={contentFileId}
+        limit={limit}
+        offset={offset}
+        currentParams={resolvedSearchParams}
+      />
     );
   } catch (error) {
     const message = error instanceof ApiError

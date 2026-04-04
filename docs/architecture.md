@@ -30,13 +30,14 @@
 
 ## Целевой стек
 
-- Python + FastAPI
-- PostgreSQL
-- Redis + worker
-- pgvector или Qdrant
-- Next.js frontend
-- Ollama для локальных моделей
-- контейнерный deployment
+- backend/runtime: Python `3.13.x`, `FastAPI`, `SQLAlchemy 2`, `Alembic`, `psycopg 3`, `uvicorn`, `uv`;
+- primary database: PostgreSQL `17.x`;
+- background runtime: Redis `7.x` + отдельный worker process;
+- primary vector layer: `pgvector` на PostgreSQL; `Qdrant` допускается как опциональное расширение, но не считается baseline-зависимостью;
+- frontend/runtime: Node.js `22.x`, `Next.js 15`, `React 19`, `TypeScript 5.8`;
+- frontend UI baseline для следующего редизайна: `Tailwind CSS`, `Radix UI`, `shadcn/ui`, `react-hook-form`, `Zod`, `TanStack Table`, `Lucide`;
+- local model runtime: `Ollama`;
+- deployment: контейнерный, с явно pinned image versions.
 
 ## Потоки данных
 
@@ -57,3 +58,50 @@ User question -> retrieval -> context build -> LLM answer -> cited sources
 - откуда взят файл;
 - как проверять его доступность;
 - какие правила сканирования и доверия к метаданным применять.
+
+## Platform guardrails
+
+### 1. Не писать платформу там, где есть зрелое решение
+
+Собственная реализация допустима только в доменной логике проекта:
+- ingestion и нормализация метаданных;
+- reader adapters и locator mapping;
+- retrieval/ranking и AI citation flow;
+- OPDS-адаптация под структуру библиотеки.
+
+Для платформенных задач проект по умолчанию использует battle-tested библиотеки и не развивает самодельные аналоги:
+- UI primitives и accessibility-поведение;
+- form validation/state management;
+- data table infrastructure;
+- формат-специфичный rendering (`epub`, `pdf`) там, где есть зрелые движки;
+- auth/task/orchestration framework beyond MVP.
+
+### 2. Политика по фоновых задачах
+
+На текущем этапе baseline для background processing — отдельный Redis-backed worker process, который обрабатывает ограниченный набор доменных задач:
+- `scan`;
+- `embedding` / `backfill`;
+- `reindex`.
+
+Система сознательно не использует `FastAPI BackgroundTasks` для тяжёлых ingest/semantic операций, потому что они должны жить вне lifecycle HTTP-процесса.
+
+Текущий worker считается MVP runtime и не должен эволюционировать в самодельный универсальный task framework. Если проекту понадобятся несколько из следующих возможностей одновременно:
+- retries/backoff;
+- delayed или scheduled jobs;
+- более 2–3 типов очередей;
+- richer routing/throttling/concurrency controls;
+- полноценная orchestration между stage'ами;
+- расширенная observability worker runtime,
+
+то целевым путём миграции считается `Dramatiq`, а не дальнейшее наращивание собственной очереди.
+
+### 3. Политика версионирования
+
+В проекте различаются несколько уровней версий:
+- версия продукта — общий `SemVer` на уровне репозитория и релизов;
+- версия API — URL-префиксы `/api/v1` и `/opds/v1`;
+- версия схемы БД — через `Alembic` revisions;
+- версия parser/extractor logic — через `parser_name` и `parser_version`;
+- версия AI runtime — через provider/model/backend/dimensions configuration.
+
+Runtime-сервисы и контейнерные образы должны использовать явно зафиксированные версии; политика проекта — не использовать `latest` для production-like и reproducible dev setup.

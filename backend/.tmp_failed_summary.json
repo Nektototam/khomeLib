@@ -1,0 +1,207 @@
+{
+  "latest_error_jobs": [
+    {
+      "id": "e3452d92-26ea-4b35-ae88-2ef295c9d440",
+      "status": "error",
+      "mode": "incremental",
+      "storage_root_id": "bafe6299-13a3-47f0-84fa-7cd4aa7c04d7",
+      "started_at": "2026-04-03 18:06:55.174103+00",
+      "finished_at": "2026-04-03 21:00:31.703951+00",
+      "checkpoint_json": {
+        "storage_root_index": 0,
+        "processed_files": 20248,
+        "last_completed_relative_path": "f.fb2-195714-198701.zip::196491.fb2",
+        "last_completed_archive_member_path": "196491.fb2",
+        "root_started": true,
+        "updated_at": "2026-04-03T21:00:23.525420+00:00"
+      },
+      "control_request_json": null,
+      "request_payload_json": {
+        "storage_root_ids": [
+          "bafe6299-13a3-47f0-84fa-7cd4aa7c04d7"
+        ],
+        "mode": "incremental",
+        "max_files": null,
+        "max_archive_members_per_archive": null
+      },
+      "stats": {
+        "rootsScanned": 1,
+        "archivesScanned": 213,
+        "filesDiscovered": 20248,
+        "contentItemsCreated": 9104,
+        "contentFilesCreated": 9104,
+        "contentFilesUpdated": 0,
+        "contentFilesSkipped": 11144,
+        "contentFilesMarkedMissing": 0,
+        "contentItemsMarkedDeleted": 0,
+        "contentItemsRestored": 0,
+        "ingestEventsCreated": 27312,
+        "metadataExtracted": 9104,
+        "textsExtracted": 9094,
+        "chunksCreated": 7051882,
+        "missingRoots": 0,
+        "scanLimitReached": 0,
+        "requestedStorageRoots": 1,
+        "lastProgressAtTs": 1775250023,
+        "errors": 1
+      }
+    },
+    {
+      "id": "9eb41b17-089f-47e7-8940-f07c76c62b11",
+      "status": "error",
+      "mode": "incremental",
+      "storage_root_id": null,
+      "started_at": "2026-04-03 17:29:45.736664+00",
+      "finished_at": "2026-04-03 17:48:00.096487+00",
+      "checkpoint_json": {
+        "storage_root_index": 0,
+        "processed_files": 360,
+        "last_completed_relative_path": "d.fb2-172703-173908.zip::173067.fb2",
+        "last_completed_archive_member_path": "173067.fb2",
+        "root_started": true,
+        "updated_at": "2026-04-03T17:37:54.380946+00:00"
+      },
+      "control_request_json": null,
+      "request_payload_json": {
+        "storage_root_ids": [],
+        "mode": "incremental",
+        "max_files": null,
+        "max_archive_members_per_archive": null
+      },
+      "stats": {
+        "rootsScanned": 1,
+        "archivesScanned": 213,
+        "filesDiscovered": 360,
+        "contentItemsCreated": 0,
+        "contentFilesCreated": 0,
+        "contentFilesUpdated": 360,
+        "ingestEventsCreated": 1080,
+        "metadataExtracted": 360,
+        "textsExtracted": 360,
+        "chunksCreated": 268247,
+        "missingRoots": 0,
+        "scanLimitReached": 0,
+        "requestedStorageRoots": 1,
+        "lastProgressAtTs": 1775237874,
+        "errors": 1,
+        "staleDetected": 1,
+        "staleAgeSeconds": 606,
+        "staleHeartbeatExpired": 1
+      }
+    },
+    {
+      "id": "945fe84a-da63-4f9b-9aa3-caf206b8ddf3",
+      "status": "error",
+      "mode": "incremental",
+      "storage_root_id": null,
+      "started_at": "2026-04-03 16:13:53.76183+00",
+      "finished_at": "2026-04-03 16:17:20.512914+00",
+      "checkpoint_json": null,
+      "control_request_json": null,
+      "request_payload_json": {
+        "storage_root_ids": [],
+        "mode": "incremental",
+        "max_files": null,
+        "max_archive_members_per_archive": null
+      },
+      "stats": {
+        "requestedStorageRoots": 1,
+        "errors": 1,
+        "queueOrphaned": 1,
+        "queueOrphanAgeSeconds": 206
+      }
+    }
+  ],
+  "top_scanned_jobs": [
+    {
+      "id": "e3452d92-26ea-4b35-ae88-2ef295c9d440",
+      "status": "error",
+      "started_at": "2026-04-03 18:06:55.174103+00",
+      "finished_at": "2026-04-03 21:00:31.703951+00",
+      "stats": {
+        "rootsScanned": 1,
+        "archivesScanned": 213,
+        "filesDiscovered": 20248,
+        "contentItemsCreated": 9104,
+        "contentFilesCreated": 9104,
+        "contentFilesUpdated": 0,
+        "contentFilesSkipped": 11144,
+        "contentFilesMarkedMissing": 0,
+        "contentItemsMarkedDeleted": 0,
+        "contentItemsRestored": 0,
+        "ingestEventsCreated": 27312,
+        "metadataExtracted": 9104,
+        "textsExtracted": 9094,
+        "chunksCreated": 7051882,
+        "missingRoots": 0,
+        "scanLimitReached": 0,
+        "requestedStorageRoots": 1,
+        "lastProgressAtTs": 1775250023,
+        "errors": 1
+      }
+    },
+    {
+      "id": "3dc87763-82df-42c0-b4f9-86b0f65a62f2",
+      "status": "cancelled",
+      "started_at": "2026-04-03 17:27:23.872086+00",
+      "finished_at": "2026-04-03 17:28:44.736827+00",
+      "stats": {
+        "rootsScanned": 1,
+        "archivesScanned": 426,
+        "filesDiscovered": 1181,
+        "contentItemsCreated": 0,
+        "contentFilesCreated": 0,
+        "contentFilesUpdated": 1181,
+        "ingestEventsCreated": 3543,
+        "metadataExtracted": 1181,
+        "textsExtracted": 1181,
+        "chunksCreated": 860183,
+        "missingRoots": 0,
+        "scanLimitReached": 0,
+        "requestedStorageRoots": 1,
+        "lastProgressAtTs": 1775237324,
+        "pauseCount": 1,
+        "resumeCount": 1,
+        "cancelAcknowledged": 1
+      }
+    },
+    {
+      "id": "9eb41b17-089f-47e7-8940-f07c76c62b11",
+      "status": "error",
+      "started_at": "2026-04-03 17:29:45.736664+00",
+      "finished_at": "2026-04-03 17:48:00.096487+00",
+      "stats": {
+        "rootsScanned": 1,
+        "archivesScanned": 213,
+        "filesDiscovered": 360,
+        "contentItemsCreated": 0,
+        "contentFilesCreated": 0,
+        "contentFilesUpdated": 360,
+        "ingestEventsCreated": 1080,
+        "metadataExtracted": 360,
+        "textsExtracted": 360,
+        "chunksCreated": 268247,
+        "missingRoots": 0,
+        "scanLimitReached": 0,
+        "requestedStorageRoots": 1,
+        "lastProgressAtTs": 1775237874,
+        "errors": 1,
+        "staleDetected": 1,
+        "staleAgeSeconds": 606,
+        "staleHeartbeatExpired": 1
+      }
+    },
+    {
+      "id": "945fe84a-da63-4f9b-9aa3-caf206b8ddf3",
+      "status": "error",
+      "started_at": "2026-04-03 16:13:53.76183+00",
+      "finished_at": "2026-04-03 16:17:20.512914+00",
+      "stats": {
+        "requestedStorageRoots": 1,
+        "errors": 1,
+        "queueOrphaned": 1,
+        "queueOrphanAgeSeconds": 206
+      }
+    }
+  ]
+}

@@ -1,11 +1,12 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 ScanMode = Literal["full", "incremental"]
-JobStatus = Literal["queued", "running", "completed", "error"]
+LifecycleControlAction = Literal["pause", "cancel"]
+JobStatus = Literal["queued", "running", "paused", "cancelled", "completed", "error"]
 
 
 class ScanRequest(BaseModel):
@@ -44,12 +45,23 @@ class ScanJobDto(BaseModel):
     status: JobStatus
     started_at: datetime
     finished_at: datetime | None = None
-    stats: dict[str, int] = Field(default_factory=dict)
+    stats: dict[str, Any] = Field(default_factory=dict)
+    requested_action: LifecycleControlAction | None = None
+    requested_action_at: datetime | None = None
 
 
 class ScanEnqueueResponse(BaseModel):
     job_id: UUID
     status: JobStatus
+
+
+class ArchiveTerminalScanJobsRequest(BaseModel):
+    statuses: list[JobStatus] = Field(default_factory=list)
+    storage_root_id: UUID | None = None
+
+
+class ArchiveTerminalScanJobsResponse(BaseModel):
+    archived_count: int
 
 
 class IngestEventDto(BaseModel):

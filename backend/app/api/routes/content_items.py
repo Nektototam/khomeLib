@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -23,11 +23,26 @@ DbSession = Annotated[Session, Depends(get_db)]
 @router.get("", response_model=PaginatedResponse[ContentItemCardDto])
 def get_content_items(
     q: str | None = None,
+    content_type: Literal["book", "document"] | None = None,
+    language: str | None = Query(default=None, max_length=32),
+    media_format: str | None = Query(default=None, max_length=32),
+    has_text: bool | None = None,
+    metadata_quality: Literal["raw", "normalized", "verified"] | None = None,
     limit: int = 20,
     offset: int = 0,
     db: DbSession = None,
 ) -> PaginatedResponse[ContentItemCardDto]:
-    items, total = content_items_service.list_content_items(db, q=q, limit=limit, offset=offset)
+    items, total = content_items_service.list_content_items(
+        db,
+        q=q,
+        content_type=content_type,
+        language=language,
+        media_format=media_format,
+        has_text=has_text,
+        metadata_quality=metadata_quality,
+        limit=limit,
+        offset=offset,
+    )
     return PaginatedResponse[ContentItemCardDto](
         items=[content_items_service.to_card_dto(item) for item in items],
         total=total,

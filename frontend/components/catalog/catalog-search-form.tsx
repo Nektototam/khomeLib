@@ -3,6 +3,9 @@ type CatalogSearchFormProps = {
   pageSize: number;
 };
 
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
 export function CatalogSearchForm({ defaultQuery, pageSize }: CatalogSearchFormProps) {
   return (
     <section className="panel panel-content stack">
@@ -12,18 +15,16 @@ export function CatalogSearchForm({ defaultQuery, pageSize }: CatalogSearchFormP
         по извлечённому тексту.
       </p>
       <form action="/" method="get" className="search-form">
-        <input
+        <Input
           type="search"
           name="q"
           defaultValue={defaultQuery}
-          className="search-input"
+          className="flex-1 basis-[320px]"
           placeholder="Например: Stoic, Picnic, заметки"
           aria-label="Простой текстовый поиск по каталогу"
         />
         <input type="hidden" name="limit" value={pageSize} />
-        <button type="submit" className="button">
-          Найти
-        </button>
+        <Button type="submit">Найти</Button>
       </form>
     </section>
   );

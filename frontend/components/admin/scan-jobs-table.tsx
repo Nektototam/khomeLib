@@ -1,7 +1,20 @@
-import Link from 'next/link';
+"use client";
 
+import Link from 'next/link';
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+
+import { ScanJobControls } from '@/components/admin/scan-job-controls';
+import { summarizeScanJobStats } from '@/lib/formatters/scan-job-progress';
 import type { ScanJobDto, StorageRootDto } from '@/lib/types/admin';
 import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 type ScanJobsTableProps = {
   items: ScanJobDto[];
@@ -30,20 +43,85 @@ function getStorageRootName(
   return storageRoots.find((item) => item.id === storageRootId)?.name ?? storageRootId;
 }
 
-function summarizeStats(stats: Record<string, number>): string {
-  const interestingEntries = [
-    ['filesDiscovered', 'files'],
-    ['contentItemsCreated', 'items'],
-    ['textsExtracted', 'texts'],
-    ['chunksCreated', 'chunks'],
-  ]
-    .filter(([key]) => stats[key] !== undefined)
-    .map(([key, label]) => `${label}: ${stats[key]}`);
-
-  return interestingEntries.length > 0 ? interestingEntries.join(' · ') : 'статистика пока пуста';
-}
-
 export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
+  const columns: ColumnDef<ScanJobDto>[] = [
+    {
+      accessorKey: 'id',
+      header: 'Job',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="stack compact-gap admin-cell-stack">
+            <Link href={`/admin/scan-jobs/${item.id}`} className="admin-row-heading admin-job-link">
+              {item.id}
+            </Link>
+            <div className="meta-list">
+              <span>{item.job_type}</span>
+              <span>{item.mode}</span>
+            </div>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'storage_root_id',
+      header: 'Источник',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="stack compact-gap admin-cell-stack">
+            <strong>{getStorageRootName(item.storage_root_id, storageRoots)}</strong>
+            <span className="muted">{item.storage_root_id ?? 'aggregated job'}</span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'status',
+      header: 'Статус',
+      cell: ({ row }) => <ScanJobStatusBadge status={row.original.status} />,
+    },
+    {
+      id: 'timing',
+      header: 'Время',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="stack compact-gap admin-cell-stack">
+            <span>start: {formatDateTime(item.started_at)}</span>
+            <span className="muted">finish: {formatDateTime(item.finished_at)}</span>
+          </div>
+        );
+      },
+    },
+    {
+      id: 'summary',
+      header: 'Прогресс',
+      cell: ({ row }) => summarizeScanJobStats(row.original),
+    },
+    {
+      id: 'actions',
+      header: 'Действия',
+      cell: ({ row }) => (
+        <ScanJobControls
+          job={row.original}
+          returnPath="/admin/scan-jobs"
+          deleteReturnPath="/admin/scan-jobs"
+          compact
+        />
+      ),
+    },
+  ];
+
+  const table = useReactTable({
+    data: items,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
   if (items.length === 0) {
     return (
       <section className="panel panel-content stack">
@@ -58,48 +136,40 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
 
   return (
     <section className="panel panel-content stack">
-      <span className="kicker">scan jobs</span>
-      <h2 className="detail-title">История scan jobs</h2>
+      <div className="stack compact-gap">
+        <span className="kicker">scan jobs</span>
+        <h2 className="detail-title">История scan jobs</h2>
+        <p className="card-summary admin-section-summary">
+          Просматривайте поток задач по источникам, их текущий статус и понятный прогресс scan/parse прямо из списка.
+        </p>
+      </div>
       <div className="admin-table-wrapper">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Job</th>
-              <th>Источник</th>
-              <th>Статус</th>
-              <th>Время</th>
-              <th>Сводка</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <div className="stack compact-gap">
-                    <Link href={`/admin/scan-jobs/${item.id}`} className="admin-job-link">
-                      {item.id}
-                    </Link>
-                    <div className="meta-list">
-                      <span>{item.job_type}</span>
-                      <span>{item.mode}</span>
-                    </div>
-                  </div>
-                </td>
-                <td>{getStorageRootName(item.storage_root_id, storageRoots)}</td>
-                <td>
-                  <ScanJobStatusBadge status={item.status} />
-                </td>
-                <td>
-                  <div className="stack compact-gap">
-                    <span>start: {formatDateTime(item.started_at)}</span>
-                    <span className="muted">finish: {formatDateTime(item.finished_at)}</span>
-                  </div>
-                </td>
-                <td>{summarizeStats(item.stats)}</td>
-              </tr>
+        <Table className="admin-table">
+          <TableHeader>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id}>
+                {headerGroup.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
     </section>
   );

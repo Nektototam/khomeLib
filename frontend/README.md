@@ -24,3 +24,41 @@
 - `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1`
 
 Если переменная не задана, используется этот же localhost URL по умолчанию.
+
+## Логи и ротация
+
+Frontend runtime теперь запускается через тонкий wrapper, который пишет stdout/stderr Next.js в rotating log-файлы:
+
+- `frontend/logs/frontend-dev.log`
+- `frontend/logs/frontend-build.log`
+- `frontend/logs/frontend-start.log`
+
+Настройка выполняется переменными окружения:
+
+- `KHOMELIB_FRONTEND_LOG_DIR` — каталог логов (по умолчанию `frontend/logs`)
+- `KHOMELIB_FRONTEND_LOG_MAX_BYTES` — размер файла до ротации
+- `KHOMELIB_FRONTEND_LOG_BACKUP_COUNT` — число backup-файлов
+
+Server-side admin actions и internal proxy также пишут structured JSON logs в stdout/stderr, поэтому они автоматически попадают в эти файлы.
+
+## Frontend baseline для следующей итерации UI/UX
+
+Для следующего этапа редизайна проект зафиксировал и уже начал внедрять UI baseline:
+
+- `Tailwind CSS`;
+- `Radix UI`;
+- `shadcn/ui`;
+- `react-hook-form` + `Zod`;
+- `TanStack Table` для operator-facing таблиц;
+- `Lucide` для иконографии.
+
+Сейчас в проекте уже подключены:
+
+- `Next.js 16` + `React 19`;
+- `Tailwind CSS v4` foundation через `app/globals.css` и `postcss.config.mjs`;
+- `components.json` для `shadcn/ui`;
+- базовые shared utilities и primitives в `lib/utils.ts` и `components/ui/`.
+
+Это не означает мгновенную big-bang миграцию. Текущий custom CSS/UI слой поддерживается как переходный, но новые сложные primitives, form/table infrastructure и accessibility-heavy widgets не должны разрабатываться с нуля без отдельного архитектурного решения.
+
+Подробный план миграции и правила использования baseline описаны в `docs/frontend-ui-baseline.md`.

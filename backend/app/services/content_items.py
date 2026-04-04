@@ -134,6 +134,11 @@ def _build_text_search_clause(db: Session, q: str) -> ClauseElement:
 def list_content_items(
     db: Session,
     q: str | None = None,
+    content_type: str | None = None,
+    language: str | None = None,
+    media_format: str | None = None,
+    has_text: bool | None = None,
+    metadata_quality: str | None = None,
     limit: int = 20,
     offset: int = 0,
 ) -> tuple[list[ContentItem], int]:
@@ -146,6 +151,29 @@ def list_content_items(
     normalized_query = (q or "").strip()
     if normalized_query:
         filters.append(_build_text_search_clause(db, normalized_query))
+
+    normalized_content_type = (content_type or "").strip()
+    if normalized_content_type:
+        filters.append(ContentItem.content_type == normalized_content_type)
+
+    normalized_language = (language or "").strip().lower()
+    if normalized_language:
+        filters.append(func.lower(ContentItem.language) == normalized_language)
+
+    normalized_media_format = (media_format or "").strip().lower()
+    if normalized_media_format:
+        filters.append(
+            ContentItem.content_files.any(
+                func.lower(ContentFile.media_format) == normalized_media_format
+            )
+        )
+
+    if has_text is not None:
+        filters.append(ContentItem.has_text.is_(has_text))
+
+    normalized_metadata_quality = (metadata_quality or "").strip()
+    if normalized_metadata_quality:
+        filters.append(ContentItem.metadata_quality == normalized_metadata_quality)
 
     count_stmt = select(func.count()).select_from(ContentItem).where(*filters)
     total: int = db.scalar(count_stmt) or 0

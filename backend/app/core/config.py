@@ -14,10 +14,30 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False, alias="KHOMELIB_DEBUG")
     api_prefix: str = Field(default="/api/v1", alias="KHOMELIB_API_PREFIX")
     database_url: str = Field(
-        default="postgresql+psycopg://khomelib:change-me@localhost:5432/khomelib",
+        default="postgresql+psycopg://khomelib:change-me@127.0.0.1:5432/khomelib",
         alias="KHOMELIB_DATABASE_URL",
     )
+    database_connect_timeout_seconds: int = Field(
+        default=2,
+        alias="KHOMELIB_DATABASE_CONNECT_TIMEOUT_SECONDS",
+        gt=0,
+    )
+    database_statement_timeout_ms: int = Field(
+        default=3000,
+        alias="KHOMELIB_DATABASE_STATEMENT_TIMEOUT_MS",
+        gt=0,
+    )
     redis_url: str = Field(default="redis://localhost:6379/0", alias="KHOMELIB_REDIS_URL")
+    redis_socket_connect_timeout_seconds: float = Field(
+        default=1.0,
+        alias="KHOMELIB_REDIS_SOCKET_CONNECT_TIMEOUT_SECONDS",
+        gt=0,
+    )
+    redis_socket_timeout_seconds: float = Field(
+        default=1.0,
+        alias="KHOMELIB_REDIS_SOCKET_TIMEOUT_SECONDS",
+        gt=0,
+    )
     scan_queue_name: str = Field(
         default="khomelib:scan-jobs",
         alias="KHOMELIB_SCAN_QUEUE_NAME",
@@ -30,6 +50,26 @@ class Settings(BaseSettings):
         default=5,
         alias="KHOMELIB_WORKER_POLL_TIMEOUT_SECONDS",
         ge=1,
+    )
+    scan_job_initial_progress_grace_seconds: int = Field(
+        default=120,
+        alias="KHOMELIB_SCAN_JOB_INITIAL_PROGRESS_GRACE_SECONDS",
+        ge=5,
+    )
+    scan_job_stale_after_seconds: int = Field(
+        default=600,
+        alias="KHOMELIB_SCAN_JOB_STALE_AFTER_SECONDS",
+        ge=30,
+    )
+    scan_job_queue_orphan_grace_seconds: int = Field(
+        default=30,
+        alias="KHOMELIB_SCAN_JOB_QUEUE_ORPHAN_GRACE_SECONDS",
+        ge=5,
+    )
+    scan_job_control_ack_grace_seconds: int = Field(
+        default=60,
+        alias="KHOMELIB_SCAN_JOB_CONTROL_ACK_GRACE_SECONDS",
+        ge=5,
     )
     # "local-hash": lexical CRC32-based hashing (fast, no GPU required, not true semantic).
     # "ollama": true semantic embeddings via Ollama (requires running Ollama service).
@@ -61,6 +101,21 @@ class Settings(BaseSettings):
     # Admin HTTP Basic Auth. Set KHOMELIB_ADMIN_PASSWORD to enable; empty string disables auth.
     admin_username: str = Field(default="admin", alias="KHOMELIB_ADMIN_USERNAME")
     admin_password: str = Field(default="", alias="KHOMELIB_ADMIN_PASSWORD")
+    log_dir: Path = Field(default=Path("logs"), alias="KHOMELIB_LOG_DIR")
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
+        default="INFO",
+        alias="KHOMELIB_LOG_LEVEL",
+    )
+    log_max_bytes: int = Field(
+        default=5 * 1024 * 1024,
+        alias="KHOMELIB_LOG_MAX_BYTES",
+        ge=1024,
+    )
+    log_backup_count: int = Field(
+        default=5,
+        alias="KHOMELIB_LOG_BACKUP_COUNT",
+        ge=1,
+    )
 
     model_config = SettingsConfigDict(
         env_file=Path(__file__).resolve().parents[3] / ".env",
@@ -84,6 +139,12 @@ class Settings(BaseSettings):
         if self.vector_backend == "json":
             return "python"
         return self.vector_backend
+
+    @property
+    def resolved_log_dir(self) -> Path:
+        if self.log_dir.is_absolute():
+            return self.log_dir
+        return Path(__file__).resolve().parents[2] / self.log_dir
 
 
 @lru_cache(maxsize=1)

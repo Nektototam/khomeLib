@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 
 export default function NotFound() {
@@ -8,9 +9,9 @@ export default function NotFound() {
       title="Материал не найден"
       description="Запись могла быть удалена, скрыта или ссылка устарела."
       action={
-        <Link href="/" className="link-button">
-          Вернуться в каталог
-        </Link>
+        <Button asChild>
+          <Link href="/catalog">Вернуться в каталог</Link>
+        </Button>
       }
     />
   );

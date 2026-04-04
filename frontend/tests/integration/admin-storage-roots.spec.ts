@@ -51,7 +51,7 @@ describe('admin storage roots flow', () => {
     );
 
     expect(screen.getByText('Источник успешно создан')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Массовые действия по источникам' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Источники и точки сканирования' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scan все enabled' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Подключённые источники' })).toBeInTheDocument();
     expect(screen.getByText('Main NAS Library')).toBeInTheDocument();
@@ -69,17 +69,17 @@ describe('admin storage roots flow', () => {
   });
 
   it('renders new storage root form with expected fields', async () => {
-    render(
+    const { container } = render(
       await AdminStorageRootNewPage({
         searchParams: Promise.resolve({}),
       }),
     );
 
-    expect(screen.getByRole('heading', { name: 'Подключить новый источник' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Название')).toBeInTheDocument();
-    expect(screen.getByLabelText('Тип источника')).toBeInTheDocument();
-    expect(screen.getByLabelText('Путь')).toBeInTheDocument();
-    expect(screen.getByLabelText('Режим scan')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Подключить новый источник', level: 1 })).toBeInTheDocument();
+    expect(container.querySelector('input[name="name"]')).not.toBeNull();
+    expect(container.querySelector('select[name="source_type"]')).not.toBeNull();
+    expect(container.querySelector('input[name="root_path"]')).not.toBeNull();
+    expect(container.querySelector('select[name="scan_mode"]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Создать источник' })).toBeInTheDocument();
   });
 });

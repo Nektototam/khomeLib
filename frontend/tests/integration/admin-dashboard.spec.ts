@@ -92,9 +92,10 @@ describe('admin dashboard flow', () => {
     expect(screen.getByRole('heading', { name: 'Быстрые действия оператора' })).toBeInTheDocument();
     expect(screen.getByText('Live dashboard')).toBeInTheDocument();
     expect(screen.getByText('Оператору нужно внимание')).toBeInTheDocument();
-    expect(screen.getByText('Подключённых источников: enabled 1 / 2')).toBeInTheDocument();
-    expect(screen.getByText('Активных jobs: 1, с ошибками: 0')).toBeInTheDocument();
-    expect(screen.getByText('Недавних error events: 1')).toBeInTheDocument();
+    expect(screen.getByText('источников 2')).toBeInTheDocument();
+    expect(screen.getByText('enabled 1')).toBeInTheDocument();
+    expect(screen.getByText('active jobs 1')).toBeInTheDocument();
+    expect(screen.getByText('recent ingest errors 1')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Scan все enabled' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть ingest events' })).toHaveAttribute('href', '/admin/ingest-events');
   });

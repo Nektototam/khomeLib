@@ -3,9 +3,24 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
-import { createStorageRoot, startScan, updateStorageRoot } from '@/lib/api/admin';
+import {
+  archiveTerminalScanJobs,
+  cancelScanJob,
+  createStorageRoot,
+  deleteScanJob,
+  pauseScanJob,
+  resumeScanJob,
+  startScan,
+  updateStorageRoot,
+} from '@/lib/api/admin';
 import { ApiError } from '@/lib/api/client';
-import type { ScanJobMode, StorageRootCreateInput, StorageRootUpdateInput } from '@/lib/types/admin';
+import { logServerError, logServerInfo } from '@/lib/server/logger';
+import type {
+  ScanJobMode,
+  ScanJobStatus,
+  StorageRootCreateInput,
+  StorageRootUpdateInput,
+} from '@/lib/types/admin';
 
 function getStringValue(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -14,6 +29,70 @@ function getStringValue(formData: FormData, key: string): string {
 
 function redirectWithError(path: string, message: string): never {
   redirect(`${path}?error=${encodeURIComponent(message)}`);
+}
+
+function redirectWithParams(
+  path: string,
+  params: Record<string, string | number | null | undefined>,
+): never {
+  const searchParams = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== '') {
+      searchParams.set(key, String(value));
+    }
+  }
+
+  const query = searchParams.toString();
+  if (!query) {
+    redirect(path);
+  }
+
+  redirect(`${path}${path.includes('?') ? '&' : '?'}${query}`);
+}
+
+function redirectWithFlag(path: string, flag: string): never {
+  redirectWithParams(path, { [flag]: '1' });
+}
+
+function logAdminActionFailure(
+  action: string,
+  error: unknown,
+  metadata?: Record<string, unknown>,
+): void {
+  logServerError(`Admin action failed: ${action}`, error, metadata);
+}
+
+function logAdminActionSuccess(action: string, metadata?: Record<string, unknown>): void {
+  logServerInfo(`Admin action succeeded: ${action}`, metadata);
+}
+
+const scanJobStatuses = new Set<ScanJobStatus>([
+  'queued',
+  'running',
+  'paused',
+  'cancelled',
+  'completed',
+  'error',
+]);
+
+function parseScanJobStatuses(value: string): ScanJobStatus[] {
+  if (!value) {
+    return [];
+  }
+
+  return value
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item): item is ScanJobStatus => scanJobStatuses.has(item as ScanJobStatus));
+}
+
+function revalidateAdminScanViews(jobId?: string): void {
+  revalidatePath('/admin');
+  revalidatePath('/admin/storage-roots');
+  revalidatePath('/admin/scan-jobs');
+  if (jobId) {
+    revalidatePath(`/admin/scan-jobs/${jobId}`);
+  }
 }
 
 export async function createStorageRootAction(formData: FormData): Promise<never> {
@@ -42,12 +121,14 @@ export async function createStorageRootAction(formData: FormData): Promise<never
   try {
     await createStorageRoot(payload);
   } catch (error) {
+    logAdminActionFailure('create_storage_root', error, { payload });
     const message = error instanceof ApiError
       ? error.message
       : 'Не удалось создать storage root.';
     redirectWithError('/admin/storage-roots/new', message);
   }
 
+  logAdminActionSuccess('create_storage_root', { name, rootPath, sourceType });
   revalidatePath('/admin/storage-roots');
   revalidatePath('/admin');
   redirect('/admin/storage-roots?created=1');
@@ -67,11 +148,15 @@ export async function startScanAction(formData: FormData): Promise<never> {
       storage_root_ids: [storageRootId],
       mode,
     });
-    revalidatePath('/admin/scan-jobs');
-    revalidatePath('/admin/storage-roots');
-    revalidatePath('/admin');
+    logAdminActionSuccess('start_scan', {
+      jobId: response.job_id,
+      mode,
+      storageRootId,
+    });
+    revalidateAdminScanViews(response.job_id);
     redirect(`/admin/scan-jobs/${response.job_id}?queued=1`);
   } catch (error) {
+    logAdminActionFailure('start_scan', error, { mode, storageRootId });
     const message = error instanceof ApiError
       ? error.message
       : 'Не удалось запустить scan job.';
@@ -88,11 +173,14 @@ export async function startAllEnabledScanAction(formData: FormData): Promise<nev
       storage_root_ids: [],
       mode,
     });
-    revalidatePath('/admin');
-    revalidatePath('/admin/storage-roots');
-    revalidatePath('/admin/scan-jobs');
+    logAdminActionSuccess('start_all_enabled_scan', {
+      jobId: response.job_id,
+      mode,
+    });
+    revalidateAdminScanViews(response.job_id);
     redirect(`/admin/scan-jobs/${response.job_id}?queued=1`);
   } catch (error) {
+    logAdminActionFailure('start_all_enabled_scan', error, { mode });
     const message = error instanceof ApiError
       ? error.message
       : 'Не удалось запустить scan для всех enabled sources.';
@@ -141,12 +229,14 @@ export async function updateStorageRootAction(formData: FormData): Promise<never
   try {
     await updateStorageRoot(storageRootId, payload);
   } catch (error) {
+    logAdminActionFailure('update_storage_root', error, { storageRootId, payload });
     const message = error instanceof ApiError
       ? error.message
       : 'Не удалось обновить storage root.';
     redirectWithError(returnPath, message);
   }
 
+  logAdminActionSuccess('update_storage_root', { storageRootId, payload });
   revalidatePath('/admin');
   revalidatePath('/admin/storage-roots');
   revalidatePath(`/admin/storage-roots/${storageRootId}`);
@@ -165,14 +255,149 @@ export async function toggleStorageRootEnabledAction(formData: FormData): Promis
   try {
     await updateStorageRoot(storageRootId, { is_enabled: nextEnabled === 'true' });
   } catch (error) {
+    logAdminActionFailure('toggle_storage_root_enabled', error, {
+      storageRootId,
+      nextEnabled,
+    });
     const message = error instanceof ApiError
       ? error.message
       : 'Не удалось обновить состояние источника.';
     redirectWithError(returnPath, message);
   }
 
+  logAdminActionSuccess('toggle_storage_root_enabled', {
+    storageRootId,
+    nextEnabled: nextEnabled === 'true',
+  });
   revalidatePath('/admin');
   revalidatePath('/admin/storage-roots');
   revalidatePath(`/admin/storage-roots/${storageRootId}`);
   redirect(`${returnPath}${returnPath.includes('?') ? '&' : '?'}updated=1`);
+}
+
+export async function pauseScanJobAction(formData: FormData): Promise<never> {
+  const jobId = getStringValue(formData, 'job_id');
+  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
+
+  if (!jobId) {
+    redirectWithError(returnPath, 'Не удалось определить scan job для паузы.');
+  }
+
+  try {
+    await pauseScanJob(jobId);
+  } catch (error) {
+    logAdminActionFailure('pause_scan_job', error, { jobId });
+    const message = error instanceof ApiError
+      ? error.message
+      : 'Не удалось поставить scan job на паузу.';
+    redirectWithError(returnPath, message);
+  }
+
+  logAdminActionSuccess('pause_scan_job', { jobId });
+  revalidateAdminScanViews(jobId);
+  redirectWithFlag(returnPath, 'pause_requested');
+}
+
+export async function cancelScanJobAction(formData: FormData): Promise<never> {
+  const jobId = getStringValue(formData, 'job_id');
+  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
+
+  if (!jobId) {
+    redirectWithError(returnPath, 'Не удалось определить scan job для отмены.');
+  }
+
+  try {
+    await cancelScanJob(jobId);
+  } catch (error) {
+    logAdminActionFailure('cancel_scan_job', error, { jobId });
+    const message = error instanceof ApiError
+      ? error.message
+      : 'Не удалось отменить scan job.';
+    redirectWithError(returnPath, message);
+  }
+
+  logAdminActionSuccess('cancel_scan_job', { jobId });
+  revalidateAdminScanViews(jobId);
+  redirectWithFlag(returnPath, 'cancel_requested');
+}
+
+export async function resumeScanJobAction(formData: FormData): Promise<never> {
+  const jobId = getStringValue(formData, 'job_id');
+  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
+
+  if (!jobId) {
+    redirectWithError(returnPath, 'Не удалось определить scan job для возобновления.');
+  }
+
+  try {
+    await resumeScanJob(jobId);
+  } catch (error) {
+    logAdminActionFailure('resume_scan_job', error, { jobId });
+    const message = error instanceof ApiError
+      ? error.message
+      : 'Не удалось возобновить scan job.';
+    redirectWithError(returnPath, message);
+  }
+
+  logAdminActionSuccess('resume_scan_job', { jobId });
+  revalidateAdminScanViews(jobId);
+  redirectWithFlag(returnPath, 'resumed');
+}
+
+export async function deleteScanJobAction(formData: FormData): Promise<never> {
+  const jobId = getStringValue(formData, 'job_id');
+  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
+
+  if (!jobId) {
+    redirectWithError(returnPath, 'Не удалось определить scan job для удаления.');
+  }
+
+  try {
+    await deleteScanJob(jobId);
+  } catch (error) {
+    logAdminActionFailure('delete_scan_job', error, { jobId });
+    const message = error instanceof ApiError
+      ? error.message
+      : 'Не удалось удалить scan job из истории.';
+    redirectWithError(returnPath, message);
+  }
+
+  logAdminActionSuccess('delete_scan_job', { jobId });
+  revalidateAdminScanViews(jobId);
+  redirectWithFlag(returnPath, 'deleted');
+}
+
+export async function bulkDeleteTerminalScanJobsAction(formData: FormData): Promise<never> {
+  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
+  const storageRootId = getStringValue(formData, 'storage_root_id');
+  const statuses = parseScanJobStatuses(getStringValue(formData, 'statuses'));
+
+  let archivedCount = 0;
+  try {
+    const response = await archiveTerminalScanJobs({
+      statuses,
+      storageRootId: storageRootId || undefined,
+    });
+    archivedCount = response.archived_count;
+  } catch (error) {
+    logAdminActionFailure('bulk_delete_terminal_scan_jobs', error, {
+      statuses,
+      storageRootId,
+    });
+    const message = error instanceof ApiError
+      ? error.message
+      : 'Не удалось очистить terminal history scan jobs.';
+    redirectWithError(returnPath, message);
+  }
+
+  logAdminActionSuccess('bulk_delete_terminal_scan_jobs', {
+    statuses,
+    storageRootId,
+    archivedCount,
+  });
+  revalidateAdminScanViews();
+  redirectWithParams(returnPath, {
+    bulk_deleted: '1',
+    archived_count: archivedCount,
+  });
 }

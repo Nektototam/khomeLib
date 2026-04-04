@@ -1,4 +1,16 @@
+"use client";
+
+import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+
 import type { IngestEventDto } from '@/lib/types/admin';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 type IngestEventsTableProps = {
   items: IngestEventDto[];
@@ -16,6 +28,61 @@ function formatPayload(payload: IngestEventDto['payload_json']): string {
 }
 
 export function IngestEventsTable({ items }: IngestEventsTableProps) {
+  const columns: ColumnDef<IngestEventDto>[] = [
+    {
+      accessorKey: 'event_type',
+      header: 'Тип',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="stack compact-gap admin-cell-stack">
+            <strong className="admin-row-heading static">{item.event_type}</strong>
+            <span className="muted">id: {item.id}</span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'status',
+      header: 'Статус',
+      cell: ({ row }) => {
+        const status = row.original.status;
+
+        return (
+          <span className={`status-pill${status === 'error' ? ' warn' : ''}`}>
+            {status}
+          </span>
+        );
+      },
+    },
+    {
+      accessorKey: 'content_file_id',
+      header: 'content_file_id',
+      cell: ({ row }) => (
+        <div className="stack compact-gap admin-cell-stack admin-path">
+          <strong>{row.original.content_file_id}</strong>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'created_at',
+      header: 'Время',
+      cell: ({ row }) => formatDateTime(row.original.created_at),
+    },
+    {
+      id: 'payload',
+      header: 'Payload',
+      cell: ({ row }) => <pre className="payload-preview">{formatPayload(row.original.payload_json)}</pre>,
+    },
+  ];
+
+  const table = useReactTable({
+    data: items,
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  });
+
   if (items.length === 0) {
     return (
       <section className="panel panel-content stack">
@@ -28,42 +95,40 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
 
   return (
     <section className="panel panel-content stack">
-      <span className="kicker">ingest events</span>
-      <h2 className="detail-title">История ingest events</h2>
+      <div className="stack compact-gap">
+        <span className="kicker">ingest events</span>
+        <h2 className="detail-title">История ingest events</h2>
+        <p className="card-summary admin-section-summary">
+          Диагностическая лента событий по импорту и разбору файлов: удобно смотреть статус, связанный файл и технический payload.
+        </p>
+      </div>
       <div className="admin-table-wrapper">
-        <table className="admin-table">
-          <thead>
-            <tr>
-              <th>Тип</th>
-              <th>Статус</th>
-              <th>content_file_id</th>
-              <th>Время</th>
-              <th>Payload</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>
-                  <div className="stack compact-gap">
-                    <strong>{item.event_type}</strong>
-                    <span className="muted">id: {item.id}</span>
-                  </div>
-                </td>
-                <td>
-                  <span className={`status-pill${item.status === 'error' ? ' warn' : ''}`}>
-                    {item.status}
-                  </span>
-                </td>
-                <td className="admin-path">{item.content_file_id}</td>
-                <td>{formatDateTime(item.created_at)}</td>
-                <td>
-                  <pre className="payload-preview">{formatPayload(item.payload_json)}</pre>
-                </td>
-              </tr>
+        <Table className="admin-table">
+          <TableHeader>
+            {table.getHeaderGroups().map((headerGroup) => (
+              <TableRow key={headerGroup.id}>
+                {headerGroup.headers.map((header) => (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder
+                      ? null
+                      : flexRender(header.column.columnDef.header, header.getContext())}
+                  </TableHead>
+                ))}
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableHeader>
+          <TableBody>
+            {table.getRowModel().rows.map((row) => (
+              <TableRow key={row.id}>
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
     </section>
   );

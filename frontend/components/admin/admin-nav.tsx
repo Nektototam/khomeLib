@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import { Button } from '@/components/ui/button';
+
 const adminLinks = [
   { href: '/admin', label: 'Dashboard' },
   { href: '/admin/storage-roots', label: 'Источники' },
@@ -11,9 +13,9 @@ export function AdminNav() {
   return (
     <nav className="admin-nav" aria-label="Навигация администратора">
       {adminLinks.map((link) => (
-        <Link key={link.href} href={link.href} className="link-button secondary">
-          {link.label}
-        </Link>
+        <Button key={link.href} asChild variant="secondary">
+          <Link href={link.href}>{link.label}</Link>
+        </Button>
       ))}
     </nav>
   );
