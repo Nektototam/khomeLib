@@ -1,6 +1,6 @@
 # khomeLib Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-04-03
+Auto-generated from all feature plans. Last updated: 2026-04-04
 
 ## Active Technologies
 - Python 3.13 + FastAPI 0.115, SQLAlchemy 2, Alembic, pydantic-settings 2, psycopg3 (007-quality-improvements)
@@ -9,6 +9,8 @@ Auto-generated from all feature plans. Last updated: 2026-04-03
 - PostgreSQL pgvector/pgvector:pg17 (production); SQLite in-memory (tests) (007-pgvector-native-column)
 - Python 3.13, TypeScript 5.8, Node.js 22+ + FastAPI, SQLAlchemy 2, Pydantic, Redis-backed queue helpers, Next.js App Router, React 19, Vitest (009-scan-job-controls)
 - PostgreSQL-backed persisted operational truth (`scan_jobs`, `ingest_events`, `content_items`, `content_files`, `content_texts`, `text_chunks`), SQLite for tests, Redis for queue/control signaling (009-scan-job-controls)
+- Python 3.13 for repo-level version helper and backend integration; TypeScript 5.x / Node.js 22 LTS for frontend integration; JSON as the canonical version manifest format + Taskfile, `uv`, FastAPI, Pydantic Settings, Next.js 16 App Router, React 19, Vitest, pytest, Python standard library JSON/TOML tooling (010-versioning-policy)
+- Root `version.json` for canonical product version + declarative surface descriptors; existing PostgreSQL/Alembic, parser metadata, AI settings, and `infra/docker-compose.yml` remain validation surfaces rather than new persisted stores (010-versioning-policy)
 
 - TypeScript 5.x, Node.js 22 LTS, Python 3.13 for backend enabling work + Next.js App Router, React 19, built-in `fetch`, FastAPI, SQLAlchemy 2 (002-catalog-frontend-mvp)
 
@@ -29,9 +31,9 @@ cd src; pytest; ruff check .
 TypeScript 5.x, Node.js 22 LTS, Python 3.13 for backend enabling work: Follow standard conventions
 
 ## Recent Changes
+- 010-versioning-policy: Added Python 3.13 for repo-level version helper and backend integration; TypeScript 5.x / Node.js 22 LTS for frontend integration; JSON as the canonical version manifest format + Taskfile, `uv`, FastAPI, Pydantic Settings, Next.js 16 App Router, React 19, Vitest, pytest, Python standard library JSON/TOML tooling
 - 009-scan-job-controls: Added Python 3.13, TypeScript 5.8, Node.js 22+ + FastAPI, SQLAlchemy 2, Pydantic, Redis-backed queue helpers, Next.js App Router, React 19, Vitest
 - 007-pgvector-native-column: Added Python 3.13 + FastAPI 0.115, SQLAlchemy 2, Alembic, pydantic-settings 2, psycopg3, pgvector>=0.3 (NEW)
-- 007-quality-improvements: Added Python 3.13 + FastAPI 0.115, SQLAlchemy 2, Alembic, pydantic-settings 2, psycopg3
 
 
 <!-- MANUAL ADDITIONS START -->

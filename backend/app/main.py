@@ -8,6 +8,7 @@ from app.api.router import api_router
 from app.api.routes.opds import router as opds_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
+from app.core.version import get_product_version
 from app.schemas.common import HealthResponse
 
 settings = get_settings()
@@ -32,7 +33,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title=settings.app_name,
     debug=settings.debug,
-    version="0.1.0",
+    version=get_product_version(),
     lifespan=lifespan,
 )
 app.include_router(api_router, prefix=settings.api_prefix)
@@ -44,5 +45,6 @@ def root() -> HealthResponse:
     return HealthResponse(
         status="ok",
         service=settings.app_name,
+        version=get_product_version(),
         timestamp=datetime.now(UTC),
     )

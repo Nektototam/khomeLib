@@ -102,7 +102,14 @@ Accepted
 
 #### Версия продукта
 - единый `SemVer` на уровне репозитория и релизов продукта;
+- канонический source of truth — корневой `version.json`;
 - backend/frontend/runtime artifacts в релизе должны соотноситься с одной продуктовой версией.
+
+#### Version workflow
+- `version.json` хранит `productVersion` и декларативные version surface descriptors;
+- `task version:set VERSION=...` синхронизирует только product-version surfaces;
+- `task version:check` валидирует как sync surfaces, так и validation-only surfaces;
+- `task release:check` обязан запускать version validation до backend/frontend quality gate.
 
 #### Версия API
 - public JSON API versioning через URL (`/api/v1`);
@@ -120,6 +127,10 @@ Accepted
 #### Версия AI runtime
 - provider/model/backend/dimensions должны считаться частью runtime contract;
 - изменения этих параметров требуют явной оценки влияния на compatibility, reindex/backfill и search quality.
+
+#### GUI и runtime metadata
+- GUI-visible version должна быть производной от синхронизированной продуктовой версии;
+- backend runtime metadata и health responses должны позволять сверить фактическую версию процесса с release manifest.
 
 #### Версия контейнерных образов
 - для runtime-сервисов использовать pinned image versions;

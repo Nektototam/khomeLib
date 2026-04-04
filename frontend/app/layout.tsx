@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { AppNav } from '@/components/app/app-nav';
-import { Button } from '@/components/ui/button';
+import { getAppVersionLabel } from '@/lib/app-version';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -17,6 +17,8 @@ export default function RootLayout({
 }: Readonly<{
   children: ReactNode;
 }>) {
+  const appVersionLabel = getAppVersionLabel();
+
   return (
     <html lang="ru" suppressHydrationWarning>
       <body>
@@ -28,6 +30,15 @@ export default function RootLayout({
                 <span className="eyebrow">local-first library</span>
                 <span className="app-brand-subtitle">
                   Каталог, чтение и semantic-поиск поверх домашней библиотеки
+                </span>
+                <span className="app-brand-meta">
+                  <span
+                    className="app-version-badge"
+                    aria-label={`Текущая версия приложения ${appVersionLabel}`}
+                    title={`Текущая версия приложения ${appVersionLabel}`}
+                  >
+                    {appVersionLabel}
+                  </span>
                 </span>
               </span>
             </Link>

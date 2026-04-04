@@ -4,6 +4,8 @@
 
 Сделать версионирование продукта воспроизводимым и понятным: отдельно фиксировать версию продукта, API, схемы БД, parser/extractor logic и AI runtime.
 
+Канонический source of truth для продуктовой версии теперь хранится в корневом `version.json`. Этот manifest содержит `productVersion` и декларативный список version surfaces, которые используются task-oriented workflow для синхронизации product-version surfaces и проверки validation-only surfaces.
+
 ## Уровни версий
 
 ### 1. Версия продукта
@@ -15,6 +17,14 @@
 - `PATCH` — исправления, polish, non-breaking fixes.
 
 Продуктовая версия должна быть общей для релизного среза backend/frontend/runtime artifacts.
+
+Синхронизируемые product-version surfaces на текущем этапе:
+
+- `version.json#productVersion`;
+- `backend/pyproject.toml` (`project.version`);
+- `frontend/package.json` (`version`).
+
+GUI-visible version и backend runtime metadata должны быть производными от этих синхронизированных продуктовых поверхностей, а не поддерживаться как отдельные вручную редактируемые literals.
 
 ### 2. Версия API
 
@@ -56,6 +66,25 @@ Breaking changes в публичном API должны оформляться �
 - `latest` не допускается для reproducible dev/prod-like setup;
 - обновление image versions должно происходить осознанно и попадать в release notes.
 
+## Task-oriented workflow
+
+Из корня репозитория доступны три базовые команды:
+
+- `task version:show` — показать текущую продуктовую версию и все заявленные version surfaces;
+- `task version:set VERSION=0.2.0` — обновить `productVersion` и синхронизировать только product-version surfaces;
+- `task version:check` — проверить sync surfaces и validation-only surfaces без автопереписывания последних.
+
+Validation-only surfaces на текущем этапе включают:
+
+- REST namespace `/api/v1`;
+- OPDS namespace `/opds/v1`;
+- `alembic head`;
+- `parser_name` / `parser_version` traceability;
+- AI runtime contract (`semantic_embedding_provider`, `semantic_embedding_model`, `semantic_embedding_dimensions`, `vector_backend`);
+- pinned image tags в `infra/docker-compose.yml`.
+
+Task `version:set` сознательно **не** меняет эти surfaces автоматически: он только синхронизирует продуктовую версию и затем валидирует весь release surface.
+
 ## Release checklist
 
 Перед продуктовым релизом рекомендуется пройти минимум:
@@ -64,7 +93,9 @@ Breaking changes в публичном API должны оформляться �
 2. проверить `alembic head` и миграционный путь;
 3. проверить runtime configuration changes;
 4. проверить pinned image versions в `infra/docker-compose.yml`;
-5. прогнать quality gate:
+5. проверить version policy и release surfaces:
+   - `task version:check`
+6. прогнать quality gate:
    - `task backend:lint`
    - `task backend:test`
    - `task frontend:typecheck`
@@ -75,6 +106,8 @@ Breaking changes в публичном API должны оформляться �
 
 - `task release:check`
 
+`task release:check` теперь запускает `task version:check` как первую стадию preflight. Если version surfaces расходятся, релиз блокируется до прохождения quality gate.
+
 ## Что должно попадать в release notes
 
 - изменения публичного API;
@@ -84,9 +117,16 @@ Breaking changes в публичном API должны оформляться �
 - изменения pinned infra/runtime versions;
 - заметные UI/UX изменения пользовательских и operator-facing экранов.
 
+Если релиз меняет product version, в release notes также должно быть понятно:
+
+- какая версия теперь отображается в GUI;
+- требуется ли оператору сверить backend/runtime metadata или выполнить миграционные действия;
+- менялись ли только product-version surfaces или также validation-only release surfaces.
+
 ## Что не делать
 
 - не менять API silently внутри того же major namespace;
 - не менять embedding dimensions без отдельного migration path;
 - не использовать `latest` в runtime images;
+- не поддерживать отдельную вручную задаваемую GUI-версию, расходящуюся с продуктовой версией релизного среза;
 - не выпускать релиз без проверки backend/frontend quality gate.

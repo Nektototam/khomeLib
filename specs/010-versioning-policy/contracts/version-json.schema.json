@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://khomelib.local/contracts/version-json.schema.json",
+  "title": "khomeLib Version Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["productVersion", "surfaces"],
+  "properties": {
+    "productVersion": {
+      "type": "string",
+      "description": "Canonical product release version shared across backend/frontend/runtime artifacts.",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$"
+    },
+    "surfaces": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/versionSurfaceDescriptor"
+      }
+    }
+  },
+  "$defs": {
+    "versionSurfaceDescriptor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "category", "syncMode", "path", "format", "description"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "category": {
+          "type": "string",
+          "enum": ["product", "api", "database", "parser", "ai-runtime", "infra-image"]
+        },
+        "syncMode": {
+          "type": "string",
+          "enum": ["sync", "validate"]
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Repository-relative file path or logical derived surface identifier."
+        },
+        "format": {
+          "type": "string",
+          "enum": ["json", "toml", "python", "yaml", "text", "derived"]
+        },
+        "selector": {
+          "type": ["string", "null"]
+        },
+        "expectedPattern": {
+          "type": ["string", "null"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "examples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "syncMode": { "const": "sync" }
+            },
+            "required": ["syncMode"]
+          },
+          "then": {
+            "properties": {
+              "category": { "const": "product" }
+            },
+            "required": ["category"]
+          }
+        }
+      ]
+    }
+  }
+}

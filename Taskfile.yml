@@ -116,9 +116,30 @@ tasks:
     cmds:
       - npm run test
 
+  version:show:
+    desc: Показать текущую продуктовую версию и version surfaces
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run python ../scripts/versioning/manage_version.py show
+
+  version:set:
+    desc: Обновить продуктовую версию и синхронизировать product-version surfaces (task version:set VERSION=0.2.0)
+    requires:
+      vars: [VERSION]
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - 'uv run python ../scripts/versioning/manage_version.py set --version "{{.VERSION}}"'
+
+  version:check:
+    desc: Проверить синхронность продуктовой версии и validation-only surfaces
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - uv run python ../scripts/versioning/manage_version.py check
+
   release:check:
     desc: Прогнать release preflight для backend и frontend
     cmds:
+      - task version:check
       - task quality
       - task frontend:build
 

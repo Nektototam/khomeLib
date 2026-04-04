@@ -98,10 +98,19 @@ User question -> retrieval -> context build -> LLM answer -> cited sources
 ### 3. Политика версионирования
 
 В проекте различаются несколько уровней версий:
-- версия продукта — общий `SemVer` на уровне репозитория и релизов;
+- версия продукта — общий `SemVer` на уровне репозитория и релизов, канонически задаваемый в корневом `version.json`;
 - версия API — URL-префиксы `/api/v1` и `/opds/v1`;
 - версия схемы БД — через `Alembic` revisions;
 - версия parser/extractor logic — через `parser_name` и `parser_version`;
 - версия AI runtime — через provider/model/backend/dimensions configuration.
 
 Runtime-сервисы и контейнерные образы должны использовать явно зафиксированные версии; политика проекта — не использовать `latest` для production-like и reproducible dev setup.
+
+Task-oriented version workflow строится вокруг корневого manifest:
+
+- `task version:show` — обзор текущей продуктовой версии и release surfaces;
+- `task version:set VERSION=...` — синхронизация только product-version surfaces;
+- `task version:check` — валидация sync surfaces и validation-only surfaces;
+- `task release:check` — canonical release preflight, начинающийся с version validation.
+
+GUI-visible version и backend runtime metadata должны быть производными от синхронизированной продуктовой версии, а не независимыми локальными значениями.

@@ -24,4 +24,5 @@ class PaginatedResponse[T](BaseModel):
 class HealthResponse(BaseModel):
     status: str
     service: str
+    version: str
     timestamp: datetime

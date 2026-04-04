@@ -61,6 +61,18 @@ Backend и worker теперь пишут rotating logs в файловую си
 
 - `uv run ruff check .`
 
+## Version workflow и runtime metadata
+
+Каноническая продуктовая версия задаётся в корневом `version.json`, а backend runtime читает её через `app.core.version.get_product_version()`.
+
+Из корня репозитория доступны команды:
+
+- `task version:show`
+- `task version:set VERSION=0.2.0`
+- `task version:check`
+
+Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/health/ready` теперь возвращают поле `version`, чтобы оператор мог быстро сверить runtime metadata с release manifest.
+
 ### Применение миграций
 
 - `uv run alembic upgrade head`
@@ -126,6 +138,7 @@ Backend и worker теперь пишут rotating logs в файловую си
 
 - `uv run pytest` проходит после добавления ORM/Alembic слоя;
 - `uv run ruff check .` проходит без замечаний.
+- `task version:show` и `task version:check` проходят из корня репозитория и валидируют backend runtime metadata как часть release surface.
 
 ## Ограничения текущего skeleton
 

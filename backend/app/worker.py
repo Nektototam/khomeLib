@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import logging
+from dataclasses import dataclass
 
 from app.core.logging import configure_logging
 from app.services import scan_worker

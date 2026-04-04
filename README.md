@@ -59,6 +59,19 @@
 
 Детали baseline, правил по самодельщине, фоновых задачах и версионированию зафиксированы в `docs/adr/0001-initial-technical-stack.md` и `docs/adr/0004-platform-baseline-and-versioning.md`.
 
+## Версионная политика и release workflow
+
+Каноническая продуктовая версия хранится в корневом `version.json`. От неё синхронизируются product-version surfaces репозитория, а чувствительные release surfaces вроде API namespace, `alembic head`, parser traceability, AI runtime contract и pinned infra images проверяются как validation-only surfaces.
+
+Основные команды из корня репозитория:
+
+- `task version:show`
+- `task version:set VERSION=0.2.0`
+- `task version:check`
+- `task release:check`
+
+`task release:check` теперь сначала валидирует version policy, а затем прогоняет backend/frontend quality gate. GUI также показывает текущую продуктовую версию в глобальной оболочке frontend, чтобы релизный срез можно было проверить не только по терминалу, но и глазами.
+
 ## Структура репозитория
 
 - `docs/` — vision, MVP, архитектура, roadmap, ADR, схема БД, API-контракт и ingestion pipeline
@@ -175,6 +188,8 @@
 Ожидаемый UI URL:
 
 - `http://127.0.0.1:3000`
+
+В глобальной оболочке frontend отображается текущая продуктовая версия, синхронизированная от корневого `version.json` через `frontend/package.json`.
 
 По умолчанию frontend использует:
 

@@ -1,0 +1,107 @@
+{
+  "productVersion": "0.1.0",
+  "surfaces": [
+    {
+      "id": "manifest-product-version",
+      "category": "product",
+      "syncMode": "sync",
+      "path": "version.json",
+      "format": "json",
+      "selector": "productVersion",
+      "description": "Canonical product version manifest"
+    },
+    {
+      "id": "backend-package-version",
+      "category": "product",
+      "syncMode": "sync",
+      "path": "backend/pyproject.toml",
+      "format": "toml",
+      "selector": "project.version",
+      "description": "Backend package metadata version synchronized from the product version"
+    },
+    {
+      "id": "frontend-package-version",
+      "category": "product",
+      "syncMode": "sync",
+      "path": "frontend/package.json",
+      "format": "json",
+      "selector": "version",
+      "description": "Frontend package metadata version synchronized from the product version"
+    },
+    {
+      "id": "frontend-gui-version",
+      "category": "product",
+      "syncMode": "validate",
+      "path": "frontend/lib/app-version.ts",
+      "format": "derived",
+      "selector": "package-json-derived",
+      "description": "GUI-visible version must derive from the synced frontend package version"
+    },
+    {
+      "id": "backend-runtime-version",
+      "category": "product",
+      "syncMode": "validate",
+      "path": "backend/app/main.py",
+      "format": "derived",
+      "selector": "backend-version-helper",
+      "description": "Backend runtime metadata must derive from the canonical product version"
+    },
+    {
+      "id": "rest-api-namespace",
+      "category": "api",
+      "syncMode": "validate",
+      "path": "backend/app/core/config.py",
+      "format": "python",
+      "selector": "api_prefix",
+      "expectedPattern": "^/api/v1$",
+      "description": "REST API namespace remains /api/v1 until an explicit major API change"
+    },
+    {
+      "id": "opds-api-namespace",
+      "category": "api",
+      "syncMode": "validate",
+      "path": "backend/app/main.py",
+      "format": "python",
+      "selector": "opds_prefix",
+      "expectedPattern": "^/opds/v1$",
+      "description": "OPDS namespace remains /opds/v1 until an explicit major API change"
+    },
+    {
+      "id": "alembic-head",
+      "category": "database",
+      "syncMode": "validate",
+      "path": "backend/alembic.ini",
+      "format": "derived",
+      "selector": "alembic-head",
+      "description": "Alembic head identifies the database schema version surface"
+    },
+    {
+      "id": "parser-version-traceability",
+      "category": "parser",
+      "syncMode": "validate",
+      "path": "backend/app/models/content_file.py",
+      "format": "python",
+      "selector": "parser_version",
+      "description": "Parser version traceability must remain visible in content file metadata"
+    },
+    {
+      "id": "ai-runtime-contract",
+      "category": "ai-runtime",
+      "syncMode": "validate",
+      "path": "backend/app/core/config.py",
+      "format": "python",
+      "selector": "semantic_embedding_provider,semantic_embedding_model,semantic_embedding_dimensions,vector_backend",
+      "description": "AI runtime contract surfaces must remain explicit and discoverable"
+    },
+    {
+      "id": "infra-pinned-images",
+      "category": "infra-image",
+      "syncMode": "validate",
+      "path": "infra/docker-compose.yml",
+      "format": "yaml",
+      "selector": "image",
+      "expectedPattern": "^(?!.*:latest$).+:[^:]+$",
+      "description": "Runtime images must use pinned tags and avoid latest"
+    }
+  ]
+}
