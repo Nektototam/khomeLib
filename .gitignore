@@ -8,12 +8,18 @@ venv/
 node_modules/
 .next/
 out/
+build/
+*.tsbuildinfo
+*.log
 
 # OS / editor
 .DS_Store
 Thumbs.db
 .vscode/*
 !.vscode/tasks.json
+.idea/
+*.tmp
+*.swp
 
 # Runtime data
 .env

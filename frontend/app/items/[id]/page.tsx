@@ -12,6 +12,8 @@ import {
   getContentItemTextStatus,
 } from '@/lib/api/content-items';
 import { ApiError, getApiBaseUrl } from '@/lib/api/client';
+import { getPersonalCopy } from '@/lib/server/personalization';
+import { getCurrentSessionUser } from '@/lib/server/session';
 
 type ContentItemPageProps = {
   params: Promise<{ id: string }>;
@@ -20,16 +22,19 @@ type ContentItemPageProps = {
 export default async function ContentItemPage({ params }: ContentItemPageProps) {
   const { id } = await params;
   const apiBaseUrl = getApiBaseUrl();
+  const currentUser = await getCurrentSessionUser();
 
   try {
     const detail = await getContentItemDetail(id);
-    const [filesResult, textStatusResult] = await Promise.allSettled([
+    const [filesResult, textStatusResult, personalCopyResult] = await Promise.allSettled([
       getContentItemFiles(id),
       getContentItemTextStatus(id),
+      currentUser ? getPersonalCopy(id) : Promise.resolve(null),
     ]);
 
     const files = filesResult.status === 'fulfilled' ? filesResult.value : detail.files;
     const textStatus = textStatusResult.status === 'fulfilled' ? textStatusResult.value : null;
+    const personalCopy = personalCopyResult.status === 'fulfilled' ? personalCopyResult.value : null;
 
     return (
       <div className="stack detail-page-shell">
@@ -41,7 +46,12 @@ export default async function ContentItemPage({ params }: ContentItemPageProps) 
         <section className="detail-overview-grid">
           <ContentItemDetail item={detail} />
           {textStatus ? (
-            <ContentItemTextStatus textStatus={textStatus} />
+            <ContentItemTextStatus
+              textStatus={textStatus}
+              contentItemId={id}
+              personalCopy={personalCopy}
+              isAuthenticated={Boolean(currentUser)}
+            />
           ) : (
             <ErrorState
               title="Не удалось получить состояние текста"

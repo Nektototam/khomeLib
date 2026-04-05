@@ -58,6 +58,7 @@ class ContentItem(Base):
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     annotation: Mapped[str | None] = mapped_column(Text, nullable=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    searchable_metadata_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     canonical_file_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, nullable=True
     )

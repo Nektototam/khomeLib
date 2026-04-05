@@ -7,7 +7,14 @@ from sqlalchemy.orm import Session
 from app.core.auth import get_current_user
 from app.db import get_db
 from app.models.user_account import UserAccount
-from app.schemas.personalization import PersonalContextResponse, PersonalCopyDto, ReaderStateDto, SaveReaderStateRequest
+from app.schemas.personalization import (
+    PersonalContextResponse,
+    PersonalCopyDto,
+    PersonalFullTextSearchRequest,
+    PersonalFullTextSearchResponse,
+    ReaderStateDto,
+    SaveReaderStateRequest,
+)
 from app.services import personalization as personalization_service
 
 router = APIRouter()
@@ -68,8 +75,24 @@ def get_personal_copy(
         content_item_id=content_item_id,
     )
     if artifact is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Personal copy not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content item not found.")
     return artifact
+
+
+@router.post("/content-items/{content_item_id}/personal-copy", response_model=PersonalCopyDto)
+def add_personal_copy(
+    content_item_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> PersonalCopyDto:
+    try:
+        return personalization_service.materialize_personal_copy(
+            db,
+            user=current_user,
+            content_item_id=content_item_id,
+        )
+    except personalization_service.ReaderStateTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
 @router.delete("/content-items/{content_item_id}/personal-copy", status_code=status.HTTP_204_NO_CONTENT)
@@ -84,3 +107,16 @@ def delete_personal_copy(
         content_item_id=content_item_id,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/search/full-text", response_model=PersonalFullTextSearchResponse)
+def search_personal_full_text(
+    payload: PersonalFullTextSearchRequest,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> PersonalFullTextSearchResponse:
+    return personalization_service.search_personal_full_text(
+        db,
+        user=current_user,
+        payload=payload,
+    )

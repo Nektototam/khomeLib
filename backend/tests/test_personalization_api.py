@@ -145,7 +145,9 @@ def test_personal_copy_can_be_deleted_explicitly(client, db_session: Session) ->
     assert delete_response.status_code == 204
 
     missing_copy_response = client.get(f"/api/v1/me/content-items/{item.id}/personal-copy")
-    assert missing_copy_response.status_code == 404
+    assert missing_copy_response.status_code == 200
+    assert missing_copy_response.json()["availability_status"] == "absent"
+    assert missing_copy_response.json()["can_search_full_text"] is False
 
 
 def test_opened_book_appears_in_personal_context_via_personal_copy(client, db_session: Session) -> None:

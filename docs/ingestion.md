@@ -30,9 +30,9 @@ Ingestion pipeline работает не с абстрактной библио�
 В MVP pipeline должен уметь:
 - сканировать несколько источников файлов;
 - обнаруживать новые, изменённые и удалённые файлы;
-- извлекать базовые метаданные из `fb2`, `epub`, частично `pdf`;
+- извлекать rich bibliographic metadata из `fb2`, `epub`, частично `pdf`;
 - создавать или обновлять `content_items` и `content_files`;
-- извлекать текст для полнотекстового поиска и AI;
+- извлекать текст для reader/materialization и user-scoped personal full-text search;
 - подготавливать metadata-only текстовые единицы для retrieval и reader-навигации;
 - создавать embeddings;
 - логировать ошибки и частично успешную обработку.
@@ -132,12 +132,18 @@ Ingestion pipeline работает не с абстрактной библио�
 ### Для `fb2`
 Извлекаются:
 - `title`
+- `original_title`
 - авторы
+- переводчики
 - аннотация
 - жанры
+- keywords
 - серия и номер
 - язык
+- язык оригинала
 - дата
+- publisher
+- identifiers
 - обложка
 
 Тот же metadata extraction применяется и к `fb2`, обнаруженным внутри `.zip`-контейнеров.
@@ -186,7 +192,7 @@ Ingestion pipeline работает не с абстрактной библио�
 
 ### Задача
 Получить текст, пригодный для:
-- полнотекстового поиска;
+- user-scoped полнотекстового поиска;
 - reader preparation;
 - AI retrieval.
 
@@ -210,6 +216,8 @@ Ingestion pipeline работает не с абстрактной библио�
 ### Выход
 - запись в `content_texts`
 - или частичный успех с пометкой, что `has_text = false/partial`
+
+Важно: `content_texts` и `text_chunks` не являются общим полнотекстовым каталогом библиотеки. Они служат metadata-only/navigation/retrieval-слоем; searchable personal full-text materializes отдельно в runtime user artifacts.
 
 ## 7. Cover Extraction
 
@@ -339,6 +347,8 @@ Ingestion pipeline работает не с абстрактной библио�
 - `locator_json`
 - `chunk_index`
 
+Текущая продуктовая граница: эти структуры не должны использоваться как скрытый whole-library fallback для catalog UI или OPDS search.
+
 ## 13. Embeddings
 
 ### Что делает стадия
@@ -379,6 +389,8 @@ Ingestion pipeline работает не с абстрактной библио�
 - даже если текст извлечён частично.
 
 Иначе библиотека будет вечно “почти готова”, что, как известно, любимый жанр любого незавершённого проекта.
+
+Personal full-text поиск появляется только после materialization пользовательской копии: рядом с `content.txt`/`content.html` создаётся `search.json`, принадлежащий конкретному пользователю, а не shared catalog corpus.
 
 ## Worker model
 

@@ -1,64 +1,144 @@
+'use client';
+
+import Link from 'next/link';
+import { useState } from 'react';
+
+import { addPersonalCopy } from '@/lib/api/personalization';
+import { formatPreparedPlaces } from '@/lib/formatters/catalog-readiness';
 import type { TextStatusDto } from '@/lib/types/content-items';
+import type { PersonalCopy } from '@/lib/types/personalization';
+
+import { Button } from '@/components/ui/button';
 
 type ContentItemTextStatusProps = {
   textStatus: TextStatusDto;
+  contentItemId: string;
+  personalCopy: PersonalCopy | null;
+  isAuthenticated: boolean;
 };
 
-const statusMap: Record<
-  TextStatusDto['embedding_status'],
-  { label: string; tone: 'ok' | 'warn'; description: string }
+function getReaderStatus(textStatus: TextStatusDto): { label: string; tone: 'ok' | 'warn'; description: string } {
+  switch (textStatus.embedding_status) {
+    case 'ready':
+      return {
+        label: 'Можно открыть',
+        tone: 'ok',
+        description: 'Книгу уже можно читать, а навигация по тексту готова.',
+      };
+    case 'pending':
+      return textStatus.has_text
+        ? {
+            label: 'Можно открыть',
+            tone: 'ok',
+            description: 'Книгу уже можно читать. Навигация по тексту и подсказки станут точнее чуть позже.',
+          }
+        : {
+            label: 'Подготовка ещё идёт',
+            tone: 'warn',
+            description: 'Книга появится для чтения чуть позже. Сейчас идёт подготовка.',
+          };
+    case 'partial':
+      return {
+        label: textStatus.has_text ? 'Можно открыть' : 'Почти готово',
+        tone: 'warn',
+        description: textStatus.has_text
+          ? 'Книгу уже можно читать, но навигация по тексту ещё собирается.'
+          : 'Подготовка почти завершена, но чтение пока может работать не полностью.',
+      };
+    case 'error':
+      return {
+        label: 'Есть проблема с подготовкой',
+        tone: 'warn',
+        description: 'Сейчас открыть книгу может не получиться. Попробуйте позже.',
+      };
+    case 'not-indexed':
+    default:
+      return {
+        label: 'Пока недоступно',
+        tone: 'warn',
+        description: 'Книга уже есть в каталоге, но для чтения она ещё не подготовлена.',
+      };
+  }
+}
+
+const availabilityMap: Record<
+  NonNullable<PersonalCopy>['availability_status'],
+  { label: string; description: string }
 > = {
-  'not-indexed': {
-    label: 'Текст ещё не подготовлен',
-    tone: 'warn',
-    description: 'Reader и AI пока работают ограниченно: сканирование ещё не сформировало навигационные текстовые метаданные.',
-  },
-  pending: {
-    label: 'Подготовка продолжается',
-    tone: 'warn',
-    description: 'Фоновая обработка уже идёт: текст в БД не хранится, а навигационные метаданные и embeddings ещё догоняют.',
+  absent: {
+    label: 'Ещё не в личной библиотеке',
+    description: 'Добавьте материал к себе, чтобы искать по содержимому и быстро возвращаться к нему.',
   },
   ready: {
-    label: 'Метаданные текста готовы',
-    tone: 'ok',
-    description: 'Материал можно безопасно открывать: reader создаст личную копию, а AI использует metadata-only pipeline.',
+    label: 'Уже в личной библиотеке',
+    description: 'Можно читать и искать по содержимому в своей библиотеке.',
   },
-  partial: {
-    label: 'Подготовлено частично',
-    tone: 'warn',
-    description: 'Часть навигационных метаданных уже доступна, но отдельные сегменты ещё могут быть не обработаны.',
+  stale: {
+    label: 'Копию нужно обновить',
+    description: 'Источник изменился. Откройте книгу заново или добавьте её ещё раз.',
   },
   error: {
-    label: 'Есть проблема с подготовкой текста',
-    tone: 'warn',
-    description: 'Нужна повторная обработка или операторская проверка ingest-пайплайна.',
+    label: 'Не удалось добавить',
+    description: 'Попробуйте снова позже или проверьте источник файла.',
   },
 };
 
-export function ContentItemTextStatus({ textStatus }: ContentItemTextStatusProps) {
-  const status = statusMap[textStatus.embedding_status];
+export function ContentItemTextStatus({
+  textStatus,
+  contentItemId,
+  personalCopy,
+  isAuthenticated,
+}: ContentItemTextStatusProps) {
+  const status = getReaderStatus(textStatus);
+  const [availability, setAvailability] = useState<PersonalCopy | null>(personalCopy);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const availabilityStatus = availability ? availabilityMap[availability.availability_status] : null;
+  const preparedPlaces = formatPreparedPlaces(textStatus);
+  const showPreparedPlaces = textStatus.prepared_segment_count > 0;
+
+  async function handleAddToLibrary() {
+    try {
+      setIsSubmitting(true);
+      const nextAvailability = await addPersonalCopy(contentItemId);
+      setAvailability(nextAvailability);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   return (
     <section className="panel panel-content stack detail-status-card">
-      <span className="kicker">metadata-only text pipeline</span>
-      <h2 className="card-title detail-status-title">Подготовка текста для reader и AI</h2>
+      <h2 className="card-title detail-status-title">Чтение и личная библиотека</h2>
       <span className={`status-pill${status.tone === 'warn' ? ' warn' : ''}`}>{status.label}</span>
       <p className="muted detail-status-summary">{status.description}</p>
 
-      <div className="detail-status-stats">
-        <article className="detail-status-stat">
-          <span className="detail-fact-label">Текст</span>
-          <strong>{textStatus.has_text ? 'доступен' : 'пока нет'}</strong>
-        </article>
-        <article className="detail-status-stat">
-          <span className="detail-fact-label">Подготовлено</span>
-          <strong>{textStatus.prepared_segment_count}</strong>
-        </article>
-        <article className="detail-status-stat">
-          <span className="detail-fact-label">Стратегия</span>
-          <strong>{textStatus.text_storage_strategy}</strong>
-        </article>
-      </div>
+      {showPreparedPlaces ? <p className="muted detail-status-summary">Навигация по тексту: {preparedPlaces}</p> : null}
+
+      {availability && availabilityStatus ? (
+        <div className="stack compact-gap">
+          <span className={`status-pill${availability.availability_status !== 'ready' ? ' warn' : ''}`}>
+            {availabilityStatus.label}
+          </span>
+          <p className="muted detail-status-summary">{availabilityStatus.description}</p>
+        </div>
+      ) : null}
+
+      {isAuthenticated ? (
+        <div className="detail-actions">
+          {availability?.availability_status !== 'ready' ? (
+            <Button type="button" onClick={handleAddToLibrary} disabled={isSubmitting}>
+              {isSubmitting ? 'Готовим личную копию…' : 'Добавить в личную библиотеку'}
+            </Button>
+          ) : null}
+          <Button asChild variant="secondary">
+            <Link href="/me/search">Искать по моей библиотеке</Link>
+          </Button>
+        </div>
+      ) : (
+        <p className="muted">
+          Войдите в аккаунт, чтобы сохранять книги в личную библиотеку и искать по содержимому.
+        </p>
+      )}
     </section>
   );
 }

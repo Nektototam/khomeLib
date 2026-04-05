@@ -10,6 +10,11 @@
 - demo service layer для проверки API surface;
 - базовый smoke-тест.
 
+На текущем этапе backend уже удерживает продуктовую границу:
+- общий каталог и OPDS ищут только по metadata (`searchable_metadata_text`);
+- canonical raw text книги не хранится как shared search corpus в основной БД;
+- personal full-text search доступен только через `/api/v1/me/search/full-text` и user-scoped artifacts.
+
 ## Workflow через uv
 
 Для backend используется `uv` как основной инструмент управления окружением и запуском.
@@ -137,8 +142,9 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 - `admin/scan` теперь извлекает базовый текст из `fb2`, `epub`, `pdf` и `txt`, сохраняет только metadata-only `content_texts`/`text_chunks` без канонического raw text в БД и пишет `text_extract` ingest events;
 - `scan_jobs.stats` теперь обновляются инкрементально по мере фоновой обработки;
 - `content-items/{id}/text-status` теперь описывает metadata-only readiness (`prepared_segment_count`, embedding status, storage strategy) без обещания, что raw text лежит в БД;
-- `content-items/{id}/read` теперь требует пользовательскую сессию и materializes retained personal copy в `user_content_artifacts` + файловую личную область;
+- `content-items/{id}/read` теперь требует пользовательскую сессию, materializes retained personal copy в `user_content_artifacts` + файловую личную область и поддерживает freshness-состояния `absent|ready|stale|error`;
 - semantic layer MVP теперь включает persisted `chunk_embeddings`, `POST /search/semantic`, retrieval-backed `ai/chat/library`, title-aware reranking и background embedding jobs;
+- `/api/v1/me/search/full-text` теперь ищет только по runtime-артефактам текущего пользователя и не использует hidden global-text fallback;
 - `POST /admin/embeddings/backfill` теперь позволяет безопасно добрать embeddings для уже существующих `pending` text units (`text_chunks`);
 - embeddings provider теперь переключается через `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER`: локальный `local-hash-v2` остаётся дефолтом, а `ollama` можно включить для более качественных векторов без изменения API-контракта;
 - добавлены API-тесты для create/list/update/stats/conflict сценариев;

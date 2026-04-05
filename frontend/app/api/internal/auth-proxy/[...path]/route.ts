@@ -16,6 +16,7 @@ const ALLOWED_PROXY_PATHS = [
   /^me\/context$/,
   /^me\/content-items\/[^/]+\/reader-state$/,
   /^me\/content-items\/[^/]+\/personal-copy$/,
+  /^me\/search\/full-text$/,
 ];
 
 function isAllowedProxyPath(pathname: string): boolean {

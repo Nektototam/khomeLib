@@ -558,7 +558,7 @@ PK:
 - index on `language`
 - index on `publication_year`
 - index on `ingest_status`
-- GIN / full text index on `title`, `annotation`, `summary`, `description`
+- GIN / full text index on `searchable_metadata_text` metadata projection
 
 ### На `content_files`
 - unique index on (`storage_root_id`, `relative_path`)

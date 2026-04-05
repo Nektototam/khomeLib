@@ -32,6 +32,9 @@ export function PersonalContextView({ context }: PersonalContextProps) {
       <section className="panel panel-content stack">
         <span className="kicker">personal library</span>
         <h2 className="detail-title">Продолжить чтение</h2>
+        <p className="muted">
+          Здесь появляются материалы, которые уже были открыты или добавлены в вашу личную библиотеку.
+        </p>
         <div className="grid cards">
           {context.continue_reading.map((entry) => (
             <article key={entry.content_item_id} className="panel panel-content stack">
@@ -51,6 +54,11 @@ export function PersonalContextView({ context }: PersonalContextProps) {
       <section className="panel panel-content stack">
         <span className="kicker">history</span>
         <h2 className="detail-title">Недавняя активность</h2>
+        <div>
+          <Button asChild variant="secondary">
+            <Link href="/me/search">Открыть личный полнотекстовый поиск</Link>
+          </Button>
+        </div>
         <div className="grid cards">
           {context.recently_opened.map((entry) => (
             <article key={`${entry.content_item_id}-${entry.last_opened_at}`} className="panel panel-content stack">
@@ -60,6 +68,7 @@ export function PersonalContextView({ context }: PersonalContextProps) {
               <div className="meta-list">
                 <span>progress {Math.round(entry.progress_percent)}%</span>
                 {entry.completed_at ? <span>завершено</span> : null}
+                <span>scope user-library</span>
               </div>
             </article>
           ))}

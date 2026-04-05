@@ -12,9 +12,18 @@ from app.models.content_item import ContentItem
 from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
 from app.models.user_reader_state import UserReaderState
-from app.schemas.personalization import AdminCapabilitiesDto, PersonalContextResponse, PersonalCopyDto, ReaderStateDto
+from app.schemas.personalization import (
+    AdminCapabilitiesDto,
+    PersonalContextResponse,
+    PersonalCopyDto,
+    PersonalFullTextSearchRequest,
+    PersonalFullTextSearchResponse,
+    ReaderStateDto,
+)
 from app.services import auth as auth_service
+from app.services import content_items as content_items_service
 from app.services import personal_content
+from app.services import personal_search
 
 
 class ReaderStateTargetNotFoundError(Exception):
@@ -185,10 +194,109 @@ def get_personal_copy(
     user_id: UUID,
     content_item_id: UUID,
 ) -> PersonalCopyDto | None:
-    artifact = personal_content.get_personal_copy(db, user_id, content_item_id)
-    if artifact is None:
+    content_item = db.scalar(
+        select(ContentItem)
+        .where(ContentItem.id == content_item_id, ContentItem.is_deleted.is_(False))
+        .options(selectinload(ContentItem.content_files))
+    )
+    if content_item is None:
         return None
-    return personal_content.to_personal_copy_dto(artifact)
+    artifact = personal_content.get_personal_copy(db, user_id, content_item_id)
+    source_file = content_items_service.get_primary_file(content_item)
+    if artifact is None:
+        return PersonalCopyDto(
+            content_item_id=content_item_id,
+            source_file_id=source_file.id if source_file is not None else None,
+            storage_scope="user-library",
+            availability_status="absent",
+            can_search_full_text=False,
+            char_count=0,
+            prepared_segment_count=0,
+            stored_at=None,
+            last_accessed_at=None,
+        )
+
+    if personal_content.is_personal_copy_stale(artifact, source_file):
+        artifact.status = "stale"
+        db.commit()
+        db.refresh(artifact)
+
+    dto = personal_content.to_personal_copy_dto(artifact)
+    dto.can_search_full_text = (
+        dto.availability_status == "ready" and dto.char_count > 0
+    )
+    return dto
+
+
+def materialize_personal_copy(
+    db: Session,
+    *,
+    user: UserAccount,
+    content_item_id: UUID,
+) -> PersonalCopyDto:
+    content_item = db.scalar(
+        select(ContentItem)
+        .where(ContentItem.id == content_item_id, ContentItem.is_deleted.is_(False))
+        .options(
+            selectinload(ContentItem.content_files),
+            selectinload(ContentItem.content_texts),
+        )
+    )
+    if content_item is None:
+        raise ReaderStateTargetNotFoundError("Content item not found.")
+
+    source_file = content_items_service.get_primary_file(content_item)
+    preferred_text = None
+    if content_item.content_texts:
+        preferred_text = next(
+            (
+                content_text
+                for content_text in content_item.content_texts
+                if source_file is not None and content_text.source_file_id == source_file.id
+            ),
+            content_item.content_texts[0],
+        )
+
+    artifact = personal_content.ensure_personal_copy(
+        db,
+        user=user,
+        content_item=content_item,
+        source_file=source_file,
+        preferred_text=preferred_text,
+    )
+    if artifact is None:
+        return PersonalCopyDto(
+            content_item_id=content_item.id,
+            source_file_id=source_file.id if source_file is not None else None,
+            storage_scope="user-library",
+            availability_status="error",
+            can_search_full_text=False,
+            char_count=0,
+            prepared_segment_count=0,
+            stored_at=None,
+            last_accessed_at=None,
+        )
+
+    dto = personal_content.to_personal_copy_dto(artifact)
+    dto.can_search_full_text = (
+        dto.availability_status == "ready" and dto.char_count > 0
+    )
+    return dto
+
+
+def search_personal_full_text(
+    db: Session,
+    *,
+    user: UserAccount,
+    payload: PersonalFullTextSearchRequest,
+) -> PersonalFullTextSearchResponse:
+    return personal_search.search_personal_library(
+        db,
+        user=user,
+        query=payload.query,
+        limit=payload.limit,
+        offset=payload.offset,
+    )
 
 
 def delete_personal_copy(

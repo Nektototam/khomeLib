@@ -32,7 +32,16 @@ type AppNavProps = {
 
 export function AppNav({ currentUser }: AppNavProps) {
   const pathname = usePathname();
-  const navItems = publicNavItems;
+  const navItems = currentUser
+    ? [
+        ...publicNavItems,
+        {
+          href: '/me/search',
+          label: 'Личный поиск',
+          isActive: (currentPathname: string) => currentPathname.startsWith('/me/search'),
+        },
+      ]
+    : publicNavItems;
 
   return (
     <div className="app-nav-shell">

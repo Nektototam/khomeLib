@@ -20,7 +20,7 @@ class UserContentArtifact(Base):
     __table_args__ = (
         UniqueConstraint("user_id", "content_item_id", name="uq_user_content_artifacts_user_content_item"),
         CheckConstraint(
-            "status IN ('ready', 'error')",
+            "status IN ('ready', 'stale', 'error')",
             name="ck_user_content_artifacts_status",
         ),
     )

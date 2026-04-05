@@ -14,13 +14,13 @@
 Обнаруживает новые, изменённые и удалённые книги и документы в каждом зарегистрированном источнике. Запускается по расписанию или вручную.
 
 ### 3. Ingestion Pipeline
-Извлекает метаданные, текст, обложки и нормализует данные для записи в индекс.
+Извлекает rich bibliographic metadata, готовит reader/navigation-метаданные, строит пользовательские text artifacts и нормализует данные для записи в индекс.
 
 ### 4. Catalog and Search Service
-Отвечает за browse, фильтры, полнотекстовый поиск и похожие книги.
+Отвечает за browse, filters, metadata-only каталог, OPDS-поиск и handoff в личную полнотекстовую библиотеку.
 
 ### 5. Reader Service
-Позволяет читать книги в браузере, хранить прогресс и закладки.
+Позволяет читать книги в браузере, хранить прогресс и закладки, а также materialize user-scoped personal copies вне основной БД.
 
 ### 6. OPDS Service
 Предоставляет внешний каталог для приложений-читалок.
@@ -42,10 +42,10 @@
 ## Потоки данных
 
 ### Индексация
-Storage root registry -> Scanner -> parse task -> metadata/text extraction -> normalization -> DB -> vector index
+Storage root registry -> Scanner -> parse task -> metadata extraction -> reader/navigation preparation -> DB metadata projection -> optional vector index
 
 ### Поиск
-User query -> lexical search + semantic search -> ranking -> response
+User query -> (`/content-items` metadata projection | `/me/search/full-text` user artifacts) -> ranking -> response
 
 ### AI chat
 User question -> retrieval -> context build -> LLM answer -> cited sources
@@ -53,6 +53,8 @@ User question -> retrieval -> context build -> LLM answer -> cited sources
 ## Архитектурный принцип
 
 Файлы книг и документов остаются в исходных местах хранения, а локально хранятся индекс, служебные данные, обложки, кэш и AI-артефакты.
+
+Канонический raw text книги не считается частью primary PostgreSQL storage. Общий каталог использует только bibliographic metadata и metadata-only projection `content_items.searchable_metadata_text`, а полнотекстовый поиск живёт только в пользовательских runtime-артефактах личной библиотеки.
 
 Каждая индексируемая сущность должна быть связана с конкретным `storage root`, чтобы система понимала:
 - откуда взят файл;

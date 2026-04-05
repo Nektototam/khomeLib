@@ -1,5 +1,12 @@
 import { fetchAuthenticatedApi, fetchAuthenticatedApiByUrl } from '@/lib/api/client';
-import type { PersonalContext, PersonalCopy, ReaderState, SaveReaderStateInput } from '@/lib/types/personalization';
+import type {
+  PersonalContext,
+  PersonalCopy,
+  PersonalFullTextSearchRequest,
+  PersonalFullTextSearchResponse,
+  ReaderState,
+  SaveReaderStateInput,
+} from '@/lib/types/personalization';
 
 function isBrowserRuntime(): boolean {
   return typeof window !== 'undefined';
@@ -51,8 +58,30 @@ export async function getPersonalCopy(contentItemId: string): Promise<PersonalCo
   return fetchPersonalizationApi<PersonalCopy>(`/me/content-items/${contentItemId}/personal-copy`);
 }
 
+export async function addPersonalCopy(contentItemId: string): Promise<PersonalCopy> {
+  return fetchPersonalizationApi<PersonalCopy>(`/me/content-items/${contentItemId}/personal-copy`, {
+    method: 'POST',
+  });
+}
+
 export async function deletePersonalCopy(contentItemId: string): Promise<void> {
   return fetchPersonalizationApi<void>(`/me/content-items/${contentItemId}/personal-copy`, {
     method: 'DELETE',
+  });
+}
+
+export async function searchPersonalFullText(
+  payload: PersonalFullTextSearchRequest,
+): Promise<PersonalFullTextSearchResponse> {
+  return fetchPersonalizationApi<PersonalFullTextSearchResponse>('/me/search/full-text', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      query: payload.query,
+      limit: payload.limit ?? 10,
+      offset: payload.offset ?? 0,
+    }),
   });
 }

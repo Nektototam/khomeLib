@@ -19,19 +19,30 @@ const hubQuickQueries = [
 
 const discoveryRoutes = [
   {
-    title: 'Точный поиск',
+    title: 'Общий каталог',
     description:
-      'Когда вы уже знаете, что ищете: название, фамилия автора, формат файла или знакомую тему.',
+      'Когда вы уже знаете, что ищете: название, автора, серию, жанр, ISBN, переводчика или знакомую тему.',
     href: '/catalog',
-    action: 'Открыть рабочий каталог',
+    action: 'Открыть общий каталог',
   },
   {
-    title: 'Смысловой вход',
+    title: 'Поиск по моей библиотеке',
     description:
-      'Формулируйте запрос как идею или настроение, а semantic-слой поможет вытащить смысловые совпадения.',
+      'Когда книга уже попала в вашу личную библиотеку, ищите по её содержимому отдельно от общего каталога.',
+    href: '/me/search',
+    action: 'Открыть личный поиск',
+  },
+  {
+    title: 'Рабочий режим каталога',
+    description:
+      'Когда нужно не просто искать, а внимательно просматривать и сравнивать выдачу в отдельном рабочем экране.',
     href: buildCatalogHref(
       {
         q: '',
+        author: '',
+        series: '',
+        genre: '',
+        publicationYear: '',
         limit: 20,
         offset: 0,
         contentType: '',
@@ -39,18 +50,14 @@ const discoveryRoutes = [
         mediaFormat: '',
         hasText: '',
         metadataQuality: '',
+        viewMode: 'compact',
+        previewMode: 'off',
+        groupingMode: 'auto',
         selected: '',
       },
       { q: 'антиутопия про контроль и страх', offset: 0, selected: null },
     ),
-    action: 'Попробовать semantic маршрут',
-  },
-  {
-    title: 'Исследование корпуса',
-    description:
-      'Переходите в отдельный каталоговый маршрут и работайте с корпусом как с инструментом, а не бесконечной лентой.',
-    href: '/catalog',
-    action: 'Перейти в explorer',
+    action: 'Открыть рабочий режим',
   },
 ];
 
@@ -79,19 +86,18 @@ export default async function HomePage() {
       <section className="panel panel-content hero-panel hub-panel">
         <div className="hero-grid hub-grid">
           <div className="stack hero-copy hub-copy">
-            <span className="kicker">library hub</span>
+            <span className="kicker">домашняя библиотека</span>
             <h1 className="hero-title hub-title">Домашняя библиотека без бесконечной ленты</h1>
             <p className="hero-summary">
-              Главная теперь служит точкой входа: отсюда удобно запускать точный поиск, semantic-маршруты
-              и переходить в отдельный рабочий каталог, не пролистывая случайную выдачу на старте.
+              Главная помогает выбрать, что делать дальше: открыть общий каталог,
+              искать по своей библиотеке или вернуться к своим книгам.
             </p>
 
-            <div className="hero-feature-list" aria-label="Режимы входа в библиотеку">
-              <span className="hero-feature-pill">Hub вместо стартовой ленты</span>
-              <span className="hero-feature-pill">Отдельный рабочий каталог</span>
-              <span className="hero-feature-pill">Semantic-вход по идее запроса</span>
-              <span className="hero-feature-pill">Личный читательский контекст</span>
-            </div>
+            <ul className="hero-feature-points" aria-label="Что можно сделать на главной">
+              <li className="hero-feature-point">Открыть общий каталог</li>
+              <li className="hero-feature-point">Искать по своей библиотеке</li>
+              <li className="hero-feature-point">Вернуться к тому, что уже читаете</li>
+            </ul>
 
             <div className="hub-actions-row">
               {currentUser ? (
@@ -148,6 +154,10 @@ export default async function HomePage() {
                     href={buildCatalogHref(
                       {
                         q: '',
+                        author: '',
+                        series: '',
+                        genre: '',
+                        publicationYear: '',
                         limit: 20,
                         offset: 0,
                         contentType: '',
@@ -155,6 +165,9 @@ export default async function HomePage() {
                         mediaFormat: '',
                         hasText: '',
                         metadataQuality: '',
+                        viewMode: 'compact',
+                        previewMode: 'off',
+                        groupingMode: 'auto',
                         selected: '',
                       },
                       { q: query, offset: 0, selected: null },
@@ -169,7 +182,7 @@ export default async function HomePage() {
 
             <div className="hero-meta-list">
               <span>{typeof totalRecords === 'number' ? `${totalRecords} записей в корпусе` : 'Каталог доступен локально'}</span>
-              <span>Главная показывает маршруты, а не случайный срез каталога</span>
+              <span>Каталог и личный поиск теперь разведены по разным режимам</span>
             </div>
           </div>
         </div>
@@ -178,24 +191,24 @@ export default async function HomePage() {
       <section className="panel panel-content stack">
         <div className="section-heading">
           <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">entry points</span>
+            <span className="kicker">сценарии</span>
             <h2 className="detail-title">Три нормальных способа войти в большой корпус</h2>
             <p className="card-summary section-summary-text">
               Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться каталогом.
-              Поэтому стартовый экран теперь направляет в точный поиск, semantic-вход и отдельный explorer.
+              Поэтому отсюда можно перейти в общий каталог, личный поиск и рабочий режим каталога.
             </p>
           </div>
           <div className="section-heading-meta">
             <span>{typeof totalRecords === 'number' ? `${totalRecords} записей` : 'локальный индекс'}</span>
-            <span>hybrid mode B</span>
-            <span>hub + explorer + semantic + personal</span>
+            <span>общий каталог</span>
+            <span>личный поиск и чтение</span>
           </div>
         </div>
 
         <div className="hub-entry-grid">
           {discoveryRoutes.map((route) => (
             <article key={route.title} className="panel hub-entry-card stack">
-              <span className="kicker">route</span>
+              <span className="kicker">раздел</span>
               <h3 className="hub-entry-title">{route.title}</h3>
               <p className="card-summary">{route.description}</p>
               <div className="hub-entry-actions">
@@ -211,16 +224,17 @@ export default async function HomePage() {
       <section className="panel panel-content stack">
         <div className="section-heading">
           <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">personalization</span>
-            <h2 className="detail-title">Личный слой теперь тоже часть маршрута</h2>
+            <span className="kicker">личное чтение</span>
+            <h2 className="detail-title">Личная библиотека — отдельный слой</h2>
             <p className="card-summary section-summary-text">
-              Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним открытым книгам, а для admin-пользователей — быстро прыгнуть в operator shell.
+              Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним открытым книгам,
+              хранить личные копии и запускать полнотекстовый поиск только по своей библиотеке.
             </p>
           </div>
           <div className="section-heading-meta">
-            <span>auth + sessions</span>
-            <span>continue reading</span>
-            <span>per-user history</span>
+            <span>вход в аккаунт</span>
+            <span>продолжить чтение</span>
+            <span>поиск по своей библиотеке</span>
           </div>
         </div>
 
@@ -231,7 +245,7 @@ export default async function HomePage() {
                 <Link href="/me">Открыть личный контекст</Link>
               </Button>
               <Button asChild variant="secondary">
-                <Link href="/catalog">Выбрать следующую книгу</Link>
+                <Link href="/me/search">Открыть личный поиск</Link>
               </Button>
             </>
           ) : (
@@ -250,17 +264,17 @@ export default async function HomePage() {
       <section className="panel panel-content stack">
         <div className="section-heading">
           <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">next step</span>
+            <span className="kicker">каталог</span>
             <h2 className="detail-title">Каталог теперь живёт отдельно</h2>
             <p className="card-summary section-summary-text">
-              Следующий шаг — развивать `/catalog` в полноценный split-pane explorer: с левой навигацией,
-              центральной выдачей и preview-панелью справа. Сейчас мы уже отделили рабочую выдачу от стартового экрана.
+              Каталог больше не смешан со стартовым экраном: там можно фильтровать, сравнивать результаты
+              и открывать боковую панель, когда нужно посмотреть запись подробнее.
             </p>
           </div>
           <div className="section-heading-meta">
-            <span>маршрут `/catalog`</span>
-            <span>готов для дальнейшего explorer UX</span>
-            <span>оператор остаётся отдельно</span>
+            <span>отдельный экран каталога</span>
+            <span>сравнение и быстрый просмотр</span>
+            <span>операторская часть отдельно</span>
           </div>
         </div>
 

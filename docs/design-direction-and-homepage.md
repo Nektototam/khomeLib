@@ -8,6 +8,8 @@
 
 Этот документ не заменяет `docs/frontend-ui-baseline.md`, а дополняет его: baseline отвечает на вопрос «чем строим», а этот документ — «что именно строим и каким характером это должно обладать».
 
+Отдельная целевая модель рабочего каталога для больших фондов описана в `docs/catalog-search-workspace.md`.
+
 ## Краткая формула продукта
 
 `Аристотель` должен ощущаться как:
@@ -234,7 +236,7 @@ AI и semantic layer помогают находить материалы, но 
 ### Public catalog
 
 - editorial tone;
-- просторные секции;
+- editorial tone для entry/discovery state и более плотный search workspace для results state;
 - content-first cards;
 - дружелюбные onboarding/empty states.
 

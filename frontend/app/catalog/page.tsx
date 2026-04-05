@@ -15,20 +15,23 @@ import {
   getContentItemDetail,
   getContentItemTextStatus,
   listContentItems,
-  searchSemanticContent,
 } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
 import {
   buildCatalogHref,
+  hasCatalogAuthorGroupingChoice,
+  getCatalogPreviewModeLabel,
+  getCatalogViewModeLabel,
   type CatalogSearchParams,
+  type CatalogActiveFilter,
   getActiveCatalogFilters,
   normalizeCatalogSearchParams,
+  shouldUseAuthorBibliographyMode,
 } from '@/lib/formatters/catalog-query';
 import type {
   ContentItemCardDto,
   ContentItemDetailDto,
-  PaginatedResponse,
-  SemanticSearchResponse,
+  PaginatedContentItemsResponse,
   TextStatusDto,
 } from '@/lib/types/content-items';
 
@@ -38,15 +41,11 @@ type CatalogPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-type CatalogSemanticSectionProps = {
-  currentParams: CatalogSearchParams;
-};
-
 type CatalogExplorerSectionProps = {
   currentParams: CatalogSearchParams;
-  activeFilters: Array<{ key: string; label: string; value: string }>;
+  activeFilters: CatalogActiveFilter[];
   hasActiveConstraints: boolean;
-  response: PaginatedResponse<ContentItemCardDto>;
+  response: PaginatedContentItemsResponse;
   prefetchedPreviewPromise?: Promise<{
     detail: ContentItemDetailDto | null;
     textStatus: TextStatusDto | null;
@@ -63,11 +62,6 @@ type CatalogPreviewSectionProps = {
   }> | null;
 };
 
-type CatalogSemanticSectionData = {
-  items: SemanticSearchResponse['items'];
-  errorMessage: string | null;
-};
-
 type CatalogPreviewSectionData = {
   detail: ContentItemDetailDto | null;
   textStatus: TextStatusDto | null;
@@ -76,38 +70,26 @@ type CatalogPreviewSectionData = {
 
 type CatalogExplorerContentProps = {
   currentParams: CatalogSearchParams;
-  activeFilters: Array<{ key: string; label: string; value: string }>;
+  activeFilters: CatalogActiveFilter[];
   hasActiveConstraints: boolean;
-  response: PaginatedResponse<ContentItemCardDto>;
-  previewNode: ReactNode;
+  response: PaginatedContentItemsResponse;
+  previewNode: ReactNode | null;
 };
 
-async function loadSemanticSectionData(currentParams: CatalogSearchParams) {
-  let semanticResults: SemanticSearchResponse | null = null;
-  let semanticError: string | null = null;
-
-  try {
-    semanticResults = await searchSemanticContent({
-      query: currentParams.q,
-      limit: Math.min(currentParams.limit, 4),
-    });
-  } catch (error) {
-    semanticError =
-      error instanceof ApiError
-        ? error.message
-        : 'Не удалось загрузить semantic preview.';
-  }
-
-  return {
-    items: semanticResults?.items ?? [],
-    errorMessage: semanticError,
-  };
-}
+type CatalogResultsDescriptor = {
+  title: string;
+  summary: string;
+  modeLabel: string;
+  seriesSummary: string | null;
+};
 
 async function loadCatalogListData(currentParams: CatalogSearchParams) {
   return listContentItems({
     q: currentParams.q,
     author: currentParams.author || undefined,
+    series: currentParams.series || undefined,
+    genre: currentParams.genre || undefined,
+    publicationYear: currentParams.publicationYear ? Number.parseInt(currentParams.publicationYear, 10) : undefined,
     contentType: currentParams.contentType || undefined,
     language: currentParams.language || undefined,
     mediaFormat: currentParams.mediaFormat || undefined,
@@ -132,7 +114,7 @@ async function loadPreviewSectionData(selectedItemId: string) {
   if (detailResult.status === 'fulfilled') {
     previewDetail = detailResult.value;
   } else {
-    previewErrorMessage = 'Подробный preview временно недоступен; показываем базовые метаданные из выдачи.';
+    previewErrorMessage = 'Подробности временно недоступны; пока показываем основную информацию из выдачи.';
   }
 
   if (textStatusResult.status === 'fulfilled') {
@@ -146,43 +128,123 @@ async function loadPreviewSectionData(selectedItemId: string) {
   };
 }
 
-function CatalogSemanticSection({ currentParams, semanticPromise }: CatalogSemanticSectionProps & {
-  semanticPromise: Promise<{ items: SemanticSearchResponse['items']; errorMessage: string | null }> | null;
-}) {
-  if (!currentParams.q || semanticPromise === null) {
+function getExplorerLayoutClass(isPreviewSplit: boolean): string {
+  return isPreviewSplit ? 'explorer-layout explorer-layout-with-preview' : 'explorer-layout';
+}
+
+function buildResultsDescriptor(
+  currentParams: CatalogSearchParams,
+  response: PaginatedContentItemsResponse,
+): CatalogResultsDescriptor {
+  const isAuthorBibliographyMode = shouldUseAuthorBibliographyMode(currentParams);
+  const authorSeriesCount = new Set(
+    response.items.map((item) => item.series_name?.trim()).filter((value): value is string => Boolean(value)),
+  ).size;
+  const authorStandaloneCount = response.items.filter((item) => !item.series_name?.trim()).length;
+
+  if (currentParams.viewMode === 'table') {
+    return {
+      title: currentParams.q ? 'Результаты каталога' : 'Рабочий каталог библиотеки',
+      summary: 'Табличный режим помогает быстро сравнивать записи по названию, авторам, данным об издании и статусу.',
+      modeLabel: 'результаты',
+      seriesSummary: null,
+    };
+  }
+
+  if (isAuthorBibliographyMode) {
+    return {
+      title: `Произведения автора: ${currentParams.author}`,
+      summary: 'Список сгруппирован как рабочая библиография автора: сначала серии, затем отдельные книги и документы без цикла.',
+      modeLabel: 'авторская библиография',
+      seriesSummary:
+        `${authorSeriesCount > 0 ? `${authorSeriesCount} серий` : 'без серий'}${authorStandaloneCount > 0 ? ` · ${authorStandaloneCount} вне серий` : ''}`,
+    };
+  }
+
+  if (hasCatalogAuthorGroupingChoice(currentParams)) {
+    return {
+      title: `Результаты автора: ${currentParams.author}`,
+      summary: 'Показываем обычный список без группировки по сериям: удобно, когда хочется просматривать все найденные книги автора подряд.',
+      modeLabel: 'обычный список автора',
+      seriesSummary: null,
+    };
+  }
+
+  return {
+    title: currentParams.q ? 'Результаты каталога' : 'Рабочий каталог библиотеки',
+    summary: currentParams.q
+      ? 'Сначала сузьте выдачу, затем сравните записи и при необходимости откройте быстрый просмотр.'
+      : 'Здесь удобно фильтровать, сравнивать результаты и переходить к карточке нужной книги.',
+    modeLabel: 'результаты',
+    seriesSummary: null,
+  };
+}
+
+function buildPreviewPromise(
+  isPreviewSplit: boolean,
+  selectedListItem: ContentItemCardDto | null,
+  prefetchedPreviewPromise?: Promise<CatalogPreviewSectionData> | null,
+): Promise<CatalogPreviewSectionData> | null {
+  if (prefetchedPreviewPromise) {
+    return prefetchedPreviewPromise;
+  }
+
+  if (!isPreviewSplit) {
     return null;
   }
 
-  const semanticData = use(semanticPromise);
+  if (selectedListItem) {
+    return loadPreviewSectionData(selectedListItem.id);
+  }
 
-  return <CatalogSemanticContent query={currentParams.q} semanticData={semanticData} />;
+  return Promise.resolve({
+    detail: null,
+    textStatus: null,
+    previewErrorMessage: null,
+  });
 }
 
-function CatalogSemanticContent({
-  query,
-  semanticData,
-}: {
-  query: string;
-  semanticData: CatalogSemanticSectionData;
-}) {
-  return (
-    <SemanticSearchResults
-      query={query}
-      items={semanticData.items}
-      errorMessage={semanticData.errorMessage}
-    />
-  );
+async function buildTestPreviewData(
+  previewMode: CatalogSearchParams['previewMode'],
+  selectedListItem: ContentItemCardDto | null,
+): Promise<CatalogPreviewSectionData | null> {
+  if (previewMode !== 'split') {
+    return null;
+  }
+
+  if (!selectedListItem) {
+    return { detail: null, textStatus: null, previewErrorMessage: null };
+  }
+
+  return loadPreviewSectionData(selectedListItem.id);
+}
+
+function CatalogSemanticSection({ currentParams }: Readonly<{ currentParams: CatalogSearchParams }>) {
+  if (!currentParams.q) {
+    return null;
+  }
+
+  return <SemanticSearchResults query={currentParams.q} />;
 }
 
 function CatalogPreviewContent({
+  currentParams,
   selectedItem,
   previewData,
-}: {
+}: Readonly<{
+  currentParams: CatalogSearchParams;
   selectedItem: ContentItemCardDto | null;
   previewData: CatalogPreviewSectionData | null;
-}) {
+}>) {
   if (!selectedItem || previewData === null) {
-    return <CatalogPreviewPane selectedItem={null} detail={null} textStatus={null} />;
+    return (
+      <CatalogPreviewPane
+        selectedItem={null}
+        detail={null}
+        textStatus={null}
+        closeHref={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
+      />
+    );
   }
 
   return (
@@ -191,18 +253,19 @@ function CatalogPreviewContent({
       detail={previewData.detail}
       textStatus={previewData.textStatus}
       previewErrorMessage={previewData.previewErrorMessage}
+      closeHref={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
     />
   );
 }
 
-function CatalogPreviewSection({ selectedItem, previewPromise }: CatalogPreviewSectionProps) {
-  if (!selectedItem || previewPromise === null) {
-    return <CatalogPreviewContent selectedItem={null} previewData={null} />;
+function CatalogPreviewSection({ currentParams, selectedItem, previewPromise }: Readonly<CatalogPreviewSectionProps & { currentParams: CatalogSearchParams }>) {
+  if (previewPromise === null) {
+    return <CatalogPreviewContent currentParams={currentParams} selectedItem={null} previewData={null} />;
   }
 
   const previewData = use(previewPromise);
 
-  return <CatalogPreviewContent selectedItem={selectedItem} previewData={previewData} />;
+  return <CatalogPreviewContent currentParams={currentParams} selectedItem={selectedItem} previewData={previewData} />;
 }
 
 function CatalogExplorerContent({
@@ -211,46 +274,43 @@ function CatalogExplorerContent({
   hasActiveConstraints,
   response,
   previewNode,
-}: CatalogExplorerContentProps) {
+}: Readonly<CatalogExplorerContentProps>) {
+  const isPreviewSplit = currentParams.previewMode === 'split';
+  const layoutClassName = getExplorerLayoutClass(isPreviewSplit);
+
   if (response.total === 0) {
     return (
-      <section className="explorer-layout" aria-label="Рабочий explorer каталога">
+      <section className={layoutClassName} aria-label="Рабочий explorer каталога">
         <CatalogExplorerSidebar
           currentParams={currentParams}
-          total={response.total}
-          visibleItems={response.items}
-          selectedItemTitle={null}
+          facets={response.facets}
         />
 
         <EmptyState
           title={hasActiveConstraints ? 'Ничего не найдено' : 'Каталог пока пуст'}
           description={
             hasActiveConstraints
-              ? 'Попробуйте другой запрос, ослабьте фильтры или очистите текущий режим explorer.'
+              ? 'Попробуйте другой запрос, снимите часть уточнений или очистите текущий набор условий.'
               : 'Сначала выполните ingest, чтобы в каталоге появились материалы.'
           }
           action={
             hasActiveConstraints ? (
               <Button asChild variant="secondary">
-                <Link href="/catalog">Сбросить поиск</Link>
+                <Link prefetch={false} href="/catalog">Сбросить поиск</Link>
               </Button>
             ) : undefined
           }
         />
-
-        <CatalogPreviewPane selectedItem={null} detail={null} textStatus={null} />
       </section>
     );
   }
 
   if (currentParams.offset >= response.total && currentParams.offset > 0) {
     return (
-      <section className="explorer-layout" aria-label="Рабочий explorer каталога">
+      <section className={layoutClassName} aria-label="Рабочий explorer каталога">
         <CatalogExplorerSidebar
           currentParams={currentParams}
-          total={response.total}
-          visibleItems={response.items}
-          selectedItemTitle={null}
+          facets={response.facets}
         />
 
         <EmptyState
@@ -258,47 +318,42 @@ function CatalogExplorerContent({
           description="Вероятно, поисковый запрос или размер выдачи изменились. Вернитесь на первую страницу."
           action={
             <Button asChild>
-              <Link href={buildCatalogHref(currentParams, { offset: 0, selected: null })}>На первую страницу</Link>
+              <Link prefetch={false} href={buildCatalogHref(currentParams, { offset: 0, selected: null })}>На первую страницу</Link>
             </Button>
           }
         />
-
-        <CatalogPreviewPane selectedItem={null} detail={null} textStatus={null} />
       </section>
     );
   }
 
   const selectedListItem =
     response.items.find((item) => item.id === currentParams.selected) ?? null;
+  const resultsDescriptor = buildResultsDescriptor(currentParams, response);
+  const previewDockedNode = isPreviewSplit ? <div className="explorer-preview-docked">{previewNode}</div> : null;
 
   return (
     <>
-      <section className="explorer-layout" aria-label="Рабочий explorer каталога">
+      <section className={layoutClassName} aria-label="Рабочий explorer каталога">
         <CatalogExplorerSidebar
           currentParams={currentParams}
-          total={response.total}
-          visibleItems={response.items}
-          selectedItemTitle={selectedListItem?.title ?? null}
+          facets={response.facets}
         />
 
         <section className="panel panel-content stack explorer-results">
           <div className="section-heading">
             <div className="stack compact-gap section-heading-copy">
               <span className="kicker">catalog explorer</span>
-              <h2 className="detail-title">
-                {currentParams.q ? 'Результаты каталога' : 'Рабочий каталог библиотеки'}
-              </h2>
-              <p className="card-summary section-summary-text">
-                {currentParams.q
-                  ? 'Теперь это не просто список: слева контекст корпуса, в центре выдача, справа быстрый preview выбранной записи.'
-                  : 'Каталог вынесен в отдельный маршрут и уже работает как explorer-экран, а не как главная с бесконечной лентой.'}
-              </p>
+              <span className="kicker">{resultsDescriptor.modeLabel}</span>
+              <h2 className="detail-title">{resultsDescriptor.title}</h2>
+              <p className="card-summary section-summary-text">{resultsDescriptor.summary}</p>
             </div>
             <div className="section-heading-meta">
               <span>{response.total} записей</span>
-              <span>{currentParams.q ? `по запросу «${currentParams.q}»` : 'без фильтров'}</span>
-              <span>{activeFilters.length > 0 ? `${activeFilters.length} facet-фильтров` : 'facet-фильтры отключены'}</span>
-              <span>selection + preview</span>
+              <span>{currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}</span>
+              <span>{activeFilters.length > 0 ? `${activeFilters.length} условий` : 'дополнительные условия не заданы'}</span>
+              {resultsDescriptor.seriesSummary ? <span>{resultsDescriptor.seriesSummary}</span> : null}
+              <span>{getCatalogViewModeLabel(currentParams.viewMode)}</span>
+              <span>{getCatalogPreviewModeLabel(currentParams.previewMode)}</span>
             </div>
           </div>
           <CatalogList
@@ -308,7 +363,7 @@ function CatalogExplorerContent({
           />
         </section>
 
-        {previewNode}
+        {previewDockedNode}
       </section>
 
       <CatalogPagination
@@ -327,13 +382,33 @@ function CatalogExplorerSection({
   hasActiveConstraints,
   response,
   prefetchedPreviewPromise,
-}: CatalogExplorerSectionProps) {
-
+}: Readonly<CatalogExplorerSectionProps>) {
+  const isPreviewSplit = currentParams.previewMode === 'split';
   const selectedListItem =
     response.items.find((item) => item.id === currentParams.selected) ?? null;
-  const previewPromise = prefetchedPreviewPromise ?? (selectedListItem
-    ? loadPreviewSectionData(selectedListItem.id)
-    : null);
+  const previewPromise = buildPreviewPromise(isPreviewSplit, selectedListItem, prefetchedPreviewPromise);
+  const previewFallbackMessage = selectedListItem
+    ? 'Загружаем подробный preview выбранной записи…'
+    : null;
+  const previewNode = isPreviewSplit ? (
+    <Suspense
+      fallback={
+        <CatalogPreviewPane
+          selectedItem={selectedListItem}
+          detail={null}
+          textStatus={null}
+          previewErrorMessage={previewFallbackMessage}
+          closeHref={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
+        />
+      }
+    >
+      <CatalogPreviewSection
+        currentParams={currentParams}
+        selectedItem={selectedListItem}
+        previewPromise={previewPromise}
+      />
+    </Suspense>
+  ) : null;
 
   return (
     <CatalogExplorerContent
@@ -341,36 +416,15 @@ function CatalogExplorerSection({
       activeFilters={activeFilters}
       hasActiveConstraints={hasActiveConstraints}
       response={response}
-      previewNode={
-        <Suspense
-          fallback={
-            <CatalogPreviewPane
-              selectedItem={selectedListItem}
-              detail={null}
-              textStatus={null}
-              previewErrorMessage={
-                selectedListItem ? 'Загружаем подробный preview выбранной записи…' : null
-              }
-            />
-          }
-        >
-          <CatalogPreviewSection
-            selectedItem={selectedListItem}
-            previewPromise={previewPromise}
-          />
-        </Suspense>
-      }
+      previewNode={previewNode}
     />
   );
 }
 
-export default async function CatalogPage({ searchParams }: CatalogPageProps) {
+export default async function CatalogPage({ searchParams }: Readonly<CatalogPageProps>) {
   const currentParams = normalizeCatalogSearchParams((await searchParams) ?? {});
   const activeFilters = getActiveCatalogFilters(currentParams);
   const hasActiveConstraints = Boolean(currentParams.q) || activeFilters.length > 0;
-  const semanticPromise = currentParams.q
-    ? loadSemanticSectionData(currentParams)
-    : null;
   const listPromise = loadCatalogListData(currentParams);
   const isTestEnv = process.env.NODE_ENV === 'test';
 
@@ -378,23 +432,15 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
     const listData = await listPromise;
 
     if (isTestEnv) {
-      const semanticData = semanticPromise ? await semanticPromise : null;
       const selectedListItem =
         listData.items.find((item) => item.id === currentParams.selected) ?? null;
-      const previewData = selectedListItem
-        ? await loadPreviewSectionData(selectedListItem.id)
-        : null;
+      const previewData = await buildTestPreviewData(currentParams.previewMode, selectedListItem);
 
       return (
         <div className="stack">
           <CatalogHero currentParams={currentParams} total={listData.total} />
 
-          {currentParams.q && semanticData ? (
-            <CatalogSemanticContent
-              query={currentParams.q}
-              semanticData={semanticData}
-            />
-          ) : null}
+          {currentParams.q ? <CatalogSemanticSection currentParams={currentParams} /> : null}
 
           <CatalogExplorerContent
             currentParams={currentParams}
@@ -403,6 +449,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
             response={listData}
             previewNode={
               <CatalogPreviewContent
+                currentParams={currentParams}
                 selectedItem={selectedListItem}
                 previewData={previewData}
               />
@@ -426,10 +473,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
             />
           ) : null}
         >
-          <CatalogSemanticSection
-            currentParams={currentParams}
-            semanticPromise={semanticPromise}
-          />
+          <CatalogSemanticSection currentParams={currentParams} />
         </Suspense>
 
         <CatalogExplorerSection

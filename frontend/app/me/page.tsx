@@ -20,11 +20,14 @@ export default async function MePage() {
           <span className="kicker">personal library</span>
           <h1 className="detail-title">Здравствуйте, {context.user.username}</h1>
           <p className="muted">
-            Здесь живут ваши continue-reading точки, недавняя активность и личный читательский контекст без смешения с другими пользователями.
+            Здесь живут ваши continue-reading точки, недавняя активность, личные копии и отдельный полнотекстовый поиск без смешения с другими пользователями.
           </p>
           <div className="admin-actions-group">
             <Button asChild variant="secondary">
               <Link href="/catalog">Каталог</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/me/search">Личный поиск</Link>
             </Button>
             {context.admin_capabilities?.can_access_admin ? (
               <Button asChild variant="secondary">

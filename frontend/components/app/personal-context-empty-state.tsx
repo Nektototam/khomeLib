@@ -8,7 +8,7 @@ export function PersonalContextEmptyState() {
       <span className="kicker">personal library</span>
       <h2 className="detail-title">Ваше личное пространство пока пусто</h2>
       <p className="muted">
-        Откройте любую книгу или документ, и здесь появятся точки продолжения чтения и недавняя активность.
+        Откройте или добавьте любую книгу, и здесь появятся точки продолжения чтения, личные копии и полнотекстовый поиск по вашей библиотеке.
       </p>
       <div>
         <Button asChild>

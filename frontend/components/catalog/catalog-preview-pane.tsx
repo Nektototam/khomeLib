@@ -17,6 +17,7 @@ type CatalogPreviewPaneProps = {
   detail: ContentItemDetailDto | null;
   textStatus: TextStatusDto | null;
   previewErrorMessage?: string | null;
+  closeHref?: string;
 };
 
 const metadataQualityLabelMap: Record<string, string> = {
@@ -53,19 +54,40 @@ function getPreviewCopy(detail: ContentItemDetailDto | null, fallback: ContentIt
   return 'Выбранная запись доступна в корпусе, но подробный preview пока ограничен только базовыми метаданными.';
 }
 
+
+function buildBibliographicFacts(detail: ContentItemDetailDto | null, fallback: ContentItemCardDto | null): string[] {
+  const facts = [
+    detail?.original_title ?? fallback?.original_title ?? null,
+    detail?.publisher ?? null,
+    detail?.source_language ? `язык оригинала: ${detail.source_language}` : null,
+    detail?.raw_publication_date ? `дата: ${detail.raw_publication_date}` : null,
+  ];
+
+  return facts.filter((value): value is string => Boolean(value));
+}
+
 export function CatalogPreviewPane({
   selectedItem,
   detail,
   textStatus,
   previewErrorMessage,
+  closeHref,
 }: CatalogPreviewPaneProps) {
   if (!selectedItem) {
     return (
       <aside className="panel panel-content explorer-preview stack">
-        <span className="kicker">preview</span>
-        <h2 className="card-title explorer-section-title">Выберите запись</h2>
+        <div className="explorer-preview-toolbar">
+          <span className="kicker">быстрый просмотр</span>
+          {closeHref ? (
+            <Button asChild variant="secondary">
+              <Link href={closeHref}>Закрыть просмотр</Link>
+            </Button>
+          ) : null}
+        </div>
+        <h2 className="card-title explorer-section-title">Выберите запись для быстрого просмотра</h2>
         <p className="card-summary">
-          Клик по заголовку в центральной выдаче открывает быстрый preview без ухода со страницы.
+          Список остаётся в центре внимания, а справа показывается только выбранная запись
+          и основные действия по ней.
         </p>
       </aside>
     );
@@ -78,14 +100,22 @@ export function CatalogPreviewPane({
     : (metadataQualityLabelMap[selectedItem.metadata_quality] ?? selectedItem.metadata_quality);
   const previewCopy = getPreviewCopy(detail, selectedItem);
   const readiness = getCatalogPreviewReadiness(textStatus, selectedItem);
+  const bibliographicFacts = buildBibliographicFacts(detail, selectedItem);
 
   return (
     <aside className="panel panel-content explorer-preview stack">
       <div className="stack compact-gap">
-        <span className="kicker">preview</span>
+        <div className="explorer-preview-toolbar">
+          <span className="kicker">быстрый просмотр</span>
+          {closeHref ? (
+            <Button asChild variant="secondary">
+              <Link href={closeHref}>Закрыть просмотр</Link>
+            </Button>
+          ) : null}
+        </div>
         <h2 className="card-title explorer-section-title">Быстрый просмотр</h2>
         <p className="card-summary">
-          Правая панель показывает выбранную запись, чтобы не открывать новую страницу на каждый просмотр.
+          Здесь можно быстро проверить запись, не уходя со страницы результатов.
         </p>
       </div>
 
@@ -101,7 +131,7 @@ export function CatalogPreviewPane({
           <strong>{selectedItem.content_type === 'book' ? 'Книга' : 'Документ'}</strong>
         </article>
         <article className="explorer-preview-stat">
-          <span className="detail-fact-label">Contributor</span>
+          <span className="detail-fact-label">Авторы и роли</span>
           <strong>{contributorLine ?? 'Не указан'}</strong>
         </article>
         <article className="explorer-preview-stat">
@@ -120,21 +150,42 @@ export function CatalogPreviewPane({
         </article>
       </div>
 
-      {detail?.genres.length ? (
+      {detail?.genres?.length ? (
         <div className="stack compact-gap">
           <span className="detail-fact-label">Жанры</span>
           <p className="card-summary">{detail.genres.join(', ')}</p>
         </div>
       ) : null}
 
-      {detail?.tags.length ? (
+      {detail?.keywords?.length ? (
         <div className="stack compact-gap">
-          <span className="detail-fact-label">Теги</span>
-          <p className="card-summary">{detail.tags.join(', ')}</p>
+          <span className="detail-fact-label">Ключевые слова</span>
+          <p className="card-summary">{detail.keywords.join(', ')}</p>
+        </div>
+      ) : null}
+
+      {detail?.identifiers?.length ? (
+        <div className="stack compact-gap">
+          <span className="detail-fact-label">Идентификаторы</span>
+          <p className="card-summary">
+            {detail.identifiers.map((item) => `${item.scheme}: ${item.value}`).join(' · ')}
+          </p>
+        </div>
+      ) : null}
+
+      {bibliographicFacts.length ? (
+        <div className="stack compact-gap">
+          <span className="detail-fact-label">Библиография</span>
+          <p className="card-summary">{bibliographicFacts.join(' · ')}</p>
         </div>
       ) : null}
 
       {previewErrorMessage ? <p className="muted">{previewErrorMessage}</p> : null}
+
+      <p className="muted">
+        В общем каталоге поиск идёт по названию, автору и другим библиотечным полям.
+        Для поиска внутри текста используйте свою библиотеку.
+      </p>
 
       <div className="explorer-preview-actions">
         <Button asChild>
@@ -142,6 +193,9 @@ export function CatalogPreviewPane({
         </Button>
         <Button asChild variant="secondary">
           <Link href={`/items/${selectedItem.id}/read`}>Читать</Link>
+        </Button>
+        <Button asChild variant="secondary">
+          <Link href="/me/search">Искать по моей библиотеке</Link>
         </Button>
       </div>
     </aside>

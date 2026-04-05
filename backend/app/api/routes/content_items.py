@@ -1,17 +1,18 @@
+import logging
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.db import get_db
 from app.models.user_account import UserAccount
-from app.schemas.common import PaginatedResponse
 from app.schemas.content_items import (
     ContentFileDto,
-    ContentItemCardDto,
     ContentItemDetailDto,
+    PaginatedContentItemsResponse,
     TextStatusDto,
 )
 from app.schemas.reader import ReaderDescriptorDto
@@ -21,12 +22,16 @@ from app.services import reader as reader_service
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
+logger = logging.getLogger("app.catalog")
 
 
-@router.get("", response_model=PaginatedResponse[ContentItemCardDto])
+@router.get("", response_model=PaginatedContentItemsResponse)
 def get_content_items(
     q: str | None = None,
     author: str | None = Query(default=None, max_length=160),
+    series: str | None = Query(default=None, max_length=160),
+    genre: str | None = Query(default=None, max_length=120),
+    publication_year: int | None = Query(default=None, ge=0, le=3000),
     content_type: Literal["book", "document"] | None = None,
     language: str | None = Query(default=None, max_length=32),
     media_format: str | None = Query(default=None, max_length=32),
@@ -35,25 +40,76 @@ def get_content_items(
     limit: int = 20,
     offset: int = 0,
     db: DbSession = None,
-) -> PaginatedResponse[ContentItemCardDto]:
-    items, total = content_items_service.list_content_items(
-        db,
-        q=q,
-        author=author,
-        content_type=content_type,
-        language=language,
-        media_format=media_format,
-        has_text=has_text,
-        metadata_quality=metadata_quality,
-        limit=limit,
-        offset=offset,
-    )
-    return PaginatedResponse[ContentItemCardDto](
+) -> PaginatedContentItemsResponse:
+    try:
+        items, total, facets, diagnostics = content_items_service.list_content_items(
+            db,
+            q=q,
+            author=author,
+            series=series,
+            genre=genre,
+            publication_year=publication_year,
+            content_type=content_type,
+            language=language,
+            media_format=media_format,
+            has_text=has_text,
+            metadata_quality=metadata_quality,
+            limit=limit,
+            offset=offset,
+        )
+    except content_items_service.CatalogQueryTimeoutError as exc:
+        logger.warning(
+            "Catalog query timed out: q=%r author=%r series=%r genre=%r language=%r format=%r offset=%s limit=%s",
+            q,
+            author,
+            series,
+            genre,
+            language,
+            media_format,
+            offset,
+            limit,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Каталог не успел обработать запрос. Сузьте выборку и повторите попытку.",
+        ) from exc
+    headers = {
+        "Server-Timing": (
+            f"catalog.total;dur={diagnostics.total_ms:.1f}, "
+            f"catalog.fetch;dur={diagnostics.db_fetch_ms:.1f}, "
+            f"catalog.filter;dur={diagnostics.in_memory_filter_ms:.1f}, "
+            f"catalog.facets;dur={diagnostics.facet_build_ms:.1f}"
+        ),
+        "X-Catalog-Query-Ms": f"{diagnostics.total_ms:.1f}",
+    }
+
+    if diagnostics.total_ms >= 250:
+        logger.info(
+            "Slow catalog query: total_ms=%.1f fetch_ms=%.1f filter_ms=%.1f facets_ms=%.1f total=%s scanned=%s offset=%s limit=%s q=%r author=%r series=%r genre=%r language=%r format=%r",
+            diagnostics.total_ms,
+            diagnostics.db_fetch_ms,
+            diagnostics.in_memory_filter_ms,
+            diagnostics.facet_build_ms,
+            diagnostics.matched_items,
+            diagnostics.scanned_items,
+            offset,
+            limit,
+            q,
+            author,
+            series,
+            genre,
+            language,
+            media_format,
+        )
+
+    payload = PaginatedContentItemsResponse(
         items=[content_items_service.to_card_dto(item) for item in items],
         total=total,
         limit=limit,
         offset=offset,
+        facets=facets,
     )
+    return JSONResponse(content=payload.model_dump(mode="json"), headers=headers)
 
 
 @router.get("/{content_item_id}", response_model=ContentItemDetailDto)

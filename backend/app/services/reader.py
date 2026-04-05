@@ -42,6 +42,9 @@ def build_reader_descriptor_paginated(
         source_file=source_file,
         preferred_text=preferred_text,
     )
+    personal_copy_for_response = (
+        personal_copy if personal_copy is not None and personal_copy.status != "error" else None
+    )
     full_text = personal_content.read_personal_copy_text(personal_copy)
     full_text_language = personal_copy.language if personal_copy is not None else (
         preferred_text.language if preferred_text is not None else None
@@ -106,15 +109,20 @@ def build_reader_descriptor_paginated(
         chapters=build_html_chapters(rich_html) if rich_html_mode else [],
         personal_copy=(
             ReaderPersonalCopyDto(
-                char_count=personal_copy.char_count,
-                prepared_segment_count=personal_copy.prepared_segment_count,
-                stored_at=personal_copy.created_at,
-                last_accessed_at=personal_copy.last_accessed_at,
+                char_count=personal_copy_for_response.char_count,
+                prepared_segment_count=personal_copy_for_response.prepared_segment_count,
+                stored_at=personal_copy_for_response.created_at,
+                last_accessed_at=personal_copy_for_response.last_accessed_at,
             )
-            if personal_copy is not None
+            if personal_copy_for_response is not None
             else None
         ),
-        status_message=build_status_message(reader_status, source_file, has_renderable_text, personal_copy is not None),
+        status_message=build_status_message(
+            reader_status,
+            source_file,
+            has_renderable_text,
+            personal_copy_for_response is not None,
+        ),
     )
 
 

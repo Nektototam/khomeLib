@@ -1,25 +1,43 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const { listContentItems, searchSemanticContent, getContentItemDetail, getContentItemTextStatus } = vi.hoisted(() => ({
+const { listContentItems, getContentItemDetail, getContentItemTextStatus } = vi.hoisted(() => ({
   listContentItems: vi.fn(),
-  searchSemanticContent: vi.fn(),
   getContentItemDetail: vi.fn(),
   getContentItemTextStatus: vi.fn(),
 }));
 
 vi.mock('@/lib/api/content-items', () => ({
   listContentItems,
-  searchSemanticContent,
   getContentItemDetail,
   getContentItemTextStatus,
 }));
 
 import CatalogPage from '@/app/catalog/page';
 
+function buildFacets(overrides?: Partial<{
+  authors: Array<{ value: string; label: string; count: number }>;
+  series: Array<{ value: string; label: string; count: number }>;
+  genres: Array<{ value: string; label: string; count: number }>;
+  years: Array<{ value: string; label: string; count: number }>;
+  languages: Array<{ value: string; label: string; count: number }>;
+  formats: Array<{ value: string; label: string; count: number }>;
+}>) {
+  return {
+    authors: [],
+    series: [],
+    genres: [],
+    years: [],
+    languages: [],
+    formats: [],
+    ...overrides,
+  };
+}
+
 describe('catalog list smoke flow', () => {
   afterEach(() => {
     vi.clearAllMocks();
+    globalThis.localStorage.clear();
   });
 
   it('renders list results, preserves search query, and builds pagination links', async () => {
@@ -29,6 +47,7 @@ describe('catalog list smoke flow', () => {
           id: 'item-1',
           content_type: 'book',
           title: 'Stoic Fiction',
+          search_scope: 'catalog-metadata',
           language: 'en',
           publication_year: 1972,
           summary: 'Роман с философским оттенком.',
@@ -36,6 +55,8 @@ describe('catalog list smoke flow', () => {
           has_cover: false,
           metadata_quality: 'normalized',
           contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
+          genres: ['philosophy'],
+          keywords: ['stoic'],
           series_name: 'Stoic Cycle',
           series_position: 1,
           primary_file: {
@@ -48,19 +69,22 @@ describe('catalog list smoke flow', () => {
         {
           id: 'item-2',
           content_type: 'book',
-          title: 'Stoic Fiction II',
+          title: 'Stoic Essays',
+          search_scope: 'catalog-metadata',
           language: 'en',
           publication_year: 1975,
-          summary: 'Продолжение стоического цикла.',
+          summary: 'Отдельная книга автора вне серий.',
           has_text: true,
           has_cover: false,
           metadata_quality: 'verified',
           contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
-          series_name: 'Stoic Cycle',
-          series_position: 2,
+          genres: ['ethics'],
+          keywords: ['discipline'],
+          series_name: null,
+          series_position: null,
           primary_file: {
             id: 'file-2',
-            media_format: 'fb2',
+            media_format: 'epub',
             storage_root_id: 'root-1',
           },
           cover_url: null,
@@ -69,35 +93,45 @@ describe('catalog list smoke flow', () => {
       total: 45,
       limit: 20,
       offset: 20,
-    });
-    searchSemanticContent.mockResolvedValue({
-      query: 'Stoic',
-      total: 1,
-      items: [
-        {
-          content_item_id: 'item-1',
-          title: 'Stoic Fiction',
-          content_type: 'book',
-          source_file_id: 'file-1',
-          chunk_id: 'chunk-1',
-          semantic_score: 0.9412,
-          reason: 'Matched semantic similarity with title-aware reranking',
-          snippet: 'Смыслово близкий фрагмент о стойкости и дисциплине.',
-          locator: { chunkIndex: 7 },
-        },
-      ],
+      facets: buildFacets({
+        authors: [
+          { value: 'marcus example', label: 'Marcus Example', count: 12 },
+          { value: 'seneca example', label: 'Seneca Example', count: 5 },
+        ],
+        series: [
+          { value: 'stoic cycle', label: 'Stoic Cycle', count: 8 },
+          { value: 'roman school', label: 'Roman School', count: 3 },
+        ],
+        genres: [
+          { value: 'philosophy', label: 'philosophy', count: 11 },
+          { value: 'ethics', label: 'ethics', count: 5 },
+        ],
+        years: [
+          { value: '1975', label: '1975', count: 4 },
+          { value: '1972', label: '1972', count: 7 },
+        ],
+        languages: [
+          { value: 'en', label: 'en', count: 14 },
+          { value: 'ru', label: 'ru', count: 6 },
+        ],
+        formats: [
+          { value: 'fb2', label: 'fb2', count: 9 },
+          { value: 'epub', label: 'epub', count: 4 },
+        ],
+      }),
     });
     getContentItemDetail.mockResolvedValue({
       id: 'item-1',
       content_type: 'book',
       title: 'Stoic Fiction',
+      search_scope: 'catalog-metadata',
       summary: 'Роман с философским оттенком.',
       annotation: 'Аннотация о стойкости и дисциплине.',
       description: null,
       metadata_quality: 'normalized',
       contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
       genres: ['philosophy'],
-      tags: ['stoic'],
+      keywords: ['stoic'],
       book_details: null,
       document_details: null,
       files: [],
@@ -117,6 +151,9 @@ describe('catalog list smoke flow', () => {
           searchParams: Promise.resolve({
             q: 'Stoic',
             author: 'Marcus Example',
+            series: 'Stoic Cycle',
+            genre: 'philosophy',
+            publication_year: '1972',
             limit: '20',
             offset: '20',
             content_type: 'book',
@@ -124,6 +161,7 @@ describe('catalog list smoke flow', () => {
             media_format: 'fb2',
             has_text: 'true',
             metadata_quality: 'normalized',
+            preview: 'split',
             selected: 'item-1',
           }),
         }),
@@ -133,6 +171,9 @@ describe('catalog list smoke flow', () => {
     expect(listContentItems).toHaveBeenCalledWith({
       q: 'Stoic',
       author: 'Marcus Example',
+      series: 'Stoic Cycle',
+      genre: 'philosophy',
+      publicationYear: 1972,
       contentType: 'book',
       language: 'en',
       mediaFormat: 'fb2',
@@ -141,37 +182,120 @@ describe('catalog list smoke flow', () => {
       limit: 20,
       offset: 20,
     });
-    expect(searchSemanticContent).toHaveBeenCalledWith({ query: 'Stoic', limit: 4 });
     expect(screen.getByRole('searchbox', { name: 'Поиск по локальной библиотеке' })).toHaveValue('Stoic');
-    expect(screen.getByDisplayValue('Marcus Example')).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('Marcus Example').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('Stoic Cycle').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('philosophy').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('1972').length).toBeGreaterThan(0);
     expect(screen.getByText('45 записей в выдаче')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('en')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('fb2')).toBeInTheDocument();
-    expect(await screen.findByText('Тип: Книга')).toBeInTheDocument();
-    expect(await screen.findByText('Текст: Готов к чтению')).toBeInTheDocument();
-    expect(await screen.findByText('semantic assist')).toBeInTheDocument();
-    expect(await screen.findByText('1 совпадений')).toBeInTheDocument();
-    expect(await screen.findByText('semantic score 0.941')).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('en').length).toBeGreaterThan(0);
+    expect(screen.getAllByDisplayValue('fb2').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Тип: Книга')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Текст: Готов к чтению')).length).toBeGreaterThan(0);
+    expect(await screen.findByText('Где именно ищет каталог')).toBeInTheDocument();
 
-    const semanticSection = (await screen.findByText('semantic assist')).closest('section');
+    const semanticSection = (await screen.findByText('Где именно ищет каталог')).closest('section');
     expect(semanticSection).not.toBeNull();
-    expect(within(semanticSection as HTMLElement).getByText(/запросу «Stoic»/)).toBeInTheDocument();
-    expect(within(semanticSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction' })).toBeInTheDocument();
+    expect(within(semanticSection as HTMLElement).getByText(/Запрос «Stoic» применяется только к названиям/)).toBeInTheDocument();
+    expect(within(semanticSection as HTMLElement).getByText('поиск по библиотечным полям')).toBeInTheDocument();
+    expect(screen.getByText('Модель выдачи')).toBeInTheDocument();
+    expect(screen.getByText('Плотный список')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Комфортный список' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&view=comfortable&preview=split&selected=item-1',
+    );
+    expect(screen.getByRole('link', { name: 'Библиография автора' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&preview=split&group=author&selected=item-1',
+    );
+    expect(screen.getByRole('link', { name: 'Обычный список' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&preview=split&group=list&selected=item-1',
+    );
+    expect(screen.getAllByText('Быстрый просмотр').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Панель справа' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&preview=split&selected=item-1',
+    );
+    expect(screen.getByRole('link', { name: 'Таблица' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&view=table&preview=split&selected=item-1',
+    );
 
     const catalogSection = (await screen.findByText('catalog explorer')).closest('section');
     expect(catalogSection).not.toBeNull();
     expect(within(catalogSection as HTMLElement).getByText('по запросу «Stoic»')).toBeInTheDocument();
-    expect(within(catalogSection as HTMLElement).getByText('Stoic Cycle')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText('плотный список')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText('авторская библиография')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Произведения автора: Marcus Example' })).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText(/1 серий · 1 вне серий/i)).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getAllByText(/Stoic Cycle/).length).toBeGreaterThan(0);
+    expect(within(catalogSection as HTMLElement).getByText(/1 · есть порядок серии/i)).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Вне серий' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction' })).toBeInTheDocument();
-    expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction II' })).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Essays' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getAllByText('Marcus Example')[0]).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getAllByText(/совпадение:/i).length).toBeGreaterThan(0);
+    expect(within(catalogSection as HTMLElement).getByText(/Книги внутри цикла показаны в порядке серии/i)).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText(/Отдельные книги и документы автора без привязки к циклу/i)).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText('Раскрыто 1 из 1 серий')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByRole('button', { name: 'Раскрыть все серии' })).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByRole('button', { name: 'Свернуть все серии' })).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getAllByText('Читать').length).toBeGreaterThan(0);
+    expect(document.querySelector('.catalog-bibliography-disclosure[open]')).not.toBeNull();
 
-    const previewSection = (await screen.findByText('Быстрый просмотр')).closest('aside');
+    const sidebar = (await screen.findByText('Сузить выдачу')).closest('aside');
+    expect(sidebar).not.toBeNull();
+    expect(within(sidebar as HTMLElement).queryByText('Тип материала')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByText('Текстовый слой')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByText('Качество метаданных')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText('Основной выбор')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText('Автор')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText('Серия')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByText('Год издания')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByText('Жанр')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByText('Язык')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByText('Формат файла')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText('Уточнения по выборке')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText(/Жанр, год, язык и формат выбираются ниже как уточнения/i)).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getAllByText(/Это уточнение по уже применённому основному выбору/i).length).toBeGreaterThan(0);
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Stoic Cycle · 8/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Roman School · 3/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /philosophy · 11/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /ethics · 5/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /1975 · 4/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /ru · 6/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /epub · 4/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Marcus Example · 12/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Seneca Example · 5/i })).toBeInTheDocument();
+    const seriesFilterInput = within(sidebar as HTMLElement).getByRole('textbox', { name: 'Серия' });
+    fireEvent.change(seriesFilterInput, { target: { value: 'roman' } });
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Roman School · 3/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Stoic Cycle · 8/i })).toBeInTheDocument();
+    fireEvent.change(seriesFilterInput, { target: { value: '' } });
+    expect(within(sidebar as HTMLElement).queryByText('Поле серии пустое — список циклов пока скрыт.')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Stoic Cycle · 8/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByRole('link', { name: /Roman School · 3/i })).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByPlaceholderText('Фильтр внутри жанров')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByPlaceholderText('Фильтр внутри языков')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).queryByPlaceholderText('Фильтр внутри форматов')).not.toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText(/Жанры работают как уточнение/i)).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText(/Годы показывают, какие издания доступны/i)).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText(/Языки уточняют текущую выборку/i)).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText(/Форматы тоже работают как уточнение по выборке/i)).toBeInTheDocument();
+
+    const previewHeading = await screen.findByRole('heading', { name: 'Быстрый просмотр' });
+    const previewSection = previewHeading.closest('aside');
     expect(previewSection).not.toBeNull();
-    expect(within(previewSection as HTMLElement).getByText('Быстрый просмотр')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByRole('heading', { name: 'Быстрый просмотр' })).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('Marcus Example')).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('Чтение доступно')).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('42 опорных мест')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByText(/не уходя со страницы результатов/i)).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByRole('link', { name: 'Закрыть просмотр' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
+    );
 
     const pagination = screen.getByRole('navigation', { name: 'Пагинация каталога' });
     expect(
@@ -179,11 +303,11 @@ describe('catalog list smoke flow', () => {
     ).toBeInTheDocument();
     expect(within(pagination).getByRole('link', { name: 'Назад' })).toHaveAttribute(
       'href',
-      '/catalog?q=Stoic&author=Marcus+Example&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&preview=split',
     );
     expect(within(pagination).getByRole('link', { name: 'Дальше' })).toHaveAttribute(
       'href',
-      '/catalog?q=Stoic&author=Marcus+Example&offset=40&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
+      '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=40&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&preview=split',
     );
   });
 
@@ -194,13 +318,16 @@ describe('catalog list smoke flow', () => {
           id: 'item-1',
           content_type: 'book',
           title: 'Catalog Only',
+          search_scope: 'catalog-metadata',
           language: 'ru',
           publication_year: null,
-          summary: 'Обычный каталог без semantic preview.',
+          summary: 'Обычный каталог без постоянного preview.',
           has_text: false,
           has_cover: false,
           metadata_quality: 'raw',
           contributors: [],
+          genres: [],
+          keywords: [],
           series_name: null,
           series_position: null,
           primary_file: null,
@@ -210,18 +337,20 @@ describe('catalog list smoke flow', () => {
       total: 1,
       limit: 20,
       offset: 0,
+      facets: buildFacets(),
     });
     getContentItemDetail.mockResolvedValue({
       id: 'item-1',
       content_type: 'book',
       title: 'Catalog Only',
-      summary: 'Обычный каталог без semantic preview.',
+      search_scope: 'catalog-metadata',
+      summary: 'Обычный каталог без постоянного preview.',
       annotation: null,
       description: null,
       metadata_quality: 'raw',
       contributors: [],
       genres: [],
-      tags: [],
+      keywords: [],
       book_details: null,
       document_details: null,
       files: [],
@@ -239,9 +368,527 @@ describe('catalog list smoke flow', () => {
       render(await CatalogPage({ searchParams: Promise.resolve({}) }));
     });
 
-    expect(searchSemanticContent).not.toHaveBeenCalled();
     expect(await screen.findByText('1 записей в корпусе')).toBeInTheDocument();
+    expect(await screen.findByText('Искать по названию, автору, серии и жанру')).toBeInTheDocument();
+    expect(screen.queryByText('Плотный рабочий results view')).not.toBeInTheDocument();
     expect(await screen.findByText('catalog explorer')).toBeInTheDocument();
-    expect(screen.queryByText('semantic assist')).not.toBeInTheDocument();
+    expect(screen.queryByText('Где именно ищет каталог')).not.toBeInTheDocument();
+    expect(screen.queryByText('Быстрый просмотр')).not.toBeInTheDocument();
+  });
+
+  it('switches to comfortable list mode through url state', async () => {
+    listContentItems.mockResolvedValue({
+      items: [
+        {
+          id: 'item-1',
+          content_type: 'book',
+          title: 'Calmer Catalog',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 1999,
+          summary: 'Более спокойный режим для вдумчивого просмотра выдачи.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['slow reading'],
+          series_name: 'Quiet Cycle',
+          series_position: 1,
+          primary_file: {
+            id: 'file-1',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      facets: buildFacets({
+        authors: [{ value: 'quiet author', label: 'Quiet Author', count: 1 }],
+      }),
+    });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Calmer Catalog',
+      search_scope: 'catalog-metadata',
+      summary: 'Более спокойный режим для вдумчивого просмотра выдачи.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+      genres: ['essay'],
+      keywords: ['slow reading'],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: true,
+      prepared_segment_count: 3,
+      chunk_count: 3,
+      embedding_status: 'ready',
+      text_storage_strategy: 'metadata-only',
+    });
+
+    await act(async () => {
+      render(
+        await CatalogPage({
+          searchParams: Promise.resolve({ q: 'Calmer', author: 'Quiet Author', view: 'comfortable', preview: 'split', selected: 'item-1' }),
+        }),
+      );
+    });
+
+    expect((await screen.findAllByText('комфортный список')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Плотный список' })).toHaveAttribute('href', '/catalog?q=Calmer&author=Quiet+Author&preview=split&selected=item-1');
+    expect(document.querySelector('.catalog-bibliography-row-comfortable')).not.toBeNull();
+    expect(await screen.findByRole('heading', { name: 'Quiet Cycle' })).toBeInTheDocument();
+  });
+
+  it('lets author results fall back to the normal list through url state', async () => {
+    listContentItems.mockResolvedValue({
+      items: [
+        {
+          id: 'item-1',
+          content_type: 'book',
+          title: 'Quiet Series One',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 1999,
+          summary: 'Первая книга серии в обычном списке.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['series'],
+          series_name: 'Quiet Cycle',
+          series_position: 1,
+          primary_file: {
+            id: 'file-1',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+        {
+          id: 'item-2',
+          content_type: 'book',
+          title: 'Quiet Standalone',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 2001,
+          summary: 'Отдельная книга автора в сплошном списке.',
+          has_text: false,
+          has_cover: false,
+          metadata_quality: 'normalized',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['standalone'],
+          series_name: null,
+          series_position: null,
+          primary_file: {
+            id: 'file-2',
+            media_format: 'epub',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+      ],
+      total: 2,
+      limit: 20,
+      offset: 0,
+      facets: buildFacets({
+        authors: [{ value: 'quiet author', label: 'Quiet Author', count: 2 }],
+      }),
+    });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Quiet Series One',
+      search_scope: 'catalog-metadata',
+      summary: 'Первая книга серии в обычном списке.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+      genres: ['essay'],
+      keywords: ['series'],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: true,
+      prepared_segment_count: 3,
+      chunk_count: 3,
+      embedding_status: 'ready',
+      text_storage_strategy: 'metadata-only',
+    });
+
+    await act(async () => {
+      render(
+        await CatalogPage({
+          searchParams: Promise.resolve({
+            q: 'Quiet',
+            author: 'Quiet Author',
+            group: 'list',
+            preview: 'split',
+            selected: 'item-1',
+          }),
+        }),
+      );
+    });
+
+    expect(await screen.findByText('обычный список автора')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Результаты автора: Quiet Author' })).toBeInTheDocument();
+    expect(document.querySelector('.catalog-compact-list')).not.toBeNull();
+    expect(document.querySelector('.catalog-bibliography-list')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Вне серий' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Библиография автора' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Quiet&author=Quiet+Author&preview=split&group=author&selected=item-1',
+    );
+    expect(screen.getByRole('link', { name: 'Обычный список' })).toHaveAttribute(
+      'href',
+      '/catalog?q=Quiet&author=Quiet+Author&preview=split&group=list&selected=item-1',
+    );
+  });
+
+  it('persists expanded series state for author bibliography between remounts', async () => {
+    listContentItems.mockResolvedValue({
+      items: [
+        {
+          id: 'item-1',
+          content_type: 'book',
+          title: 'Series Alpha I',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 1999,
+          summary: 'Первая книга первой серии.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['alpha'],
+          series_name: 'Series Alpha',
+          series_position: 1,
+          primary_file: {
+            id: 'file-1',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+        {
+          id: 'item-2',
+          content_type: 'book',
+          title: 'Series Beta I',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 2001,
+          summary: 'Первая книга второй серии.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'normalized',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['beta'],
+          series_name: 'Series Beta',
+          series_position: 1,
+          primary_file: {
+            id: 'file-2',
+            media_format: 'epub',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+      ],
+      total: 2,
+      limit: 20,
+      offset: 0,
+      facets: buildFacets({
+        authors: [{ value: 'quiet author', label: 'Quiet Author', count: 2 }],
+      }),
+    });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Series Alpha I',
+      search_scope: 'catalog-metadata',
+      summary: 'Первая книга первой серии.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+      genres: ['essay'],
+      keywords: ['alpha'],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: true,
+      prepared_segment_count: 3,
+      chunk_count: 3,
+      embedding_status: 'ready',
+      text_storage_strategy: 'metadata-only',
+    });
+
+    const firstRender = render(
+      await CatalogPage({
+        searchParams: Promise.resolve({ q: 'Series', author: 'Quiet Author' }),
+      }),
+    );
+
+    const betaToggle = await screen.findByLabelText('Переключить серию Series Beta');
+    const betaDetails = betaToggle.closest('details');
+    expect(betaDetails).not.toBeNull();
+    expect(betaDetails?.hasAttribute('open')).toBe(false);
+
+    fireEvent.click(betaToggle);
+    await waitFor(() => {
+      expect(betaDetails?.hasAttribute('open')).toBe(true);
+    });
+
+    firstRender.unmount();
+
+    render(
+      await CatalogPage({
+        searchParams: Promise.resolve({ q: 'Series', author: 'Quiet Author' }),
+      }),
+    );
+
+    const persistedBetaToggle = await screen.findByLabelText('Переключить серию Series Beta');
+    const persistedBetaDetails = persistedBetaToggle.closest('details');
+    expect(persistedBetaDetails).not.toBeNull();
+    await waitFor(() => {
+      expect(persistedBetaDetails?.hasAttribute('open')).toBe(true);
+    });
+  });
+
+  it('expands and collapses all author series on demand', async () => {
+    listContentItems.mockResolvedValue({
+      items: [
+        {
+          id: 'item-1',
+          content_type: 'book',
+          title: 'Series Alpha I',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 1999,
+          summary: 'Первая книга первой серии.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['alpha'],
+          series_name: 'Series Alpha',
+          series_position: 1,
+          primary_file: {
+            id: 'file-1',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+        {
+          id: 'item-2',
+          content_type: 'book',
+          title: 'Series Beta I',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 2001,
+          summary: 'Первая книга второй серии.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'normalized',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['beta'],
+          series_name: 'Series Beta',
+          series_position: 1,
+          primary_file: {
+            id: 'file-2',
+            media_format: 'epub',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+        {
+          id: 'item-3',
+          content_type: 'book',
+          title: 'Quiet Standalone',
+          search_scope: 'catalog-metadata',
+          language: 'ru',
+          publication_year: 2002,
+          summary: 'Вне серий.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'normalized',
+          contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+          genres: ['essay'],
+          keywords: ['standalone'],
+          series_name: null,
+          series_position: null,
+          primary_file: {
+            id: 'file-3',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+      ],
+      total: 3,
+      limit: 20,
+      offset: 0,
+      facets: buildFacets({
+        authors: [{ value: 'quiet author', label: 'Quiet Author', count: 3 }],
+      }),
+    });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Series Alpha I',
+      search_scope: 'catalog-metadata',
+      summary: 'Первая книга первой серии.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [{ person_id: 'person-1', display_name: 'Quiet Author', role: 'author' }],
+      genres: ['essay'],
+      keywords: ['alpha'],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: true,
+      prepared_segment_count: 3,
+      chunk_count: 3,
+      embedding_status: 'ready',
+      text_storage_strategy: 'metadata-only',
+    });
+
+    await act(async () => {
+      render(
+        await CatalogPage({
+          searchParams: Promise.resolve({ q: 'Quiet', author: 'Quiet Author' }),
+        }),
+      );
+    });
+
+    const alphaToggle = await screen.findByLabelText('Переключить серию Series Alpha');
+    const betaToggle = await screen.findByLabelText('Переключить серию Series Beta');
+    const alphaDetails = alphaToggle.closest('details');
+    const betaDetails = betaToggle.closest('details');
+
+    expect(alphaDetails?.hasAttribute('open')).toBe(true);
+    expect(betaDetails?.hasAttribute('open')).toBe(false);
+    expect(screen.getByText('Раскрыто 1 из 2 серий')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Раскрыть все серии' }));
+
+    await waitFor(() => {
+      expect(alphaDetails?.hasAttribute('open')).toBe(true);
+      expect(betaDetails?.hasAttribute('open')).toBe(true);
+    });
+    expect(screen.getByText('Раскрыто 2 из 2 серий')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Свернуть все серии' }));
+
+    await waitFor(() => {
+      expect(alphaDetails?.hasAttribute('open')).toBe(false);
+      expect(betaDetails?.hasAttribute('open')).toBe(false);
+    });
+    expect(screen.getByText('Раскрыто 0 из 2 серий')).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { name: 'Вне серий' })).toBeInTheDocument();
+  });
+
+  it('renders a real table view through url state', async () => {
+    listContentItems.mockResolvedValue({
+      items: [
+        {
+          id: 'item-1',
+          content_type: 'book',
+          title: 'Tabular Stoic Fiction',
+          search_scope: 'catalog-metadata',
+          language: 'en',
+          publication_year: 1972,
+          summary: 'Сравниваем записи уже в табличном формате.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
+          genres: ['philosophy'],
+          keywords: ['stoic'],
+          series_name: 'Stoic Cycle',
+          series_position: 1,
+          primary_file: {
+            id: 'file-1',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+      ],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      facets: buildFacets({
+        authors: [{ value: 'marcus example', label: 'Marcus Example', count: 1 }],
+      }),
+    });
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Tabular Stoic Fiction',
+      search_scope: 'catalog-metadata',
+      summary: 'Сравниваем записи уже в табличном формате.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
+      genres: ['philosophy'],
+      keywords: ['stoic'],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemTextStatus.mockResolvedValue({
+      content_item_id: 'item-1',
+      has_text: true,
+      prepared_segment_count: 4,
+      chunk_count: 4,
+      embedding_status: 'ready',
+      text_storage_strategy: 'metadata-only',
+    });
+
+    await act(async () => {
+      render(
+        await CatalogPage({
+          searchParams: Promise.resolve({ q: 'Stoic', view: 'table', preview: 'split', selected: 'item-1' }),
+        }),
+      );
+    });
+
+    expect((await screen.findAllByText('табличный режим')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('columnheader', { name: 'Название' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Авторы' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Совпадение' })).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'Tabular Stoic Fiction' }).length).toBeGreaterThan(0);
+    expect(screen.getByText(/совпадение:/i)).toBeInTheDocument();
+    expect(document.querySelector('.catalog-table')).not.toBeNull();
+    expect(screen.queryByText('Табличный режим будет следующим этапом')).not.toBeInTheDocument();
   });
 });

@@ -5,6 +5,9 @@ const DEFAULT_LIMIT = 20;
 const CONTENT_TYPE_VALUES = ['book', 'document'] as const;
 const METADATA_QUALITY_VALUES = ['raw', 'normalized', 'verified'] as const;
 const HAS_TEXT_VALUES = ['true', 'false'] as const;
+const VIEW_MODE_VALUES = ['compact', 'comfortable', 'table'] as const;
+const PREVIEW_MODE_VALUES = ['off', 'split'] as const;
+const GROUPING_MODE_VALUES = ['auto', 'author', 'list'] as const;
 
 const contentTypeLabelMap = {
   book: 'Книга',
@@ -17,13 +20,36 @@ const metadataQualityLabelMap = {
   verified: 'verified',
 } satisfies Record<(typeof METADATA_QUALITY_VALUES)[number], string>;
 
+const viewModeLabelMap = {
+  compact: 'плотный список',
+  comfortable: 'комфортный список',
+  table: 'табличный режим',
+} as const;
+
+const previewModeLabelMap = {
+  off: 'без боковой панели',
+  split: 'панель справа',
+} as const;
+
+export type CatalogActiveFilter = {
+  key: 'contentType' | 'author' | 'series' | 'genre' | 'publicationYear' | 'language' | 'mediaFormat' | 'hasText' | 'metadataQuality';
+  label: string;
+  value: string;
+};
+
 export type CatalogContentTypeFilter = '' | ContentType;
 export type CatalogMetadataQualityFilter = '' | (typeof METADATA_QUALITY_VALUES)[number];
 export type CatalogHasTextFilter = '' | (typeof HAS_TEXT_VALUES)[number];
+export type CatalogViewMode = (typeof VIEW_MODE_VALUES)[number];
+export type CatalogPreviewMode = (typeof PREVIEW_MODE_VALUES)[number];
+export type CatalogGroupingMode = (typeof GROUPING_MODE_VALUES)[number];
 
 export type CatalogSearchParams = {
   q: string;
   author: string;
+  series: string;
+  genre: string;
+  publicationYear: string;
   limit: number;
   offset: number;
   contentType: CatalogContentTypeFilter;
@@ -31,6 +57,9 @@ export type CatalogSearchParams = {
   mediaFormat: string;
   hasText: CatalogHasTextFilter;
   metadataQuality: CatalogMetadataQualityFilter;
+  viewMode: CatalogViewMode;
+  previewMode: CatalogPreviewMode;
+  groupingMode: CatalogGroupingMode;
   selected: string;
 };
 
@@ -38,6 +67,9 @@ export function getDefaultCatalogSearchParams(): CatalogSearchParams {
   return {
     q: '',
     author: '',
+    series: '',
+    genre: '',
+    publicationYear: '',
     limit: DEFAULT_LIMIT,
     offset: 0,
     contentType: '',
@@ -45,6 +77,9 @@ export function getDefaultCatalogSearchParams(): CatalogSearchParams {
     mediaFormat: '',
     hasText: '',
     metadataQuality: '',
+    viewMode: 'compact',
+    previewMode: 'off',
+    groupingMode: 'auto',
     selected: '',
   };
 }
@@ -84,6 +119,9 @@ export function normalizeCatalogSearchParams(
   const defaults = getDefaultCatalogSearchParams();
   const q = pickFirst(raw.q)?.trim() ?? defaults.q;
   const author = pickFirst(raw.author)?.trim() ?? defaults.author;
+  const series = pickFirst(raw.series)?.trim() ?? defaults.series;
+  const genre = pickFirst(raw.genre)?.trim() ?? defaults.genre;
+  const publicationYear = pickFirst(raw.publication_year)?.trim() ?? defaults.publicationYear;
   const limit = Math.max(1, parseInteger(pickFirst(raw.limit), defaults.limit));
   const offset = Math.max(0, parseInteger(pickFirst(raw.offset), defaults.offset));
   const contentType = parseEnumValue(pickFirst(raw.content_type), CONTENT_TYPE_VALUES);
@@ -94,11 +132,17 @@ export function normalizeCatalogSearchParams(
     pickFirst(raw.metadata_quality),
     METADATA_QUALITY_VALUES,
   );
+  const viewMode = (parseEnumValue(pickFirst(raw.view), VIEW_MODE_VALUES) || defaults.viewMode) as CatalogViewMode;
+  const previewMode = (parseEnumValue(pickFirst(raw.preview), PREVIEW_MODE_VALUES) || defaults.previewMode) as CatalogPreviewMode;
+  const groupingMode = (parseEnumValue(pickFirst(raw.group), GROUPING_MODE_VALUES) || defaults.groupingMode) as CatalogGroupingMode;
   const selected = pickFirst(raw.selected)?.trim() ?? defaults.selected;
 
   return {
     q,
     author,
+    series,
+    genre,
+    publicationYear,
     limit,
     offset,
     contentType,
@@ -106,6 +150,9 @@ export function normalizeCatalogSearchParams(
     mediaFormat,
     hasText,
     metadataQuality,
+    viewMode,
+    previewMode,
+    groupingMode,
     selected,
   };
 }
@@ -128,6 +175,15 @@ export function buildCatalogHref(
   if (next.author.trim()) {
     params.set('author', next.author.trim());
   }
+  if (next.series.trim()) {
+    params.set('series', next.series.trim());
+  }
+  if (next.genre.trim()) {
+    params.set('genre', next.genre.trim());
+  }
+  if (next.publicationYear.trim()) {
+    params.set('publication_year', next.publicationYear.trim());
+  }
   if (next.limit !== DEFAULT_LIMIT) {
     params.set('limit', String(next.limit));
   }
@@ -149,6 +205,15 @@ export function buildCatalogHref(
   if (next.metadataQuality) {
     params.set('metadata_quality', next.metadataQuality);
   }
+  if (next.viewMode !== 'compact') {
+    params.set('view', next.viewMode);
+  }
+  if (next.previewMode !== 'off') {
+    params.set('preview', next.previewMode);
+  }
+  if (next.groupingMode !== 'auto') {
+    params.set('group', next.groupingMode);
+  }
   if (next.selected) {
     params.set('selected', next.selected);
   }
@@ -163,14 +228,23 @@ export function getPageNumber(offset: number, limit: number): number {
 
 export function getActiveCatalogFilters(
   params: CatalogSearchParams,
-): Array<{ key: string; label: string; value: string }> {
-  const filters: Array<{ key: string; label: string; value: string }> = [];
+): CatalogActiveFilter[] {
+  const filters: CatalogActiveFilter[] = [];
 
   if (params.contentType) {
     filters.push({ key: 'contentType', label: 'Тип', value: contentTypeLabelMap[params.contentType] });
   }
   if (params.author) {
     filters.push({ key: 'author', label: 'Автор', value: params.author });
+  }
+  if (params.series) {
+    filters.push({ key: 'series', label: 'Серия', value: params.series });
+  }
+  if (params.genre) {
+    filters.push({ key: 'genre', label: 'Жанр', value: params.genre });
+  }
+  if (params.publicationYear) {
+    filters.push({ key: 'publicationYear', label: 'Год', value: params.publicationYear });
   }
   if (params.language) {
     filters.push({ key: 'language', label: 'Язык', value: params.language.toUpperCase() });
@@ -194,4 +268,51 @@ export function getActiveCatalogFilters(
   }
 
   return filters;
+}
+
+export function getCatalogViewModeLabel(viewMode: CatalogViewMode): string {
+  return viewModeLabelMap[viewMode];
+}
+
+export function getCatalogPreviewModeLabel(previewMode: CatalogPreviewMode): string {
+  return previewModeLabelMap[previewMode];
+}
+
+export function hasCatalogAuthorGroupingChoice(params: CatalogSearchParams): boolean {
+  return params.author.trim().length > 0 && params.viewMode !== 'table';
+}
+
+export function shouldUseAuthorBibliographyMode(params: CatalogSearchParams): boolean {
+  if (params.viewMode === 'table' || params.author.trim().length === 0) {
+    return false;
+  }
+
+  return params.groupingMode !== 'list';
+}
+
+export function getCatalogFilterResetChanges(
+  key: CatalogActiveFilter['key'],
+): Omit<Partial<CatalogSearchParams>, 'selected'> & { selected?: string | null } {
+  switch (key) {
+    case 'contentType':
+      return { contentType: '', offset: 0, selected: null };
+    case 'author':
+      return { author: '', offset: 0, selected: null };
+    case 'series':
+      return { series: '', offset: 0, selected: null };
+    case 'genre':
+      return { genre: '', offset: 0, selected: null };
+    case 'publicationYear':
+      return { publicationYear: '', offset: 0, selected: null };
+    case 'language':
+      return { language: '', offset: 0, selected: null };
+    case 'mediaFormat':
+      return { mediaFormat: '', offset: 0, selected: null };
+    case 'hasText':
+      return { hasText: '', offset: 0, selected: null };
+    case 'metadataQuality':
+      return { metadataQuality: '', offset: 0, selected: null };
+    default:
+      return { offset: 0, selected: null };
+  }
 }

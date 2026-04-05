@@ -11,8 +11,8 @@ export type CatalogReadiness = {
 export function getCatalogCardReadiness(item: ContentItemCardDto): CatalogReadiness {
   return item.has_text
     ? {
-        label: 'Можно читать',
-        description: 'Текст доступен для reader; детали навигации и AI смотрите в карточке.',
+        label: 'Текст подготовлен',
+        description: 'Текстовый слой уже собран для reader; детали навигации и AI смотрите в карточке.',
         tone: 'ok',
       }
     : {
@@ -73,6 +73,7 @@ export function getCatalogPreviewReadiness(
       has_text: false,
       has_cover: false,
       metadata_quality: 'raw',
+      search_scope: 'catalog-metadata',
       primary_file: null,
       cover_url: null,
     },

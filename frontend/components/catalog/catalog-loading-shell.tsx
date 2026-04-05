@@ -16,6 +16,16 @@ export function CatalogLoadingShell({
   includeHero = true,
   includeExplorer = true,
 }: CatalogLoadingShellProps) {
+  const isPreviewSplit = currentParams.previewMode === 'split';
+  const emptyFacets = {
+    authors: [],
+    series: [],
+    genres: [],
+    years: [],
+    languages: [],
+    formats: [],
+  };
+
   return (
     <div className="stack">
       {includeHero ? <CatalogHero currentParams={currentParams} /> : null}
@@ -24,10 +34,11 @@ export function CatalogLoadingShell({
         <section className="panel panel-content stack semantic-panel" aria-busy="true">
           <div className="section-heading">
             <div className="stack compact-gap section-heading-copy semantic-header">
-              <span className="kicker">semantic assist</span>
-              <h2 className="detail-title">Подбираем смысловые совпадения</h2>
+              <span className="kicker">catalog scope</span>
+              <h2 className="detail-title">Подтверждаем границы поиска</h2>
               <p className="card-summary semantic-summary">
-                Semantic preview догружается отдельно и не блокирует основной каталог.
+                Результаты каталога останутся metadata-only; поясняющий блок догружается отдельно
+                и не блокирует рабочую выдачу.
               </p>
             </div>
           </div>
@@ -35,12 +46,14 @@ export function CatalogLoadingShell({
       ) : null}
         {includeExplorer ? (
           <>
-            <section className="explorer-layout" aria-label="Рабочий explorer каталога" aria-busy="true">
+            <section
+              className={isPreviewSplit ? 'explorer-layout explorer-layout-with-preview' : 'explorer-layout'}
+              aria-label="Рабочий explorer каталога"
+              aria-busy="true"
+            >
               <CatalogExplorerSidebar
                 currentParams={currentParams}
-                total={0}
-                visibleItems={[]}
-                selectedItemTitle={null}
+                facets={emptyFacets}
                 isLoading
               />
 
@@ -51,12 +64,12 @@ export function CatalogLoadingShell({
                     <h2 className="detail-title">Загружаем рабочий каталог</h2>
                     <p className="card-summary section-summary-text">
                       Каркас страницы уже доступен: как только backend вернёт первую порцию данных,
-                      список и preview подставятся без полной перерисовки.
+                      появятся основной выбор, уточнения по выборке и плотный список результатов.
                     </p>
                   </div>
                   <div className="section-heading-meta">
                     <span>ожидаем список</span>
-                    <span>selection + preview</span>
+                    <span>выбор + уточнения + результаты</span>
                   </div>
                 </div>
 
@@ -64,12 +77,16 @@ export function CatalogLoadingShell({
                   <span className="kicker">loading</span>
                   <h3 className="state-title">Получаем первую страницу каталога</h3>
                   <p className="muted state-description">
-                    Фильтры уже доступны; таблица появится сразу после ответа backend API.
+                    Панель выбора уже видна; список и уточнения по выборке появятся сразу после ответа backend API.
                   </p>
                 </section>
               </section>
 
-              <CatalogPreviewPane selectedItem={null} detail={null} textStatus={null} />
+              {isPreviewSplit ? (
+                <div className="explorer-preview-docked">
+                  <CatalogPreviewPane selectedItem={null} detail={null} textStatus={null} />
+                </div>
+              ) : null}
             </section>
 
             <nav className="panel panel-content pagination" aria-label="Пагинация каталога" aria-busy="true">
