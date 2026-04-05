@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 if TYPE_CHECKING:
+    from app.models.user_content_artifact import UserContentArtifact
     from app.models.user_reader_state import UserReaderState
     from app.models.user_session import UserSession
 
@@ -51,6 +52,10 @@ class UserAccount(Base):
         cascade="all, delete-orphan",
     )
     reader_states: Mapped[list[UserReaderState]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    content_artifacts: Mapped[list[UserContentArtifact]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )

@@ -56,6 +56,32 @@ function summarizeType(values: ContentItemCardDto[]): Array<{ value: 'book' | 'd
     }));
 }
 
+function summarizeAuthors(values: ContentItemCardDto[]): Array<{ value: string; label: string; count: number }> {
+  const counts = new Map<string, { value: string; label: string; count: number }>();
+
+  for (const item of values) {
+    const contributors = item.contributors ?? [];
+    const authors = contributors.filter((contributor) => contributor.role === 'author');
+    const visibleContributors = authors.length > 0 ? authors : contributors;
+
+    for (const contributor of visibleContributors) {
+      const normalized = contributor.display_name.trim().toLowerCase();
+      if (!normalized) {
+        continue;
+      }
+
+      const current = counts.get(normalized);
+      counts.set(normalized, {
+        value: normalized,
+        label: contributor.display_name,
+        count: (current?.count ?? 0) + 1,
+      });
+    }
+  }
+
+  return [...counts.values()].sort((left, right) => right.count - left.count).slice(0, 6);
+}
+
 export function CatalogExplorerSidebar({
   currentParams,
   total,
@@ -66,6 +92,7 @@ export function CatalogExplorerSidebar({
   const currentPage = getPageNumber(currentParams.offset, currentParams.limit);
   const activeFilters = getActiveCatalogFilters(currentParams);
   const typeSummary = summarizeType(visibleItems);
+  const authorSummary = summarizeAuthors(visibleItems);
   const languageSummary = summarizeFreeText(visibleItems.map((item) => item.language ?? null));
   const formatSummary = summarizeFreeText(
     visibleItems.map((item) => item.primary_file?.media_format ?? null),
@@ -74,6 +101,7 @@ export function CatalogExplorerSidebar({
   const clearHref = buildCatalogHref(currentParams, {
     q: '',
     offset: 0,
+    author: '',
     contentType: '',
     language: '',
     mediaFormat: '',
@@ -119,6 +147,11 @@ export function CatalogExplorerSidebar({
         <form action="/catalog" method="get" className="explorer-filter-form">
           {currentParams.q ? <input type="hidden" name="q" value={currentParams.q} /> : null}
           <input type="hidden" name="limit" value={currentParams.limit} />
+
+          <label className="form-field">
+            <span>Автор</span>
+            <Input name="author" defaultValue={currentParams.author} placeholder="Стругацкий, Le Guin" />
+          </label>
 
           <label className="form-field">
             <span>Тип материала</span>
@@ -226,6 +259,31 @@ export function CatalogExplorerSidebar({
                     </Link>
                   </li>
                 ))}
+              </ul>
+            </article>
+            <article className="explorer-summary-card">
+              <strong>Авторы</strong>
+              <ul>
+                {authorSummary.length > 0
+                  ? authorSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          href={buildCatalogHref(currentParams, {
+                            author: entry.label,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.author.trim().toLowerCase() === entry.value ? 'explorer-facet-link-active' : '',
+                          ].join(' ').trim()}
+                          aria-current={currentParams.author.trim().toLowerCase() === entry.value ? 'true' : undefined}
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  : <li>Нет данных</li>}
               </ul>
             </article>
             <article className="explorer-summary-card">

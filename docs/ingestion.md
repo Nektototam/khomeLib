@@ -19,7 +19,7 @@ Ingestion pipeline работает не с абстрактной библио�
 5. normalization
 6. deduplication
 7. content linking
-8. chunking
+8. text preparation
 9. embeddings
 10. publish to catalog
 
@@ -33,7 +33,7 @@ Ingestion pipeline работает не с абстрактной библио�
 - извлекать базовые метаданные из `fb2`, `epub`, частично `pdf`;
 - создавать или обновлять `content_items` и `content_files`;
 - извлекать текст для полнотекстового поиска и AI;
-- разбивать текст на чанки;
+- подготавливать metadata-only текстовые единицы для retrieval и reader-навигации;
 - создавать embeddings;
 - логировать ошибки и частично успешную обработку.
 
@@ -319,20 +319,20 @@ Ingestion pipeline работает не с абстрактной библио�
 ### Результат
 Система может отвечать на endpoint `/read` без повторного полного парсинга файла каждый раз.
 
-## 12. Chunking
+## 12. Text Preparation (`text_chunks`)
 
 ### Цель
-Подготовить текст для retrieval и embeddings.
+Подготовить metadata-only текстовые единицы для retrieval, embeddings и reader-навигации без сохранения канонического raw text книги в основной БД.
 
-### Принципы chunking
-- chunk должен быть достаточно коротким для embeddings и retrieval;
-- chunk не должен рвать текст совсем случайно;
+### Принципы text preparation
+- текстовая единица должна быть достаточно компактной для embeddings и retrieval;
+- разбиение не должно рвать текст совсем случайно;
 - нужно сохранять locator к разделу/главе/странице.
 
 ### Практика MVP
-- для `fb2` и `epub`: chunk по секциям, затем по длине;
-- для `pdf`: chunk по страницам и подпороговой длине;
-- ориентир по размеру — умеренный chunk, чтобы сохранять смысловой контекст.
+- для `fb2` и `epub`: разбиение по секциям, затем по длине;
+- для `pdf`: разбиение по страницам и подпороговой длине;
+- ориентир по размеру — умеренная текстовая единица, чтобы сохранять смысловой контекст.
 
 ### Выход
 - `text_chunks`
@@ -347,8 +347,8 @@ Ingestion pipeline работает не с абстрактной библио�
 ### Уровни embeddings в MVP
 1. item-level embeddings
    - title + summary + annotation
-2. chunk-level embeddings
-   - текстовые чанки
+2. text-unit-level embeddings
+   - metadata-only текстовые единицы
 
 ### Хранение
 - на старте возможно `pgvector`;
@@ -430,7 +430,7 @@ Ingestion pipeline работает не с абстрактной библио�
 - пайплайн не должен валить весь scan job из-за одного плохого файла;
 - для больших NAS/ZIP корпусов test/smoke scan должен поддерживать ограничители вроде `max_files` и `max_archive_members_per_archive`, чтобы не запускать полный разбор архива на сотни гигабайт в рамках одного HTTP-запроса.
 - текущий `POST /api/v1/admin/scan` уже использует Redis-backed queue и background worker для выполнения scan вне HTTP request lifecycle;
-- новые или обновлённые chunks после scan ставятся в background embedding queue, а для старого каталога доступен bounded backfill pending chunks;
+- новые или обновлённые text units (`text_chunks`) после scan ставятся в background embedding queue, а для старого каталога доступен bounded backfill pending text units;
 - допускается retry для временных ошибок.
 
 ## Idempotency
@@ -500,7 +500,7 @@ Pipeline должен быть максимально идемпотентным
 2. Создаётся `content_file`.
 3. Парсер извлекает metadata и cover.
 4. Создаётся `content_item` типа `book`.
-5. Извлекается текст и создаются чанки.
+5. Извлекается текст и создаются metadata-only текстовые единицы.
 6. Строятся embeddings.
 7. Книга появляется в каталоге и semantic search.
 
@@ -525,7 +525,7 @@ Pipeline обслуживает прежде всего:
 - `/api/v1/admin/scan-jobs`
 - `/api/v1/admin/ingest-events`
 - `/api/v1/content-items/{id}/text-status`
-- `/api/v1/content-items/{id}/read`
+- `/api/v1/content-items/{id}/read` (auth-aware reader, materializes user-scoped personal copy)
 
 ## Связь с БД
 

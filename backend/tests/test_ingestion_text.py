@@ -90,7 +90,9 @@ def test_scan_runner_extracts_fb2_text_and_chunks(
 
     chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
     assert len(chunks) >= 1
-    assert any("The road to the zone was quiet." in c.chunk_text for c in chunks)
+    assert all(c.chunk_text == "" for c in chunks)
+    assert chunks[0].char_start is not None
+    assert chunks[0].char_end is not None
     assert chunks[0].embedding_status == "pending"
 
     item = db_session.query(ContentItem).one()
@@ -134,8 +136,10 @@ def test_content_item_text_status_uses_real_chunks(
     assert status_response.status_code == 200
     payload = status_response.json()
     assert payload["has_text"] is True
+    assert payload["prepared_segment_count"] >= 1
     assert payload["chunk_count"] >= 1
     assert payload["embedding_status"] == "pending"
+    assert payload["text_storage_strategy"] == "metadata-only"
 
 
 def test_scan_runner_extracts_epub_text(
@@ -165,7 +169,9 @@ def test_scan_runner_extracts_epub_text(
 
     chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
     assert len(chunks) >= 1
-    assert any("Stoic practice starts with attention." in c.chunk_text for c in chunks)
+    assert all(c.chunk_text == "" for c in chunks)
+    assert chunks[0].char_start is not None
+    assert chunks[0].char_end is not None
 
 
 def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
@@ -195,7 +201,9 @@ def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
 
     chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
     assert len(chunks) >= 1
-    assert any("The road to the zone was quiet." in c.chunk_text for c in chunks)
+    assert all(c.chunk_text == "" for c in chunks)
+    assert chunks[0].char_start is not None
+    assert chunks[0].char_end is not None
     assert chunks[0].embedding_status == "pending"
 
     item = db_session.query(ContentItem).one()

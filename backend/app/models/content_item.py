@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from app.models.content_text import ContentText
     from app.models.storage_root import StorageRoot
     from app.models.text_chunk import TextChunk
+    from app.models.user_content_artifact import UserContentArtifact
     from app.models.user_reader_state import UserReaderState
 
 
@@ -90,3 +91,6 @@ class ContentItem(Base):
     content_texts: Mapped[list[ContentText]] = relationship(back_populates="content_item")
     text_chunks: Mapped[list[TextChunk]] = relationship(back_populates="content_item")
     reader_states: Mapped[list[UserReaderState]] = relationship(back_populates="content_item")
+    user_content_artifacts: Mapped[list[UserContentArtifact]] = relationship(
+        back_populates="content_item"
+    )

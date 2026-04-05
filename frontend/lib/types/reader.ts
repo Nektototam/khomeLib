@@ -2,8 +2,9 @@ export type ReaderType = 'fb2-html' | 'epub-html' | 'plain-text' | 'pdf-placehol
 export type ReaderStatus = 'ready' | 'fallback' | 'pending' | 'unavailable';
 
 export type ReaderContent = {
-  mime_type: 'text/plain';
+  mime_type: 'text/plain' | 'text/html';
   text: string;
+  html?: string | null;
   char_count: number;
   language: string | null;
   extraction_method: string | null;
@@ -28,7 +29,17 @@ export type ReaderLocatorSeed = {
 export type ReaderChapter = {
   id: string;
   title: string;
+  depth: number;
   locator_seed_index: number | null;
+};
+
+export type ReaderPersonalCopy = {
+  storage_scope: 'user-library';
+  char_count: number;
+  prepared_segment_count: number;
+  stored_at: string | null;
+  last_accessed_at: string | null;
+  deletion_supported: boolean;
 };
 
 export type ReaderDescriptor = {
@@ -47,5 +58,6 @@ export type ReaderDescriptor = {
   chunk_limit: number;
   locator_seeds: ReaderLocatorSeed[];
   chapters: ReaderChapter[];
+  personal_copy: ReaderPersonalCopy | null;
   status_message: string | null;
 };

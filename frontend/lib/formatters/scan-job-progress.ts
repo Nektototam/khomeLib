@@ -23,7 +23,7 @@ const PRIMARY_METRICS = [
   { key: 'filesDiscovered', label: 'Файлов обработано', shortLabel: 'файлы' },
   { key: 'contentItemsCreated', label: 'Карточек создано', shortLabel: 'карточки' },
   { key: 'textsExtracted', label: 'Текстов извлечено', shortLabel: 'тексты' },
-  { key: 'chunksCreated', label: 'Чанков создано', shortLabel: 'чанки' },
+  { key: 'chunksCreated', label: 'Текстовых единиц подготовлено', shortLabel: 'подготовка' },
 ] as const;
 
 const OUTCOME_METRICS = [
@@ -173,7 +173,7 @@ function formatBaseProgressSentence(stats: ScanJobStats): string {
   const texts = formatScanMetricValue(getNumericScanJobStat(stats, 'textsExtracted'));
   const chunks = formatScanMetricValue(getNumericScanJobStat(stats, 'chunksCreated'));
 
-  return `Уже обработано ${files} файлов, создано ${items} карточек, извлечено ${texts} текстов и собрано ${chunks} чанков.`;
+  return `Уже обработано ${files} файлов, создано ${items} карточек, извлечено ${texts} текстов и подготовлено ${chunks} текстовых единиц.`;
 }
 
 function formatOutcomeSentence(stats: ScanJobStats): string {

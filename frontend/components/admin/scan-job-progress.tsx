@@ -225,10 +225,10 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
           <p className="card-summary">Текстов извлечено; для running job счётчик обновляется live.</p>
         </article>
         <article className="admin-stat-card">
-          <span className="kicker">chunks</span>
+          <span className="kicker">text prep</span>
           <strong className="admin-stat-value">{formatScanMetricValue(totalChunks)}</strong>
           <p className="card-summary">
-            Чанков создано и подготовлено к дальнейшей semantic-обработке. Events: {formatScanMetricValue(totalEvents)}.
+            Подготовленных текстовых единиц для дальнейшей semantic-обработки: {formatScanMetricValue(totalChunks)}. Events: {formatScanMetricValue(totalEvents)}.
           </p>
         </article>
       </section>

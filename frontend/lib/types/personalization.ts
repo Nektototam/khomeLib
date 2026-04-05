@@ -12,6 +12,17 @@ export type ReaderState = {
   view_preferences: Record<string, unknown>;
 };
 
+export type PersonalCopy = {
+  content_item_id: string;
+  source_file_id: string | null;
+  storage_scope: 'user-library';
+  status: 'ready' | 'error';
+  char_count: number;
+  prepared_segment_count: number;
+  stored_at: string | null;
+  last_accessed_at: string | null;
+};
+
 export type PersonalContext = {
   user: UserSummary;
   continue_reading: ReaderState[];

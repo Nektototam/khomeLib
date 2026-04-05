@@ -52,11 +52,13 @@ describe('admin storage roots flow', () => {
 
     expect(screen.getByText('Источник успешно создан')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Источники и точки сканирования' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Scan все enabled' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Incremental scan всех enabled' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Full scan всех enabled' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Подключённые источники' })).toBeInTheDocument();
     expect(screen.getByText('Main NAS Library')).toBeInTheDocument();
     expect(screen.getByText('Z:\\fb2.Flibusta.Net\\')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Запустить scan' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Incremental scan' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Full scan' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Disable' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'История jobs' })).toHaveAttribute(
       'href',

@@ -93,7 +93,12 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
             <form action={startAllEnabledScanAction}>
               <input type="hidden" name="mode" value="incremental" />
               <input type="hidden" name="return_path" value="/admin" />
-              <Button type="submit">Scan все enabled</Button>
+              <Button type="submit">Incremental scan всех enabled</Button>
+            </form>
+            <form action={startAllEnabledScanAction}>
+              <input type="hidden" name="mode" value="full" />
+              <input type="hidden" name="return_path" value="/admin" />
+              <Button type="submit" variant="secondary">Full scan всех enabled</Button>
             </form>
             <Button asChild variant="secondary">
               <Link href="/admin/users">Пользователи</Link>

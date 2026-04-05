@@ -7,6 +7,10 @@ import type {
 } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
+import {
+  formatPreparedPlaces,
+  getCatalogPreviewReadiness,
+} from '@/lib/formatters/catalog-readiness';
 
 type CatalogPreviewPaneProps = {
   selectedItem: ContentItemCardDto | null;
@@ -49,27 +53,6 @@ function getPreviewCopy(detail: ContentItemDetailDto | null, fallback: ContentIt
   return 'Выбранная запись доступна в корпусе, но подробный preview пока ограничен только базовыми метаданными.';
 }
 
-function getReadinessLabel(textStatus: TextStatusDto | null, fallback: ContentItemCardDto | null): string {
-  if (textStatus) {
-    if (textStatus.embedding_status === 'ready') {
-      return 'Текст готов';
-    }
-    if (textStatus.embedding_status === 'pending') {
-      return 'Текст готовится';
-    }
-    if (textStatus.embedding_status === 'partial') {
-      return 'Текст готов частично';
-    }
-    if (textStatus.embedding_status === 'error') {
-      return 'Есть проблема с текстовым слоем';
-    }
-
-    return 'Текст ещё не извлечён';
-  }
-
-  return fallback?.has_text ? 'Готово к чтению и AI' : 'Текст ещё готовится';
-}
-
 export function CatalogPreviewPane({
   selectedItem,
   detail,
@@ -94,7 +77,7 @@ export function CatalogPreviewPane({
     ? (metadataQualityLabelMap[detail.metadata_quality] ?? detail.metadata_quality)
     : (metadataQualityLabelMap[selectedItem.metadata_quality] ?? selectedItem.metadata_quality);
   const previewCopy = getPreviewCopy(detail, selectedItem);
-  const readinessLabel = getReadinessLabel(textStatus, selectedItem);
+  const readiness = getCatalogPreviewReadiness(textStatus, selectedItem);
 
   return (
     <aside className="panel panel-content explorer-preview stack">
@@ -122,12 +105,18 @@ export function CatalogPreviewPane({
           <strong>{contributorLine ?? 'Не указан'}</strong>
         </article>
         <article className="explorer-preview-stat">
-          <span className="detail-fact-label">Готовность</span>
-          <strong>{readinessLabel}</strong>
+          <span className="detail-fact-label">Режим чтения</span>
+          <strong>{readiness.label}</strong>
+          <span className="muted">{readiness.description}</span>
         </article>
         <article className="explorer-preview-stat">
-          <span className="detail-fact-label">Чанки</span>
-          <strong>{textStatus ? textStatus.chunk_count : '—'}</strong>
+          <span className="detail-fact-label">Навигация</span>
+          <strong>{formatPreparedPlaces(textStatus)}</strong>
+          <span className="muted">
+            {textStatus
+              ? 'Показываем число навигационных ориентиров, а не исходный текст.'
+              : 'Детали появятся после загрузки расширенного статуса.'}
+          </span>
         </article>
       </div>
 

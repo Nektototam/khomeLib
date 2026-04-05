@@ -58,5 +58,6 @@ describe('admin storage root detail flow', () => {
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сохранить настройки' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Запустить incremental scan' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Запустить full scan' })).toBeInTheDocument();
   });
 });

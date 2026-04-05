@@ -1,13 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.db import get_db
 from app.models.user_account import UserAccount
-from app.schemas.personalization import PersonalContextResponse, ReaderStateDto, SaveReaderStateRequest
+from app.schemas.personalization import PersonalContextResponse, PersonalCopyDto, ReaderStateDto, SaveReaderStateRequest
 from app.services import personalization as personalization_service
 
 router = APIRouter()
@@ -54,3 +54,33 @@ def put_reader_state(
     except personalization_service.ReaderStateTargetNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return personalization_service.to_reader_state_dto(state)
+
+
+@router.get("/content-items/{content_item_id}/personal-copy", response_model=PersonalCopyDto)
+def get_personal_copy(
+    content_item_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> PersonalCopyDto:
+    artifact = personalization_service.get_personal_copy(
+        db,
+        user_id=current_user.id,
+        content_item_id=content_item_id,
+    )
+    if artifact is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Personal copy not found.")
+    return artifact
+
+
+@router.delete("/content-items/{content_item_id}/personal-copy", status_code=status.HTTP_204_NO_CONTENT)
+def delete_personal_copy(
+    content_item_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> Response:
+    personalization_service.delete_personal_copy(
+        db,
+        user_id=current_user.id,
+        content_item_id=content_item_id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

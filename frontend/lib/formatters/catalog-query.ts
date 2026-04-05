@@ -23,6 +23,7 @@ export type CatalogHasTextFilter = '' | (typeof HAS_TEXT_VALUES)[number];
 
 export type CatalogSearchParams = {
   q: string;
+  author: string;
   limit: number;
   offset: number;
   contentType: CatalogContentTypeFilter;
@@ -36,6 +37,7 @@ export type CatalogSearchParams = {
 export function getDefaultCatalogSearchParams(): CatalogSearchParams {
   return {
     q: '',
+    author: '',
     limit: DEFAULT_LIMIT,
     offset: 0,
     contentType: '',
@@ -81,6 +83,7 @@ export function normalizeCatalogSearchParams(
 ): CatalogSearchParams {
   const defaults = getDefaultCatalogSearchParams();
   const q = pickFirst(raw.q)?.trim() ?? defaults.q;
+  const author = pickFirst(raw.author)?.trim() ?? defaults.author;
   const limit = Math.max(1, parseInteger(pickFirst(raw.limit), defaults.limit));
   const offset = Math.max(0, parseInteger(pickFirst(raw.offset), defaults.offset));
   const contentType = parseEnumValue(pickFirst(raw.content_type), CONTENT_TYPE_VALUES);
@@ -95,6 +98,7 @@ export function normalizeCatalogSearchParams(
 
   return {
     q,
+    author,
     limit,
     offset,
     contentType,
@@ -110,7 +114,9 @@ export function buildCatalogHref(
   current: CatalogSearchParams,
   changes: Omit<Partial<CatalogSearchParams>, 'selected'> & { selected?: string | null },
 ): string {
+  const defaults = getDefaultCatalogSearchParams();
   const next = {
+    ...defaults,
     ...current,
     ...changes,
   };
@@ -118,6 +124,9 @@ export function buildCatalogHref(
 
   if (next.q) {
     params.set('q', next.q);
+  }
+  if (next.author.trim()) {
+    params.set('author', next.author.trim());
   }
   if (next.limit !== DEFAULT_LIMIT) {
     params.set('limit', String(next.limit));
@@ -159,6 +168,9 @@ export function getActiveCatalogFilters(
 
   if (params.contentType) {
     filters.push({ key: 'contentType', label: 'Тип', value: contentTypeLabelMap[params.contentType] });
+  }
+  if (params.author) {
+    filters.push({ key: 'author', label: 'Автор', value: params.author });
   }
   if (params.language) {
     filters.push({ key: 'language', label: 'Язык', value: params.language.toUpperCase() });

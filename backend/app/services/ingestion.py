@@ -1044,7 +1044,7 @@ def upsert_content_text_and_chunks(
             source_file_id=content_file.id,
             extraction_method=extracted_text.extraction_method,
             language=extracted_text.language or content_item.language,
-            full_text=None,  # not persisted; lazy-loaded by reader on first open (ADR-0003)
+            full_text=None,  # raw text is never persisted; runtime artifacts are materialized on demand
             char_count=len(full_text),
             token_estimate=token_estimate,
         )
@@ -1054,24 +1054,24 @@ def upsert_content_text_and_chunks(
         content_text = existing_text
         content_text.extraction_method = extracted_text.extraction_method
         content_text.language = extracted_text.language or content_item.language
-        # full_text is not overwritten: preserve any cached value from a previous reader open
+        content_text.full_text = None
         content_text.char_count = len(full_text)
         content_text.token_estimate = token_estimate
         db.execute(delete(TextChunk).where(TextChunk.content_text_id == content_text.id))
         db.flush()
 
     chunk_ids = []
+    chunk_cursor = 0
     for index, chunk in enumerate(extracted_text.chunks or []):
-        char_start = full_text.find(chunk)
-        char_end = char_start + len(chunk) if char_start >= 0 else None
+        char_start, char_end, chunk_cursor = locate_chunk_span(full_text, chunk, chunk_cursor)
         text_chunk = TextChunk(
             content_text_id=content_text.id,
             content_item_id=content_item.id,
             chunk_index=index,
             section_label=None,
             locator_json={"chunkIndex": index},
-            chunk_text=chunk,
-            char_start=char_start if char_start >= 0 else None,
+            chunk_text="",
+            char_start=char_start,
             char_end=char_end,
             token_count=estimate_tokens(chunk),
             embedding_status="pending",
@@ -1148,6 +1148,26 @@ def extract_fb2_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
     date_text = find_xml_text(tree, ".//{*}date")
     publication_year = extract_year(date_text)
     has_cover = bool(tree.findall(".//{*}coverpage/{*}image"))
+    authors = []
+
+    for author_element in tree.findall(".//{*}title-info/{*}author"):
+        display_name = " ".join(
+            part
+            for part in [
+                find_xml_text(author_element, "./{*}first-name"),
+                find_xml_text(author_element, "./{*}middle-name"),
+                find_xml_text(author_element, "./{*}last-name"),
+            ]
+            if part
+        ).strip() or find_xml_text(author_element, "./{*}nickname")
+
+        if display_name:
+            authors.append({"displayName": display_name, "role": "author"})
+
+    sequence = tree.find(".//{*}title-info/{*}sequence")
+    series_name = sequence.attrib.get("name", "").strip() if sequence is not None else None
+    series_position = extract_float(sequence.attrib.get("number")) if sequence is not None else None
+
     return ExtractedMetadata(
         title=book_title,
         summary=" ".join(annotation_parts) or None,
@@ -1155,7 +1175,12 @@ def extract_fb2_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
         publication_year=publication_year,
         content_type="book",
         has_cover=has_cover,
-        raw_metadata={"sourceFormat": "fb2"},
+        raw_metadata={
+            "sourceFormat": "fb2",
+            "authors": authors,
+            "seriesName": series_name,
+            "seriesPosition": series_position,
+        },
     )
 
 
@@ -1352,8 +1377,8 @@ def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
 def extract_text_on_demand(content_file: ContentFile) -> ExtractedText:
     """Extract full text from a content file on demand.
 
-    Used by the reader service to lazily populate content_texts.full_text
-    for books that were ingested without storing the full text (ADR-0003).
+    Used by reader/semantic runtime services to materialize temporary text artifacts
+    without persisting raw text in PostgreSQL.
     Returns an empty ExtractedText when the file is unavailable or unsupported.
     """
     if not content_file.absolute_path_cache:
@@ -1362,12 +1387,31 @@ def extract_text_on_demand(content_file: ContentFile) -> ExtractedText:
     if not source_path.exists():
         return ExtractedText()
     extension = (content_file.extension or "").lower()
+    raw_metadata = content_file.raw_metadata_json or {}
+    archive_relative_path = raw_metadata.get("archivePath")
+    archive_member_path = raw_metadata.get("archiveMemberPath")
+    if (
+        (not isinstance(archive_relative_path, str) or not archive_relative_path)
+        or (not isinstance(archive_member_path, str) or not archive_member_path)
+    ) and ARCHIVE_MEMBER_DELIMITER in content_file.relative_path:
+        archive_relative_path, archive_member_path = content_file.relative_path.split(
+            ARCHIVE_MEMBER_DELIMITER,
+            maxsplit=1,
+        )
+
+    stem_source = archive_member_path if isinstance(archive_member_path, str) else content_file.file_name
     discovered = DiscoveredFile(
         source_path=source_path,
         relative_path=content_file.relative_path,
         file_name=content_file.file_name,
         suffix=extension,
-        stem=source_path.stem,
+        stem=Path(stem_source).stem,
+        archive_relative_path=(
+            archive_relative_path if isinstance(archive_relative_path, str) else None
+        ),
+        archive_member_path=(
+            archive_member_path if isinstance(archive_member_path, str) else None
+        ),
     )
     if extension == ".fb2":
         return extract_fb2_text(discovered)
@@ -1409,6 +1453,24 @@ def chunk_text(value: str, chunk_size: int = 500) -> list[str]:
     if current:
         chunks.append(" ".join(current))
     return chunks
+
+
+def locate_chunk_span(
+    full_text: str,
+    chunk: str,
+    search_from: int = 0,
+) -> tuple[int | None, int | None, int]:
+    if not full_text or not chunk:
+        return None, None, search_from
+
+    char_start = full_text.find(chunk, max(0, search_from))
+    if char_start < 0 and search_from > 0:
+        char_start = full_text.find(chunk)
+    if char_start < 0:
+        return None, None, search_from
+
+    char_end = char_start + len(chunk)
+    return char_start, char_end, char_end
 
 
 def estimate_tokens(value: str) -> int:
@@ -1456,6 +1518,20 @@ def extract_year(text: str | None) -> int | None:
         return None
     match = re.search(r"(19|20)\d{2}", text)
     return int(match.group(0)) if match else None
+
+
+def extract_float(text: str | None) -> float | None:
+    if not text:
+        return None
+
+    normalized = text.strip().replace(",", ".")
+    if not normalized:
+        return None
+
+    try:
+        return float(normalized)
+    except ValueError:
+        return None
 
 
 def decode_pdf_string(value: bytes) -> str:

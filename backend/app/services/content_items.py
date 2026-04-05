@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import func, or_, select
@@ -8,11 +10,13 @@ from sqlalchemy.sql.elements import ClauseElement
 
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
+from app.models.content_text import ContentText
 from app.models.text_chunk import TextChunk
 from app.schemas.content_items import (
     ContentFileDto,
     ContentItemCardDto,
     ContentItemDetailDto,
+    ContributorDto,
     PrimaryFileDto,
     TextStatusDto,
 )
@@ -53,8 +57,101 @@ def get_reader_type(model: ContentItem) -> str:
     }.get(primary_file.media_format, "document-placeholder")
 
 
+def _read_primary_file_raw_metadata(model: ContentItem) -> dict[str, Any]:
+    primary_file = get_primary_file(model)
+    raw_metadata = primary_file.raw_metadata_json if primary_file is not None else None
+    return raw_metadata if isinstance(raw_metadata, dict) else {}
+
+
+def _coerce_string(value: Any) -> str | None:
+    if isinstance(value, str):
+        normalized = value.strip()
+        return normalized or None
+    return None
+
+
+def _coerce_float(value: Any) -> float | None:
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        normalized = value.strip().replace(",", ".")
+        if not normalized:
+            return None
+        try:
+            return float(normalized)
+        except ValueError:
+            return None
+    return None
+
+
+def _build_person_id(display_name: str) -> UUID:
+    return uuid.uuid5(uuid.NAMESPACE_URL, f"khomelib-author:{display_name.casefold()}")
+
+
+def _extract_contributors(raw_metadata: dict[str, Any]) -> list[ContributorDto]:
+    raw_contributors = raw_metadata.get("authors")
+    if raw_contributors is None:
+        raw_contributors = raw_metadata.get("author")
+
+    if isinstance(raw_contributors, list):
+        candidates = raw_contributors
+    elif raw_contributors is None:
+        candidates = []
+    else:
+        candidates = [raw_contributors]
+
+    contributors: list[ContributorDto] = []
+    seen_names: set[str] = set()
+
+    for candidate in candidates:
+        display_name: str | None = None
+        role = "author"
+
+        if isinstance(candidate, str):
+            display_name = _coerce_string(candidate)
+        elif isinstance(candidate, dict):
+            display_name = _coerce_string(candidate.get("displayName") or candidate.get("name"))
+            role = _coerce_string(candidate.get("role")) or "author"
+
+        if display_name is None:
+            continue
+
+        normalized_name = display_name.casefold()
+        if normalized_name in seen_names:
+            continue
+        seen_names.add(normalized_name)
+
+        contributors.append(
+            ContributorDto(
+                person_id=_build_person_id(display_name),
+                display_name=display_name,
+                role=role,
+            )
+        )
+
+    return contributors
+
+
+def _extract_series_metadata(raw_metadata: dict[str, Any]) -> tuple[str | None, float | None]:
+    raw_series = raw_metadata.get("series")
+    if isinstance(raw_series, dict):
+        return (
+            _coerce_string(raw_series.get("name")),
+            _coerce_float(raw_series.get("position") or raw_series.get("number")),
+        )
+
+    return (
+        _coerce_string(raw_metadata.get("seriesName") or raw_series),
+        _coerce_float(raw_metadata.get("seriesPosition") or raw_metadata.get("seriesNumber")),
+    )
+
+
 def to_card_dto(model: ContentItem) -> ContentItemCardDto:
     primary_file = get_primary_file(model)
+    raw_metadata = _read_primary_file_raw_metadata(model)
+    contributors = _extract_contributors(raw_metadata)
+    series_name, series_position = _extract_series_metadata(raw_metadata)
+
     return ContentItemCardDto(
         id=model.id,
         content_type=model.content_type,
@@ -65,7 +162,9 @@ def to_card_dto(model: ContentItem) -> ContentItemCardDto:
         has_text=model.has_text,
         has_cover=model.has_cover,
         metadata_quality=model.metadata_quality,
-        contributors=[],
+        contributors=contributors,
+        series_name=series_name,
+        series_position=series_position,
         primary_file=(
             PrimaryFileDto(
                 id=primary_file.id,
@@ -134,6 +233,7 @@ def _build_text_search_clause(db: Session, q: str) -> ClauseElement:
 def list_content_items(
     db: Session,
     q: str | None = None,
+    author: str | None = None,
     content_type: str | None = None,
     language: str | None = None,
     media_format: str | None = None,
@@ -151,6 +251,8 @@ def list_content_items(
     normalized_query = (q or "").strip()
     if normalized_query:
         filters.append(_build_text_search_clause(db, normalized_query))
+
+    normalized_author = (author or "").strip().lower()
 
     normalized_content_type = (content_type or "").strip()
     if normalized_content_type:
@@ -175,6 +277,24 @@ def list_content_items(
     if normalized_metadata_quality:
         filters.append(ContentItem.metadata_quality == normalized_metadata_quality)
 
+    if normalized_author:
+        filtered_items_stmt = (
+            select(ContentItem)
+            .where(*filters)
+            .options(selectinload(ContentItem.content_files))
+            .order_by(ContentItem.title.asc())
+        )
+        filtered_items = [
+            item
+            for item in db.scalars(filtered_items_stmt)
+            if normalized_author in " ".join(
+                contributor.display_name.casefold()
+                for contributor in _extract_contributors(_read_primary_file_raw_metadata(item))
+            )
+        ]
+        total = len(filtered_items)
+        return filtered_items[offset : offset + limit], total
+
     count_stmt = select(func.count()).select_from(ContentItem).where(*filters)
     total: int = db.scalar(count_stmt) or 0
 
@@ -196,7 +316,7 @@ def get_content_item(db: Session, content_item_id: UUID) -> ContentItem | None:
         ContentItem.is_deleted.is_(False),
     ).options(
         selectinload(ContentItem.content_files),
-        selectinload(ContentItem.content_texts),
+        selectinload(ContentItem.content_texts).selectinload(ContentText.source_file),
         selectinload(ContentItem.text_chunks),
     )
     return db.scalar(stmt)
@@ -204,11 +324,14 @@ def get_content_item(db: Session, content_item_id: UUID) -> ContentItem | None:
 
 def get_text_status(model: ContentItem) -> TextStatusDto:
     embedding_status = derive_embedding_status(model.text_chunks, model.has_text)
+    prepared_segment_count = len(model.text_chunks)
     return TextStatusDto(
         content_item_id=model.id,
         has_text=model.has_text,
-        chunk_count=len(model.text_chunks),
+        prepared_segment_count=prepared_segment_count,
+        chunk_count=prepared_segment_count,
         embedding_status=embedding_status,
+        text_storage_strategy="metadata-only",
     )
 
 

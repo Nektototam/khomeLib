@@ -107,6 +107,7 @@ async function loadSemanticSectionData(currentParams: CatalogSearchParams) {
 async function loadCatalogListData(currentParams: CatalogSearchParams) {
   return listContentItems({
     q: currentParams.q,
+    author: currentParams.author || undefined,
     contentType: currentParams.contentType || undefined,
     language: currentParams.language || undefined,
     mediaFormat: currentParams.mediaFormat || undefined,

@@ -11,6 +11,7 @@ import type {
 
 export async function listContentItems(params: {
   q?: string;
+  author?: string;
   contentType?: ContentType;
   language?: string;
   mediaFormat?: string;
@@ -22,6 +23,9 @@ export async function listContentItems(params: {
   const searchParams = new URLSearchParams();
   if (params.q?.trim()) {
     searchParams.set('q', params.q.trim());
+  }
+  if (params.author?.trim()) {
+    searchParams.set('author', params.author.trim());
   }
   if (params.contentType) {
     searchParams.set('content_type', params.contentType);

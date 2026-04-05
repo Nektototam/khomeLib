@@ -16,6 +16,9 @@ export type ContentItemCardDto = {
   has_text: boolean;
   has_cover: boolean;
   metadata_quality: string;
+  contributors?: Array<{ person_id: string; display_name: string; role: string }>;
+  series_name?: string | null;
+  series_position?: number | null;
   primary_file: PrimaryFileDto | null;
   cover_url: string | null;
 };
@@ -49,8 +52,10 @@ export type ContentItemDetailDto = {
 export type TextStatusDto = {
   content_item_id: string;
   has_text: boolean;
+  prepared_segment_count: number;
   chunk_count: number;
   embedding_status: 'not-indexed' | 'pending' | 'ready' | 'error' | 'partial';
+  text_storage_strategy: 'metadata-only';
 };
 
 export type SemanticSearchResultDto = {

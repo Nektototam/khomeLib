@@ -21,6 +21,17 @@ class ReaderStateDto(BaseModel):
     view_preferences: dict[str, Any] = Field(default_factory=dict)
 
 
+class PersonalCopyDto(BaseModel):
+    content_item_id: UUID
+    source_file_id: UUID | None = None
+    storage_scope: str = "user-library"
+    status: str
+    char_count: int = 0
+    prepared_segment_count: int = 0
+    stored_at: datetime | None = None
+    last_accessed_at: datetime | None = None
+
+
 class SaveReaderStateRequest(BaseModel):
     current_locator: dict[str, Any] = Field(default_factory=dict)
     progress_percent: float = Field(ge=0, le=100)

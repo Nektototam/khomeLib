@@ -23,7 +23,7 @@
 - предоставляет современный веб-интерфейс для поиска, чтения и персональной работы с текстом;
 - поддерживает базовую аутентификацию, персонализацию и простую модель ролей, где админ — это один из пользователей;
 - поддерживает OPDS-доступ для внешних читалок;
-- добавляет AI-возможности: семантический поиск, вопросы к конкретной книге и объяснение сложных фрагментов.
+- добавляет AI-возможности: семантический поиск, вопросы к конкретной книге и объяснение сложных мест.
 
 ## Продуктовый фокус
 
@@ -113,7 +113,7 @@
 
 ## Статус
 
-Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` выполняет базовый synchronous runner, извлекает начальные metadata и сохраняет базовый текст в `content_texts`/`text_chunks`.
+Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` выполняет базовый synchronous runner, извлекает metadata и формирует metadata-only текстовый слой в `content_texts`/`text_chunks`, а reader materializes user-scoped personal copies вне основной БД и не делает основную БД хранилищем сырого текста книг.
 
 ## Локальный запуск: контейнеры + локальный код
 

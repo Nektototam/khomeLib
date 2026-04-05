@@ -15,6 +15,7 @@ const ALLOWED_PROXY_PATHS = [
   /^auth\/(?:register|login|logout|me)$/,
   /^me\/context$/,
   /^me\/content-items\/[^/]+\/reader-state$/,
+  /^me\/content-items\/[^/]+\/personal-copy$/,
 ];
 
 function isAllowedProxyPath(pathname: string): boolean {
@@ -51,7 +52,7 @@ function buildProxyResponse(response: Response, body: string): NextResponse {
 async function proxyRequest(
   request: NextRequest,
   context: AuthProxyRouteContext,
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
 ): Promise<NextResponse> {
   const { path } = await context.params;
   const normalizedPath = path.join('/');
@@ -104,4 +105,8 @@ export async function POST(request: NextRequest, context: AuthProxyRouteContext)
 
 export async function PUT(request: NextRequest, context: AuthProxyRouteContext) {
   return proxyRequest(request, context, 'PUT');
+}
+
+export async function DELETE(request: NextRequest, context: AuthProxyRouteContext) {
+  return proxyRequest(request, context, 'DELETE');
 }

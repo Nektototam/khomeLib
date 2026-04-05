@@ -35,6 +35,9 @@ describe('catalog list smoke flow', () => {
           has_text: true,
           has_cover: false,
           metadata_quality: 'normalized',
+          contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
+          series_name: 'Stoic Cycle',
+          series_position: 1,
           primary_file: {
             id: 'file-1',
             media_format: 'fb2',
@@ -44,17 +47,20 @@ describe('catalog list smoke flow', () => {
         },
         {
           id: 'item-2',
-          content_type: 'document',
-          title: 'Stoicism Notes',
+          content_type: 'book',
+          title: 'Stoic Fiction II',
           language: 'en',
-          publication_year: null,
-          summary: 'Практики стоицизма.',
+          publication_year: 1975,
+          summary: 'Продолжение стоического цикла.',
           has_text: true,
           has_cover: false,
           metadata_quality: 'verified',
+          contributors: [{ person_id: 'person-1', display_name: 'Marcus Example', role: 'author' }],
+          series_name: 'Stoic Cycle',
+          series_position: 2,
           primary_file: {
             id: 'file-2',
-            media_format: 'txt',
+            media_format: 'fb2',
             storage_root_id: 'root-1',
           },
           cover_url: null,
@@ -99,8 +105,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
+      prepared_segment_count: 42,
       chunk_count: 42,
       embedding_status: 'ready',
+      text_storage_strategy: 'metadata-only',
     });
 
     await act(async () => {
@@ -108,6 +116,7 @@ describe('catalog list smoke flow', () => {
         await CatalogPage({
           searchParams: Promise.resolve({
             q: 'Stoic',
+            author: 'Marcus Example',
             limit: '20',
             offset: '20',
             content_type: 'book',
@@ -123,6 +132,7 @@ describe('catalog list smoke flow', () => {
 
     expect(listContentItems).toHaveBeenCalledWith({
       q: 'Stoic',
+      author: 'Marcus Example',
       contentType: 'book',
       language: 'en',
       mediaFormat: 'fb2',
@@ -133,6 +143,7 @@ describe('catalog list smoke flow', () => {
     });
     expect(searchSemanticContent).toHaveBeenCalledWith({ query: 'Stoic', limit: 4 });
     expect(screen.getByRole('searchbox', { name: 'Поиск по локальной библиотеке' })).toHaveValue('Stoic');
+    expect(screen.getByDisplayValue('Marcus Example')).toBeInTheDocument();
     expect(screen.getByText('45 записей в выдаче')).toBeInTheDocument();
     expect(screen.getByDisplayValue('en')).toBeInTheDocument();
     expect(screen.getByDisplayValue('fb2')).toBeInTheDocument();
@@ -150,14 +161,17 @@ describe('catalog list smoke flow', () => {
     const catalogSection = (await screen.findByText('catalog explorer')).closest('section');
     expect(catalogSection).not.toBeNull();
     expect(within(catalogSection as HTMLElement).getByText('по запросу «Stoic»')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText('Stoic Cycle')).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction' })).toBeInTheDocument();
-    expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoicism Notes' })).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction II' })).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getAllByText('Marcus Example')[0]).toBeInTheDocument();
 
     const previewSection = (await screen.findByText('Быстрый просмотр')).closest('aside');
     expect(previewSection).not.toBeNull();
     expect(within(previewSection as HTMLElement).getByText('Быстрый просмотр')).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('Marcus Example')).toBeInTheDocument();
-    expect(within(previewSection as HTMLElement).getByText('Текст готов')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByText('Чтение доступно')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByText('42 опорных мест')).toBeInTheDocument();
 
     const pagination = screen.getByRole('navigation', { name: 'Пагинация каталога' });
     expect(
@@ -165,11 +179,11 @@ describe('catalog list smoke flow', () => {
     ).toBeInTheDocument();
     expect(within(pagination).getByRole('link', { name: 'Назад' })).toHaveAttribute(
       'href',
-      '/catalog?q=Stoic&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
+      '/catalog?q=Stoic&author=Marcus+Example&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
     );
     expect(within(pagination).getByRole('link', { name: 'Дальше' })).toHaveAttribute(
       'href',
-      '/catalog?q=Stoic&offset=40&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
+      '/catalog?q=Stoic&author=Marcus+Example&offset=40&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
     );
   });
 
@@ -186,6 +200,9 @@ describe('catalog list smoke flow', () => {
           has_text: false,
           has_cover: false,
           metadata_quality: 'raw',
+          contributors: [],
+          series_name: null,
+          series_position: null,
           primary_file: null,
           cover_url: null,
         },
@@ -212,8 +229,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: false,
+      prepared_segment_count: 0,
       chunk_count: 0,
       embedding_status: 'not-indexed',
+      text_storage_strategy: 'metadata-only',
     });
 
     await act(async () => {

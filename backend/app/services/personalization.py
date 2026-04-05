@@ -10,9 +10,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.content_item import ContentItem
 from app.models.user_account import UserAccount
+from app.models.user_content_artifact import UserContentArtifact
 from app.models.user_reader_state import UserReaderState
-from app.schemas.personalization import AdminCapabilitiesDto, PersonalContextResponse, ReaderStateDto
+from app.schemas.personalization import AdminCapabilitiesDto, PersonalContextResponse, PersonalCopyDto, ReaderStateDto
 from app.services import auth as auth_service
+from app.services import personal_content
 
 
 class ReaderStateTargetNotFoundError(Exception):
@@ -42,6 +44,25 @@ def to_reader_state_dto(model: UserReaderState) -> ReaderStateDto:
     )
 
 
+def to_reader_state_dto_from_artifact(model: UserContentArtifact) -> ReaderStateDto:
+    content_item = model.content_item
+    opened_at = model.last_accessed_at or model.created_at
+    return ReaderStateDto(
+        content_item_id=model.content_item_id,
+        content_item_title=content_item.title if content_item is not None else None,
+        progress_percent=0,
+        current_locator={},
+        first_opened_at=model.created_at,
+        last_opened_at=opened_at,
+        completed_at=None,
+        open_count=1,
+        view_preferences={
+            "storage_scope": "user-library",
+            "personal_copy_status": model.status,
+        },
+    )
+
+
 def get_personal_context(db: Session, user: UserAccount) -> PersonalContextResponse:
     states = list(
         db.scalars(
@@ -56,13 +77,42 @@ def get_personal_context(db: Session, user: UserAccount) -> PersonalContextRespo
         )
     )
 
-    continue_reading = [state for state in states if _to_float(state.progress_percent) < 100][:5]
-    recently_opened = states[:10]
+    artifacts = list(
+        db.scalars(
+            select(UserContentArtifact)
+            .join(UserContentArtifact.content_item)
+            .where(
+                UserContentArtifact.user_id == user.id,
+                ContentItem.is_deleted.is_(False),
+            )
+            .options(selectinload(UserContentArtifact.content_item))
+            .order_by(UserContentArtifact.last_accessed_at.desc())
+        )
+    )
+
+    entries_by_content_item: dict[UUID, ReaderStateDto] = {
+        state.content_item_id: to_reader_state_dto(state)
+        for state in states
+    }
+    for artifact in artifacts:
+        entries_by_content_item.setdefault(
+            artifact.content_item_id,
+            to_reader_state_dto_from_artifact(artifact),
+        )
+
+    entries = sorted(
+        entries_by_content_item.values(),
+        key=lambda item: item.last_opened_at or item.first_opened_at or datetime.min.replace(tzinfo=UTC),
+        reverse=True,
+    )
+
+    continue_reading = [state for state in entries if _to_float(state.progress_percent) < 100][:5]
+    recently_opened = entries[:10]
 
     return PersonalContextResponse(
         user=auth_service.to_user_summary(user),
-        continue_reading=[to_reader_state_dto(item) for item in continue_reading],
-        recently_opened=[to_reader_state_dto(item) for item in recently_opened],
+        continue_reading=continue_reading,
+        recently_opened=recently_opened,
         admin_capabilities=AdminCapabilitiesDto(can_access_admin=user.is_admin),
     )
 
@@ -127,3 +177,28 @@ def save_reader_state(
     db.commit()
     db.refresh(state)
     return get_reader_state(db, user.id, content_item_id) or state
+
+
+def get_personal_copy(
+    db: Session,
+    *,
+    user_id: UUID,
+    content_item_id: UUID,
+) -> PersonalCopyDto | None:
+    artifact = personal_content.get_personal_copy(db, user_id, content_item_id)
+    if artifact is None:
+        return None
+    return personal_content.to_personal_copy_dto(artifact)
+
+
+def delete_personal_copy(
+    db: Session,
+    *,
+    user_id: UUID,
+    content_item_id: UUID,
+) -> bool:
+    return personal_content.delete_personal_copy(
+        db,
+        user_id=user_id,
+        content_item_id=content_item_id,
+    )

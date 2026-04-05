@@ -29,6 +29,8 @@ class ContentItemCardDto(BaseModel):
     has_cover: bool = False
     metadata_quality: str = "raw"
     contributors: list[ContributorDto] = []
+    series_name: str | None = None
+    series_position: float | None = None
     primary_file: PrimaryFileDto | None = None
     cover_url: str | None = None
 
@@ -79,5 +81,7 @@ class ContentItemDetailDto(BaseModel):
 class TextStatusDto(BaseModel):
     content_item_id: UUID
     has_text: bool
+    prepared_segment_count: int
     chunk_count: int
     embedding_status: str
+    text_storage_strategy: Literal["metadata-only"] = "metadata-only"

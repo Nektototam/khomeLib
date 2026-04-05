@@ -1,5 +1,5 @@
 import { fetchAuthenticatedApi, fetchAuthenticatedApiByUrl } from '@/lib/api/client';
-import type { PersonalContext, ReaderState, SaveReaderStateInput } from '@/lib/types/personalization';
+import type { PersonalContext, PersonalCopy, ReaderState, SaveReaderStateInput } from '@/lib/types/personalization';
 
 function isBrowserRuntime(): boolean {
   return typeof window !== 'undefined';
@@ -44,5 +44,15 @@ export async function saveReaderState(
       progress_percent: payload.progress_percent,
       view_preferences: payload.view_preferences ?? {},
     }),
+  });
+}
+
+export async function getPersonalCopy(contentItemId: string): Promise<PersonalCopy> {
+  return fetchPersonalizationApi<PersonalCopy>(`/me/content-items/${contentItemId}/personal-copy`);
+}
+
+export async function deletePersonalCopy(contentItemId: string): Promise<void> {
+  return fetchPersonalizationApi<void>(`/me/content-items/${contentItemId}/personal-copy`, {
+    method: 'DELETE',
   });
 }

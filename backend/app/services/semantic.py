@@ -23,6 +23,7 @@ from app.schemas.search import (
     SemanticSearchResponse,
     SemanticSearchResultDto,
 )
+from app.services import runtime_text
 
 logger = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"\w+")
@@ -37,6 +38,7 @@ class RetrievalHit:
     source_file_id: UUID | None
     semantic_score: float
     lexical_bonus: float
+    chunk_text: str
 
 
 @dataclass(slots=True)
@@ -118,7 +120,7 @@ def should_use_native_pgvector(db: Session) -> bool:
     return settings.resolved_vector_backend == "pgvector"
 
 
-def build_embedding_text(text_chunk: TextChunk) -> str:
+def build_embedding_text(text_chunk: TextChunk, chunk_text_value: str) -> str:
     item = text_chunk.content_item
     parts = [
         item.title,
@@ -126,7 +128,7 @@ def build_embedding_text(text_chunk: TextChunk) -> str:
         item.annotation,
         item.description,
         text_chunk.section_label,
-        text_chunk.chunk_text,
+        chunk_text_value,
     ]
     return "\n\n".join(part.strip() for part in parts if part and part.strip())
 
@@ -199,7 +201,12 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
     return float(sum(a * b for a, b in zip(left, right, strict=False)))
 
 
-def calculate_lexical_bonus(query: str, content_item: ContentItem, text_chunk: TextChunk) -> float:
+def calculate_lexical_bonus(
+    query: str,
+    content_item: ContentItem,
+    text_chunk: TextChunk,
+    chunk_text_value: str,
+) -> float:
     query_tokens = set(tokenize_text(query))
     if not query_tokens:
         return 0.0
@@ -217,7 +224,7 @@ def calculate_lexical_bonus(query: str, content_item: ContentItem, text_chunk: T
                         content_item.annotation,
                         content_item.description,
                         text_chunk.section_label,
-                        text_chunk.chunk_text,
+                        chunk_text_value,
                     ],
                 )
             )
@@ -244,13 +251,45 @@ def build_embeddings_for_chunks(db: Session, chunk_ids: list[UUID]) -> int:
         db.scalars(
             select(TextChunk)
             .where(TextChunk.id.in_(chunk_ids))
-            .options(joinedload(TextChunk.chunk_embedding), joinedload(TextChunk.content_item))
+            .options(
+                joinedload(TextChunk.chunk_embedding),
+                joinedload(TextChunk.content_item),
+                joinedload(TextChunk.content_text).joinedload(ContentText.source_file),
+            )
         )
     )
-    embedding_artifacts = build_embeddings([build_embedding_text(chunk) for chunk in chunks])
+
+    runtime_artifact_cache: dict[UUID | None, runtime_text.RuntimeTextArtifact | None] = {}
+    chunks_with_text: list[tuple[TextChunk, str]] = []
+    for chunk in chunks:
+        source_file = chunk.content_text.source_file if chunk.content_text is not None else None
+        source_file_id = source_file.id if source_file is not None else None
+        if source_file_id not in runtime_artifact_cache:
+            runtime_artifact_cache[source_file_id] = runtime_text.materialize_runtime_text_artifact(
+                source_file
+            )
+        resolved_chunk_text = runtime_text.resolve_chunk_text(
+            chunk,
+            runtime_artifact_cache[source_file_id],
+        )
+        if not resolved_chunk_text.strip():
+            chunk.embedding_status = "error"
+            continue
+        chunks_with_text.append((chunk, resolved_chunk_text))
+
+    embedding_artifacts = build_embeddings(
+        [
+            build_embedding_text(chunk, resolved_chunk_text)
+            for chunk, resolved_chunk_text in chunks_with_text
+        ]
+    )
 
     built = 0
-    for chunk, embedding_artifact in zip(chunks, embedding_artifacts, strict=False):
+    for (chunk, _resolved_chunk_text), embedding_artifact in zip(
+        chunks_with_text,
+        embedding_artifacts,
+        strict=False,
+    ):
         existing = chunk.chunk_embedding
         if existing is None:
             db.add(
@@ -294,7 +333,7 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
     use_native_pgvector = should_use_native_pgvector(db)
 
     base_stmt = (
-        select(TextChunk, ChunkEmbedding, ContentItem, ContentText.source_file_id)
+        select(TextChunk, ChunkEmbedding, ContentItem)
         .join(ChunkEmbedding, ChunkEmbedding.chunk_id == TextChunk.id)
         .join(ContentItem, ContentItem.id == TextChunk.content_item_id)
         .join(ContentText, ContentText.id == TextChunk.content_text_id)
@@ -303,6 +342,7 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
             TextChunk.embedding_status == "ready",
             ChunkEmbedding.model_name == query_embedding.model_name,
         )
+        .options(joinedload(TextChunk.content_text).joinedload(ContentText.source_file))
     )
     base_stmt = apply_content_filters(base_stmt, payload.filters)
 
@@ -321,9 +361,25 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
         rows = db.execute(base_stmt).all()
 
     hits: list[RetrievalHit] = []
+    runtime_artifact_cache: dict[UUID | None, runtime_text.RuntimeTextArtifact | None] = {}
     if use_native_pgvector:
-        for text_chunk, _chunk_embedding, content_item, source_file_id, cosine_distance in rows:
-            lexical_bonus = calculate_lexical_bonus(payload.query, content_item, text_chunk)
+        for text_chunk, _chunk_embedding, content_item, cosine_distance in rows:
+            source_file = text_chunk.content_text.source_file if text_chunk.content_text is not None else None
+            source_file_id = source_file.id if source_file is not None else None
+            if source_file_id not in runtime_artifact_cache:
+                runtime_artifact_cache[source_file_id] = runtime_text.materialize_runtime_text_artifact(
+                    source_file
+                )
+            resolved_chunk_text = runtime_text.resolve_chunk_text(
+                text_chunk,
+                runtime_artifact_cache[source_file_id],
+            )
+            lexical_bonus = calculate_lexical_bonus(
+                payload.query,
+                content_item,
+                text_chunk,
+                resolved_chunk_text,
+            )
             semantic_similarity = max(0.0, 1 - float(cosine_distance))
             score = semantic_similarity + lexical_bonus
             if score <= 0:
@@ -335,11 +391,27 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
                     source_file_id=source_file_id,
                     semantic_score=score,
                     lexical_bonus=lexical_bonus,
+                    chunk_text=resolved_chunk_text,
                 )
             )
     else:
-        for text_chunk, chunk_embedding, content_item, source_file_id in rows:
-            lexical_bonus = calculate_lexical_bonus(payload.query, content_item, text_chunk)
+        for text_chunk, chunk_embedding, content_item in rows:
+            source_file = text_chunk.content_text.source_file if text_chunk.content_text is not None else None
+            source_file_id = source_file.id if source_file is not None else None
+            if source_file_id not in runtime_artifact_cache:
+                runtime_artifact_cache[source_file_id] = runtime_text.materialize_runtime_text_artifact(
+                    source_file
+                )
+            resolved_chunk_text = runtime_text.resolve_chunk_text(
+                text_chunk,
+                runtime_artifact_cache[source_file_id],
+            )
+            lexical_bonus = calculate_lexical_bonus(
+                payload.query,
+                content_item,
+                text_chunk,
+                resolved_chunk_text,
+            )
             score = (
                 cosine_similarity(query_embedding.vector, chunk_embedding.embedding)
                 + lexical_bonus
@@ -353,6 +425,7 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
                     source_file_id=source_file_id,
                     semantic_score=score,
                     lexical_bonus=lexical_bonus,
+                    chunk_text=resolved_chunk_text,
                 )
             )
 
@@ -381,9 +454,9 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
                 reason=(
                     "Matched semantic similarity with title-aware reranking"
                     if hit.lexical_bonus > 0
-                    else "Matched semantic similarity against persisted text chunk"
+                    else "Matched semantic similarity against runtime text artifact"
                 ),
-                snippet=truncate_snippet(hit.text_chunk.chunk_text),
+                snippet=truncate_snippet(hit.chunk_text),
                 locator=hit.text_chunk.locator_json or {},
             )
             for hit in unique_hits

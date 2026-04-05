@@ -391,7 +391,7 @@ Response item:
       "sourceFileId": "uuid",
       "chunkId": "uuid",
       "semanticScore": 0.8123,
-      "reason": "Matched semantic similarity against persisted text chunk",
+      "reason": "Matched semantic similarity against runtime text artifact",
       "snippet": "Мрачная интеллектуальная фантастика о зоне...",
       "locator": {
         "chunkIndex": 0
@@ -474,7 +474,7 @@ Response item:
 ```
 
 ### `GET /api/v1/content-items/{contentItemId}/read/locations/{locationId}`
-Опциональный endpoint открытия конкретного фрагмента по locator.
+Опциональный endpoint открытия конкретного места в тексте по locator.
 
 Полезен для AI citations.
 
@@ -587,7 +587,7 @@ Response:
 - краткое содержание;
 - основные темы;
 - сравнение с другой книгой;
-- поиск фрагментов по теме.
+- поиск мест по теме.
 
 ### `GET /api/v1/ai/chat/sessions`
 Список AI-сессий пользователя.
@@ -663,7 +663,7 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 Во время выполнения `stats` обновляются инкрементально: например, `rootsScanned`, `archivesScanned`, `filesDiscovered`, `contentItemsCreated`, `ingestEventsCreated`, `scanLimitReached`.
 
 ### `POST /api/v1/admin/embeddings/backfill`
-Ставит в очередь bounded batch для `pending`/`error` text chunks, чтобы добрать semantic layer для уже существующего каталога.
+Ставит в очередь bounded batch для `pending`/`error` text units (`text_chunks`), чтобы добрать semantic layer для уже существующего каталога.
 
 Пример request:
 

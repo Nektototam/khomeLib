@@ -8,6 +8,16 @@ from app.models.content_text import ContentText
 from app.models.storage_root import StorageRoot
 from app.models.text_chunk import TextChunk
 
+PASSWORD = "password123"
+
+
+def _register_reader_user(client) -> None:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "reader", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
 
 def test_list_content_items_from_db(client, db_session: Session) -> None:
     storage_root = StorageRoot(
@@ -189,6 +199,15 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [
+                        {"displayName": "Аркадий Стругацкий", "role": "author"},
+                        {"displayName": "Борис Стругацкий", "role": "author"},
+                    ],
+                    "seriesName": "Мир Полудня",
+                    "seriesPosition": 1,
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_type.id,
@@ -200,6 +219,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_format.id,
@@ -211,6 +234,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "pdf",
+                    "authors": [{"displayName": "Другой Автор", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_has_text.id,
@@ -222,6 +249,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="partial",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_quality.id,
@@ -233,6 +264,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_language.id,
@@ -244,6 +279,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
         ]
     )
@@ -254,6 +293,7 @@ def test_list_content_items_supports_server_side_filters(
         params={
             "q": "Roadside",
             "content_type": "book",
+            "author": "Стругацкий",
             "language": "RU",
             "media_format": "FB2",
             "has_text": "true",
@@ -264,6 +304,12 @@ def test_list_content_items_supports_server_side_filters(
     payload = response.json()
     assert payload["total"] == 1
     assert [item["title"] for item in payload["items"]] == ["Roadside Picnic"]
+    assert [contributor["display_name"] for contributor in payload["items"][0]["contributors"]] == [
+        "Аркадий Стругацкий",
+        "Борис Стругацкий",
+    ]
+    assert payload["items"][0]["series_name"] == "Мир Полудня"
+    assert payload["items"][0]["series_position"] == 1.0
 
 
 def test_get_content_item_detail_and_text_status(client, db_session: Session) -> None:
@@ -313,8 +359,10 @@ def test_get_content_item_detail_and_text_status(client, db_session: Session) ->
     assert text_status_response.status_code == 200
     text_status = text_status_response.json()
     assert text_status["has_text"] is False
+    assert text_status["prepared_segment_count"] == 0
     assert text_status["chunk_count"] == 0
     assert text_status["embedding_status"] == "not-indexed"
+    assert text_status["text_storage_strategy"] == "metadata-only"
 
     files_response = client.get(f"/api/v1/content-items/{item.id}/files")
     assert files_response.status_code == 200
@@ -324,6 +372,7 @@ def test_get_content_item_detail_and_text_status(client, db_session: Session) ->
 
 
 def test_content_item_read_descriptor(client, db_session: Session) -> None:
+    _register_reader_user(client)
     storage_root = StorageRoot(
         name="Books Root",
         source_type="nas",
@@ -360,7 +409,7 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
         extraction_method="fb2-body",
         language="en",
         full_text="The road to the zone was quiet.",
-        char_count=30,
+        char_count=31,
         token_estimate=7,
     )
     db_session.add(content_text)
@@ -374,7 +423,7 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
             locator_json={"chunkIndex": 0},
             chunk_text="The road to the zone was quiet.",
             char_start=0,
-            char_end=30,
+            char_end=31,
             token_count=7,
             embedding_status="pending",
         )
@@ -397,13 +446,14 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
     assert payload["total_chunks"] == 1
     assert payload["chunk_offset"] == 0
     assert payload["chunk_limit"] == 20
+    assert payload["personal_copy"]["storage_scope"] == "user-library"
     assert payload["chunks"] == [
         {
             "chunk_index": 0,
             "section_label": "Chapter 1",
             "chunk_text": "The road to the zone was quiet.",
             "char_start": 0,
-            "char_end": 30,
+                "char_end": 31,
         }
     ]
     assert payload["locator_seeds"][0]["label"] == "Chapter 1"

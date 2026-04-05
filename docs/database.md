@@ -14,7 +14,7 @@
 2. **Книги и документы индексируются в общем каталоге.** Для поиска, AI и browse это единое пространство контента.
 3. **Специализация хранится отдельно.** Общее — в `content_items`, специфичное — в `book_details` и `document_details`.
 4. **Физические файлы отслеживаются отдельно.** Это упрощает дедупликацию, переиндексацию и поддержку нескольких `storage roots`.
-5. **AI работает по чанкам текста.** Полный текст хранится в нормализованном виде для retrieval и цитирования.
+5. **AI работает по metadata-only текстовым единицам.** Канонический raw text книги не хранится в основной БД; для retrieval и цитирования используются locator-метаданные, embeddings и пользовательские личные копии runtime-уровня.
 
 ## Рекомендуемый подход для MVP
 
@@ -261,7 +261,7 @@ PK:
 
 ### `content_texts`
 
-Хранит нормализованное текстовое представление файла или логической единицы.
+Хранит metadata-only запись о текстовом представлении файла или логической единицы.
 
 Поля:
 - `id` UUID PK
@@ -277,11 +277,11 @@ PK:
 - `updated_at` timestamptz not null
 
 Замечание:
-- Для очень крупных документов `full_text` можно позднее вынести в объектное хранилище, но для MVP допустимо держать текст в БД.
+- В текущей стратегии raw text в БД не хранится: `full_text` зарезервирован для совместимости/миграции, но новые ingestion paths оставляют его `NULL`.
 
 ### `text_chunks`
 
-Чанки для полнотекстового поиска и RAG.
+Metadata-only текстовые единицы для поиска, embeddings и reader-навигации.
 
 Поля:
 - `id` UUID PK
@@ -301,6 +301,9 @@ PK:
 - unique(`content_text_id`, `chunk_index`)
 - check `embedding_status` in (`pending`, `ready`, `error`, `skipped`)
 
+Замечание:
+- В текущем runtime `chunk_text` не является каноническим persisted source книги и после scrub/migration может оставаться пустым техническим полем совместимости; reader и snippets восстанавливают фактический текст из личной копии пользователя или из исходного файла runtime-способом.
+
 ### `chunk_embeddings`
 
 В текущем MVP хранит persisted embedding payload, связанный с `text_chunks`.
@@ -315,6 +318,32 @@ PK:
 Замечание:
 - локальный MVP использует deterministic embedding representation, совместимую с SQLite-тестами и простым PostgreSQL storage;
 - позже таблица может быть адаптирована под `pgvector` или внешний vector store без смены связи `chunk_id -> vector artifact`.
+
+### `user_content_artifacts`
+
+Метаданные личных reader-копий, материализованных для конкретного пользователя.
+
+Поля:
+- `id` UUID PK
+- `user_id` UUID not null FK -> `user_accounts.id`
+- `content_item_id` UUID not null FK -> `content_items.id`
+- `source_file_id` UUID null FK -> `content_files.id`
+- `storage_path` text not null
+- `source_signature` text null
+- `media_format` text null
+- `mime_type` text null
+- `language` text null
+- `extraction_method` text null
+- `char_count` integer not null default 0
+- `prepared_segment_count` integer not null default 0
+- `status` text not null default `ready`
+- `created_at` timestamptz not null
+- `updated_at` timestamptz not null
+- `last_accessed_at` timestamptz not null
+
+Назначение:
+- таблица хранит только metadata и путь к файловой личной копии;
+- сама копия текста лежит на файловой системе в user-scoped area, а не в PostgreSQL.
 
 ## Reader и пользовательские данные
 
@@ -546,12 +575,12 @@ PK:
 ### На `text_chunks`
 - index on `content_item_id`
 - unique index on (`content_text_id`, `chunk_index`)
-- full text index on `chunk_text`
+- index on `embedding_status`
+- при необходимости future FTS должен строиться на отдельном derived artifact, а не считать `chunk_text` canonical persisted source
 
 ### На пользовательских таблицах
-- unique index on `reading_progress(user_id, content_item_id)`
-- index on `collection_items(content_item_id)`
-- index on `ai_message_sources(content_item_id)`
+- unique index on `user_reader_states(user_id, content_item_id)`
+- unique index on `user_content_artifacts(user_id, content_item_id)`
 
 ## Дедупликация
 

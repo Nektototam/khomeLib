@@ -62,7 +62,7 @@ export function SemanticSearchResults({
               <div className="meta-list">
                 <span>{item.reason}</span>
                 {typeof item.locator.chunkIndex === 'number' ? (
-                  <span>{`фрагмент #${item.locator.chunkIndex}`}</span>
+                  <span>{`место #${item.locator.chunkIndex + 1}`}</span>
                 ) : null}
               </div>
             </article>

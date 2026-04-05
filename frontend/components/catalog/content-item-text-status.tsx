@@ -9,27 +9,27 @@ const statusMap: Record<
   { label: string; tone: 'ok' | 'warn'; description: string }
 > = {
   'not-indexed': {
-    label: 'Текст ещё не извлечён',
+    label: 'Текст ещё не подготовлен',
     tone: 'warn',
-    description: 'Reader и AI пока будут работать ограниченно, пока ingestion не подготовит текстовый слой.',
+    description: 'Reader и AI пока работают ограниченно: сканирование ещё не сформировало навигационные текстовые метаданные.',
   },
   pending: {
-    label: 'Текст готовится',
+    label: 'Подготовка продолжается',
     tone: 'warn',
-    description: 'Фоновая обработка уже началась, и material скоро будет лучше подготовлен для чтения и semantic-поиска.',
+    description: 'Фоновая обработка уже идёт: текст в БД не хранится, а навигационные метаданные и embeddings ещё догоняют.',
   },
   ready: {
-    label: 'Текст готов',
+    label: 'Метаданные текста готовы',
     tone: 'ok',
-    description: 'Материал готов для reader-сценариев и AI-поиска по извлечённому тексту.',
+    description: 'Материал можно безопасно открывать: reader создаст личную копию, а AI использует metadata-only pipeline.',
   },
   partial: {
-    label: 'Текст готов частично',
+    label: 'Подготовлено частично',
     tone: 'warn',
-    description: 'Часть текстового слоя уже доступна, но некоторые сегменты ещё могут быть не обработаны.',
+    description: 'Часть навигационных метаданных уже доступна, но отдельные сегменты ещё могут быть не обработаны.',
   },
   error: {
-    label: 'Есть проблема с текстовым слоем',
+    label: 'Есть проблема с подготовкой текста',
     tone: 'warn',
     description: 'Нужна повторная обработка или операторская проверка ingest-пайплайна.',
   },
@@ -40,8 +40,8 @@ export function ContentItemTextStatus({ textStatus }: ContentItemTextStatusProps
 
   return (
     <section className="panel panel-content stack detail-status-card">
-      <span className="kicker">text layer</span>
-      <h2 className="card-title detail-status-title">Готовность для reader и AI</h2>
+      <span className="kicker">metadata-only text pipeline</span>
+      <h2 className="card-title detail-status-title">Подготовка текста для reader и AI</h2>
       <span className={`status-pill${status.tone === 'warn' ? ' warn' : ''}`}>{status.label}</span>
       <p className="muted detail-status-summary">{status.description}</p>
 
@@ -51,12 +51,12 @@ export function ContentItemTextStatus({ textStatus }: ContentItemTextStatusProps
           <strong>{textStatus.has_text ? 'доступен' : 'пока нет'}</strong>
         </article>
         <article className="detail-status-stat">
-          <span className="detail-fact-label">Чанки</span>
-          <strong>{textStatus.chunk_count}</strong>
+          <span className="detail-fact-label">Подготовлено</span>
+          <strong>{textStatus.prepared_segment_count}</strong>
         </article>
         <article className="detail-status-stat">
-          <span className="detail-fact-label">Статус</span>
-          <strong>{textStatus.embedding_status}</strong>
+          <span className="detail-fact-label">Стратегия</span>
+          <strong>{textStatus.text_storage_strategy}</strong>
         </article>
       </div>
     </section>
