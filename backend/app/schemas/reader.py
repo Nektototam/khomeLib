@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -16,8 +17,9 @@ ReaderStatus = Literal["ready", "fallback", "pending", "unavailable"]
 
 
 class ReaderContentDto(BaseModel):
-    mime_type: Literal["text/plain"] = "text/plain"
+    mime_type: Literal["text/plain", "text/html"] = "text/plain"
     text: str
+    html: str | None = None
     char_count: int
     language: str | None = None
     extraction_method: str | None = None
@@ -42,7 +44,17 @@ class ReaderLocatorSeedDto(BaseModel):
 class ReaderChapterDto(BaseModel):
     id: str
     title: str
+    depth: int = 1
     locator_seed_index: int | None = None
+
+
+class ReaderPersonalCopyDto(BaseModel):
+    storage_scope: Literal["user-library"] = "user-library"
+    char_count: int
+    prepared_segment_count: int
+    stored_at: datetime | None = None
+    last_accessed_at: datetime | None = None
+    deletion_supported: bool = True
 
 
 class ReaderDescriptorDto(BaseModel):
@@ -61,4 +73,5 @@ class ReaderDescriptorDto(BaseModel):
     chunk_limit: int = 20
     locator_seeds: list[ReaderLocatorSeedDto] = Field(default_factory=list)
     chapters: list[ReaderChapterDto] = Field(default_factory=list)
+    personal_copy: ReaderPersonalCopyDto | None = None
     status_message: str | None = None

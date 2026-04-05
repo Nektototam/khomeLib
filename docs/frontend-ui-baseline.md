@@ -29,6 +29,8 @@
 
 Проект не делает big-bang rewrite. Текущий custom CSS/UI слой сохраняется как совместимый переходный слой, но новые сложные компоненты следует строить поверх baseline-библиотек.
 
+Целевая UX-модель рабочего каталога для большого фонда отдельно зафиксирована в `docs/catalog-search-workspace.md`.
+
 На текущем этапе foundation уже добавлен в репозиторий:
 
 - runtime фронтенда обновлён до `Next.js 16`;
@@ -61,10 +63,13 @@
 
 ### Этап 2 — shell and navigation
 - обновить app shell, header и основные navigation patterns;
+- явно развести маршруты `/catalog` (metadata-only discovery) и `/me/search` (personal full-text);
 - унифицировать section headers, actions, badges, empty/error/loading states.
 
 ### Этап 3 — catalog
 - перевести каталог, карточки материалов и detail pages на новый visual baseline;
+- перевести results state от постоянного `3-column explorer` к search workspace with optional preview;
+- закрепить scope messaging: общий каталог ищет только по metadata и не делает скрытый semantic/full-text fallback;
 - отделить editorial/public UX от operator UX.
 
 ### Этап 4 — reader

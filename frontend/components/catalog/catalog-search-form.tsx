@@ -11,8 +11,8 @@ export function CatalogSearchForm({ defaultQuery, pageSize }: CatalogSearchFormP
     <section className="panel panel-content stack">
       <span className="kicker">catalog search</span>
       <p className="card-summary semantic-summary">
-        Обычный каталог ищет по метаданным, а ниже дополнительно показывается смысловой preview
-        по извлечённому тексту.
+        Глобальный каталог ищет только по метаданным: название, авторы, серии, аннотации,
+        жанры, ключевые слова и идентификаторы.
       </p>
       <form action="/" method="get" className="search-form">
         <Input
@@ -20,8 +20,8 @@ export function CatalogSearchForm({ defaultQuery, pageSize }: CatalogSearchFormP
           name="q"
           defaultValue={defaultQuery}
           className="flex-1 basis-[320px]"
-          placeholder="Например: Stoic, Picnic, заметки"
-          aria-label="Простой текстовый поиск по каталогу"
+          placeholder="Например: Стругацкие, Stoic, ISBN, переводчик"
+          aria-label="Поиск по метаданным каталога"
         />
         <input type="hidden" name="limit" value={pageSize} />
         <Button type="submit">Найти</Button>

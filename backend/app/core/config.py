@@ -118,6 +118,10 @@ class Settings(BaseSettings):
     # Admin HTTP Basic Auth. Set KHOMELIB_ADMIN_PASSWORD to enable; empty string disables auth.
     admin_username: str = Field(default="admin", alias="KHOMELIB_ADMIN_USERNAME")
     admin_password: str = Field(default="", alias="KHOMELIB_ADMIN_PASSWORD")
+    runtime_data_dir: Path = Field(
+        default=Path("data/runtime"),
+        alias="KHOMELIB_RUNTIME_DATA_DIR",
+    )
     log_dir: Path = Field(default=Path("logs"), alias="KHOMELIB_LOG_DIR")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO",
@@ -162,6 +166,12 @@ class Settings(BaseSettings):
         if self.log_dir.is_absolute():
             return self.log_dir
         return Path(__file__).resolve().parents[2] / self.log_dir
+
+    @property
+    def resolved_runtime_data_dir(self) -> Path:
+        if self.runtime_data_dir.is_absolute():
+            return self.runtime_data_dir
+        return Path(__file__).resolve().parents[3] / self.runtime_data_dir
 
 
 @lru_cache(maxsize=1)

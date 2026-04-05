@@ -1,5 +1,12 @@
 import { fetchApiWithSession } from '@/lib/server/session';
-import type { PersonalContext, ReaderState, SaveReaderStateInput } from '@/lib/types/personalization';
+import type {
+  PersonalContext,
+  PersonalCopy,
+  PersonalFullTextSearchRequest,
+  PersonalFullTextSearchResponse,
+  ReaderState,
+  SaveReaderStateInput,
+} from '@/lib/types/personalization';
 
 export async function getPersonalContext(): Promise<PersonalContext> {
   return fetchApiWithSession<PersonalContext>('/me/context');
@@ -22,6 +29,26 @@ export async function saveReaderState(
       current_locator: payload.current_locator,
       progress_percent: payload.progress_percent,
       view_preferences: payload.view_preferences ?? {},
+    }),
+  });
+}
+
+export async function getPersonalCopy(contentItemId: string): Promise<PersonalCopy> {
+  return fetchApiWithSession<PersonalCopy>(`/me/content-items/${contentItemId}/personal-copy`);
+}
+
+export async function searchPersonalFullText(
+  payload: PersonalFullTextSearchRequest,
+): Promise<PersonalFullTextSearchResponse> {
+  return fetchApiWithSession<PersonalFullTextSearchResponse>('/me/search/full-text', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      query: payload.query,
+      limit: payload.limit ?? 10,
+      offset: payload.offset ?? 0,
     }),
   });
 }

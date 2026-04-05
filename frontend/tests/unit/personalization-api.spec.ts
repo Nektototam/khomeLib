@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getPersonalContext, saveReaderState } from '@/lib/api/personalization';
+import { getPersonalContext, saveReaderState, searchPersonalFullText } from '@/lib/api/personalization';
 
 describe('personalization api client', () => {
   afterEach(() => {
@@ -82,5 +82,33 @@ describe('personalization api client', () => {
       name: 'AuthRequiredError',
       status: 401,
     });
+  });
+
+  it('uses the same-origin auth proxy for personal full-text search in browser runtime', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({
+        query: 'quiet road',
+        total: 0,
+        limit: 10,
+        offset: 0,
+        search_scope: 'personal-full-text',
+        items: [],
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+
+    await searchPersonalFullText({ query: 'quiet road' });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/internal/auth-proxy/me/search/full-text',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          'Content-Type': 'application/json',
+        }),
+      }),
+    );
   });
 });

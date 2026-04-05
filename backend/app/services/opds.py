@@ -105,7 +105,7 @@ def render_root_feed(request: Request) -> str:
         title="Search",
         updated_at=datetime.now(UTC),
         href=str(request.url_for("opds_search")),
-        summary="Поиск по названию и аннотациям через OPDS.",
+        summary="Поиск по метаданным каталога через OPDS.",
     )
     add_navigation_entry(
         feed,

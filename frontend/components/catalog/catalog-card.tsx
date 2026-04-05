@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import { getCatalogCardReadiness } from '@/lib/formatters/catalog-readiness';
 import type { ContentItemCardDto } from '@/lib/types/content-items';
 
 type CatalogCardProps = {
@@ -12,16 +13,14 @@ const contentTypeLabelMap = {
   document: 'Документ',
 } satisfies Record<ContentItemCardDto['content_type'], string>;
 
-function getReadinessLabel(item: ContentItemCardDto): string {
-  return item.has_text ? 'Готово к чтению и AI' : 'Текст ещё готовится';
-}
-
 export function CatalogCard({ item }: CatalogCardProps) {
+  const readiness = getCatalogCardReadiness(item);
+
   return (
     <article className="panel panel-content stack catalog-card">
       <div className="catalog-card-topline">
         <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-        <span className={`status-pill${item.has_text ? '' : ' warn'}`}>{getReadinessLabel(item)}</span>
+        <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>{readiness.label}</span>
       </div>
 
       <div className="catalog-card-cover" aria-hidden="true">
@@ -42,6 +41,7 @@ export function CatalogCard({ item }: CatalogCardProps) {
         </div>
       </div>
       <p className="card-summary">{item.summary ?? 'Краткое описание ещё не подготовлено.'}</p>
+      <p className="muted catalog-card-status-summary">{readiness.description}</p>
       <div className="catalog-card-actions">
         <Button asChild variant="secondary">
           <Link href={`/items/${item.id}`}>Открыть карточку</Link>

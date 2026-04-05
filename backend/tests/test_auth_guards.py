@@ -21,6 +21,14 @@ def test_auth_me_requires_session(client) -> None:
     assert response.status_code == 401
 
 
+def test_personal_full_text_search_requires_session(client) -> None:
+    response = client.post(
+        "/api/v1/me/search/full-text",
+        json={"query": "quiet road", "limit": 10, "offset": 0},
+    )
+    assert response.status_code == 401
+
+
 def test_admin_requires_auth_after_first_user_exists(db_session: Session) -> None:
     auth_service.register_user(db_session, "owner", PASSWORD)
 

@@ -21,6 +21,44 @@ class ReaderStateDto(BaseModel):
     view_preferences: dict[str, Any] = Field(default_factory=dict)
 
 
+class PersonalCopyDto(BaseModel):
+    content_item_id: UUID
+    source_file_id: UUID | None = None
+    storage_scope: str = "user-library"
+    availability_status: str
+    can_search_full_text: bool = False
+    char_count: int = 0
+    prepared_segment_count: int = 0
+    stored_at: datetime | None = None
+    last_accessed_at: datetime | None = None
+
+
+class PersonalFullTextSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=400)
+    limit: int = Field(default=10, ge=1, le=50)
+    offset: int = Field(default=0, ge=0)
+
+
+class PersonalFullTextSearchHitDto(BaseModel):
+    content_item_id: UUID
+    content_item_title: str
+    snippet: str
+    match_count: int
+    locator: dict[str, Any] = Field(default_factory=dict)
+    storage_scope: str = "user-library"
+    source: str = "personal-full-text"
+    availability_status: str
+
+
+class PersonalFullTextSearchResponse(BaseModel):
+    query: str
+    total: int
+    limit: int
+    offset: int
+    search_scope: str = "personal-full-text"
+    items: list[PersonalFullTextSearchHitDto] = Field(default_factory=list)
+
+
 class SaveReaderStateRequest(BaseModel):
     current_locator: dict[str, Any] = Field(default_factory=dict)
     progress_percent: float = Field(ge=0, le=100)

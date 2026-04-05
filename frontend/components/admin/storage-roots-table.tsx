@@ -103,7 +103,15 @@ export function StorageRootsTable({
               <input type="hidden" name="mode" value="incremental" />
               <input type="hidden" name="return_path" value="/admin/storage-roots" />
               <Button type="submit" variant="secondary">
-                Запустить scan
+                Incremental scan
+              </Button>
+            </form>
+            <form action={startScanAction}>
+              <input type="hidden" name="storage_root_id" value={item.id} />
+              <input type="hidden" name="mode" value="full" />
+              <input type="hidden" name="return_path" value="/admin/storage-roots" />
+              <Button type="submit" variant="secondary">
+                Full scan
               </Button>
             </form>
             <form action={toggleEnabledAction}>

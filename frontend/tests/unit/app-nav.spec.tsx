@@ -55,6 +55,7 @@ describe('app nav', () => {
     );
 
     expect(screen.getByRole('link', { name: 'reader' })).toHaveAttribute('href', '/me');
+    expect(screen.getByRole('link', { name: 'Личный поиск' })).toHaveAttribute('href', '/me/search');
     expect(screen.queryByRole('link', { name: 'Личный кабинет' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Открыть меню аккаунта' }));

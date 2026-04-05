@@ -53,7 +53,12 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
               <form action={startAllEnabledScanAction}>
                 <input type="hidden" name="mode" value="incremental" />
                 <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                <Button type="submit">Scan все enabled</Button>
+                <Button type="submit">Incremental scan всех enabled</Button>
+              </form>
+              <form action={startAllEnabledScanAction}>
+                <input type="hidden" name="mode" value="full" />
+                <input type="hidden" name="return_path" value="/admin/storage-roots" />
+                <Button type="submit" variant="secondary">Full scan всех enabled</Button>
               </form>
               <Button asChild>
                 <Link href="/admin/storage-roots/new">Добавить источник</Link>

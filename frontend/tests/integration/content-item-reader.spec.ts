@@ -2,8 +2,12 @@ import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getContentItemReader } = vi.hoisted(() => ({
-  getContentItemReader: vi.fn(),
+const { getContentItemReaderForSession } = vi.hoisted(() => ({
+  getContentItemReaderForSession: vi.fn(),
+}));
+
+const { requireAuthenticatedUser } = vi.hoisted(() => ({
+  requireAuthenticatedUser: vi.fn(),
 }));
 
 const { getCurrentUser, getReaderState, saveReaderState } = vi.hoisted(() => ({
@@ -12,8 +16,12 @@ const { getCurrentUser, getReaderState, saveReaderState } = vi.hoisted(() => ({
   saveReaderState: vi.fn(),
 }));
 
-vi.mock('@/lib/api/reader', () => ({
-  getContentItemReader,
+vi.mock('@/lib/server/reader', () => ({
+  getContentItemReaderForSession,
+}));
+
+vi.mock('@/lib/server/session', () => ({
+  requireAuthenticatedUser,
 }));
 
 vi.mock('@/lib/api/auth', () => ({
@@ -41,6 +49,13 @@ describe('content item reader smoke flow', () => {
   });
 
   beforeEach(() => {
+    requireAuthenticatedUser.mockResolvedValue({
+      id: 'user-1',
+      username: 'reader',
+      is_admin: false,
+      is_active: true,
+      last_login_at: null,
+    });
     getCurrentUser.mockResolvedValue(null);
     getReaderState.mockResolvedValue({
       content_item_id: 'item-1',
@@ -66,8 +81,8 @@ describe('content item reader smoke flow', () => {
     });
   });
 
-  it('renders first chunk page for a text-capable item and forwards query params', async () => {
-    getContentItemReader.mockResolvedValue({
+  it('renders rich fb2 content for a text-capable item and forwards query params', async () => {
+    getContentItemReaderForSession.mockResolvedValue({
       content_item_id: 'item-1',
       title: 'Roadside Picnic',
       reader_type: 'fb2-html',
@@ -76,36 +91,35 @@ describe('content item reader smoke flow', () => {
       source_format: 'fb2',
       has_text: true,
       content_text_id: 'text-1',
-      content: null,
-      chunks: [
-        {
-          chunk_index: 0,
-          section_label: 'Chapter 1',
-          chunk_text: 'The road to the zone was quiet.',
-          char_start: 0,
-          char_end: 30,
-        },
-        {
-          chunk_index: 1,
-          section_label: null,
-          chunk_text: 'Red knew better than to trust the silence.',
-          char_start: 32,
-          char_end: 77,
-        },
-      ],
-      total_chunks: 40,
+      content: {
+        mime_type: 'text/html',
+        text: 'The road to the zone was quiet. Red knew better than to trust the silence.',
+        html: '<section id="fb2-section-1" class="fb2-section fb2-depth-1"><h2 class="fb2-title">Chapter 1</h2><p>The road to the zone was <em>quiet</em>.</p><p>Red knew better than to trust the silence.</p></section>',
+        char_count: 75,
+        language: 'en',
+        extraction_method: 'fb2-body',
+      },
+      chunks: [],
+      total_chunks: 0,
       chunk_offset: 0,
       chunk_limit: 20,
-      locator_seeds: [
+      locator_seeds: [],
+      chapters: [
         {
-          chunk_index: 0,
-          label: 'Chapter 1',
-          char_start: 0,
-          char_end: 30,
-          locator: { chunkIndex: 0 },
+          id: 'fb2-section-1',
+          title: 'Chapter 1',
+          depth: 1,
+          locator_seed_index: null,
         },
       ],
-      chapters: [],
+      personal_copy: {
+        storage_scope: 'user-library',
+        char_count: 75,
+        prepared_segment_count: 40,
+        stored_at: '2026-04-05T09:00:00Z',
+        last_accessed_at: '2026-04-05T09:05:00Z',
+        deletion_supported: true,
+      },
       status_message: null,
     });
 
@@ -116,23 +130,25 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
-    expect(getContentItemReader).toHaveBeenCalledWith('item-1', {
+    expect(getContentItemReaderForSession).toHaveBeenCalledWith('item-1', {
       chunkOffset: 0,
       chunkLimit: 20,
     });
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
     expect(screen.getByText('Reader готов')).toBeInTheDocument();
-    expect(screen.getByText('The road to the zone was quiet.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        (_, node) => node?.tagName === 'P' && (node.textContent?.includes('The road to the zone was quiet.') ?? false),
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('Red knew better than to trust the silence.')).toBeInTheDocument();
-    expect(screen.getAllByText('Chapter 1')).toHaveLength(2);
-    expect(screen.getByRole('link', { name: 'Следующая страница →' })).toHaveAttribute(
-      'href',
-      '/items/item-1/read?chunk_offset=20&chunk_limit=20',
-    );
+    expect(screen.getAllByRole('link', { name: /Chapter 1/i })).toHaveLength(2);
+    expect(screen.queryByRole('link', { name: 'Следующая страница →' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Chapter 1/i })[0]).toHaveAttribute('href', '#fb2-section-1');
   });
 
   it('renders fallback full-text content when chunks are absent', async () => {
-    getContentItemReader.mockResolvedValue({
+    getContentItemReaderForSession.mockResolvedValue({
       content_item_id: 'item-1',
       title: 'Stoicism Notes',
       reader_type: 'plain-text',
@@ -154,7 +170,15 @@ describe('content item reader smoke flow', () => {
       chunk_limit: 20,
       locator_seeds: [],
       chapters: [],
-      status_message: 'Используется базовое текстовое представление из persisted text layer.',
+      personal_copy: {
+        storage_scope: 'user-library',
+        char_count: 29,
+        prepared_segment_count: 0,
+        stored_at: '2026-04-05T09:00:00Z',
+        last_accessed_at: '2026-04-05T09:05:00Z',
+        deletion_supported: true,
+      },
+      status_message: 'Используется личная текстовая копия материала из вашей области чтения.',
     });
 
     await renderReaderPage(
@@ -168,7 +192,7 @@ describe('content item reader smoke flow', () => {
   });
 
   it('renders empty chunk page state for past-the-end offsets', async () => {
-    getContentItemReader.mockResolvedValue({
+    getContentItemReaderForSession.mockResolvedValue({
       content_item_id: 'item-1',
       title: 'Roadside Picnic',
       reader_type: 'fb2-html',
@@ -184,6 +208,14 @@ describe('content item reader smoke flow', () => {
       chunk_limit: 20,
       locator_seeds: [],
       chapters: [],
+      personal_copy: {
+        storage_scope: 'user-library',
+        char_count: 75,
+        prepared_segment_count: 40,
+        stored_at: '2026-04-05T09:00:00Z',
+        last_accessed_at: '2026-04-05T09:05:00Z',
+        deletion_supported: true,
+      },
       status_message: null,
     });
 
@@ -194,7 +226,7 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
-    expect(screen.getByText('На этой странице больше нет подготовленных фрагментов.')).toBeInTheDocument();
+    expect(screen.getByText('На этой странице больше нет подготовленного текста.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '← Предыдущая страница' })).toHaveAttribute(
       'href',
       '/items/item-1/read?chunk_offset=79&chunk_limit=20',

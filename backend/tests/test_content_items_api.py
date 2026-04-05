@@ -1,12 +1,26 @@
 from pathlib import Path
+from types import SimpleNamespace
 
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
 
+from app.api.routes import content_items as content_items_route
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.storage_root import StorageRoot
 from app.models.text_chunk import TextChunk
+from app.services import content_items as content_items_service
+
+PASSWORD = "password123"
+
+
+def _register_reader_user(client) -> None:
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "reader", "password": PASSWORD},
+    )
+    assert response.status_code == 201
 
 
 def test_list_content_items_from_db(client, db_session: Session) -> None:
@@ -34,10 +48,23 @@ def test_list_content_items_from_db(client, db_session: Session) -> None:
 
     response = client.get("/api/v1/content-items")
     assert response.status_code == 200
+    assert response.headers["server-timing"].startswith("catalog.total;dur=")
+    assert "catalog.fetch;dur=" in response.headers["server-timing"]
+    assert "catalog.filter;dur=" in response.headers["server-timing"]
+    assert "catalog.facets;dur=" in response.headers["server-timing"]
+    assert float(response.headers["x-catalog-query-ms"]) >= 0
     payload = response.json()
     assert payload["total"] == 1
     assert payload["items"][0]["title"] == "Пикник на обочине"
     assert payload["items"][0]["has_text"] is True
+    assert payload["facets"] == {
+        "authors": [],
+        "series": [],
+        "genres": [],
+        "years": [],
+        "languages": [],
+        "formats": [],
+    }
 
 
 def test_list_content_items_supports_simple_search_and_pagination(
@@ -86,6 +113,9 @@ def test_list_content_items_supports_simple_search_and_pagination(
     assert payload["offset"] == 0
     assert len(payload["items"]) == 1
     assert payload["items"][0]["title"] == "Stoic Fiction"
+    assert payload["facets"]["authors"] == []
+    assert payload["facets"]["series"] == []
+    assert payload["facets"]["genres"] == []
 
     second_page = client.get(
         "/api/v1/content-items",
@@ -96,6 +126,35 @@ def test_list_content_items_supports_simple_search_and_pagination(
     assert second_payload["total"] == 2
     assert len(second_payload["items"]) == 1
     assert second_payload["items"][0]["title"] == "Stoicism Notes"
+    assert second_payload["facets"]["authors"] == []
+
+
+def test_postgres_text_search_clause_matches_searchable_metadata_fts_index_expression() -> None:
+    fake_session = SimpleNamespace(
+        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+    )
+
+    clause = content_items_service._build_text_search_clause(fake_session, "Ницш")
+    compiled = str(clause.compile(dialect=postgresql.dialect()))
+
+    assert "to_tsvector(" in compiled
+    assert "coalesce(content_items.searchable_metadata_text" in compiled
+    assert "concat_ws" not in compiled
+
+
+def test_postgres_metadata_prefilter_clause_uses_prefix_fts_without_raw_metadata_fallback() -> None:
+    fake_session = SimpleNamespace(
+        get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+    )
+
+    clause = content_items_service._build_metadata_prefilter_clause(fake_session, "Ниц Стр")
+    compiled_clause = clause.compile(dialect=postgresql.dialect())
+    compiled = str(compiled_clause)
+
+    assert "to_tsvector(" in compiled
+    assert "to_tsquery" in compiled
+    assert "Ниц:* & Стр:*" in compiled_clause.params.values()
+    assert "raw_metadata_json" not in compiled
 
 
 def test_list_content_items_supports_server_side_filters(
@@ -189,6 +248,15 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [
+                        {"displayName": "Аркадий Стругацкий", "role": "author"},
+                        {"displayName": "Борис Стругацкий", "role": "author"},
+                    ],
+                    "seriesName": "Мир Полудня",
+                    "seriesPosition": 1,
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_type.id,
@@ -200,6 +268,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_format.id,
@@ -211,6 +283,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "pdf",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_has_text.id,
@@ -222,6 +298,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="partial",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_quality.id,
@@ -233,6 +313,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
             ContentFile(
                 content_item_id=excluded_by_language.id,
@@ -244,6 +328,10 @@ def test_list_content_items_supports_server_side_filters(
                 is_primary=True,
                 is_available=True,
                 extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                },
             ),
         ]
     )
@@ -254,6 +342,7 @@ def test_list_content_items_supports_server_side_filters(
         params={
             "q": "Roadside",
             "content_type": "book",
+            "author": "Стругацкий",
             "language": "RU",
             "media_format": "FB2",
             "has_text": "true",
@@ -264,6 +353,298 @@ def test_list_content_items_supports_server_side_filters(
     payload = response.json()
     assert payload["total"] == 1
     assert [item["title"] for item in payload["items"]] == ["Roadside Picnic"]
+    assert [contributor["display_name"] for contributor in payload["items"][0]["contributors"]] == [
+        "Аркадий Стругацкий",
+        "Борис Стругацкий",
+    ]
+    assert payload["items"][0]["series_name"] == "Мир Полудня"
+    assert payload["items"][0]["series_position"] == 1.0
+    assert payload["facets"]["authors"] == [
+        {"value": "аркадий стругацкий", "label": "Аркадий Стругацкий", "count": 1},
+        {"value": "борис стругацкий", "label": "Борис Стругацкий", "count": 1},
+    ]
+    assert payload["facets"]["series"] == [
+        {"value": "мир полудня", "label": "Мир Полудня", "count": 1},
+    ]
+    assert payload["facets"]["languages"] == [
+        {"value": "en", "label": "en", "count": 1},
+        {"value": "ru", "label": "ru", "count": 1},
+    ]
+    assert payload["facets"]["formats"] == [
+        {"value": "fb2", "label": "fb2", "count": 1},
+        {"value": "pdf", "label": "pdf", "count": 1},
+    ]
+
+
+def test_list_content_items_supports_series_genre_and_publication_year_filters(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Facet Root",
+        source_type="nas",
+        root_path=r"D:\FacetRoot",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    matching_item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Picnic",
+        language="ru",
+        publication_year=1972,
+        summary="Зона и артефакты",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    excluded_by_series = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Hard To Be a God",
+        language="ru",
+        publication_year=1972,
+        summary="Другая серия",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    excluded_by_genre = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="City Stories",
+        language="ru",
+        publication_year=1972,
+        summary="Не та жанровая группа",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    excluded_by_year = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Later",
+        language="ru",
+        publication_year=1980,
+        summary="Тот же мир, другой год",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    db_session.add_all([matching_item, excluded_by_series, excluded_by_genre, excluded_by_year])
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            ContentFile(
+                content_item_id=matching_item.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-picnic.fb2",
+                file_name="roadside-picnic.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                    "seriesName": "Мир Полудня",
+                    "genres": ["science fiction", "social fiction"],
+                },
+            ),
+            ContentFile(
+                content_item_id=excluded_by_series.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/hard-to-be-a-god.fb2",
+                file_name="hard-to-be-a-god.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                    "seriesName": "Другая серия",
+                    "genres": ["science fiction"],
+                },
+            ),
+            ContentFile(
+                content_item_id=excluded_by_genre.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/city-stories.fb2",
+                file_name="city-stories.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                    "seriesName": "Мир Полудня",
+                    "genres": ["urban prose"],
+                },
+            ),
+            ContentFile(
+                content_item_id=excluded_by_year.id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-later.fb2",
+                file_name="roadside-later.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                    "seriesName": "Мир Полудня",
+                    "genres": ["science fiction"],
+                },
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/api/v1/content-items",
+        params={
+            "series": "полудня",
+            "genre": "science",
+            "publication_year": "1972",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 1
+    assert [item["title"] for item in payload["items"]] == ["Roadside Picnic"]
+    assert payload["facets"]["series"] == [
+        {"value": "мир полудня", "label": "Мир Полудня", "count": 1},
+    ]
+    assert payload["facets"]["genres"] == [
+        {"value": "science fiction", "label": "science fiction", "count": 1},
+        {"value": "social fiction", "label": "social fiction", "count": 1},
+        {"value": "urban prose", "label": "urban prose", "count": 1},
+    ]
+    assert payload["facets"]["years"] == [
+        {"value": "1980", "label": "1980", "count": 1},
+        {"value": "1972", "label": "1972", "count": 1},
+    ]
+
+
+def test_list_content_items_hides_refinement_facets_until_main_filters_are_present(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Suggestions Root",
+        source_type="nas",
+        root_path=r"D:\Suggestions",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    db_session.add_all(
+        [
+            ContentItem(
+                storage_root_id=storage_root.id,
+                content_type="book",
+                title="Roadside Picnic",
+                language="ru",
+                has_text=True,
+                metadata_quality="normalized",
+            ),
+            ContentItem(
+                storage_root_id=storage_root.id,
+                content_type="book",
+                title="Hard To Be a God",
+                language="ru",
+                has_text=True,
+                metadata_quality="normalized",
+            ),
+        ]
+    )
+    db_session.flush()
+
+    content_items = db_session.query(ContentItem).all()
+    db_session.add_all(
+        [
+            ContentFile(
+                content_item_id=content_items[0].id,
+                storage_root_id=storage_root.id,
+                relative_path="books/roadside-picnic.fb2",
+                file_name="roadside-picnic.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Аркадий Стругацкий", "role": "author"}],
+                    "seriesName": "Мир Полудня",
+                },
+            ),
+            ContentFile(
+                content_item_id=content_items[1].id,
+                storage_root_id=storage_root.id,
+                relative_path="books/hard-to-be-a-god.fb2",
+                file_name="hard-to-be-a-god.fb2",
+                media_format="fb2",
+                mime_type="application/x-fictionbook+xml",
+                is_primary=True,
+                is_available=True,
+                extract_status="indexed",
+                raw_metadata_json={
+                    "sourceFormat": "fb2",
+                    "authors": [{"displayName": "Борис Стругацкий", "role": "author"}],
+                    "seriesName": "Мир Полудня",
+                },
+            ),
+        ]
+    )
+    db_session.commit()
+
+    response = client.get("/api/v1/content-items")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["facets"]["authors"] == []
+    assert payload["facets"]["series"] == []
+    assert payload["facets"]["genres"] == []
+    assert payload["facets"]["years"] == []
+    assert payload["facets"]["languages"] == []
+    assert payload["facets"]["formats"] == []
+
+    query_response = client.get("/api/v1/content-items", params={"q": "Roadside"})
+    assert query_response.status_code == 200
+    query_payload = query_response.json()
+    assert query_payload["facets"]["authors"] == [
+        {"value": "аркадий стругацкий", "label": "Аркадий Стругацкий", "count": 1},
+    ]
+    assert query_payload["facets"]["series"] == [
+        {"value": "мир полудня", "label": "Мир Полудня", "count": 1},
+    ]
+
+    author_response = client.get("/api/v1/content-items", params={"author": "Стругац"})
+    assert author_response.status_code == 200
+    author_payload = author_response.json()
+    assert author_payload["facets"]["authors"] == [
+        {"value": "аркадий стругацкий", "label": "Аркадий Стругацкий", "count": 1},
+        {"value": "борис стругацкий", "label": "Борис Стругацкий", "count": 1},
+    ]
+    assert author_payload["facets"]["series"] == [
+        {"value": "мир полудня", "label": "Мир Полудня", "count": 2},
+    ]
+
+    series_response = client.get("/api/v1/content-items", params={"series": "полуд"})
+    assert series_response.status_code == 200
+    series_payload = series_response.json()
+    assert series_payload["facets"]["authors"] == [
+        {"value": "аркадий стругацкий", "label": "Аркадий Стругацкий", "count": 1},
+        {"value": "борис стругацкий", "label": "Борис Стругацкий", "count": 1},
+    ]
+    assert series_payload["facets"]["series"] == [
+        {"value": "мир полудня", "label": "Мир Полудня", "count": 2},
+    ]
 
 
 def test_get_content_item_detail_and_text_status(client, db_session: Session) -> None:
@@ -313,8 +694,10 @@ def test_get_content_item_detail_and_text_status(client, db_session: Session) ->
     assert text_status_response.status_code == 200
     text_status = text_status_response.json()
     assert text_status["has_text"] is False
+    assert text_status["prepared_segment_count"] == 0
     assert text_status["chunk_count"] == 0
     assert text_status["embedding_status"] == "not-indexed"
+    assert text_status["text_storage_strategy"] == "metadata-only"
 
     files_response = client.get(f"/api/v1/content-items/{item.id}/files")
     assert files_response.status_code == 200
@@ -324,6 +707,7 @@ def test_get_content_item_detail_and_text_status(client, db_session: Session) ->
 
 
 def test_content_item_read_descriptor(client, db_session: Session) -> None:
+    _register_reader_user(client)
     storage_root = StorageRoot(
         name="Books Root",
         source_type="nas",
@@ -360,7 +744,7 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
         extraction_method="fb2-body",
         language="en",
         full_text="The road to the zone was quiet.",
-        char_count=30,
+        char_count=31,
         token_estimate=7,
     )
     db_session.add(content_text)
@@ -374,7 +758,7 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
             locator_json={"chunkIndex": 0},
             chunk_text="The road to the zone was quiet.",
             char_start=0,
-            char_end=30,
+            char_end=31,
             token_count=7,
             embedding_status="pending",
         )
@@ -397,13 +781,14 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
     assert payload["total_chunks"] == 1
     assert payload["chunk_offset"] == 0
     assert payload["chunk_limit"] == 20
+    assert payload["personal_copy"]["storage_scope"] == "user-library"
     assert payload["chunks"] == [
         {
             "chunk_index": 0,
             "section_label": "Chapter 1",
             "chunk_text": "The road to the zone was quiet.",
             "char_start": 0,
-            "char_end": 30,
+                "char_end": 31,
         }
     ]
     assert payload["locator_seeds"][0]["label"] == "Chapter 1"
@@ -456,3 +841,17 @@ def test_missing_content_item_returns_404(client) -> None:
     missing_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     response = client.get(f"/api/v1/content-items/{missing_id}")
     assert response.status_code == 404
+
+
+def test_list_content_items_returns_503_when_catalog_query_times_out(client, monkeypatch) -> None:
+    def raise_timeout(*args, **kwargs):
+        raise content_items_service.CatalogQueryTimeoutError()
+
+    monkeypatch.setattr(content_items_route.content_items_service, "list_content_items", raise_timeout)
+
+    response = client.get("/api/v1/content-items", params={"author": "Ниц"})
+
+    assert response.status_code == 503
+    assert response.json() == {
+        "detail": "Каталог не успел обработать запрос. Сузьте выборку и повторите попытку.",
+    }

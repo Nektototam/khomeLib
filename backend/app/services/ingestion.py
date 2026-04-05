@@ -145,7 +145,7 @@ class ExtractedMetadata:
     publication_year: int | None = None
     content_type: str | None = None
     has_cover: bool = False
-    raw_metadata: dict[str, str | int | bool | None] | None = None
+    raw_metadata: dict[str, Any] | None = None
 
     @property
     def is_meaningful(self) -> bool:
@@ -821,6 +821,14 @@ def upsert_discovered_file(
             }
         )
 
+    content_item.searchable_metadata_text = build_searchable_metadata_text(
+        title=content_item.title,
+        summary=content_item.summary,
+        annotation=content_item.annotation,
+        description=content_item.description,
+        raw_metadata=raw_metadata_json,
+    )
+
     if existing_file is None:
         content_file = ContentFile(
             content_item_id=content_item.id,
@@ -1004,6 +1012,7 @@ def apply_extracted_metadata(
     content_item.normalized_title = content_item.title.casefold()
     content_item.language = extracted_metadata.language or content_item.language
     content_item.summary = extracted_metadata.summary or content_item.summary
+    content_item.annotation = extracted_metadata.summary or content_item.annotation
     content_item.publication_year = (
         extracted_metadata.publication_year or content_item.publication_year
     )
@@ -1044,7 +1053,7 @@ def upsert_content_text_and_chunks(
             source_file_id=content_file.id,
             extraction_method=extracted_text.extraction_method,
             language=extracted_text.language or content_item.language,
-            full_text=None,  # not persisted; lazy-loaded by reader on first open (ADR-0003)
+            full_text=None,  # raw text is never persisted; runtime artifacts are materialized on demand
             char_count=len(full_text),
             token_estimate=token_estimate,
         )
@@ -1054,24 +1063,24 @@ def upsert_content_text_and_chunks(
         content_text = existing_text
         content_text.extraction_method = extracted_text.extraction_method
         content_text.language = extracted_text.language or content_item.language
-        # full_text is not overwritten: preserve any cached value from a previous reader open
+        content_text.full_text = None
         content_text.char_count = len(full_text)
         content_text.token_estimate = token_estimate
         db.execute(delete(TextChunk).where(TextChunk.content_text_id == content_text.id))
         db.flush()
 
     chunk_ids = []
+    chunk_cursor = 0
     for index, chunk in enumerate(extracted_text.chunks or []):
-        char_start = full_text.find(chunk)
-        char_end = char_start + len(chunk) if char_start >= 0 else None
+        char_start, char_end, chunk_cursor = locate_chunk_span(full_text, chunk, chunk_cursor)
         text_chunk = TextChunk(
             content_text_id=content_text.id,
             content_item_id=content_item.id,
             chunk_index=index,
             section_label=None,
             locator_json={"chunkIndex": index},
-            chunk_text=chunk,
-            char_start=char_start if char_start >= 0 else None,
+            chunk_text="",
+            char_start=char_start,
             char_end=char_end,
             token_count=estimate_tokens(chunk),
             embedding_status="pending",
@@ -1140,22 +1149,77 @@ def extract_fb2_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
 
     book_title = find_xml_text(tree, ".//{*}book-title")
     annotation_parts = [
-        element.text.strip()
+        normalize_text(" ".join(text.strip() for text in element.itertext() if text and text.strip()))
         for element in tree.findall(".//{*}annotation/{*}p")
-        if element.text
+        if normalize_text(" ".join(text.strip() for text in element.itertext() if text and text.strip()))
     ]
     language = find_xml_text(tree, ".//{*}lang")
+    source_language = find_xml_text(tree, ".//{*}src-lang")
     date_text = find_xml_text(tree, ".//{*}date")
     publication_year = extract_year(date_text)
     has_cover = bool(tree.findall(".//{*}coverpage/{*}image"))
+    authors = extract_fb2_people(tree, ".//{*}title-info/{*}author", "author")
+    translators = extract_fb2_people(tree, ".//{*}title-info/{*}translator", "translator")
+    contributors = dedupe_contributors([*authors, *translators])
+    original_title = find_xml_text(tree, ".//{*}src-title-info/{*}book-title")
+    genres = extract_fb2_genres(tree)
+    keywords = extract_fb2_keywords(tree)
+    publisher = find_xml_text(tree, ".//{*}publish-info/{*}publisher")
+    identifiers = extract_fb2_identifiers(tree)
+    document_info = extract_fb2_document_info(tree)
+
+    sequence = tree.find(".//{*}title-info/{*}sequence")
+    series_name = sequence.attrib.get("name", "").strip() if sequence is not None else None
+    series_position = extract_float(sequence.attrib.get("number")) if sequence is not None else None
+    summary = " ".join(annotation_parts) or None
+    bibliographic_metadata = {
+        "titles": {"original": original_title},
+        "contributors": contributors,
+        "series": {"name": series_name, "position": series_position},
+        "genres": genres,
+        "keywords": keywords,
+        "languages": {
+            "current": language,
+            "source": source_language,
+        },
+        "publication": {
+            "year": publication_year,
+            "rawDate": date_text,
+        },
+        "publisher": publisher,
+        "identifiers": identifiers,
+        "documentInfo": document_info,
+    }
+    bibliographic_metadata["searchableLabels"] = build_searchable_labels(
+        title=book_title,
+        summary=summary,
+        annotation=summary,
+        description=None,
+        raw_metadata={"bibliographic": bibliographic_metadata},
+    )
+
     return ExtractedMetadata(
         title=book_title,
-        summary=" ".join(annotation_parts) or None,
+        summary=summary,
         language=language,
         publication_year=publication_year,
         content_type="book",
         has_cover=has_cover,
-        raw_metadata={"sourceFormat": "fb2"},
+        raw_metadata={
+            "sourceFormat": "fb2",
+            "authors": authors,
+            "translators": translators,
+            "seriesName": series_name,
+            "seriesPosition": series_position,
+            "originalTitle": original_title,
+            "genres": [genre["label"] for genre in genres if genre.get("label")],
+            "keywords": keywords,
+            "sourceLanguage": source_language,
+            "rawPublicationDate": date_text,
+            "publisher": publisher,
+            "identifiers": identifiers,
+            "bibliographic": bibliographic_metadata,
+        },
     )
 
 
@@ -1352,8 +1416,8 @@ def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
 def extract_text_on_demand(content_file: ContentFile) -> ExtractedText:
     """Extract full text from a content file on demand.
 
-    Used by the reader service to lazily populate content_texts.full_text
-    for books that were ingested without storing the full text (ADR-0003).
+    Used by reader/semantic runtime services to materialize temporary text artifacts
+    without persisting raw text in PostgreSQL.
     Returns an empty ExtractedText when the file is unavailable or unsupported.
     """
     if not content_file.absolute_path_cache:
@@ -1362,12 +1426,31 @@ def extract_text_on_demand(content_file: ContentFile) -> ExtractedText:
     if not source_path.exists():
         return ExtractedText()
     extension = (content_file.extension or "").lower()
+    raw_metadata = content_file.raw_metadata_json or {}
+    archive_relative_path = raw_metadata.get("archivePath")
+    archive_member_path = raw_metadata.get("archiveMemberPath")
+    if (
+        (not isinstance(archive_relative_path, str) or not archive_relative_path)
+        or (not isinstance(archive_member_path, str) or not archive_member_path)
+    ) and ARCHIVE_MEMBER_DELIMITER in content_file.relative_path:
+        archive_relative_path, archive_member_path = content_file.relative_path.split(
+            ARCHIVE_MEMBER_DELIMITER,
+            maxsplit=1,
+        )
+
+    stem_source = archive_member_path if isinstance(archive_member_path, str) else content_file.file_name
     discovered = DiscoveredFile(
         source_path=source_path,
         relative_path=content_file.relative_path,
         file_name=content_file.file_name,
         suffix=extension,
-        stem=source_path.stem,
+        stem=Path(stem_source).stem,
+        archive_relative_path=(
+            archive_relative_path if isinstance(archive_relative_path, str) else None
+        ),
+        archive_member_path=(
+            archive_member_path if isinstance(archive_member_path, str) else None
+        ),
     )
     if extension == ".fb2":
         return extract_fb2_text(discovered)
@@ -1409,6 +1492,24 @@ def chunk_text(value: str, chunk_size: int = 500) -> list[str]:
     if current:
         chunks.append(" ".join(current))
     return chunks
+
+
+def locate_chunk_span(
+    full_text: str,
+    chunk: str,
+    search_from: int = 0,
+) -> tuple[int | None, int | None, int]:
+    if not full_text or not chunk:
+        return None, None, search_from
+
+    char_start = full_text.find(chunk, max(0, search_from))
+    if char_start < 0 and search_from > 0:
+        char_start = full_text.find(chunk)
+    if char_start < 0:
+        return None, None, search_from
+
+    char_end = char_start + len(chunk)
+    return char_start, char_end, char_end
 
 
 def estimate_tokens(value: str) -> int:
@@ -1456,6 +1557,229 @@ def extract_year(text: str | None) -> int | None:
         return None
     match = re.search(r"(19|20)\d{2}", text)
     return int(match.group(0)) if match else None
+
+
+def extract_float(text: str | None) -> float | None:
+    if not text:
+        return None
+
+    normalized = text.strip().replace(",", ".")
+    if not normalized:
+        return None
+
+    try:
+        return float(normalized)
+    except ValueError:
+        return None
+
+
+def extract_fb2_people(
+    tree: ElementTree.ElementTree,
+    query: str,
+    role: str,
+) -> list[dict[str, str]]:
+    people: list[dict[str, str]] = []
+    for person_element in tree.findall(query):
+        display_name = " ".join(
+            part
+            for part in [
+                find_xml_text(person_element, "./{*}first-name"),
+                find_xml_text(person_element, "./{*}middle-name"),
+                find_xml_text(person_element, "./{*}last-name"),
+            ]
+            if part
+        ).strip() or find_xml_text(person_element, "./{*}nickname")
+        if display_name:
+            people.append({"displayName": display_name, "role": role})
+    return people
+
+
+def dedupe_contributors(contributors: list[dict[str, str]]) -> list[dict[str, str]]:
+    deduped: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for contributor in contributors:
+        display_name = contributor.get("displayName", "").strip()
+        role = contributor.get("role", "author").strip() or "author"
+        key = (display_name.casefold(), role.casefold())
+        if not display_name or key in seen:
+            continue
+        seen.add(key)
+        deduped.append({"displayName": display_name, "role": role})
+    return deduped
+
+
+def extract_fb2_genres(tree: ElementTree.ElementTree) -> list[dict[str, str | None]]:
+    genres: list[dict[str, str | None]] = []
+    seen: set[tuple[str | None, str]] = set()
+    for genre_element in tree.findall(".//{*}title-info/{*}genre"):
+        label = normalize_text(
+            " ".join(text.strip() for text in genre_element.itertext() if text and text.strip())
+        )
+        code = genre_element.attrib.get("match") or None
+        key = (code.casefold() if isinstance(code, str) else None, label.casefold())
+        if not label or key in seen:
+            continue
+        seen.add(key)
+        genres.append({"code": code, "label": label})
+    return genres
+
+
+def extract_fb2_keywords(tree: ElementTree.ElementTree) -> list[str]:
+    keywords_text = find_xml_text(tree, ".//{*}title-info/{*}keywords")
+    if keywords_text is None:
+        return []
+
+    keywords: list[str] = []
+    seen: set[str] = set()
+    for raw_keyword in re.split(r"[,;\n]+", keywords_text):
+        keyword = normalize_text(raw_keyword)
+        folded = keyword.casefold()
+        if not keyword or folded in seen:
+            continue
+        seen.add(folded)
+        keywords.append(keyword)
+    return keywords
+
+
+def extract_fb2_identifiers(tree: ElementTree.ElementTree) -> list[dict[str, str]]:
+    identifiers: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    isbn = find_xml_text(tree, ".//{*}publish-info/{*}isbn")
+    if isbn:
+        identifiers.append({"scheme": "isbn", "value": isbn})
+        seen.add(("isbn", isbn.casefold()))
+
+    for custom_info in tree.findall(".//{*}custom-info"):
+        scheme = (custom_info.attrib.get("info-type") or "custom").strip() or "custom"
+        value = normalize_text(
+            " ".join(text.strip() for text in custom_info.itertext() if text and text.strip())
+        )
+        key = (scheme.casefold(), value.casefold())
+        if not value or key in seen:
+            continue
+        seen.add(key)
+        identifiers.append({"scheme": scheme, "value": value})
+
+    return identifiers
+
+
+def extract_fb2_document_info(tree: ElementTree.ElementTree) -> dict[str, Any]:
+    document_info: dict[str, Any] = {}
+    program_used = find_xml_text(tree, ".//{*}document-info/{*}program-used")
+    if program_used:
+        document_info["programUsed"] = program_used
+
+    source_urls = [
+        normalize_text(
+            " ".join(text.strip() for text in element.itertext() if text and text.strip())
+        )
+        for element in tree.findall(".//{*}document-info/{*}src-url")
+    ]
+    source_urls = [value for value in source_urls if value]
+    if source_urls:
+        document_info["sourceUrls"] = source_urls
+
+    document_id = find_xml_text(tree, ".//{*}document-info/{*}id")
+    if document_id:
+        document_info["documentId"] = document_id
+
+    version = find_xml_text(tree, ".//{*}document-info/{*}version")
+    if version:
+        document_info["version"] = version
+
+    return document_info
+
+
+def build_searchable_labels(
+    *,
+    title: str | None,
+    summary: str | None,
+    annotation: str | None,
+    description: str | None,
+    raw_metadata: dict[str, Any],
+) -> list[str]:
+    labels: list[str] = []
+    seen: set[str] = set()
+
+    def append_label(value: Any) -> None:
+        if not isinstance(value, str):
+            return
+        normalized = normalize_text(value)
+        folded = normalized.casefold()
+        if not normalized or folded in seen:
+            return
+        seen.add(folded)
+        labels.append(normalized)
+
+    append_label(title)
+    append_label(summary)
+    append_label(annotation)
+    append_label(description)
+
+    bibliographic = raw_metadata.get("bibliographic") if isinstance(raw_metadata, dict) else None
+    if isinstance(bibliographic, dict):
+        titles = bibliographic.get("titles")
+        if isinstance(titles, dict):
+            append_label(titles.get("original"))
+
+        contributors = bibliographic.get("contributors")
+        if isinstance(contributors, list):
+            for contributor in contributors:
+                if isinstance(contributor, dict):
+                    append_label(contributor.get("displayName"))
+
+        series = bibliographic.get("series")
+        if isinstance(series, dict):
+            append_label(series.get("name"))
+
+        genres = bibliographic.get("genres")
+        if isinstance(genres, list):
+            for genre in genres:
+                if isinstance(genre, dict):
+                    append_label(genre.get("label"))
+                    append_label(genre.get("code"))
+                else:
+                    append_label(genre)
+
+        keywords = bibliographic.get("keywords")
+        if isinstance(keywords, list):
+            for keyword in keywords:
+                append_label(keyword)
+
+        languages = bibliographic.get("languages")
+        if isinstance(languages, dict):
+            append_label(languages.get("source"))
+
+        append_label(bibliographic.get("publisher"))
+
+        identifiers = bibliographic.get("identifiers")
+        if isinstance(identifiers, list):
+            for identifier in identifiers:
+                if isinstance(identifier, dict):
+                    append_label(identifier.get("scheme"))
+                    append_label(identifier.get("value"))
+
+    return labels
+
+
+def build_searchable_metadata_text(
+    *,
+    title: str | None,
+    summary: str | None,
+    annotation: str | None,
+    description: str | None,
+    raw_metadata: dict[str, Any],
+) -> str | None:
+    labels = build_searchable_labels(
+        title=title,
+        summary=summary,
+        annotation=annotation,
+        description=description,
+        raw_metadata=raw_metadata,
+    )
+    if not labels:
+        return None
+    return "\n".join(labels)
 
 
 def decode_pdf_string(value: bytes) -> str:

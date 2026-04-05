@@ -4,9 +4,9 @@
 
 Зафиксировать REST API для MVP локального AI-книжного сервера. API должен покрывать:
 - управление источниками файлов (`storage_roots`);
-- каталог контента (`content_items`);
+- каталог контента (`content_items`) с metadata-only поиском;
 - физические файлы и reader endpoints;
-- коллекции и пользовательские данные;
+- коллекции, пользовательские данные и личную полнотекстовую библиотеку;
 - запуск и мониторинг индексации;
 - AI chat и объяснимость ответов;
 - OPDS-поверхность для внешних читалок.
@@ -236,57 +236,71 @@ Response:
 ### `GET /api/v1/content-items`
 Главный endpoint каталога.
 
+Важно: текущий каталог и OPDS ищут только по bibliographic metadata и проекции `searchable_metadata_text`.
+Фразы, существующие только внутри body text книги, не должны попадать в эту выдачу, пока пользователь
+не работает со своей личной библиотекой.
+
 Поддерживаемые параметры:
 - `q`
-- `contentType` (`book`, `document`)
 - `author`
-- `genre`
 - `series`
+- `genre`
+- `publication_year`
+- `content_type` (`book`, `document`)
 - `language`
-- `yearFrom`
-- `yearTo`
-- `storageRootId`
-- `hasText`
-- `hasCover`
-- `tag`
+- `has_text`
+- `media_format`
+- `metadata_quality`
 - `limit`
 - `offset`
-- `sort`
-- `order`
 
-Стандартные варианты `sort`:
-- `title`
-- `author`
-- `year`
-- `updatedAt`
-- `relevance`
+Ответ содержит пагинированный список `items` и блок `facets` с counts по всей совпавшей выборке,
+а не только по текущей странице. Для каждой facet-группы counts считаются с сохранением остальных
+активных фильтров, но без самозапирания текущего значения этой же группы. Это позволяет строить
+честную facet-панель с search-inside-facet и disjunctive-переходами.
 
-Response item:
+Response shape:
 
 ```json
 {
-  "id": "uuid",
-  "contentType": "book",
-  "title": "Пикник на обочине",
-  "language": "ru",
-  "publicationYear": 1972,
-  "summary": "...",
-  "hasText": true,
-  "hasCover": true,
-  "metadataQuality": "normalized",
-  "contributors": [
+  "items": [
     {
-      "personId": "uuid",
-      "displayName": "Аркадий Стругацкий",
-      "role": "author"
+      "id": "uuid",
+      "contentType": "book",
+      "title": "Пикник на обочине",
+      "language": "ru",
+      "publicationYear": 1972,
+      "summary": "...",
+      "hasText": true,
+      "hasCover": true,
+      "metadataQuality": "normalized",
+      "searchScope": "catalog-metadata",
+      "contributors": [
+        {
+          "personId": "uuid",
+          "displayName": "Аркадий Стругацкий",
+          "role": "author"
+        }
+      ],
+      "primaryFile": {
+        "id": "uuid",
+        "mediaFormat": "fb2",
+        "storageRootId": "uuid"
+      },
+      "coverUrl": "/api/v1/content-items/uuid/cover"
     }
   ],
-  "primaryFile": {
-    "id": "uuid",
-    "mediaFormat": "fb2",
-    "storageRootId": "uuid"
-  },
-  "coverUrl": "/api/v1/content-items/uuid/cover"
+  "total": 1,
+  "limit": 20,
+  "offset": 0,
+  "facets": {
+    "authors": [{ "value": "аркадий стругацкий", "label": "Аркадий Стругацкий", "count": 1 }],
+    "series": [{ "value": "мир полудня", "label": "Мир Полудня", "count": 1 }],
+    "genres": [{ "value": "science fiction", "label": "science fiction", "count": 1 }],
+    "years": [{ "value": "1972", "label": "1972", "count": 1 }],
+    "languages": [{ "value": "ru", "label": "ru", "count": 1 }],
+    "formats": [{ "value": "fb2", "label": "fb2", "count": 1 }]
+  }
 }
 ```
 
@@ -297,7 +311,7 @@ Response item:
 - базовые поля `content_items`;
 - `bookDetails` или `documentDetails`;
 - авторов/редакторов/переводчиков;
-- жанры и теги;
+- жанры, keywords, identifiers и richer bibliographic metadata;
 - список файлов;
 - статус текстовой индексации;
 - рекомендуемые похожие материалы.
@@ -322,10 +336,14 @@ Response item:
 {
   "contentItemId": "uuid",
   "hasText": true,
+  "preparedSegmentCount": 128,
   "chunkCount": 412,
-  "embeddingStatus": "ready"
+  "embeddingStatus": "ready",
+  "textStorageStrategy": "metadata-only"
 }
 ```
+
+`text-status` описывает готовность reader/navigation/AI-метаданных и не означает, что канонический raw text хранится в основной БД.
 
 ---
 
@@ -362,6 +380,10 @@ Response item:
 ### `POST /api/v1/search/semantic`
 Семантический поиск по embeddings.
 
+Этот endpoint не является скрытым fallback для `/content-items` и не должен использоваться catalog UI
+как подмена metadata-only выдачи. Он остаётся отдельной retrieval-поверхностью для специализированных
+AI/runtime-сценариев.
+
 ```json
 {
   "query": "что-то короткое, мрачное и интеллектуальное",
@@ -391,7 +413,7 @@ Response item:
       "sourceFileId": "uuid",
       "chunkId": "uuid",
       "semanticScore": 0.8123,
-      "reason": "Matched semantic similarity against persisted text chunk",
+      "reason": "Matched semantic similarity against runtime text artifact",
       "snippet": "Мрачная интеллектуальная фантастика о зоне...",
       "locator": {
         "chunkIndex": 0
@@ -406,7 +428,55 @@ Response item:
 
 ---
 
-## 4. Contributors, Genres, Series API
+## 4. Personal library API
+
+### `GET /api/v1/me/content-items/{contentItemId}/personal-copy`
+Возвращает состояние личной копии текущего пользователя.
+
+Вместо старой 404-only семантики endpoint отдаёт явные статусы availability:
+- `absent`
+- `ready`
+- `stale`
+- `error`
+
+### `POST /api/v1/me/content-items/{contentItemId}/personal-copy`
+Материализует или обновляет личную копию в пользовательской runtime-области.
+
+### `DELETE /api/v1/me/content-items/{contentItemId}/personal-copy`
+Удаляет личную копию текущего пользователя.
+
+### `POST /api/v1/me/search/full-text`
+Выполняет полнотекстовый поиск только внутри личной библиотеки текущего пользователя.
+
+Пример response:
+
+```json
+{
+  "query": "quiet road",
+  "total": 1,
+  "limit": 10,
+  "offset": 0,
+  "searchScope": "personal-full-text",
+  "items": [
+    {
+      "contentItemId": "uuid",
+      "contentItemTitle": "Roadside Picnic",
+      "snippet": "…The quiet road to the Zone was empty…",
+      "matchCount": 2,
+      "locator": {
+        "segmentIndex": 0
+      },
+      "storageScope": "user-library",
+      "source": "personal-full-text",
+      "availabilityStatus": "ready"
+    }
+  ]
+}
+```
+
+---
+
+## 5. Contributors, Genres, Series API
 
 ### `GET /api/v1/persons`
 Список авторов и других персон.
@@ -474,7 +544,7 @@ Response item:
 ```
 
 ### `GET /api/v1/content-items/{contentItemId}/read/locations/{locationId}`
-Опциональный endpoint открытия конкретного фрагмента по locator.
+Опциональный endpoint открытия конкретного места в тексте по locator.
 
 Полезен для AI citations.
 
@@ -587,7 +657,7 @@ Response:
 - краткое содержание;
 - основные темы;
 - сравнение с другой книгой;
-- поиск фрагментов по теме.
+- поиск мест по теме.
 
 ### `GET /api/v1/ai/chat/sessions`
 Список AI-сессий пользователя.
@@ -663,7 +733,7 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 Во время выполнения `stats` обновляются инкрементально: например, `rootsScanned`, `archivesScanned`, `filesDiscovered`, `contentItemsCreated`, `ingestEventsCreated`, `scanLimitReached`.
 
 ### `POST /api/v1/admin/embeddings/backfill`
-Ставит в очередь bounded batch для `pending`/`error` text chunks, чтобы добрать semantic layer для уже существующего каталога.
+Ставит в очередь bounded batch для `pending`/`error` text units (`text_chunks`), чтобы добрать semantic layer для уже существующего каталога.
 
 Пример request:
 

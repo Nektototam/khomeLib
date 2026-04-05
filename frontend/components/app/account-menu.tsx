@@ -76,7 +76,7 @@ export function AccountMenu({ currentUser }: AccountMenuProps) {
   }, [isOpen]);
 
   return (
-    <div className="account-menu" ref={rootRef}>
+    <div className={cn('account-menu', isOpen ? 'account-menu-open' : undefined)} ref={rootRef}>
       <Button asChild variant={isAccountRoute ? 'default' : 'secondary'}>
         <Link href={getAccountHref(currentUser)} className="account-menu-primary-link">
           {getAccountLabel(currentUser)}

@@ -36,6 +36,7 @@ export function CatalogPagination({
       <div className="search-form">
         {hasPreviousPage ? (
           <Link
+            prefetch={false}
             className={buttonVariants({ variant: 'secondary' })}
             href={buildCatalogHref(currentParams, { offset: previousOffset, selected: null })}
           >
@@ -48,6 +49,7 @@ export function CatalogPagination({
         )}
         {hasNextPage ? (
           <Link
+            prefetch={false}
             className={buttonVariants({ variant: 'secondary' })}
             href={buildCatalogHref(currentParams, { offset: nextOffset, selected: null })}
           >

@@ -1,0 +1,406 @@
+openapi: 3.1.0
+info:
+  title: khomeLib Personal Library Search API
+  version: 0.1.0
+  description: >-
+    Planned contract for feature 012-personal-library-search. Covers strict metadata-only
+    global catalog discovery, richer FB2 bibliographic metadata exposure, and user-scoped
+    full-text search over personal copies only.
+servers:
+  - url: /api/v1
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: khomelib_session
+  schemas:
+    Contributor:
+      type: object
+      required: [person_id, display_name, role]
+      properties:
+        person_id:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        role:
+          type: string
+          description: >-
+            Authorial role such as `author` or `translator`. The contract must preserve
+            translator discovery without inventing a full authority subsystem.
+    Identifier:
+      type: object
+      required: [scheme, value]
+      properties:
+        scheme:
+          type: string
+        value:
+          type: string
+    ContentItemCard:
+      type: object
+      required:
+        [id, content_type, title, has_text, has_cover, metadata_quality, search_scope]
+      properties:
+        id:
+          type: string
+          format: uuid
+        content_type:
+          type: string
+          enum: [book, document]
+        title:
+          type: string
+        original_title:
+          type: string
+          nullable: true
+        language:
+          type: string
+          nullable: true
+        publication_year:
+          type: integer
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        has_text:
+          type: boolean
+        has_cover:
+          type: boolean
+        metadata_quality:
+          type: string
+          enum: [raw, normalized, verified]
+        contributors:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contributor'
+        genres:
+          type: array
+          items:
+            type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        series_name:
+          type: string
+          nullable: true
+        series_position:
+          type: number
+          nullable: true
+        identifiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Identifier'
+        search_scope:
+          type: string
+          enum: [catalog-metadata]
+          description: Guarantees that the hit originates from global metadata only.
+    ContentItemDetail:
+      allOf:
+        - $ref: '#/components/schemas/ContentItemCard'
+        - type: object
+          properties:
+            annotation:
+              type: string
+              nullable: true
+            description:
+              type: string
+              nullable: true
+            source_language:
+              type: string
+              nullable: true
+            publisher:
+              type: string
+              nullable: true
+            raw_publication_date:
+              type: string
+              nullable: true
+            raw_metadata_excerpt:
+              type: object
+              additionalProperties: true
+              nullable: true
+    PaginatedContentItems:
+      type: object
+      required: [items, total, limit, offset, facets]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContentItemCard'
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+        facets:
+          $ref: '#/components/schemas/ContentItemFacets'
+    FacetBucket:
+      type: object
+      required: [value, label, count]
+      properties:
+        value:
+          type: string
+        label:
+          type: string
+        count:
+          type: integer
+    ContentItemFacets:
+      type: object
+      required: [authors, series, genres, years, languages, formats]
+      properties:
+        authors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetBucket'
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetBucket'
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetBucket'
+        years:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetBucket'
+        languages:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetBucket'
+        formats:
+          type: array
+          items:
+            $ref: '#/components/schemas/FacetBucket'
+    PersonalTextAvailability:
+      type: object
+      required:
+        [content_item_id, storage_scope, availability_status, can_search_full_text]
+      properties:
+        content_item_id:
+          type: string
+          format: uuid
+        storage_scope:
+          type: string
+          enum: [user-library]
+        availability_status:
+          type: string
+          enum: [absent, ready, stale, error]
+        can_search_full_text:
+          type: boolean
+        char_count:
+          type: integer
+        prepared_segment_count:
+          type: integer
+        stored_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_accessed_at:
+          type: string
+          format: date-time
+          nullable: true
+    PersonalFullTextSearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query:
+          type: string
+          minLength: 1
+          maxLength: 400
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+        offset:
+          type: integer
+          minimum: 0
+          default: 0
+    PersonalFullTextHit:
+      type: object
+      required:
+        [content_item_id, content_item_title, snippet, match_count, storage_scope, source, availability_status]
+      properties:
+        content_item_id:
+          type: string
+          format: uuid
+        content_item_title:
+          type: string
+        snippet:
+          type: string
+        match_count:
+          type: integer
+        locator:
+          type: object
+          additionalProperties: true
+        storage_scope:
+          type: string
+          enum: [user-library]
+        source:
+          type: string
+          enum: [personal-full-text]
+        availability_status:
+          type: string
+          enum: [ready, stale]
+    PersonalFullTextSearchResponse:
+      type: object
+      required: [query, total, limit, offset, search_scope, items]
+      properties:
+        query:
+          type: string
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+        search_scope:
+          type: string
+          enum: [personal-full-text]
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalFullTextHit'
+paths:
+  /content-items:
+    get:
+      summary: List content items from the global catalog using metadata only
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+          description: >-
+            Free-text query applied only to metadata search fields. Body text from the global
+            corpus must never participate in this search.
+        - name: author
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: series
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: genre
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: publication_year
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: language
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: media_format
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: content_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [book, document]
+        - name: has_text
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: metadata_quality
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [raw, normalized, verified]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+      responses:
+        '200':
+          description: Metadata-only catalog results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedContentItems'
+  /content-items/{contentItemId}:
+    get:
+      summary: Return richer bibliographic metadata for a catalog item
+      parameters:
+        - name: contentItemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Catalog item detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentItemDetail'
+        '404':
+          description: Content item not found
+  /me/content-items/{contentItemId}/personal-copy:
+    get:
+      summary: Return the authenticated user's personal text availability for a catalog item
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: contentItemId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Personal text availability for this user and item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalTextAvailability'
+        '401':
+          description: Not authenticated
+        '404':
+          description: Catalog item not found
+  /me/search/full-text:
+    post:
+      summary: Search only inside the authenticated user's personal library text artifacts
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalFullTextSearchRequest'
+      responses:
+        '200':
+          description: User-scoped personal full-text hits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalFullTextSearchResponse'
+        '401':
+          description: Not authenticated

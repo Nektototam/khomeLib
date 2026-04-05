@@ -2,15 +2,18 @@ import type { ContentType } from '@/lib/types/content-items';
 import { fetchApi } from '@/lib/api/client';
 import type {
   ContentFileDto,
-  ContentItemCardDto,
   ContentItemDetailDto,
-  PaginatedResponse,
+  PaginatedContentItemsResponse,
   SemanticSearchResponse,
   TextStatusDto,
 } from '@/lib/types/content-items';
 
 export async function listContentItems(params: {
   q?: string;
+  author?: string;
+  series?: string;
+  genre?: string;
+  publicationYear?: number;
   contentType?: ContentType;
   language?: string;
   mediaFormat?: string;
@@ -18,10 +21,22 @@ export async function listContentItems(params: {
   metadataQuality?: 'raw' | 'normalized' | 'verified';
   limit: number;
   offset: number;
-}): Promise<PaginatedResponse<ContentItemCardDto>> {
+}): Promise<PaginatedContentItemsResponse> {
   const searchParams = new URLSearchParams();
   if (params.q?.trim()) {
     searchParams.set('q', params.q.trim());
+  }
+  if (params.author?.trim()) {
+    searchParams.set('author', params.author.trim());
+  }
+  if (params.series?.trim()) {
+    searchParams.set('series', params.series.trim());
+  }
+  if (params.genre?.trim()) {
+    searchParams.set('genre', params.genre.trim());
+  }
+  if (typeof params.publicationYear === 'number' && Number.isFinite(params.publicationYear)) {
+    searchParams.set('publication_year', String(params.publicationYear));
   }
   if (params.contentType) {
     searchParams.set('content_type', params.contentType);
@@ -41,7 +56,7 @@ export async function listContentItems(params: {
   searchParams.set('limit', String(params.limit));
   searchParams.set('offset', String(params.offset));
 
-  return fetchApi<PaginatedResponse<ContentItemCardDto>>(`/content-items?${searchParams.toString()}`);
+  return fetchApi<PaginatedContentItemsResponse>(`/content-items?${searchParams.toString()}`);
 }
 
 export async function getContentItemDetail(contentItemId: string): Promise<ContentItemDetailDto> {

@@ -1,7 +1,9 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.schemas.common import PaginatedResponse
 
 ContentType = Literal["book", "document"]
 
@@ -18,10 +20,26 @@ class PrimaryFileDto(BaseModel):
     storage_root_id: UUID
 
 
+class FacetBucketDto(BaseModel):
+    value: str
+    label: str
+    count: int
+
+
+class ContentItemsFacetsDto(BaseModel):
+    authors: list[FacetBucketDto] = Field(default_factory=list)
+    series: list[FacetBucketDto] = Field(default_factory=list)
+    genres: list[FacetBucketDto] = Field(default_factory=list)
+    years: list[FacetBucketDto] = Field(default_factory=list)
+    languages: list[FacetBucketDto] = Field(default_factory=list)
+    formats: list[FacetBucketDto] = Field(default_factory=list)
+
+
 class ContentItemCardDto(BaseModel):
     id: UUID
     content_type: ContentType
     title: str
+    original_title: str | None = None
     language: str | None = None
     publication_year: int | None = None
     summary: str | None = None
@@ -29,6 +47,12 @@ class ContentItemCardDto(BaseModel):
     has_cover: bool = False
     metadata_quality: str = "raw"
     contributors: list[ContributorDto] = []
+    genres: list[str] = []
+    keywords: list[str] = []
+    series_name: str | None = None
+    series_position: float | None = None
+    identifiers: list[dict[str, str]] = []
+    search_scope: Literal["catalog-metadata"] = "catalog-metadata"
     primary_file: PrimaryFileDto | None = None
     cover_url: str | None = None
 
@@ -64,13 +88,24 @@ class ContentItemDetailDto(BaseModel):
     id: UUID
     content_type: ContentType
     title: str
+    original_title: str | None = None
+    language: str | None = None
+    publication_year: int | None = None
     summary: str | None = None
     annotation: str | None = None
     description: str | None = None
     metadata_quality: str = "raw"
     contributors: list[ContributorDto] = []
     genres: list[str] = []
-    tags: list[str] = []
+    keywords: list[str] = []
+    series_name: str | None = None
+    series_position: float | None = None
+    source_language: str | None = None
+    publisher: str | None = None
+    identifiers: list[dict[str, str]] = []
+    raw_publication_date: str | None = None
+    raw_metadata_excerpt: dict[str, object] | None = None
+    search_scope: Literal["catalog-metadata"] = "catalog-metadata"
     book_details: BookDetailsDto | None = None
     document_details: DocumentDetailsDto | None = None
     files: list[ContentFileDto] = []
@@ -79,5 +114,11 @@ class ContentItemDetailDto(BaseModel):
 class TextStatusDto(BaseModel):
     content_item_id: UUID
     has_text: bool
+    prepared_segment_count: int
     chunk_count: int
     embedding_status: str
+    text_storage_strategy: Literal["metadata-only"] = "metadata-only"
+
+
+class PaginatedContentItemsResponse(PaginatedResponse[ContentItemCardDto]):
+    facets: ContentItemsFacetsDto = Field(default_factory=ContentItemsFacetsDto)
