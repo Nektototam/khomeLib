@@ -111,6 +111,19 @@ class Settings(BaseSettings):
         alias="KHOMELIB_AI_CHAT_TIMEOUT_SECONDS",
         ge=1,
     )
+    ai_chat_keep_alive: str = Field(
+        default="-1",
+        alias="KHOMELIB_AI_CHAT_KEEP_ALIVE",
+    )
+    ai_chat_warmup_enabled: bool = Field(
+        default=False,
+        alias="KHOMELIB_AI_CHAT_WARMUP_ENABLED",
+    )
+    ai_chat_warmup_timeout_seconds: int = Field(
+        default=180,
+        alias="KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS",
+        ge=1,
+    )
     session_cookie_name: str = Field(
         default="khomelib_session",
         alias="KHOMELIB_SESSION_COOKIE_NAME",

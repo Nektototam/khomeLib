@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
 from sqlalchemy import Select, or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -16,6 +17,7 @@ from app.schemas.search import SemanticSearchRequest
 from app.services import semantic
 
 logger = logging.getLogger(__name__)
+JSON_CONTENT_TYPE = "application/json"
 
 
 class AiContentItemNotFoundError(Exception):
@@ -92,6 +94,13 @@ def _format_sources_for_prompt(sources: list[AiSourceDto]) -> str:
     return "\n\n".join(lines)
 
 
+def _resolve_ollama_keep_alive(value: str) -> int | str:
+    normalized = value.strip()
+    if normalized in {"-1", "0"}:
+        return int(normalized)
+    return normalized
+
+
 def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
     settings = get_settings()
     endpoint = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
@@ -100,7 +109,9 @@ def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
             "model": settings.ai_chat_model,
             "stream": True,
             "think": False,
-            "keep_alive": "15m",
+            "keep_alive": _resolve_ollama_keep_alive(
+                settings.ai_chat_keep_alive
+            ),
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -112,8 +123,8 @@ def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
         endpoint,
         data=payload,
         headers={
-            "Accept": "application/json",
-            "Content-Type": "application/json",
+            "Accept": JSON_CONTENT_TYPE,
+            "Content-Type": JSON_CONTENT_TYPE,
         },
         method="POST",
     )
@@ -146,6 +157,67 @@ def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
     if not content:
         raise AiChatProviderError("Ollama returned an unexpected chat payload")
     return content
+
+
+def _warmup_ollama_chat_model() -> None:
+    settings = get_settings()
+    endpoint = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
+    payload = json.dumps(
+        {
+            "model": settings.ai_chat_model,
+            "stream": False,
+            "keep_alive": _resolve_ollama_keep_alive(
+                settings.ai_chat_keep_alive
+            ),
+        }
+    ).encode("utf-8")
+    request = Request(
+        endpoint,
+        data=payload,
+        headers={
+            "Accept": JSON_CONTENT_TYPE,
+            "Content-Type": JSON_CONTENT_TYPE,
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(
+            request,
+            timeout=settings.ai_chat_warmup_timeout_seconds,
+        ) as response:
+            response.read()
+    except (TimeoutError, URLError, ValueError) as exc:
+        raise AiChatProviderError(str(exc)) from exc
+
+
+def warmup_chat_provider() -> bool:
+    settings = get_settings()
+    if settings.ai_chat_provider != "ollama":
+        return False
+    if not settings.ai_chat_warmup_enabled:
+        return False
+
+    logger.info(
+        "Warming up Ollama chat model '%s' with keep_alive=%s",
+        settings.ai_chat_model,
+        settings.ai_chat_keep_alive,
+    )
+    try:
+        _warmup_ollama_chat_model()
+    except AiChatProviderError as exc:
+        logger.warning(
+            "Ollama chat warmup failed for model '%s': %s",
+            settings.ai_chat_model,
+            exc,
+        )
+        return False
+
+    logger.info(
+        "Ollama chat warmup completed for model '%s'",
+        settings.ai_chat_model,
+    )
+    return True
 
 
 def _maybe_generate_grounded_answer(
@@ -210,15 +282,25 @@ def chat_over_library(
     payload: LibraryChatRequest,
 ) -> AiChatResponse:
     session_id = payload.session_id or uuid4()
-    semantic_results = semantic.semantic_search(
-        db,
-        SemanticSearchRequest(
-            query=payload.message,
-            filters=payload.filters,
-            limit=3,
-        ),
-    )
-    if semantic_results.items:
+    try:
+        semantic_results = semantic.semantic_search(
+            db,
+            SemanticSearchRequest(
+                query=payload.message,
+                filters=payload.filters,
+                limit=3,
+            ),
+        )
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.warning(
+            "Semantic search failed for library chat; "
+            "falling back to metadata lookup: %s",
+            exc,
+        )
+        semantic_results = None
+
+    if semantic_results and semantic_results.items:
         top_titles = ", ".join(
             item.title for item in semantic_results.items[:3]
         )

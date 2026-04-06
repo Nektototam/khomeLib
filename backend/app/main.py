@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -10,6 +11,7 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.version import get_product_version
 from app.schemas.common import HealthResponse
+from app.services import ai as ai_service
 
 settings = get_settings()
 configure_logging("backend")
@@ -18,13 +20,15 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    runtime_settings = get_settings()
     logger.info(
         "Backend API starting (env=%s, api_prefix=%s, log_dir=%s)",
-        settings.env,
-        settings.api_prefix,
-        settings.resolved_log_dir,
+        runtime_settings.env,
+        runtime_settings.api_prefix,
+        runtime_settings.resolved_log_dir,
     )
     try:
+        await asyncio.to_thread(ai_service.warmup_chat_provider)
         yield
     finally:
         logger.info("Backend API shutting down")
@@ -40,11 +44,12 @@ app.include_router(api_router, prefix=settings.api_prefix)
 app.include_router(opds_router, prefix="/opds/v1", tags=["opds"])
 
 
-@app.get("/", response_model=HealthResponse, tags=["root"])
+@app.get("/", tags=["root"])
 def root() -> HealthResponse:
+    runtime_settings = get_settings()
     return HealthResponse(
         status="ok",
-        service=settings.app_name,
+        service=runtime_settings.app_name,
         version=get_product_version(),
         timestamp=datetime.now(UTC),
     )

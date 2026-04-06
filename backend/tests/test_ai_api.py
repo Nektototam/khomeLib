@@ -1,10 +1,16 @@
+import json
 from uuid import uuid4
 
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.main import app
+from app import main as main_module
 from app.models.content_item import ContentItem
 from app.services import ai as ai_service
+from app.services import semantic as semantic_service
 
 
 def _raise_ai_provider_error(**_) -> str:
@@ -215,3 +221,151 @@ def test_chat_content_item_uses_ollama_provider_when_configured(
         assert len(payload["sources"]) == 1
     finally:
         get_settings.cache_clear()
+
+
+def test_chat_with_ollama_uses_configured_keep_alive(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    class _FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def __iter__(self):
+            yield (
+                '{"message":{"content":"Ликей готов."},"done":true}\n'.encode(
+                    "utf-8"
+                )
+            )
+
+    def _fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeResponse()
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "-1")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "77")
+    monkeypatch.setattr(ai_service, "urlopen", _fake_urlopen)
+    get_settings.cache_clear()
+
+    try:
+        content = ai_service._chat_with_ollama(
+            system_prompt="system",
+            user_prompt="user",
+        )
+        assert content == "Ликей готов."
+        assert captured["timeout"] == 77
+        assert captured["payload"]["keep_alive"] == -1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_warmup_ollama_chat_model_uses_configured_timeout(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    class _FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def read(self) -> bytes:
+            return b'{"done": true}'
+
+    def _fake_urlopen(request, timeout):
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeResponse()
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "-1")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS", "181")
+    monkeypatch.setattr(ai_service, "urlopen", _fake_urlopen)
+    get_settings.cache_clear()
+
+    try:
+        ai_service._warmup_ollama_chat_model()
+        assert captured["timeout"] == 181
+        assert captured["payload"] == {
+            "model": "qwen3.5:4b",
+            "stream": False,
+            "keep_alive": -1,
+        }
+    finally:
+        get_settings.cache_clear()
+
+
+def test_backend_startup_runs_chat_warmup_when_enabled(monkeypatch) -> None:
+    warmup_calls = 0
+
+    def _warmup_spy() -> bool:
+        nonlocal warmup_calls
+        warmup_calls += 1
+        return True
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "ollama")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_ENABLED", "true")
+    monkeypatch.setattr(
+        main_module.ai_service,
+        "warmup_chat_provider",
+        _warmup_spy,
+    )
+    get_settings.cache_clear()
+
+    try:
+        with TestClient(app) as test_client:
+            response = test_client.get("/")
+            assert response.status_code == 200
+        assert warmup_calls == 1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_library_chat_falls_back_to_metadata_when_semantic_query_times_out(
+    monkeypatch,
+    client,
+    db_session: Session,
+) -> None:
+    db_session.add(
+        ContentItem(
+            content_type="book",
+            title="Roadside Picnic",
+            language="en",
+            summary="Science fiction about the Zone and strange artifacts.",
+            has_text=True,
+        )
+    )
+    db_session.commit()
+    rollback_called = False
+
+    def _rollback_spy():
+        nonlocal rollback_called
+        rollback_called = True
+        Session.rollback(db_session)
+
+    def _raise_operational_error(*_, **__):
+        raise OperationalError("SELECT", {}, TimeoutError("statement timeout"))
+
+    monkeypatch.setattr(db_session, "rollback", _rollback_spy)
+    monkeypatch.setattr(
+        semantic_service,
+        "semantic_search",
+        _raise_operational_error,
+    )
+
+    response = client.post(
+        "/api/v1/ai/chat/library",
+        json={
+            "message": "roadside",
+            "filters": {"contentType": ["book"]},
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert "Roadside Picnic" in payload["content"]
+    assert len(payload["sources"]) == 1
+    assert rollback_called is True
