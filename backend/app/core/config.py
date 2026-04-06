@@ -98,6 +98,19 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         default="http://localhost:11434", alias="KHOMELIB_OLLAMA_BASE_URL"
     )
+    ai_chat_provider: Literal["template", "ollama"] = Field(
+        default="template",
+        alias="KHOMELIB_AI_CHAT_PROVIDER",
+    )
+    ai_chat_model: str = Field(
+        default="qwen3.5:4b",
+        alias="KHOMELIB_AI_CHAT_MODEL",
+    )
+    ai_chat_timeout_seconds: int = Field(
+        default=120,
+        alias="KHOMELIB_AI_CHAT_TIMEOUT_SECONDS",
+        ge=1,
+    )
     session_cookie_name: str = Field(
         default="khomelib_session",
         alias="KHOMELIB_SESSION_COOKIE_NAME",

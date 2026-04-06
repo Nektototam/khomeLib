@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.config import get_settings
 from app.db import Base, get_db
 from app.main import app
 from app.services import scan_queue, scan_worker
@@ -33,10 +34,27 @@ class FakeRedis:
         return key, value
 
     def lrange(self, key: str, start: int, end: int) -> list[str]:
-        values = [value for queued_key, value in self._items if queued_key == key]
+        values = [
+            value for queued_key, value in self._items if queued_key == key
+        ]
         if end == -1:
             return values[start:]
-        return values[start : end + 1]
+        return values[start:end + 1]
+
+
+@pytest.fixture(autouse=True)
+def isolate_settings(monkeypatch) -> Generator[None, None, None]:
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "template")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER", "local-hash")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "local-hash-v2")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS", "15")
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        get_settings.cache_clear()
 
 
 @pytest.fixture()

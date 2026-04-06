@@ -1,19 +1,29 @@
 from __future__ import annotations
 
+import json
+import logging
+from urllib.error import URLError
+from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
 from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.content_item import ContentItem
 from app.schemas.ai import AiChatResponse, AiSourceDto, LibraryChatRequest
 from app.schemas.search import SemanticSearchRequest
 from app.services import semantic
 
+logger = logging.getLogger(__name__)
+
 
 class AiContentItemNotFoundError(Exception):
     """Raised when the requested content item does not exist."""
 
+
+class AiChatProviderError(Exception):
+    """Raised when the configured chat provider cannot generate a response."""
 
 
 def _apply_filters(
@@ -29,16 +39,19 @@ def _apply_filters(
     return stmt
 
 
-
 def _build_sources(items: list[ContentItem]) -> list[AiSourceDto]:
     sources: list[AiSourceDto] = []
     for item in items:
-        snippet = item.summary or item.annotation or item.description or item.title
+        snippet = (
+            item.summary or item.annotation or item.description or item.title
+        )
         sources.append(
             AiSourceDto(
                 content_item_id=item.id,
                 title=item.title,
-                reason="Matched library filters and available catalog metadata",
+                reason=(
+                    "Matched library filters and available catalog metadata"
+                ),
                 snippet=snippet,
                 locator={"contentType": item.content_type},
             )
@@ -63,11 +76,125 @@ def _build_retrieval_sources(
     ]
 
 
+def _format_sources_for_prompt(sources: list[AiSourceDto]) -> str:
+    lines: list[str] = []
+    for index, source in enumerate(sources, start=1):
+        snippet = (source.snippet or "").strip()
+        score = (
+            f"; semantic_score={source.semantic_score:.4f}"
+            if source.semantic_score
+            else ""
+        )
+        lines.append(
+            f"{index}. {source.title} — {source.reason}{score}\n"
+            f"Фрагмент: {snippet or 'Фрагмент недоступен.'}"
+        )
+    return "\n\n".join(lines)
+
+
+def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
+    settings = get_settings()
+    endpoint = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
+    payload = json.dumps(
+        {
+            "model": settings.ai_chat_model,
+            "stream": True,
+            "think": False,
+            "keep_alive": "15m",
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "options": {"temperature": 0.2, "num_predict": 192},
+        }
+    ).encode("utf-8")
+    request = Request(
+        endpoint,
+        data=payload,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(
+            request,
+            timeout=settings.ai_chat_timeout_seconds,
+        ) as response:
+            chunks: list[str] = []
+            for raw_line in response:
+                line = raw_line.decode("utf-8").strip()
+                if not line:
+                    continue
+                body = json.loads(line)
+                message = body.get("message")
+                content_chunk = (
+                    message.get("content")
+                    if isinstance(message, dict)
+                    else None
+                )
+                if isinstance(content_chunk, str) and content_chunk:
+                    chunks.append(content_chunk)
+                if body.get("done") is True:
+                    break
+    except (TimeoutError, URLError, ValueError) as exc:
+        raise AiChatProviderError(str(exc)) from exc
+
+    content = "".join(chunks).strip()
+    if not content:
+        raise AiChatProviderError("Ollama returned an unexpected chat payload")
+    return content
+
+
+def _maybe_generate_grounded_answer(
+    *,
+    scope_label: str,
+    message: str,
+    sources: list[AiSourceDto],
+    fallback_content: str,
+) -> str:
+    settings = get_settings()
+    if settings.ai_chat_provider != "ollama" or not sources:
+        return fallback_content
+
+    system_prompt = (
+        "Ты — Ликей, помощник глубокого чтения в приложении Аристотель. "
+        "Отвечай по-русски, кратко и предметно. "
+        "Используй только предоставленный контекст. "
+        "Не выдумывай факты и не ссылайся на внешние знания. "
+        "Если контекста недостаточно, "
+        "скажи об этом прямо."
+    )
+    user_prompt = (
+        f"Режим: {scope_label}.\n"
+        f"Запрос пользователя: {message}\n\n"
+        "Доступный контекст:\n"
+        f"{_format_sources_for_prompt(sources)}\n\n"
+        "Сформулируй полезный ответ, опираясь только на этот контекст. "
+        "Если уместно, упомяни 1-3 самых релевантных источника по названиям."
+    )
+
+    try:
+        return _chat_with_ollama(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+        )
+    except AiChatProviderError as exc:
+        logger.warning(
+            "Falling back to template AI response "
+            "because Ollama chat failed: %s",
+            exc,
+        )
+        return fallback_content
+
 
 def _format_library_answer(message: str, items: list[ContentItem]) -> str:
     if not items:
         return (
-            "Я не нашёл подходящих материалов в текущем каталоге по этому запросу. "
+            "Я не нашёл подходящих материалов "
+            "в текущем каталоге по этому запросу. "
             "Попробуйте уточнить тему, язык или тип контента."
         )
 
@@ -78,8 +205,11 @@ def _format_library_answer(message: str, items: list[ContentItem]) -> str:
     )
 
 
-
-def chat_over_library(db: Session, payload: LibraryChatRequest) -> AiChatResponse:
+def chat_over_library(
+    db: Session,
+    payload: LibraryChatRequest,
+) -> AiChatResponse:
+    session_id = payload.session_id or uuid4()
     semantic_results = semantic.semantic_search(
         db,
         SemanticSearchRequest(
@@ -89,15 +219,25 @@ def chat_over_library(db: Session, payload: LibraryChatRequest) -> AiChatRespons
         ),
     )
     if semantic_results.items:
-        top_titles = ", ".join(item.title for item in semantic_results.items[:3])
+        top_titles = ", ".join(
+            item.title for item in semantic_results.items[:3]
+        )
+        sources = _build_retrieval_sources(semantic_results.items)
+        fallback_content = (
+            f"По запросу «{payload.message}» "
+            "я нашёл смыслово близкие материалы. "
+            f"Сначала стоит посмотреть: {top_titles}."
+        )
         return AiChatResponse(
-            session_id=payload.session_id or uuid4(),
+            session_id=session_id,
             message_id=uuid4(),
-            content=(
-                f"По запросу «{payload.message}» я нашёл смыслово близкие материалы. "
-                f"Сначала стоит посмотреть: {top_titles}."
+            content=_maybe_generate_grounded_answer(
+                scope_label="библиотека",
+                message=payload.message,
+                sources=sources,
+                fallback_content=fallback_content,
             ),
-            sources=_build_retrieval_sources(semantic_results.items),
+            sources=sources,
         )
 
     stmt = select(ContentItem).where(ContentItem.is_deleted.is_(False))
@@ -115,15 +255,24 @@ def chat_over_library(db: Session, payload: LibraryChatRequest) -> AiChatRespons
             )
         )
 
-    stmt = stmt.order_by(ContentItem.has_text.desc(), ContentItem.title.asc()).limit(5)
+    stmt = stmt.order_by(
+        ContentItem.has_text.desc(),
+        ContentItem.title.asc(),
+    ).limit(5)
     items = list(db.scalars(stmt))
+    sources = _build_sources(items)
+    fallback_content = _format_library_answer(payload.message, items)
     return AiChatResponse(
-        session_id=payload.session_id or uuid4(),
+        session_id=session_id,
         message_id=uuid4(),
-        content=_format_library_answer(payload.message, items),
-        sources=_build_sources(items),
+        content=_maybe_generate_grounded_answer(
+            scope_label="библиотека",
+            message=payload.message,
+            sources=sources,
+            fallback_content=fallback_content,
+        ),
+        sources=sources,
     )
-
 
 
 def chat_over_content_item(
@@ -139,14 +288,26 @@ def chat_over_content_item(
     if item is None:
         raise AiContentItemNotFoundError()
 
-    summary = item.summary or item.annotation or item.description or "Описание пока не заполнено."
-    content = (
-        f"По материалу «{item.title}» могу опираться на каталог и имеющееся описание. "
+    summary = (
+        item.summary
+        or item.annotation
+        or item.description
+        or "Описание пока не заполнено."
+    )
+    fallback_content = (
+        f"По материалу «{item.title}» могу опираться "
+        "на каталог и имеющееся описание. "
         f"Запрос: «{payload.message}». Краткая база: {summary}"
     )
+    sources = _build_sources([item])
     return AiChatResponse(
         session_id=payload.session_id or uuid4(),
         message_id=uuid4(),
-        content=content,
-        sources=_build_sources([item]),
+        content=_maybe_generate_grounded_answer(
+            scope_label=f"материал {item.title}",
+            message=payload.message,
+            sources=sources,
+            fallback_content=fallback_content,
+        ),
+        sources=sources,
     )
