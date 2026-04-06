@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { getCatalogCardReadiness } from '@/lib/formatters/catalog-readiness';
 import type { ContentItemCardDto } from '@/lib/types/content-items';
 
@@ -20,7 +21,12 @@ export function CatalogCard({ item }: CatalogCardProps) {
     <article className="panel panel-content stack catalog-card">
       <div className="catalog-card-topline">
         <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-        <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>{readiness.label}</span>
+        {readiness ? (
+          <div className="inline-with-info">
+            <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>{readiness.label}</span>
+            <InfoTip content={readiness.description} label={`Подробнее о статусе: ${readiness.label}`} />
+          </div>
+        ) : null}
       </div>
 
       <div className="catalog-card-cover" aria-hidden="true">
@@ -41,7 +47,6 @@ export function CatalogCard({ item }: CatalogCardProps) {
         </div>
       </div>
       <p className="card-summary">{item.summary ?? 'Краткое описание ещё не подготовлено.'}</p>
-      <p className="muted catalog-card-status-summary">{readiness.description}</p>
       <div className="catalog-card-actions">
         <Button asChild variant="secondary">
           <Link href={`/items/${item.id}`}>Открыть карточку</Link>

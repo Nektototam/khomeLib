@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { ContentItemCardDto } from '@/lib/types/content-items';
 
 import { buttonVariants } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { buildCatalogExplainMatch } from '@/lib/formatters/catalog-explain';
 import {
@@ -341,7 +342,6 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                     <div className="catalog-table-main-copy">
                       <div className="catalog-row-topline">
                         <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-                        {isActive ? <span className="catalog-row-selected-pill">панель открыта</span> : null}
                       </div>
                       <h3 className="catalog-row-title">
                         <Link
@@ -377,10 +377,14 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                   </TableCell>
                   <TableCell>
                     <div className="catalog-table-cell-stack">
-                      <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
-                        {readiness.label}
-                      </span>
-                      <span className="muted">{item.has_text ? 'можно читать' : 'подготовка ещё идёт'}</span>
+                      {readiness ? (
+                        <div className="inline-with-info">
+                          <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
+                            {readiness.label}
+                          </span>
+                          <InfoTip content={readiness.description} label={`Подробнее о статусе: ${readiness.label}`} />
+                        </div>
+                      ) : <span className="muted">—</span>}
                     </div>
                   </TableCell>
                   <TableCell className="catalog-table-action-cell">
@@ -390,7 +394,7 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                         href={previewHref}
                         className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
                       >
-                        {isActive ? 'Панель открыта' : 'Открыть'}
+                        Открыть
                       </Link>
                       <Link
                         prefetch={false}
@@ -416,12 +420,15 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
         {seriesGroups.length > 0 ? (
           <div className="catalog-bibliography-controls" role="toolbar" aria-label="Управление сериями автора">
             <div className="stack compact-gap">
-              <p className="catalog-bibliography-controls-note muted">
-                Для длинной библиографии можно раскрыть все серии сразу или быстро свернуть их обратно.
-              </p>
-              <p className="catalog-bibliography-controls-summary" aria-live="polite">
-                {formatExpandedSeriesSummary(expandedSeriesCount, seriesGroups.length)}
-              </p>
+              <div className="inline-with-info">
+                <p className="catalog-bibliography-controls-summary" aria-live="polite">
+                  {formatExpandedSeriesSummary(expandedSeriesCount, seriesGroups.length)}
+                </p>
+                <InfoTip
+                  content="Для длинной библиографии можно раскрыть все серии сразу или быстро свернуть их обратно."
+                  label="Подробнее об управлении сериями"
+                />
+              </div>
             </div>
             <div className="catalog-bibliography-controls-actions">
               <button
@@ -457,8 +464,10 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                       <span className="kicker">{group.isSeries ? 'серия' : 'вне серий'}</span>
                       {group.hasNumberedItems ? <span className="catalog-inline-pill">по порядку</span> : null}
                     </div>
-                    <h3 className="catalog-group-title">{group.title}</h3>
-                    <p className="muted catalog-group-description">{group.description}</p>
+                    <div className="inline-with-info">
+                      <h3 className="catalog-group-title">{group.title}</h3>
+                      <InfoTip content={group.description} label={`Подробнее о группе ${group.title}`} />
+                    </div>
                   </div>
                   <span className="catalog-group-count">{group.items.length} в выдаче</span>
                 </header>
@@ -499,7 +508,6 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                             {item.primary_file?.media_format ? (
                               <span className="catalog-inline-pill">{item.primary_file.media_format.toUpperCase()}</span>
                             ) : null}
-                            {isActive ? <span className="catalog-row-selected-pill">панель открыта</span> : null}
                           </div>
 
                           <div className="stack compact-gap">
@@ -537,19 +545,21 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                         </div>
 
                         <div className="catalog-bibliography-side">
-                          <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
-                            {readiness.label}
-                          </span>
-                          <span className="muted catalog-bibliography-status-note">
-                            {item.has_text ? 'Можно перейти к чтению сразу из списка.' : 'Текст ещё готовится.'}
-                          </span>
+                          {readiness ? (
+                            <div className="inline-with-info inline-with-info-end">
+                              <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
+                                {readiness.label}
+                              </span>
+                              <InfoTip content={readiness.description} label={`Подробнее о статусе: ${readiness.label}`} />
+                            </div>
+                          ) : null}
                           <div className="catalog-bibliography-actions">
                             <Link
                               prefetch={false}
                               href={previewHref}
                               className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
                             >
-                              {isActive ? 'Панель открыта' : 'Открыть'}
+                              Открыть
                             </Link>
                             <Link
                               prefetch={false}
@@ -642,7 +652,6 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                 <div className="catalog-row-topline">
                   <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
                   {seriesLabel ? <span className="catalog-inline-pill">{seriesLabel}</span> : null}
-                  {isActive ? <span className="catalog-row-selected-pill">панель открыта</span> : null}
                 </div>
                 <div className="stack compact-gap">
                   <h3 className="catalog-row-title">
@@ -675,15 +684,17 @@ export function CatalogList({ items, currentParams, selectedItemId }: Readonly<C
                 </div>
               </div>
               <div className="catalog-compact-side">
-                <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
-                  {readiness.label}
-                </span>
+                {readiness ? (
+                  <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
+                    {readiness.label}
+                  </span>
+                ) : null}
                 <Link
                   prefetch={false}
                   href={previewHref}
                   className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
                 >
-                  {isActive ? 'Панель открыта' : 'Открыть'}
+                  Открыть
                 </Link>
                 <Link
                   prefetch={false}

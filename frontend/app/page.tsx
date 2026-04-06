@@ -181,7 +181,7 @@ export default async function HomePage() {
             </div>
 
             <div className="hero-meta-list">
-              <span>{typeof totalRecords === 'number' ? `${totalRecords} записей в корпусе` : 'Каталог доступен локально'}</span>
+              <span>{typeof totalRecords === 'number' ? `${totalRecords} записей в библиотеке` : 'Каталог готов'}</span>
               <span>Каталог и личный поиск теперь разведены по разным режимам</span>
             </div>
           </div>

@@ -16,6 +16,7 @@ from sqlalchemy.sql.elements import ClauseElement
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
+from app.services import content_files as content_files_service
 from app.schemas.content_items import (
     ContentItemsFacetsDto,
     ContentFileDto,
@@ -76,7 +77,7 @@ def to_file_dto(model: ContentFile) -> ContentFileDto:
         media_format=model.media_format,
         mime_type=model.mime_type,
         is_primary=model.is_primary,
-        is_available=model.is_available,
+        is_available=content_files_service.is_download_available(model),
     )
 
 

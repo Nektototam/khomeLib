@@ -1,10 +1,14 @@
 import type { ContentItemDetailDto } from '@/lib/types/content-items';
+import type { PersonalCopy } from '@/lib/types/personalization';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import { ContentItemLibraryCheckbox } from '@/components/catalog/content-item-library-checkbox';
 
 type ContentItemDetailProps = {
   item: ContentItemDetailDto;
+  personalCopy: PersonalCopy | null;
+  isAuthenticated: boolean;
 };
 
 const contentTypeLabelMap = {
@@ -12,10 +16,8 @@ const contentTypeLabelMap = {
   document: 'Документ',
 } satisfies Record<ContentItemDetailDto['content_type'], string>;
 
-const metadataQualityLabelMap: Record<string, string> = {
-  raw: 'Базовые метаданные',
-  normalized: 'Нормализованные метаданные',
-  verified: 'Проверенные метаданные',
+const searchScopeLabelMap: Record<ContentItemDetailDto['search_scope'], string> = {
+  'catalog-metadata': 'по метаданным',
 };
 
 function getContributorLine(item: ContentItemDetailDto): string | null {
@@ -52,18 +54,61 @@ function getNarrativeSections(item: ContentItemDetailDto): Array<{ heading: stri
   return sections;
 }
 
-export function ContentItemDetail({ item }: ContentItemDetailProps) {
+function formatFileSize(fileSizeBytes: number | null | undefined): string | null {
+  if (typeof fileSizeBytes !== 'number' || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
+    return null;
+  }
+
+  const kilobytes = fileSizeBytes / 1024;
+  if (kilobytes < 1024) {
+    return `${Math.max(1, Math.round(kilobytes)).toLocaleString('ru-RU')} КБ`;
+  }
+
+  const megabytes = kilobytes / 1024;
+  if (megabytes < 1024) {
+    return `${megabytes.toLocaleString('ru-RU', { maximumFractionDigits: megabytes >= 10 ? 0 : 1 })} МБ`;
+  }
+
+  const gigabytes = megabytes / 1024;
+  return `${gigabytes.toLocaleString('ru-RU', { maximumFractionDigits: gigabytes >= 10 ? 0 : 1 })} ГБ`;
+}
+
+function getTechnicalDetails(item: ContentItemDetailDto): string {
+  const parts = [
+    typeof item.page_count === 'number' && Number.isFinite(item.page_count) ? `${item.page_count} стр.` : null,
+    formatFileSize(item.file_size_bytes),
+  ].filter((value): value is string => Boolean(value));
+
+  return parts.join(' · ') || 'нет данных';
+}
+
+function formatFilesCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${count} файл`;
+  }
+
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} файла`;
+  }
+
+  return `${count} файлов`;
+}
+
+export function ContentItemDetail({ item, personalCopy, isAuthenticated }: ContentItemDetailProps) {
   const contributorLine = getContributorLine(item);
   const narrativeSections = getNarrativeSections(item);
-  const metadataQualityLabel = metadataQualityLabelMap[item.metadata_quality] ?? item.metadata_quality;
+  const searchScopeLabel = searchScopeLabelMap[item.search_scope] ?? item.search_scope;
   const identifierLine = item.identifiers?.map((identifier) => `${identifier.scheme}: ${identifier.value}`).join(' · ');
+  const technicalDetails = getTechnicalDetails(item);
 
   return (
     <section className="panel panel-content detail-layout detail-hero">
       <header className="detail-header detail-hero-header">
         <div className="detail-topline">
           <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-          <span className="status-pill info">{metadataQualityLabel}</span>
         </div>
 
         <h1 className="detail-title">{item.title}</h1>
@@ -71,7 +116,7 @@ export function ContentItemDetail({ item }: ContentItemDetailProps) {
         <p className="detail-summary-lead">
           {item.summary
             ? item.summary
-            : 'Материал уже доступен в локальном каталоге и готов для дальнейшего просмотра, скачивания и reader-сценариев.'}
+            : 'Запись уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.'}
         </p>
 
         <div className="detail-actions">
@@ -85,7 +130,7 @@ export function ContentItemDetail({ item }: ContentItemDetailProps) {
 
         <div className="detail-fact-grid">
           <article className="detail-fact-card">
-            <span className="detail-fact-label">Автор / contributor</span>
+            <span className="detail-fact-label">Автор</span>
             <strong>{contributorLine ?? 'Не указан'}</strong>
           </article>
           <article className="detail-fact-card">
@@ -98,11 +143,15 @@ export function ContentItemDetail({ item }: ContentItemDetailProps) {
           </article>
           <article className="detail-fact-card">
             <span className="detail-fact-label">Файлы</span>
-            <strong>{item.files.length} доступно в карточке</strong>
+            <strong>{formatFilesCount(item.files.length)}</strong>
           </article>
           <article className="detail-fact-card">
-            <span className="detail-fact-label">Поисковый scope</span>
-            <strong>{item.search_scope}</strong>
+            <span className="detail-fact-label">Объём</span>
+            <strong>{technicalDetails}</strong>
+          </article>
+          <article className="detail-fact-card">
+            <span className="detail-fact-label">Поиск в каталоге</span>
+            <strong>{searchScopeLabel}</strong>
           </article>
         </div>
 
@@ -131,6 +180,11 @@ export function ContentItemDetail({ item }: ContentItemDetailProps) {
             <span className="detail-fact-label">Идентификаторы</span>
             <strong>{identifierLine || 'Не указаны'}</strong>
           </article>
+          <ContentItemLibraryCheckbox
+            contentItemId={item.id}
+            personalCopy={personalCopy}
+            isAuthenticated={isAuthenticated}
+          />
         </div>
       </header>
 
@@ -143,10 +197,10 @@ export function ContentItemDetail({ item }: ContentItemDetailProps) {
         ))}
 
         <section className="detail-copy-block">
-          <h2 className="detail-copy-heading">Граница режимов поиска</h2>
+          <h2 className="detail-copy-heading">Как работает поиск</h2>
           <p className="detail-copy-text">
-            Эта карточка и каталог ищут материал только по bibliographic metadata. Полнотекстовый
-            поиск доступен отдельно — после добавления книги в личную библиотеку.
+            В каталоге поиск работает по метаданным книги. Поиск по содержимому доступен отдельно
+            — после добавления книги в личную библиотеку.
           </p>
         </section>
       </div>

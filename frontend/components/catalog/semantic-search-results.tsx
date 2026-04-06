@@ -19,7 +19,7 @@ export function SemanticSearchResults({ query }: SemanticSearchResultsProps) {
           </p>
         </div>
         <div className="section-heading-meta">
-          <span>поиск по библиотечным полям</span>
+          <span>по названию, авторам и серии</span>
           <span>поиск по содержимому — отдельно</span>
         </div>
       </div>

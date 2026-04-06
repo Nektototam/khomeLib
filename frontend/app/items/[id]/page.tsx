@@ -3,14 +3,9 @@ import { notFound } from 'next/navigation';
 
 import { ContentItemDetail } from '@/components/catalog/content-item-detail';
 import { ContentItemFiles } from '@/components/catalog/content-item-files';
-import { ContentItemTextStatus } from '@/components/catalog/content-item-text-status';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import {
-  getContentItemDetail,
-  getContentItemFiles,
-  getContentItemTextStatus,
-} from '@/lib/api/content-items';
+import { getContentItemDetail, getContentItemFiles } from '@/lib/api/content-items';
 import { ApiError, getApiBaseUrl } from '@/lib/api/client';
 import { getPersonalCopy } from '@/lib/server/personalization';
 import { getCurrentSessionUser } from '@/lib/server/session';
@@ -26,14 +21,12 @@ export default async function ContentItemPage({ params }: ContentItemPageProps) 
 
   try {
     const detail = await getContentItemDetail(id);
-    const [filesResult, textStatusResult, personalCopyResult] = await Promise.allSettled([
+    const [filesResult, personalCopyResult] = await Promise.allSettled([
       getContentItemFiles(id),
-      getContentItemTextStatus(id),
       currentUser ? getPersonalCopy(id) : Promise.resolve(null),
     ]);
 
     const files = filesResult.status === 'fulfilled' ? filesResult.value : detail.files;
-    const textStatus = textStatusResult.status === 'fulfilled' ? textStatusResult.value : null;
     const personalCopy = personalCopyResult.status === 'fulfilled' ? personalCopyResult.value : null;
 
     return (
@@ -43,22 +36,11 @@ export default async function ContentItemPage({ params }: ContentItemPageProps) 
             <Link href="/catalog">← К каталогу</Link>
           </Button>
         </div>
-        <section className="detail-overview-grid">
-          <ContentItemDetail item={detail} />
-          {textStatus ? (
-            <ContentItemTextStatus
-              textStatus={textStatus}
-              contentItemId={id}
-              personalCopy={personalCopy}
-              isAuthenticated={Boolean(currentUser)}
-            />
-          ) : (
-            <ErrorState
-              title="Не удалось получить состояние текста"
-              description="Карточка материала загружена, но слой готовности reader / AI сейчас временно недоступен."
-            />
-          )}
-        </section>
+        <ContentItemDetail
+          item={detail}
+          personalCopy={personalCopy}
+          isAuthenticated={Boolean(currentUser)}
+        />
         <ContentItemFiles files={files} apiBaseUrl={apiBaseUrl} />
       </div>
     );

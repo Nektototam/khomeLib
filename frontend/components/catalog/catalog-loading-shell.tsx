@@ -34,11 +34,11 @@ export function CatalogLoadingShell({
         <section className="panel panel-content stack semantic-panel" aria-busy="true">
           <div className="section-heading">
             <div className="stack compact-gap section-heading-copy semantic-header">
-              <span className="kicker">catalog scope</span>
-              <h2 className="detail-title">Подтверждаем границы поиска</h2>
+              <span className="kicker">каталог</span>
+              <h2 className="detail-title">Уточняем поиск</h2>
               <p className="card-summary semantic-summary">
-                Результаты каталога останутся metadata-only; поясняющий блок догружается отдельно
-                и не блокирует рабочую выдачу.
+                Сначала показываем основную выдачу, а дополнительные подсказки подтягиваются следом
+                и не мешают работе с каталогом.
               </p>
             </div>
           </div>
@@ -48,7 +48,7 @@ export function CatalogLoadingShell({
           <>
             <section
               className={isPreviewSplit ? 'explorer-layout explorer-layout-with-preview' : 'explorer-layout'}
-              aria-label="Рабочий explorer каталога"
+              aria-label="Каталог"
               aria-busy="true"
             >
               <CatalogExplorerSidebar
@@ -60,24 +60,23 @@ export function CatalogLoadingShell({
               <section className="panel panel-content stack explorer-results">
                 <div className="section-heading">
                   <div className="stack compact-gap section-heading-copy">
-                    <span className="kicker">catalog explorer</span>
-                    <h2 className="detail-title">Загружаем рабочий каталог</h2>
+                    <span className="kicker">выдача</span>
+                    <h2 className="detail-title">Загружаем каталог</h2>
                     <p className="card-summary section-summary-text">
-                      Каркас страницы уже доступен: как только backend вернёт первую порцию данных,
-                      появятся основной выбор, уточнения по выборке и плотный список результатов.
+                      Страница уже готова: скоро появятся основной выбор, уточнения и список найденных материалов.
                     </p>
                   </div>
                   <div className="section-heading-meta">
-                    <span>ожидаем список</span>
-                    <span>выбор + уточнения + результаты</span>
+                    <span>загружаем выдачу</span>
+                    <span>выбор и уточнения</span>
                   </div>
                 </div>
 
                 <section className="panel panel-content stack state-card">
-                  <span className="kicker">loading</span>
+                  <span className="kicker">каталог</span>
                   <h3 className="state-title">Получаем первую страницу каталога</h3>
                   <p className="muted state-description">
-                    Панель выбора уже видна; список и уточнения по выборке появятся сразу после ответа backend API.
+                    Панель выбора уже видна; список и уточнения появятся сразу после загрузки данных.
                   </p>
                 </section>
               </section>

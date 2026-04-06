@@ -99,7 +99,7 @@ describe('catalog explorer sidebar', () => {
       target: { value: 'Marcus Example' },
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent('Применяем основной выбор…');
+    expect(screen.getByRole('status')).toHaveTextContent('Обновляем подборку…');
 
     act(() => {
       vi.advanceTimersByTime(349);
@@ -138,12 +138,7 @@ describe('catalog explorer sidebar', () => {
       }),
     );
 
-    expect(screen.getByText(/Сначала задайте основной выбор — тогда покажем доступных авторов как уточнение/i)).toBeInTheDocument();
-    expect(screen.getByText(/Сначала задайте основной выбор — тогда покажем доступные серии как уточнение/i)).toBeInTheDocument();
-    expect(screen.getByText(/Сначала задайте основной выбор — тогда покажем доступные жанры как уточнение/i)).toBeInTheDocument();
-    expect(screen.getByText(/Сначала задайте основной выбор — тогда покажем доступные годы как уточнение/i)).toBeInTheDocument();
-    expect(screen.getByText(/Сначала задайте основной выбор — тогда покажем доступные языки как уточнение/i)).toBeInTheDocument();
-    expect(screen.getByText(/Сначала задайте основной выбор — тогда покажем доступные форматы как уточнение/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Появится после основного выбора.')).toHaveLength(6);
     expect(screen.queryByRole('link', { name: /Author One · 2/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /essay · 3/i })).not.toBeInTheDocument();
   });

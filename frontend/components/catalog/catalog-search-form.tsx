@@ -9,7 +9,7 @@ import { Input } from '@/components/ui/input';
 export function CatalogSearchForm({ defaultQuery, pageSize }: CatalogSearchFormProps) {
   return (
     <section className="panel panel-content stack">
-      <span className="kicker">catalog search</span>
+      <span className="kicker">поиск</span>
       <p className="card-summary semantic-summary">
         Глобальный каталог ищет только по метаданным: название, авторы, серии, аннотации,
         жанры, ключевые слова и идентификаторы.

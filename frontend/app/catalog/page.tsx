@@ -11,6 +11,7 @@ import { SemanticSearchResults } from '@/components/catalog/semantic-search-resu
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { InfoTip } from '@/components/ui/info-tip';
 import {
   getContentItemDetail,
   getContentItemTextStatus,
@@ -79,7 +80,6 @@ type CatalogExplorerContentProps = {
 type CatalogResultsDescriptor = {
   title: string;
   summary: string;
-  modeLabel: string;
   seriesSummary: string | null;
 };
 
@@ -144,9 +144,8 @@ function buildResultsDescriptor(
 
   if (currentParams.viewMode === 'table') {
     return {
-      title: currentParams.q ? 'Результаты каталога' : 'Рабочий каталог библиотеки',
+      title: currentParams.q ? 'Результаты каталога' : 'Каталог библиотеки',
       summary: 'Табличный режим помогает быстро сравнивать записи по названию, авторам, данным об издании и статусу.',
-      modeLabel: 'результаты',
       seriesSummary: null,
     };
   }
@@ -155,7 +154,6 @@ function buildResultsDescriptor(
     return {
       title: `Произведения автора: ${currentParams.author}`,
       summary: 'Список сгруппирован как рабочая библиография автора: сначала серии, затем отдельные книги и документы без цикла.',
-      modeLabel: 'авторская библиография',
       seriesSummary:
         `${authorSeriesCount > 0 ? `${authorSeriesCount} серий` : 'без серий'}${authorStandaloneCount > 0 ? ` · ${authorStandaloneCount} вне серий` : ''}`,
     };
@@ -165,17 +163,15 @@ function buildResultsDescriptor(
     return {
       title: `Результаты автора: ${currentParams.author}`,
       summary: 'Показываем обычный список без группировки по сериям: удобно, когда хочется просматривать все найденные книги автора подряд.',
-      modeLabel: 'обычный список автора',
       seriesSummary: null,
     };
   }
 
   return {
-    title: currentParams.q ? 'Результаты каталога' : 'Рабочий каталог библиотеки',
+    title: currentParams.q ? 'Результаты каталога' : 'Каталог библиотеки',
     summary: currentParams.q
       ? 'Сначала сузьте выдачу, затем сравните записи и при необходимости откройте быстрый просмотр.'
       : 'Здесь удобно фильтровать, сравнивать результаты и переходить к карточке нужной книги.',
-    modeLabel: 'результаты',
     seriesSummary: null,
   };
 }
@@ -280,7 +276,7 @@ function CatalogExplorerContent({
 
   if (response.total === 0) {
     return (
-      <section className={layoutClassName} aria-label="Рабочий explorer каталога">
+      <section className={layoutClassName} aria-label="Каталог">
         <CatalogExplorerSidebar
           currentParams={currentParams}
           facets={response.facets}
@@ -291,7 +287,7 @@ function CatalogExplorerContent({
           description={
             hasActiveConstraints
               ? 'Попробуйте другой запрос, снимите часть уточнений или очистите текущий набор условий.'
-              : 'Сначала выполните ingest, чтобы в каталоге появились материалы.'
+              : 'Как только книги и документы появятся в библиотеке, они будут показаны здесь.'
           }
           action={
             hasActiveConstraints ? (
@@ -307,7 +303,7 @@ function CatalogExplorerContent({
 
   if (currentParams.offset >= response.total && currentParams.offset > 0) {
     return (
-      <section className={layoutClassName} aria-label="Рабочий explorer каталога">
+      <section className={layoutClassName} aria-label="Каталог">
         <CatalogExplorerSidebar
           currentParams={currentParams}
           facets={response.facets}
@@ -333,27 +329,34 @@ function CatalogExplorerContent({
 
   return (
     <>
-      <section className={layoutClassName} aria-label="Рабочий explorer каталога">
+      <section className={layoutClassName} aria-label="Каталог">
         <CatalogExplorerSidebar
           currentParams={currentParams}
           facets={response.facets}
         />
 
-        <section className="panel panel-content stack explorer-results">
-          <div className="section-heading">
-            <div className="stack compact-gap section-heading-copy">
-              <span className="kicker">catalog explorer</span>
-              <span className="kicker">{resultsDescriptor.modeLabel}</span>
-              <h2 className="detail-title">{resultsDescriptor.title}</h2>
-              <p className="card-summary section-summary-text">{resultsDescriptor.summary}</p>
+        <section className="panel panel-content explorer-results explorer-results-panel">
+          <div className="explorer-results-header">
+            <div className="explorer-results-title-row">
+              <span className="kicker">выдача</span>
+              <InfoTip content={resultsDescriptor.summary} label="Подробнее о текущем режиме выдачи" />
             </div>
-            <div className="section-heading-meta">
-              <span>{response.total} записей</span>
-              <span>{currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}</span>
-              <span>{activeFilters.length > 0 ? `${activeFilters.length} условий` : 'дополнительные условия не заданы'}</span>
-              {resultsDescriptor.seriesSummary ? <span>{resultsDescriptor.seriesSummary}</span> : null}
-              <span>{getCatalogViewModeLabel(currentParams.viewMode)}</span>
-              <span>{getCatalogPreviewModeLabel(currentParams.previewMode)}</span>
+
+            <h2 className="explorer-results-title">{resultsDescriptor.title}</h2>
+
+            <div className="explorer-results-meta" aria-label="Сводка текущей выдачи каталога">
+              <span className="explorer-results-meta-item">{response.total} записей</span>
+              <span className="explorer-results-meta-item">
+                {currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}
+              </span>
+              <span className="explorer-results-meta-item">
+                {activeFilters.length > 0 ? `${activeFilters.length} условий` : 'без дополнительных условий'}
+              </span>
+              {resultsDescriptor.seriesSummary ? (
+                <span className="explorer-results-meta-item">{resultsDescriptor.seriesSummary}</span>
+              ) : null}
+              <span className="explorer-results-meta-item">{getCatalogViewModeLabel(currentParams.viewMode)}</span>
+              <span className="explorer-results-meta-item">{getCatalogPreviewModeLabel(currentParams.previewMode)}</span>
             </div>
           </div>
           <CatalogList
@@ -488,10 +491,10 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
     const message =
       error instanceof ApiError
         ? error.message
-        : 'Не удалось загрузить список материалов из backend API.';
+        : 'Не удалось загрузить список материалов с сервера библиотеки.';
 
     return (
-      <section className="explorer-layout" aria-label="Рабочий explorer каталога">
+      <section className="explorer-layout" aria-label="Каталог">
         <CatalogHero currentParams={currentParams} />
         <ErrorState title="Каталог недоступен" description={message} />
       </section>

@@ -38,10 +38,10 @@ const suggestedQueries = [
 
 function buildTotalLabel(total: number | undefined, hasQuery: boolean): string {
   if (typeof total !== 'number') {
-    return 'Каталог доступен локально';
+    return 'Каталог готов';
   }
 
-  return `${total} ${hasQuery ? 'записей в выдаче' : 'записей в корпусе'}`;
+  return `${total} ${hasQuery ? 'записей в выдаче' : 'записей в библиотеке'}`;
 }
 
 function getResultsHeroTitle(params: CatalogSearchParams, hasQuery: boolean, isAuthorBibliographyMode: boolean): string {
@@ -53,27 +53,7 @@ function getResultsHeroTitle(params: CatalogSearchParams, hasQuery: boolean, isA
     return `Результаты по запросу «${params.q}»`;
   }
 
-  return 'Рабочий каталог библиотеки';
-}
-
-function getResultsHeroSummary(isAuthorBibliographyMode: boolean): string {
-  if (isAuthorBibliographyMode) {
-    return 'Для автора центр каталога переключается в плотную библиографию: книги собраны по сериям и показывают только то, что нужно для быстрого выбора произведения.';
-  }
-
-  return 'Общий каталог ищет по названию, автору, серии, жанру и другим библиотечным полям. Если нужно искать внутри текста, откройте поиск по своей библиотеке.';
-}
-
-function getResultsControlNote(isTableView: boolean, isAuthorBibliographyMode: boolean): string {
-  if (isTableView) {
-    return 'Таблица помогает быстро сравнивать записи по названию, авторам, сведениям об издании и статусу.';
-  }
-
-  if (isAuthorBibliographyMode) {
-    return 'В режиме автора список ведёт себя как рабочая библиография: порядок внутри серии виден сразу, а быстрые действия встроены прямо в строку.';
-  }
-
-  return 'Сначала сузьте выдачу, потом сравните записи в списке и при необходимости откройте боковую панель справа.';
+  return 'Каталог библиотеки';
 }
 
 function getResultStateHiddenFields(params: CatalogSearchParams): Array<{ name: string; value: string | number }> {
@@ -117,8 +97,6 @@ function CatalogResultsHero({
   isAuthorBibliographyMode,
 }: CatalogResultsHeroProps) {
   const title = getResultsHeroTitle(currentParams, hasQuery, isAuthorBibliographyMode);
-  const summary = getResultsHeroSummary(isAuthorBibliographyMode);
-  const controlNote = getResultsControlNote(isTableView, isAuthorBibliographyMode);
   const hiddenFields = getResultStateHiddenFields(currentParams);
 
   const viewModeOptions = [
@@ -168,42 +146,43 @@ function CatalogResultsHero({
   ] as const;
 
   return (
-    <section className="panel panel-content catalog-workspace-hero stack">
-      <div className="catalog-workspace-toolbar">
-        <div className="stack compact-gap catalog-workspace-copy">
-          <span className="kicker">каталог</span>
-          <h1 className="detail-title">{title}</h1>
-          <p className="muted catalog-workspace-summary">{summary}</p>
+    <section className="panel panel-content catalog-hero-compact stack compact-gap">
+      <div className="catalog-hero-compact-header">
+        <div className="stack compact-gap catalog-hero-compact-copy">
+          <div className="catalog-hero-kickers">
+            <span className="kicker">каталог</span>
+          </div>
+          <h1 className="catalog-hero-title">{title}</h1>
         </div>
 
-        <div className="section-heading-meta catalog-workspace-meta">
+        <div className="catalog-hero-meta-list" aria-label="Сводка каталога">
           <span>{totalLabel}</span>
-          <span>поиск по библиотечным полям</span>
-          <span>{activeFilters.length > 0 ? `${activeFilters.length} активных условий` : 'без дополнительных условий'}</span>
+          <span>по названию, авторам и серии</span>
+          <span>{activeFilters.length > 0 ? `${activeFilters.length} уточнений` : 'без уточнений'}</span>
           <span>{getCatalogViewModeLabel(currentParams.viewMode)}</span>
           <span>{getCatalogPreviewModeLabel(currentParams.previewMode)}</span>
         </div>
       </div>
 
-      <form action="/catalog" method="get" className="search-form">
+      <form action="/catalog" method="get" className="catalog-hero-search-row">
         <Input
           id="catalog-query"
           type="search"
           name="q"
           defaultValue={currentParams.q}
-          className="flex-1 basis-[320px]"
+          className="catalog-hero-search-input"
           placeholder="Например: Стругацкие, ISBN, философия стоиков"
           aria-label="Поиск по локальной библиотеке"
         />
         {hiddenFields.map((field) => (
           <input key={field.name} type="hidden" name={field.name} value={field.value} />
         ))}
-        <Button type="submit">Найти</Button>
+        <Button type="submit" className="catalog-hero-search-button">Найти</Button>
       </form>
 
-      <div className="catalog-workspace-controls" aria-label="Управление представлением каталога">
+      <div className="catalog-hero-toolbar" aria-label="Управление представлением каталога">
         <div className="catalog-workspace-control-group">
-          <span className="detail-fact-label">Модель выдачи</span>
+          <span className="detail-fact-label">Как показать</span>
           <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
             {viewModeOptions.map((option) => (
               <Button
@@ -222,7 +201,7 @@ function CatalogResultsHero({
         </div>
         {groupingModeOptions ? (
           <div className="catalog-workspace-control-group">
-            <span className="detail-fact-label">Режим автора</span>
+            <span className="detail-fact-label">Для автора</span>
             <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
               {groupingModeOptions.map((option) => (
                 <Button
@@ -258,7 +237,6 @@ function CatalogResultsHero({
             ))}
           </div>
         </div>
-        <p className="muted catalog-workspace-control-note">{controlNote}</p>
       </div>
 
       {activeFilters.length > 0 ? (
@@ -283,75 +261,57 @@ function CatalogResultsHero({
 
 function CatalogLandingHero({ currentParams, totalLabel, hasQuery }: Readonly<CatalogHeroProps & { totalLabel: string; hasQuery: boolean }>) {
   return (
-    <section className="panel panel-content hero-panel">
-      <div className="hero-grid">
-        <div className="stack hero-copy">
-          <span className="kicker">каталог</span>
-          <h1 className="hero-title">
-            {hasQuery ? `Ищем по библиотеке: «${currentParams.q}»` : 'Найдите книгу, документ или тему'}
+    <section className="panel panel-content catalog-hero-compact stack compact-gap">
+      <div className="catalog-hero-compact-header">
+        <div className="stack compact-gap catalog-hero-compact-copy">
+          <div className="catalog-hero-kickers">
+            <span className="kicker">каталог</span>
+          </div>
+          <h1 className="catalog-hero-title">
+            {hasQuery ? `Ищем по библиотеке: «${currentParams.q}»` : 'Каталог библиотеки'}
           </h1>
-          <p className="hero-summary">
-            Общий каталог помогает находить книги по названию, автору, серии, жанру
-            и другим библиотечным полям. Поиск по содержимому работает отдельно — в личной библиотеке.
-          </p>
-
-          <ul className="hero-feature-points" aria-label="Что можно сделать в каталоге">
-            <li className="hero-feature-point">Искать по названию, автору, серии и жанру</li>
-            <li className="hero-feature-point">Быстро сравнивать результаты в рабочем списке</li>
-            <li className="hero-feature-point">Переходить к карточке и чтению, когда запись уже найдена</li>
-          </ul>
         </div>
 
-        <div className="hero-search-card">
-          <form action="/catalog" method="get" className="stack hero-search-form">
-            <label className="hero-search-label" htmlFor="catalog-query">
-              Что ищем?
-            </label>
-            <div className="hero-search-row">
-              <Input
-                id="catalog-query"
-                type="search"
-                name="q"
-                defaultValue={currentParams.q}
-                className="hero-search-input flex-1 basis-[320px]"
-                placeholder="Например: философия стоиков, Roadside Picnic, PDF manuals"
-                aria-label="Поиск по локальной библиотеке"
-              />
-              <input type="hidden" name="limit" value={currentParams.limit} />
-              <Button type="submit" size="lg" className="hero-search-button">Найти</Button>
-            </div>
-          </form>
-
-          <div className="stack compact-gap">
-            <span className="hero-suggestions-label">Быстрый старт</span>
-            <div className="hero-suggestions">
-              {suggestedQueries.map((query) => (
-                <Link
-                  key={query}
-                  prefetch={false}
-                  href={buildCatalogHref(currentParams, {
-                    q: query,
-                    offset: 0,
-                    contentType: '',
-                    language: '',
-                    mediaFormat: '',
-                    hasText: '',
-                    metadataQuality: '',
-                    selected: null,
-                  })}
-                  className="hero-suggestion-chip"
-                >
-                  {query}
-                </Link>
-              ))}
-            </div>
-          </div>
-
-          <div className="hero-meta-list">
-            <span>{totalLabel}</span>
-            <span>{hasQuery ? 'поиск идёт по библиотечным полям' : 'поиск работает без входа'}</span>
-          </div>
+        <div className="catalog-hero-meta-list" aria-label="Сводка каталога">
+          <span>{totalLabel}</span>
+          <span>{hasQuery ? 'по названию, авторам и серии' : 'работает без входа'}</span>
         </div>
+      </div>
+
+      <form action="/catalog" method="get" className="catalog-hero-search-row">
+        <Input
+          id="catalog-query"
+          type="search"
+          name="q"
+          defaultValue={currentParams.q}
+          className="catalog-hero-search-input"
+          placeholder="Например: философия стоиков, Roadside Picnic, PDF manuals"
+          aria-label="Поиск по локальной библиотеке"
+        />
+        <input type="hidden" name="limit" value={currentParams.limit} />
+        <Button type="submit" className="catalog-hero-search-button">Найти</Button>
+      </form>
+
+      <div className="catalog-hero-suggestions" aria-label="Быстрые примеры поиска">
+        {suggestedQueries.map((query) => (
+          <Link
+            key={query}
+            prefetch={false}
+            href={buildCatalogHref(currentParams, {
+              q: query,
+              offset: 0,
+              contentType: '',
+              language: '',
+              mediaFormat: '',
+              hasText: '',
+              metadataQuality: '',
+              selected: null,
+            })}
+            className="hero-suggestion-chip"
+          >
+            {query}
+          </Link>
+        ))}
       </div>
     </section>
   );

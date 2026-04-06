@@ -193,14 +193,13 @@ describe('catalog list smoke flow', () => {
     expect(screen.getAllByDisplayValue('en').length).toBeGreaterThan(0);
     expect(screen.getAllByDisplayValue('fb2').length).toBeGreaterThan(0);
     expect((await screen.findAllByText('Тип: Книга')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('Текст: Готов к чтению')).length).toBeGreaterThan(0);
     expect(await screen.findByText('Где именно ищет каталог')).toBeInTheDocument();
 
     const semanticSection = (await screen.findByText('Где именно ищет каталог')).closest('section');
     expect(semanticSection).not.toBeNull();
     expect(within(semanticSection as HTMLElement).getByText(/Запрос «Stoic» применяется только к названиям/)).toBeInTheDocument();
-    expect(within(semanticSection as HTMLElement).getByText('поиск по библиотечным полям')).toBeInTheDocument();
-    expect(screen.getByText('Модель выдачи')).toBeInTheDocument();
+    expect(within(semanticSection as HTMLElement).getByText('по названию, авторам и серии')).toBeInTheDocument();
+    expect(screen.getByText('Как показать')).toBeInTheDocument();
     expect(screen.getByText('Плотный список')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Комфортный список' })).toHaveAttribute(
       'href',
@@ -224,11 +223,11 @@ describe('catalog list smoke flow', () => {
       '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized&view=table&preview=split&selected=item-1',
     );
 
-    const catalogSection = (await screen.findByText('catalog explorer')).closest('section');
+    const authorResultsHeadings = await screen.findAllByRole('heading', { name: 'Произведения автора: Marcus Example' });
+    const catalogSection = authorResultsHeadings[1]?.closest('section');
     expect(catalogSection).not.toBeNull();
     expect(within(catalogSection as HTMLElement).getByText('по запросу «Stoic»')).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByText('плотный список')).toBeInTheDocument();
-    expect(within(catalogSection as HTMLElement).getByText('авторская библиография')).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Произведения автора: Marcus Example' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByText(/1 серий · 1 вне серий/i)).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getAllByText(/Stoic Cycle/).length).toBeGreaterThan(0);
@@ -239,9 +238,16 @@ describe('catalog list smoke flow', () => {
     expect(within(catalogSection as HTMLElement).getAllByText('Marcus Example')[0]).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByText(/321 стр\. · 512 КБ/i)).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getAllByText(/совпадение:/i).length).toBeGreaterThan(0);
-    expect(within(catalogSection as HTMLElement).getByText(/Книги внутри цикла показаны в порядке серии/i)).toBeInTheDocument();
-    expect(within(catalogSection as HTMLElement).getByText(/Отдельные книги и документы автора без привязки к циклу/i)).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByLabelText('Подробнее о группе Stoic Cycle')).toHaveAttribute(
+      'title',
+      'Книги внутри цикла показаны в порядке серии, чтобы проще выбрать, с чего читать.',
+    );
+    expect(within(catalogSection as HTMLElement).getByLabelText('Подробнее о группе Вне серий')).toHaveAttribute(
+      'title',
+      'Отдельные книги и документы автора без привязки к циклу.',
+    );
     expect(within(catalogSection as HTMLElement).getByText('Раскрыто 1 из 1 серий')).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByLabelText('Подробнее об управлении сериями')).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('button', { name: 'Раскрыть все серии' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('button', { name: 'Свернуть все серии' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getAllByText('Читать').length).toBeGreaterThan(0);
@@ -252,16 +258,21 @@ describe('catalog list smoke flow', () => {
     expect(within(sidebar as HTMLElement).queryByText('Тип материала')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByText('Текстовый слой')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByText('Качество метаданных')).not.toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText('Основной выбор')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByText('Сначала выберите')).toBeInTheDocument();
     expect(within(sidebar as HTMLElement).getByText('Автор')).toBeInTheDocument();
     expect(within(sidebar as HTMLElement).getByText('Серия')).toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByText('Год издания')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByText('Жанр')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByText('Язык')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByText('Формат файла')).not.toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText('Уточнения по выборке')).toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText(/Жанр, год, язык и формат выбираются ниже как уточнения/i)).toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getAllByText(/Это уточнение по уже применённому основному выбору/i).length).toBeGreaterThan(0);
+    expect(within(sidebar as HTMLElement).getByText('Потом уточните')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об основном выборе')).toHaveAttribute(
+      'title',
+      'Автор и серия применяются автоматически после короткой паузы. Жанр, год, язык и формат работают ниже как уточнения по уже выбранной выдаче.',
+    );
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнениях')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнении по авторам')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнении по сериям')).toBeInTheDocument();
     expect(within(sidebar as HTMLElement).getByRole('link', { name: /Stoic Cycle · 8/i })).toBeInTheDocument();
     expect(within(sidebar as HTMLElement).getByRole('link', { name: /Roman School · 3/i })).toBeInTheDocument();
     expect(within(sidebar as HTMLElement).getByRole('link', { name: /philosophy · 11/i })).toBeInTheDocument();
@@ -282,24 +293,30 @@ describe('catalog list smoke flow', () => {
     expect(within(sidebar as HTMLElement).queryByPlaceholderText('Фильтр внутри жанров')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByPlaceholderText('Фильтр внутри языков')).not.toBeInTheDocument();
     expect(within(sidebar as HTMLElement).queryByPlaceholderText('Фильтр внутри форматов')).not.toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText(/Жанры работают как уточнение/i)).toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText(/Годы показывают, какие издания доступны/i)).toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText(/Языки уточняют текущую выборку/i)).toBeInTheDocument();
-    expect(within(sidebar as HTMLElement).getByText(/Форматы тоже работают как уточнение по выборке/i)).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнении по жанрам')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнении по годам')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнении по языкам')).toBeInTheDocument();
+    expect(within(sidebar as HTMLElement).getByLabelText('Подробнее об уточнении по форматам')).toBeInTheDocument();
 
     const previewHeading = await screen.findByRole('heading', { name: 'Быстрый просмотр' });
     const previewSection = previewHeading.closest('aside');
     expect(previewSection).not.toBeNull();
     expect(within(previewSection as HTMLElement).getByRole('heading', { name: 'Быстрый просмотр' })).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('Marcus Example')).toBeInTheDocument();
-    expect(within(previewSection as HTMLElement).getByText('Чтение доступно')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).queryByText('Чтение доступно')).not.toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).queryByLabelText('Подробнее о режиме чтения')).not.toBeInTheDocument();
     expect(
       within(previewSection as HTMLElement).getByText(
         (_content, node) =>
           node?.tagName.toLowerCase() === 'strong' && node.textContent?.trim() === '4 200 знаков • fb2-body',
       ),
     ).toBeInTheDocument();
-    expect(within(previewSection as HTMLElement).getByText(/не уходя со страницы результатов/i)).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByLabelText('Подробнее о быстром просмотре')).toHaveAttribute(
+      'title',
+      'Здесь можно быстро проверить запись, не уходя со страницы результатов.',
+    );
+    expect(within(previewSection as HTMLElement).getByLabelText('Подробнее о состоянии текста')).toBeInTheDocument();
+    expect(within(previewSection as HTMLElement).getByLabelText('Подробнее о поиске в каталоге')).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByRole('link', { name: 'Закрыть просмотр' })).toHaveAttribute(
       'href',
       '/catalog?q=Stoic&author=Marcus+Example&series=Stoic+Cycle&genre=philosophy&publication_year=1972&offset=20&content_type=book&language=en&media_format=fb2&has_text=true&metadata_quality=normalized',
@@ -376,10 +393,10 @@ describe('catalog list smoke flow', () => {
       render(await CatalogPage({ searchParams: Promise.resolve({}) }));
     });
 
-    expect(await screen.findByText('1 записей в корпусе')).toBeInTheDocument();
-    expect(await screen.findByText('Искать по названию, автору, серии и жанру')).toBeInTheDocument();
+    expect(await screen.findByText('1 записей в библиотеке')).toBeInTheDocument();
+    expect((await screen.findAllByRole('heading', { name: 'Каталог библиотеки' })).length).toBeGreaterThan(0);
+    expect(await screen.findByText('мрачная короткая фантастика')).toBeInTheDocument();
     expect(screen.queryByText('Плотный рабочий results view')).not.toBeInTheDocument();
-    expect(await screen.findByText('catalog explorer')).toBeInTheDocument();
     expect(screen.queryByText('Где именно ищет каталог')).not.toBeInTheDocument();
     expect(screen.queryByText('Быстрый просмотр')).not.toBeInTheDocument();
   });
@@ -553,7 +570,6 @@ describe('catalog list smoke flow', () => {
       );
     });
 
-    expect(await screen.findByText('обычный список автора')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Результаты автора: Quiet Author' })).toBeInTheDocument();
     expect(document.querySelector('.catalog-compact-list')).not.toBeNull();
     expect(document.querySelector('.catalog-bibliography-list')).toBeNull();
@@ -890,7 +906,7 @@ describe('catalog list smoke flow', () => {
       );
     });
 
-    expect((await screen.findAllByText('табличный режим')).length).toBeGreaterThan(0);
+    expect(await screen.findByRole('heading', { name: 'Результаты каталога' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Название' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Авторы' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Совпадение' })).toBeInTheDocument();

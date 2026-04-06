@@ -97,7 +97,7 @@ export function ReaderView({ descriptor, basePath }: ReaderViewProps) {
           <span className="kicker">reader</span>
           <h1 className="detail-title">{descriptor.title}</h1>
           <p className="muted">
-            {descriptor.status_message ?? 'Reader открывает материал целиком, без служебной пагинации.'}
+            {descriptor.status_message ?? 'Материал открыт целиком для чтения.'}
           </p>
         </div>
         <div className="section-heading-meta">
@@ -165,7 +165,7 @@ export function ReaderView({ descriptor, basePath }: ReaderViewProps) {
         <div className="panel stack compact-gap">
           <h2 className="card-title">Материал пока недоступен</h2>
           <p className="muted">
-            {descriptor.status_message ?? 'Текст ещё не подготовлен или для этого формата reader пока не поддерживается.'}
+            {descriptor.status_message ?? 'Открыть этот материал для чтения сейчас нельзя.'}
           </p>
         </div>
       ) : null}

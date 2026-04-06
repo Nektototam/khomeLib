@@ -1,3 +1,4 @@
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -823,6 +824,66 @@ def test_download_content_file(client, db_session: Session, tmp_path: Path) -> N
     response = client.get(f"/api/v1/content-files/{content_file.id}/download")
     assert response.status_code == 200
     assert response.content == b"Roadside Picnic"
+    assert 'attachment; filename="roadside-picnic.fb2"' in response.headers["content-disposition"]
+
+
+def test_download_archive_backed_content_file_streams_member(
+    client,
+    db_session: Session,
+    tmp_path: Path,
+) -> None:
+    root_dir = tmp_path / "archive-downloads"
+    root_dir.mkdir()
+    archive_path = root_dir / "sample.zip"
+    with zipfile.ZipFile(archive_path, "w") as archive:
+        archive.writestr("books/roadside-picnic.fb2", "Roadside Picnic From Archive")
+
+    storage_root = StorageRoot(
+        name="Archive Downloads Root",
+        source_type="local",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Picnic",
+        has_text=True,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+    content_file = ContentFile(
+        content_item_id=item.id,
+        storage_root_id=storage_root.id,
+        relative_path="sample.zip::books/roadside-picnic.fb2",
+        absolute_path_cache=str(archive_path),
+        file_name="roadside-picnic.fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        is_primary=True,
+        is_available=False,
+        extract_status="indexed",
+        raw_metadata_json={
+            "archiveBacked": True,
+            "archivePath": "sample.zip",
+            "archiveMemberPath": "books/roadside-picnic.fb2",
+        },
+    )
+    db_session.add(content_file)
+    db_session.commit()
+
+    files_response = client.get(f"/api/v1/content-items/{item.id}/files")
+    assert files_response.status_code == 200
+    files_payload = files_response.json()
+    assert files_payload[0]["file_name"] == "roadside-picnic.fb2"
+    assert files_payload[0]["is_available"] is True
+
+    response = client.get(f"/api/v1/content-files/{content_file.id}/download")
+    assert response.status_code == 200
+    assert response.content == b"Roadside Picnic From Archive"
+    assert response.headers["content-length"] == str(len(b"Roadside Picnic From Archive"))
     assert 'attachment; filename="roadside-picnic.fb2"' in response.headers["content-disposition"]
 
 

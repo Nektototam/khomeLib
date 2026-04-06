@@ -8,16 +8,12 @@ export type CatalogReadiness = {
   tone: ReadinessTone;
 };
 
-export function getCatalogCardReadiness(item: ContentItemCardDto): CatalogReadiness {
+export function getCatalogCardReadiness(item: ContentItemCardDto): CatalogReadiness | null {
   return item.has_text
-    ? {
-        label: 'Текст подготовлен',
-        description: 'Текстовый слой уже собран для reader; детали навигации и AI смотрите в карточке.',
-        tone: 'ok',
-      }
+    ? null
     : {
-        label: 'Нужна подготовка',
-        description: 'Источник уже в библиотеке, но читательский слой ещё собирается.',
+        label: 'Чтение пока недоступно',
+        description: 'Запись уже есть в каталоге, но текст для чтения ещё не появился.',
         tone: 'warn',
       };
 }
@@ -25,26 +21,22 @@ export function getCatalogCardReadiness(item: ContentItemCardDto): CatalogReadin
 export function getCatalogPreviewReadiness(
   textStatus: TextStatusDto | null,
   fallback: ContentItemCardDto | null,
-): CatalogReadiness {
+): CatalogReadiness | null {
   if (textStatus) {
     switch (textStatus.reader_status) {
       case 'ready':
-        return {
-          label: 'Чтение доступно',
-          description: 'Reader сможет открыть личную копию или runtime-представление текста.',
-          tone: 'ok',
-        };
+        return null;
       case 'pending':
         return {
-          label: 'Идёт подготовка',
-          description: 'Читательский слой ещё собирается; попробуйте открыть материал чуть позже.',
+          label: 'Чтение скоро появится',
+          description: 'Текст ещё обрабатывается; попробуйте открыть материал чуть позже.',
           tone: 'warn',
         };
       case 'unavailable':
       default:
         return {
-          label: 'Ещё не подготовлено',
-          description: 'В библиотеке есть запись, но reader-представление ещё не собрано.',
+          label: 'Чтение пока недоступно',
+          description: 'В библиотеке уже есть запись, но открыть материал для чтения пока нельзя.',
           tone: 'warn',
         };
     }

@@ -7,6 +7,7 @@ import type {
 } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import {
   formatTextReadinessDetails,
   getCatalogPreviewReadiness,
@@ -18,12 +19,6 @@ type CatalogPreviewPaneProps = {
   textStatus: TextStatusDto | null;
   previewErrorMessage?: string | null;
   closeHref?: string;
-};
-
-const metadataQualityLabelMap: Record<string, string> = {
-  raw: 'Базовые метаданные',
-  normalized: 'Нормализованные метаданные',
-  verified: 'Проверенные метаданные',
 };
 
 function getContributorLine(item: ContentItemDetailDto | null): string | null {
@@ -51,7 +46,7 @@ function getPreviewCopy(detail: ContentItemDetailDto | null, fallback: ContentIt
     return fallback.summary;
   }
 
-  return 'Выбранная запись доступна в корпусе, но подробный preview пока ограничен только базовыми метаданными.';
+  return 'Запись уже есть в каталоге, но подробного описания для неё пока немного.';
 }
 
 
@@ -95,9 +90,6 @@ export function CatalogPreviewPane({
 
   const contributorLine = getContributorLine(detail);
   const title = detail?.title ?? selectedItem.title;
-  const qualityLabel = detail
-    ? (metadataQualityLabelMap[detail.metadata_quality] ?? detail.metadata_quality)
-    : (metadataQualityLabelMap[selectedItem.metadata_quality] ?? selectedItem.metadata_quality);
   const previewCopy = getPreviewCopy(detail, selectedItem);
   const readiness = getCatalogPreviewReadiness(textStatus, selectedItem);
   const bibliographicFacts = buildBibliographicFacts(detail, selectedItem);
@@ -113,14 +105,16 @@ export function CatalogPreviewPane({
             </Button>
           ) : null}
         </div>
-        <h2 className="card-title explorer-section-title">Быстрый просмотр</h2>
-        <p className="card-summary">
-          Здесь можно быстро проверить запись, не уходя со страницы результатов.
-        </p>
+        <div className="inline-with-info">
+          <h2 className="card-title explorer-section-title">Быстрый просмотр</h2>
+          <InfoTip
+            content="Здесь можно быстро проверить запись, не уходя со страницы результатов."
+            label="Подробнее о быстром просмотре"
+          />
+        </div>
       </div>
 
       <div className="stack compact-gap explorer-preview-header">
-        <span className="status-pill info">{qualityLabel}</span>
         <h3 className="detail-title explorer-preview-title">{title}</h3>
         <p className="card-summary explorer-preview-copy">{previewCopy}</p>
       </div>
@@ -134,19 +128,28 @@ export function CatalogPreviewPane({
           <span className="detail-fact-label">Авторы и роли</span>
           <strong>{contributorLine ?? 'Не указан'}</strong>
         </article>
-        <article className="explorer-preview-stat">
-          <span className="detail-fact-label">Режим чтения</span>
-          <strong>{readiness.label}</strong>
-          <span className="muted">{readiness.description}</span>
-        </article>
+        {readiness ? (
+          <article className="explorer-preview-stat">
+            <span className="detail-fact-label">Режим чтения</span>
+            <div className="inline-with-info">
+              <strong>{readiness.label}</strong>
+              <InfoTip content={readiness.description} label="Подробнее о режиме чтения" />
+            </div>
+          </article>
+        ) : null}
         <article className="explorer-preview-stat">
           <span className="detail-fact-label">Текст</span>
-          <strong>{formatTextReadinessDetails(textStatus)}</strong>
-          <span className="muted">
-            {textStatus
-              ? 'Показываем текущую готовность текста и способ извлечения.'
-              : 'Детали появятся после загрузки расширенного статуса.'}
-          </span>
+          <div className="inline-with-info">
+            <strong>{formatTextReadinessDetails(textStatus)}</strong>
+            <InfoTip
+              content={
+                textStatus
+                  ? 'Показываем текущую готовность текста и способ извлечения.'
+                  : 'Детали появятся после загрузки расширенного статуса.'
+              }
+              label="Подробнее о состоянии текста"
+            />
+          </div>
         </article>
       </div>
 
@@ -182,10 +185,13 @@ export function CatalogPreviewPane({
 
       {previewErrorMessage ? <p className="muted">{previewErrorMessage}</p> : null}
 
-      <p className="muted">
-        В общем каталоге поиск идёт по названию, автору и другим библиотечным полям.
-        Для поиска внутри текста используйте свою библиотеку.
-      </p>
+      <div className="inline-with-info explorer-preview-search-note">
+        <span className="detail-fact-label">Поиск</span>
+        <InfoTip
+          content="В общем каталоге поиск идёт по названию, автору и другим библиотечным полям. Для поиска внутри текста используйте свою библиотеку."
+          label="Подробнее о поиске в каталоге"
+        />
+      </div>
 
       <div className="explorer-preview-actions">
         <Button asChild>

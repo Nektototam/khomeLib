@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { ContentItemsFacetsDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Input } from '@/components/ui/input';
 import {
   buildCatalogHref,
@@ -49,9 +50,9 @@ export function CatalogExplorerSidebar({
     normalizedAuthorFilterValue !== currentParams.author.trim()
     || normalizedSeriesFilterValue !== currentParams.series.trim();
   const mainSelectionStatusLabel = hasPendingMainSelectionChanges
-    ? 'Применяем основной выбор…'
+    ? 'Обновляем подборку…'
     : isNavigating
-      ? 'Обновляем выдачу…'
+      ? 'Обновляем список…'
       : null;
 
   useEffect(() => {
@@ -123,12 +124,14 @@ export function CatalogExplorerSidebar({
   return (
     <aside className="panel panel-content explorer-sidebar stack">
       <div className="stack compact-gap">
-        <span className="kicker">filters</span>
-        <h2 className="card-title explorer-section-title">Сузить выдачу</h2>
-        <p className="card-summary">
-          Сначала задайте основной выбор, а ниже уточняйте его через facets.
-          Боковая панель больше не подменяет собой второй поиск поверх уже полученных уточнений.
-        </p>
+        <span className="kicker">каталог</span>
+        <div className="inline-with-info">
+          <h2 className="card-title explorer-section-title">Сузить выдачу</h2>
+          <InfoTip
+            content="Сначала выберите автора или серию, а затем сузьте уже найденное по жанру, году, языку и формату."
+            label="Подробнее о фильтрах каталога"
+          />
+        </div>
       </div>
 
       {activeFilters.length > 0 ? (
@@ -152,7 +155,13 @@ export function CatalogExplorerSidebar({
       ) : null}
 
       <div className="stack compact-gap">
-        <span className="detail-fact-label">Основной выбор</span>
+        <div className="inline-with-info">
+          <span className="detail-fact-label">Сначала выберите</span>
+          <InfoTip
+            content="Автор и серия применяются автоматически после короткой паузы. Жанр, год, язык и формат работают ниже как уточнения по уже выбранной выдаче."
+            label="Подробнее об основном выборе"
+          />
+        </div>
         <form action="/catalog" method="get" className="explorer-filter-form" onSubmit={handleMainSelectionSubmit}>
           {currentParams.q ? <input type="hidden" name="q" value={currentParams.q} /> : null}
           <input type="hidden" name="limit" value={currentParams.limit} />
@@ -183,11 +192,6 @@ export function CatalogExplorerSidebar({
             />
           </label>
 
-          <p className="muted">
-            Жанр, год, язык и формат выбираются ниже как уточнения по уже применённой выборке.
-            Автор и серия применяются автоматически через короткую паузу после ввода.
-          </p>
-
           {mainSelectionStatusLabel ? (
             <p className="explorer-filter-status" role="status" aria-live="polite">
               <span className="explorer-filter-status-dot" aria-hidden="true" />
@@ -205,23 +209,31 @@ export function CatalogExplorerSidebar({
       </div>
 
       <div className="stack compact-gap">
-        <span className="detail-fact-label">Уточнения по выборке</span>
+        <div className="inline-with-info">
+          <span className="detail-fact-label">Потом уточните</span>
+          <InfoTip
+            content="Эти списки строятся по уже загруженной выдаче и помогают быстро сузить текущий набор результатов."
+            label="Подробнее об уточнениях"
+          />
+        </div>
         {isLoading ? (
           <article className="explorer-summary-card">
-            <strong>Facets появятся после загрузки</strong>
+            <strong>Списки появятся после загрузки</strong>
             <p className="card-summary">
-              Как только каталог загрузит результаты, здесь появятся быстрые списки
-              по авторам, сериям, жанрам, годам, языкам и форматам.
+              Как только появится выдача, здесь можно будет быстро уточнить её по авторам,
+              сериям, жанрам, годам, языкам и форматам.
             </p>
           </article>
         ) : (
           <div className="explorer-summary-list">
             <article className="explorer-summary-card">
-              <strong>Авторы</strong>
-              <p className="card-summary">
-                Это уточнение по уже применённому основному выбору: показываем авторов,
-                которые доступны в текущей выборке.
-              </p>
+              <div className="inline-with-info">
+                <strong>Авторы</strong>
+                <InfoTip
+                  content="Это уточнение по уже применённому основному выбору: показываем только тех авторов, которые доступны в текущей выборке."
+                  label="Подробнее об уточнении по авторам"
+                />
+              </div>
               {hasAppliedMainSelection ? (
                 <ul>
                   {authorSummary.length > 0
@@ -246,16 +258,16 @@ export function CatalogExplorerSidebar({
                       ))
                     : <li>{authorSummary.length > 0 ? 'Нет совпадений в текущей выдаче' : 'Нет данных'}</li>}
                 </ul>
-              ) : (
-                <p className="muted">Сначала задайте основной выбор — тогда покажем доступных авторов как уточнение.</p>
-              )}
+              ) : <p className="muted">Появится после основного выбора.</p>}
             </article>
             <article className="explorer-summary-card">
-              <strong>Серии</strong>
-              <p className="card-summary">
-                Это уточнение по уже применённому основному выбору: показываем циклы,
-                которые доступны в текущей выборке.
-              </p>
+              <div className="inline-with-info">
+                <strong>Серии</strong>
+                <InfoTip
+                  content="Это уточнение по уже применённому основному выбору: показываем только те циклы, которые доступны в текущей выборке."
+                  label="Подробнее об уточнении по сериям"
+                />
+              </div>
               {hasAppliedMainSelection ? (
                 <ul>
                   {seriesSummary.length > 0
@@ -280,15 +292,16 @@ export function CatalogExplorerSidebar({
                       ))
                     : <li>{seriesSummary.length > 0 ? 'Нет совпадений в текущей выдаче' : 'Нет данных'}</li>}
                 </ul>
-              ) : (
-                <p className="muted">Сначала задайте основной выбор — тогда покажем доступные серии как уточнение.</p>
-              )}
+              ) : <p className="muted">Появится после основного выбора.</p>}
             </article>
             <article className="explorer-summary-card">
-              <strong>Жанры</strong>
-              <p className="card-summary">
-                Жанры работают как уточнение по текущей выборке, а не как отдельный текстовый поиск.
-              </p>
+              <div className="inline-with-info">
+                <strong>Жанры</strong>
+                <InfoTip
+                  content="Жанры работают как уточнение по текущей выборке, а не как отдельный текстовый поиск."
+                  label="Подробнее об уточнении по жанрам"
+                />
+              </div>
               {hasAppliedMainSelection ? (
                 <ul>
                   {genreSummary.length > 0
@@ -313,15 +326,16 @@ export function CatalogExplorerSidebar({
                       ))
                     : <li>Нет данных</li>}
                 </ul>
-              ) : (
-                <p className="muted">Сначала задайте основной выбор — тогда покажем доступные жанры как уточнение.</p>
-              )}
+              ) : <p className="muted">Появится после основного выбора.</p>}
             </article>
             <article className="explorer-summary-card">
-              <strong>Годы</strong>
-              <p className="card-summary">
-                Годы показывают, какие издания доступны внутри уже выбранного набора результатов.
-              </p>
+              <div className="inline-with-info">
+                <strong>Годы</strong>
+                <InfoTip
+                  content="Годы показывают, какие издания доступны внутри уже выбранного набора результатов."
+                  label="Подробнее об уточнении по годам"
+                />
+              </div>
               {hasAppliedMainSelection ? (
                 <ul>
                   {yearSummary.length > 0
@@ -346,15 +360,16 @@ export function CatalogExplorerSidebar({
                       ))
                     : <li>Нет данных</li>}
                 </ul>
-              ) : (
-                <p className="muted">Сначала задайте основной выбор — тогда покажем доступные годы как уточнение.</p>
-              )}
+              ) : <p className="muted">Появится после основного выбора.</p>}
             </article>
             <article className="explorer-summary-card">
-              <strong>Языки</strong>
-              <p className="card-summary">
-                Языки уточняют текущую выборку и помогают быстро сузить смешанные результаты.
-              </p>
+              <div className="inline-with-info">
+                <strong>Языки</strong>
+                <InfoTip
+                  content="Языки уточняют текущую выборку и помогают быстро сузить смешанные результаты."
+                  label="Подробнее об уточнении по языкам"
+                />
+              </div>
               {hasAppliedMainSelection ? (
                 <ul>
                   {languageSummary.length > 0
@@ -379,15 +394,16 @@ export function CatalogExplorerSidebar({
                       ))
                     : <li>Нет данных</li>}
                 </ul>
-              ) : (
-                <p className="muted">Сначала задайте основной выбор — тогда покажем доступные языки как уточнение.</p>
-              )}
+              ) : <p className="muted">Появится после основного выбора.</p>}
             </article>
             <article className="explorer-summary-card">
-              <strong>Форматы</strong>
-              <p className="card-summary">
-                Форматы тоже работают как уточнение по выборке: удобно отделять `fb2`, `epub` и `pdf` внутри текущих результатов.
-              </p>
+              <div className="inline-with-info">
+                <strong>Форматы</strong>
+                <InfoTip
+                  content="Форматы тоже работают как уточнение по выборке: удобно отделять fb2, epub и pdf внутри текущих результатов."
+                  label="Подробнее об уточнении по форматам"
+                />
+              </div>
               {hasAppliedMainSelection ? (
                 <ul>
                   {formatSummary.length > 0
@@ -412,9 +428,7 @@ export function CatalogExplorerSidebar({
                       ))
                     : <li>Нет данных</li>}
                 </ul>
-              ) : (
-                <p className="muted">Сначала задайте основной выбор — тогда покажем доступные форматы как уточнение.</p>
-              )}
+              ) : <p className="muted">Появится после основного выбора.</p>}
             </article>
 
               <article className="explorer-summary-card">
