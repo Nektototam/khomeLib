@@ -1,6 +1,7 @@
 """ORM models package."""
 
 from app.models.content_file import ContentFile
+from app.models.content_file_export import ContentFileExportArtifact
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.ingest_event import IngestEvent
@@ -13,6 +14,7 @@ from app.models.user_session import UserSession
 
 __all__ = [
 	"ContentFile",
+	"ContentFileExportArtifact",
 	"ContentItem",
 	"ContentText",
 	"IngestEvent",

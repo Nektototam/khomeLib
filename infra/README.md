@@ -32,6 +32,23 @@
 - backend и worker внутри compose подключаются к `postgres` и `redis` по именам сервисов.
 - политика infra — использовать pinned image versions и обновлять их сознательно, без `latest`.
 
+## Export conversion runtime
+
+Reader export conversion использует локальный `ebook-convert` (`calibre`).
+
+Базовый `backend` image по умолчанию остаётся лёгким и не тащит Calibre автоматически. Для containerized export-flow доступны два практических варианта:
+
+1. собрать backend image с `--build-arg INSTALL_CALIBRE=1`;
+2. использовать host/container runtime, где `KHOMELIB_EXPORT_CONVERTER_COMMAND` уже указывает на доступный `ebook-convert`.
+
+Новые backend env vars для этого slice:
+
+- `KHOMELIB_EXPORT_CACHE_DIR`
+- `KHOMELIB_EXPORT_CONVERTER_COMMAND`
+- `KHOMELIB_EXPORT_CONVERSION_TIMEOUT_SECONDS`
+
+Generated artifacts складываются в shared runtime cache под `data/runtime/exports`, поэтому volume/persistence для `data/runtime` остаётся важной частью dev-стека и для export reuse.
+
 ## Как запускать
 
 Минимальный стек для async scan теперь выглядит так:

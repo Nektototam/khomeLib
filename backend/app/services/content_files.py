@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import hashlib
+import shutil
+import tempfile
 import zipfile
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
@@ -10,6 +14,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from app.core.config import get_settings
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 
@@ -43,7 +48,10 @@ def resolve_download_path(content_file: ContentFile) -> Path | None:
         candidates.append(Path(content_file.absolute_path_cache))
 
     if content_file.storage_root is not None:
-        candidates.append(Path(content_file.storage_root.root_path) / content_file.relative_path)
+        candidates.append(
+            Path(content_file.storage_root.root_path)
+            / content_file.relative_path
+        )
 
     for candidate in candidates:
         if candidate.exists() and candidate.is_file():
@@ -52,7 +60,9 @@ def resolve_download_path(content_file: ContentFile) -> Path | None:
     return None
 
 
-def _resolve_archive_member_reference(content_file: ContentFile) -> tuple[Path, str] | None:
+def _resolve_archive_member_reference(
+    content_file: ContentFile,
+) -> tuple[Path, str] | None:
     raw_metadata = (
         content_file.raw_metadata_json
         if isinstance(content_file.raw_metadata_json, dict)
@@ -87,7 +97,9 @@ def _resolve_archive_member_reference(content_file: ContentFile) -> tuple[Path, 
         candidates.append(Path(content_file.absolute_path_cache))
 
     if content_file.storage_root is not None:
-        candidates.append(Path(content_file.storage_root.root_path) / archive_relative_path)
+        candidates.append(
+            Path(content_file.storage_root.root_path) / archive_relative_path
+        )
 
     for candidate in candidates:
         if candidate.exists() and candidate.is_file():
@@ -97,9 +109,7 @@ def _resolve_archive_member_reference(content_file: ContentFile) -> tuple[Path, 
 
 
 def is_download_available(content_file: ContentFile) -> bool:
-    if resolve_download_path(content_file) is not None:
-        return True
-    return _resolve_archive_member_reference(content_file) is not None
+    return resolve_download_target(content_file) is not None
 
 
 def resolve_download_target(content_file: ContentFile) -> DownloadTarget | None:
@@ -150,7 +160,9 @@ def build_download_headers(
     try:
         file_name.encode("ascii")
     except UnicodeEncodeError:
-        content_disposition = f"attachment; filename*=UTF-8''{quote(file_name)}"
+        content_disposition = (
+            f"attachment; filename*=UTF-8''{quote(file_name)}"
+        )
     else:
         content_disposition = f'attachment; filename="{file_name}"'
 
@@ -170,3 +182,60 @@ def get_primary_file(content_item: ContentItem) -> ContentFile | None:
     if content_item.content_files:
         return content_item.content_files[0]
     return None
+
+
+def build_content_file_source_signature(content_file: ContentFile) -> str:
+    preferred = content_file.content_signature or content_file.hash_sha256
+    if preferred:
+        return preferred
+
+    parts = [
+        content_file.relative_path,
+        content_file.file_name,
+        str(content_file.file_size_bytes),
+    ]
+    if content_file.file_mtime is not None:
+        parts.append(content_file.file_mtime.isoformat())
+    return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+
+
+@contextmanager
+def materialize_download_source(content_file: ContentFile) -> Iterator[Path]:
+    download_path = resolve_download_path(content_file)
+    if download_path is not None:
+        yield download_path
+        return
+
+    archive_reference = _resolve_archive_member_reference(content_file)
+    if archive_reference is None:
+        raise FileNotFoundError(
+            "Content file source is not available for materialization."
+        )
+
+    archive_path, archive_member_path = archive_reference
+    settings = get_settings()
+    temp_root = (
+        settings.resolved_runtime_data_dir
+        / "tmp"
+        / "export-materialization"
+    )
+    temp_root.mkdir(parents=True, exist_ok=True)
+
+    member_name = Path(archive_member_path).name or content_file.file_name
+    with tempfile.TemporaryDirectory(
+        prefix="khomelib-export-",
+        dir=temp_root,
+    ) as temp_dir:
+        materialized_path = Path(temp_dir) / member_name
+        materialized_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with zipfile.ZipFile(archive_path) as archive:
+                with archive.open(archive_member_path, "r") as source_stream:
+                    with materialized_path.open("wb") as target_stream:
+                        shutil.copyfileobj(source_stream, target_stream)
+        except (KeyError, OSError, zipfile.BadZipFile) as exc:
+            raise FileNotFoundError(
+                "Archive-backed source could not be materialized for export."
+            ) from exc
+
+        yield materialized_path

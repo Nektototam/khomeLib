@@ -122,6 +122,19 @@ class Settings(BaseSettings):
         default=Path("data/runtime"),
         alias="KHOMELIB_RUNTIME_DATA_DIR",
     )
+    export_cache_dir: Path = Field(
+        default=Path("data/runtime/exports"),
+        alias="KHOMELIB_EXPORT_CACHE_DIR",
+    )
+    export_converter_command: str = Field(
+        default="ebook-convert",
+        alias="KHOMELIB_EXPORT_CONVERTER_COMMAND",
+    )
+    export_conversion_timeout_seconds: int = Field(
+        default=15,
+        alias="KHOMELIB_EXPORT_CONVERSION_TIMEOUT_SECONDS",
+        ge=1,
+    )
     log_dir: Path = Field(default=Path("logs"), alias="KHOMELIB_LOG_DIR")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO",
@@ -172,6 +185,12 @@ class Settings(BaseSettings):
         if self.runtime_data_dir.is_absolute():
             return self.runtime_data_dir
         return Path(__file__).resolve().parents[3] / self.runtime_data_dir
+
+    @property
+    def resolved_export_cache_dir(self) -> Path:
+        if self.export_cache_dir.is_absolute():
+            return self.export_cache_dir
+        return Path(__file__).resolve().parents[3] / self.export_cache_dir
 
 
 @lru_cache(maxsize=1)

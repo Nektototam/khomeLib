@@ -10,7 +10,7 @@
 - маршрут `/me` с personal reading context и resume CTA для активных книг;
 - обычная пагинация списка;
 - detail page записи;
-- download-ссылки на связанные файлы;
+- download-ссылки на связанные файлы и compact chooser совместимых export-форматов;
 - индикатор text readiness и личной доступности для reader / AI.
 - continuity-friendly reader: persisted resume без cold-start reset и компактный current-context блок прямо на reader surface.
 
@@ -31,6 +31,17 @@
 - `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1`
 
 Если переменная не задана, используется этот же localhost URL по умолчанию.
+
+### Download/export UX
+
+Карточка материала теперь сначала сохраняет original download как мгновенный fallback, а затем поверх него подгружает compact format chooser для поддерживаемых converted offers.
+
+Текущий MVP-поток:
+
+- оригинал всегда остаётся canonical CTA;
+- `EPUB` показывается как universal export для text-first источников;
+- `AZW3` показывается как Kindle-oriented sideload option там, где он реально поддерживается;
+- если `ebook-convert` недоступен, UI честно показывает недоступность и не обещает несуществующий экспорт.
 
 ## Аутентификация и персонализация
 

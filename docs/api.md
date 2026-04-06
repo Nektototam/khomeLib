@@ -506,6 +506,76 @@ AI/runtime-сценариев.
 - корректный `Content-Type`
 - `Content-Disposition`
 
+### `GET /api/v1/content-files/{contentFileId}/downloads`
+Возвращает compact список download offers для одного исходного файла.
+
+В ответ входят:
+- `original` offer для canonical source download;
+- zero-or-more `converted` offers для поддерживаемых target profiles;
+- статусы `ready | can_generate | pending | unsupported | error`;
+- `downloadUrl` и/или `prepareUrl` в зависимости от готовности.
+
+Пример response:
+
+```json
+{
+  "contentFileId": "uuid",
+  "offers": [
+    {
+      "offerKey": "original",
+      "kind": "original",
+      "label": "Исходный файл (FB2)",
+      "availabilityStatus": "ready",
+      "downloadUrl": "/api/v1/content-files/uuid/download"
+    },
+    {
+      "offerKey": "epub-universal-epub",
+      "kind": "converted",
+      "label": "EPUB",
+      "description": "Для большинства внешних читалок.",
+      "targetFormat": "epub",
+      "deliveryProfile": "universal-epub",
+      "availabilityStatus": "can_generate",
+      "prepareUrl": "/api/v1/content-files/uuid/exports"
+    }
+  ]
+}
+```
+
+### `POST /api/v1/content-files/{contentFileId}/exports`
+Подготавливает converted artifact или переиспользует уже готовый cache-hit.
+
+Request body:
+
+```json
+{
+  "targetFormat": "epub",
+  "deliveryProfile": "universal-epub",
+  "forceRegenerate": false
+}
+```
+
+Типичный response:
+
+```json
+{
+  "exportId": "uuid",
+  "contentFileId": "uuid",
+  "targetFormat": "epub",
+  "deliveryProfile": "universal-epub",
+  "status": "ready",
+  "message": "Export готов к скачиванию.",
+  "downloadUrl": "/api/v1/content-file-exports/uuid/download"
+}
+```
+
+Неподдерживаемая `source -> target` комбинация должна возвращать `409 Conflict`.
+
+### `GET /api/v1/content-file-exports/{exportId}/download`
+Скачивает уже подготовленный converted artifact.
+
+Endpoint используется только для derived export files и не подменяет original preservation path.
+
 ### `GET /api/v1/content-items/{contentItemId}/read`
 Возвращает reader descriptor, который сообщает UI, как открыть книгу.
 

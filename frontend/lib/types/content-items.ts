@@ -53,6 +53,47 @@ export type ContentFileDto = {
   mime_type: string | null;
   is_primary: boolean;
   is_available: boolean;
+  downloads_url?: string | null;
+};
+
+export type DownloadOfferDto = {
+  offer_key: string;
+  kind: 'original' | 'converted';
+  label: string;
+  description?: string | null;
+  source_file_id: string;
+  target_format?: string | null;
+  delivery_profile?: string | null;
+  availability_status: 'ready' | 'can_generate' | 'pending' | 'unsupported' | 'error';
+  unsupported_reason?: string | null;
+  download_url?: string | null;
+  prepare_url?: string | null;
+  mime_type?: string | null;
+  file_name?: string | null;
+  artifact_id?: string | null;
+};
+
+export type DownloadOfferListResponse = {
+  content_file_id: string;
+  offers: DownloadOfferDto[];
+};
+
+export type PrepareContentFileExportRequest = {
+  target_format: string;
+  delivery_profile: string;
+  force_regenerate?: boolean;
+};
+
+export type PrepareContentFileExportResponse = {
+  export_id: string;
+  content_file_id: string;
+  target_format: string;
+  delivery_profile: string;
+  status: 'ready' | 'pending' | 'error' | 'unsupported' | 'stale';
+  message?: string | null;
+  file_name?: string | null;
+  mime_type?: string | null;
+  download_url?: string | null;
 };
 
 export type ContentItemDetailDto = {

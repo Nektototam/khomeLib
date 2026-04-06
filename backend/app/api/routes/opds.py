@@ -83,7 +83,10 @@ def opds_acquisition(
 ) -> RedirectResponse:
     item = opds_service.get_content_item_for_opds(db, content_item_id)
     if item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content item not found.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Content item not found.",
+        )
 
     primary_file = content_files_service.get_primary_file(item)
     if primary_file is None:
@@ -92,14 +95,21 @@ def opds_acquisition(
             detail="Content item has no downloadable file.",
         )
 
-    download_path = content_files_service.resolve_download_path(primary_file)
-    if download_path is None:
+    download_target = content_files_service.resolve_download_target(
+        primary_file
+    )
+    if download_target is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Content item is not available for download.",
         )
 
     return RedirectResponse(
-        url=str(request.url_for("download_content_file", content_file_id=primary_file.id)),
+        url=str(
+            request.url_for(
+                "download_content_file",
+                content_file_id=primary_file.id,
+            )
+        ),
         status_code=status.HTTP_307_TEMPORARY_REDIRECT,
     )

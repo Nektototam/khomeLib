@@ -67,6 +67,7 @@ class ContentFileDto(BaseModel):
     mime_type: str | None = None
     is_primary: bool = False
     is_available: bool = True
+    downloads_url: str | None = None
 
 
 class BookDetailsDto(BaseModel):

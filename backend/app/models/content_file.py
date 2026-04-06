@@ -21,6 +21,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
 if TYPE_CHECKING:
+    from app.models.content_file_export import ContentFileExportArtifact
     from app.models.content_item import ContentItem
     from app.models.content_text import ContentText
     from app.models.ingest_event import IngestEvent
@@ -108,3 +109,6 @@ class ContentFile(Base):
     storage_root: Mapped[StorageRoot] = relationship(back_populates="content_files")
     ingest_events: Mapped[list[IngestEvent]] = relationship(back_populates="content_file")
     content_texts: Mapped[list[ContentText]] = relationship(back_populates="source_file")
+    export_artifacts: Mapped[list[ContentFileExportArtifact]] = relationship(
+        back_populates="content_file"
+    )

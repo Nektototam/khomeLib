@@ -70,6 +70,27 @@ Backend и worker теперь пишут rotating logs в файловую си
 - `KHOMELIB_SESSION_SECURE` — выставлять ли cookie-флаг `Secure`
 - `KHOMELIB_SESSION_SAMESITE` — значение `SameSite` для cookie (`lax` по умолчанию)
 
+## Download export conversion
+
+Backend теперь умеет поверх original download path публиковать conversion-aware export offers для поддерживаемых text-first форматов.
+
+Новые runtime-переменные окружения:
+
+- `KHOMELIB_EXPORT_CACHE_DIR` — корень shared runtime cache для generated export artifacts (по умолчанию `data/runtime/exports`)
+- `KHOMELIB_EXPORT_CONVERTER_COMMAND` — команда или абсолютный путь к `ebook-convert`
+- `KHOMELIB_EXPORT_CONVERSION_TIMEOUT_SECONDS` — верхняя граница синхронной конвертации в секундах
+
+Текущий MVP matrix:
+
+- `fb2 -> epub`
+- `fb2 -> azw3`
+- `txt -> epub`
+- `epub -> azw3`
+
+Container-ready режим не требует обязательного Calibre по умолчанию: `backend/Dockerfile` поддерживает `--build-arg INSTALL_CALIBRE=1`, если вы хотите baked-in `ebook-convert` внутри образа.
+
+Если `ebook-convert` недоступен, original download остаётся рабочим, а export offers помечаются как недоступные без ложных обещаний в UI.
+
 Для локальной разработки frontend обычно общается с backend auth через same-origin internal proxy,
 поэтому браузеру не нужны отдельные Basic Auth credentials.
 

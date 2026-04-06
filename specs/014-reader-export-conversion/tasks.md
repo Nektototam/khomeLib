@@ -17,8 +17,8 @@
 
 **Purpose**: Prepare conversion-specific test surfaces and DTO placeholders before changing runtime behavior.
 
-- [ ] T001 Seed export-focused backend and frontend regression scaffolds in `backend/tests/test_download_exports_api.py` and `frontend/tests/integration/content-item-detail.spec.ts`
-- [ ] T002 [P] Add shared download-offer and export-response DTO placeholders in `backend/app/schemas/content_files.py`, `backend/app/schemas/content_items.py`, `frontend/lib/types/content-items.ts`, and `frontend/lib/api/content-items.ts`
+- [X] T001 Seed export-focused backend and frontend regression scaffolds in `backend/tests/test_download_exports_api.py` and `frontend/tests/integration/content-item-detail.spec.ts`
+- [X] T002 [P] Add shared download-offer and export-response DTO placeholders in `backend/app/schemas/content_files.py`, `backend/app/schemas/content_items.py`, `frontend/lib/types/content-items.ts`, and `frontend/lib/api/content-items.ts`
 
 **Checkpoint**: Regression surfaces and response placeholders exist for the export/download slice.
 
@@ -30,11 +30,11 @@
 
 **⚠️ CRITICAL**: No user story work should begin until this phase is complete.
 
-- [ ] T003 Create `ContentFileExportArtifact` persistence model and Alembic migration in `backend/app/models/content_file_export.py` and `backend/alembic/versions/`
-- [ ] T004 [P] Add runtime settings and backend/container toolchain configuration for `ebook-convert`, export cache root, and conversion timeout in `backend/app/core/config.py`, `backend/Dockerfile`, and `backend/README.md`
-- [ ] T005 [P] Implement the source→target matrix, archive materialization helpers, and source-signature cache primitives in `backend/app/services/content_exports.py` and `backend/app/services/content_files.py`
-- [ ] T006 [P] Define shared response models and route skeletons for offer discovery, export preparation, and converted download in `backend/app/schemas/content_files.py` and `backend/app/api/routes/content_files.py`
-- [ ] T007 Add structured logging and error-state mapping for converter availability, unsupported exports, and artifact failures in `backend/app/services/content_exports.py` and `backend/app/api/routes/content_files.py`
+- [X] T003 Create `ContentFileExportArtifact` persistence model and Alembic migration in `backend/app/models/content_file_export.py` and `backend/alembic/versions/`
+- [X] T004 [P] Add runtime settings and backend/container toolchain configuration for `ebook-convert`, export cache root, and conversion timeout in `backend/app/core/config.py`, `backend/Dockerfile`, and `backend/README.md`
+- [X] T005 [P] Implement the source→target matrix, archive materialization helpers, and source-signature cache primitives in `backend/app/services/content_exports.py` and `backend/app/services/content_files.py`
+- [X] T006 [P] Define shared response models and route skeletons for offer discovery, export preparation, and converted download in `backend/app/schemas/content_files.py` and `backend/app/api/routes/content_files.py`
+- [X] T007 Add structured logging and error-state mapping for converter availability, unsupported exports, and artifact failures in `backend/app/services/content_exports.py` and `backend/app/api/routes/content_files.py`
 
 **Checkpoint**: Export persistence, config, route skeletons, and shared conversion semantics are ready for user-story delivery.
 
@@ -48,15 +48,15 @@
 
 ### Tests for User Story 1
 
-- [ ] T008 [P] [US1] Add backend happy-path coverage for offer discovery and successful `EPUB`/`AZW3` export generation in `backend/tests/test_download_exports_api.py`
-- [ ] T009 [P] [US1] Add frontend integration coverage for the format chooser and converted-download actions in `frontend/tests/integration/content-item-detail.spec.ts`
+- [X] T008 [P] [US1] Add backend happy-path coverage for offer discovery and successful `EPUB`/`AZW3` export generation in `backend/tests/test_download_exports_api.py`
+- [X] T009 [P] [US1] Add frontend integration coverage for the format chooser and converted-download actions in `frontend/tests/integration/content-item-detail.spec.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Implement original-plus-converted offer discovery for supported formats in `backend/app/services/content_exports.py`, `backend/app/api/routes/content_files.py`, and `backend/app/schemas/content_files.py`
-- [ ] T011 [US1] Implement synchronous export preparation and converted artifact download handlers in `backend/app/services/content_exports.py`, `backend/app/api/routes/content_files.py`, and `backend/app/models/content_file_export.py`
-- [ ] T012 [P] [US1] Extend catalog file API clients and content-item types for download offers in `frontend/lib/types/content-items.ts` and `frontend/lib/api/content-items.ts`
-- [ ] T013 [US1] Render a compact original-vs-converted format chooser in `frontend/components/catalog/content-item-files.tsx`
+- [X] T010 [US1] Implement original-plus-converted offer discovery for supported formats in `backend/app/services/content_exports.py`, `backend/app/api/routes/content_files.py`, and `backend/app/schemas/content_files.py`
+- [X] T011 [US1] Implement synchronous export preparation and converted artifact download handlers in `backend/app/services/content_exports.py`, `backend/app/api/routes/content_files.py`, and `backend/app/models/content_file_export.py`
+- [X] T012 [P] [US1] Extend catalog file API clients and content-item types for download offers in `frontend/lib/types/content-items.ts` and `frontend/lib/api/content-items.ts`
+- [X] T013 [US1] Render a compact original-vs-converted format chooser in `frontend/components/catalog/content-item-files.tsx`
 
 **Checkpoint**: A supported book can be exported and downloaded in at least one converted format without breaking the original download link.
 
@@ -70,14 +70,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T014 [P] [US2] Add backend coverage for unsupported matrix entries, missing converter runtime, and archive-ineligible sources in `backend/tests/test_download_exports_api.py` and `backend/tests/test_content_items_api.py`
-- [ ] T015 [P] [US2] Add frontend integration coverage for disabled offers and friendly unsupported messaging in `frontend/tests/integration/content-item-detail.spec.ts`
+- [X] T014 [P] [US2] Add backend coverage for unsupported matrix entries, missing converter runtime, and archive-ineligible sources in `backend/tests/test_download_exports_api.py` and `backend/tests/test_content_items_api.py`
+- [X] T015 [P] [US2] Add frontend integration coverage for disabled offers and friendly unsupported messaging in `frontend/tests/integration/content-item-detail.spec.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] Implement unsupported, pending, and error availability evaluation plus reason payloads in `backend/app/services/content_exports.py` and `backend/app/schemas/content_files.py`
-- [ ] T017 [P] [US2] Preserve original-only behavior for direct download and OPDS acquisition when converted export is unavailable in `backend/app/services/content_files.py` and `backend/app/api/routes/opds.py`
-- [ ] T018 [US2] Surface compact unsupported and retryable states in `frontend/components/catalog/content-item-files.tsx` and `frontend/lib/types/content-items.ts`
+- [X] T016 [US2] Implement unsupported, pending, and error availability evaluation plus reason payloads in `backend/app/services/content_exports.py` and `backend/app/schemas/content_files.py`
+- [X] T017 [P] [US2] Preserve original-only behavior for direct download and OPDS acquisition when converted export is unavailable in `backend/app/services/content_files.py` and `backend/app/api/routes/opds.py`
+- [X] T018 [US2] Surface compact unsupported and retryable states in `frontend/components/catalog/content-item-files.tsx` and `frontend/lib/types/content-items.ts`
 
 **Checkpoint**: Users understand what can be exported, what cannot, and why — without losing access to the original source file.
 
@@ -91,14 +91,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T019 [P] [US3] Add backend coverage for cache hits, stale artifact invalidation, and regenerate-on-signature-change behavior in `backend/tests/test_download_exports_api.py`
-- [ ] T020 [P] [US3] Add frontend coverage for repeated export requests reusing ready artifacts in `frontend/tests/integration/content-item-detail.spec.ts`
+- [X] T019 [P] [US3] Add backend coverage for cache hits, stale artifact invalidation, and regenerate-on-signature-change behavior in `backend/tests/test_download_exports_api.py`
+- [X] T020 [P] [US3] Add frontend coverage for repeated export requests reusing ready artifacts in `frontend/tests/integration/content-item-detail.spec.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T021 [US3] Implement artifact reuse, last-access updates, and stale transitions in `backend/app/services/content_exports.py` and `backend/app/models/content_file_export.py`
-- [ ] T022 [US3] Expose cache-hit, pending, and retry semantics in prepare responses and offer payloads in `backend/app/api/routes/content_files.py`, `backend/app/schemas/content_files.py`, and `frontend/lib/api/content-items.ts`
-- [ ] T023 [US3] Refresh the detail-page export actions to reuse ready artifacts without re-running full conversion in `frontend/components/catalog/content-item-files.tsx`
+- [X] T021 [US3] Implement artifact reuse, last-access updates, and stale transitions in `backend/app/services/content_exports.py` and `backend/app/models/content_file_export.py`
+- [X] T022 [US3] Expose cache-hit, pending, and retry semantics in prepare responses and offer payloads in `backend/app/api/routes/content_files.py`, `backend/app/schemas/content_files.py`, and `frontend/lib/api/content-items.ts`
+- [X] T023 [US3] Refresh the detail-page export actions to reuse ready artifacts without re-running full conversion in `frontend/components/catalog/content-item-files.tsx`
 
 **Checkpoint**: Repeat downloads reuse valid artifacts, and stale exports are safely invalidated after source changes.
 
@@ -108,9 +108,9 @@
 
 **Purpose**: Finish documentation, runtime guidance, and end-to-end validation for the export workflow.
 
-- [ ] T024 [P] Update export quickstart and public API documentation in `specs/014-reader-export-conversion/quickstart.md`, `docs/api.md`, and `frontend/README.md`
-- [ ] T025 [P] Document `calibre` runtime prerequisites and export-cache operations in `infra/README.md` and `backend/README.md`
-- [ ] T026 Run export-conversion validation and record final backend/frontend/manual smoke commands in `specs/014-reader-export-conversion/quickstart.md`
+- [X] T024 [P] Update export quickstart and public API documentation in `specs/014-reader-export-conversion/quickstart.md`, `docs/api.md`, and `frontend/README.md`
+- [X] T025 [P] Document `calibre` runtime prerequisites and export-cache operations in `infra/README.md` and `backend/README.md`
+- [X] T026 Run export-conversion validation and record final backend/frontend/manual smoke commands in `specs/014-reader-export-conversion/quickstart.md`
 
 ---
 

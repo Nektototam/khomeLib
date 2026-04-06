@@ -78,6 +78,7 @@ def to_file_dto(model: ContentFile) -> ContentFileDto:
         mime_type=model.mime_type,
         is_primary=model.is_primary,
         is_available=content_files_service.is_download_available(model),
+        downloads_url=f"/api/v1/content-files/{model.id}/downloads",
     )
 
 

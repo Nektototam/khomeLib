@@ -90,3 +90,23 @@
 - Если `ebook-convert` недоступен, UI не должен притворяться, что конвертация возможна.
 - Ошибки генерации должны быть различимы от состояния `unsupported`.
 - Устаревшие export artifacts должны инвалидироваться по `source_signature`, а не по времени «на глазок».
+
+## Verified Validation Commands
+
+На этом implementation step были успешно прогнаны:
+
+- `backend/.venv/Scripts/python.exe -m pytest tests/test_download_exports_api.py tests/test_content_items_api.py tests/test_opds_api.py -q`
+- `Set-Location d:\khomeLib\backend; .\.venv\Scripts\python.exe -m pytest tests/test_download_exports_api.py tests/test_content_items_api.py -q`
+- `Set-Location d:\khomeLib\frontend; npm test -- --run tests/integration/content-item-detail.spec.ts`
+
+Рекомендуемый финальный прогон перед merge:
+
+- `Set-Location d:\khomeLib\backend; .\.venv\Scripts\python.exe -m pytest tests`
+- `Set-Location d:\khomeLib\frontend; npm test`
+
+Рекомендуемый manual smoke на живом стеке:
+
+1. Убедиться, что `ebook-convert` доступен backend runtime.
+2. Открыть карточку книги с `fb2`, `txt` или `epub` source.
+3. Проверить chooser в блоке `Файлы и загрузки`.
+4. Подготовить `EPUB` или `AZW3`, скачать файл и повторить запрос для cache-hit.
