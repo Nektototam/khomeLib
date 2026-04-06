@@ -1,15 +1,25 @@
-import { fetchApi } from '@/lib/api/client';
+import { fetchApi, fetchApiByUrl } from '@/lib/api/client';
 import type {
   ContentType,
-  DownloadOfferListResponse,
   ContentFileDto,
   ContentItemDetailDto,
+  DownloadOfferListResponse,
   PaginatedContentItemsResponse,
   PrepareContentFileExportRequest,
   PrepareContentFileExportResponse,
   SemanticSearchResponse,
   TextStatusDto,
 } from '@/lib/types/content-items';
+
+const INTERNAL_CONTENT_PROXY_PREFIX = '/api/internal/content-proxy';
+
+function fetchContentApi<T>(path: string, init?: RequestInit): Promise<T> {
+  if (typeof globalThis.window === 'undefined') {
+    return fetchApi<T>(path, init);
+  }
+
+  return fetchApiByUrl<T>(`${INTERNAL_CONTENT_PROXY_PREFIX}${path}`, init);
+}
 
 export async function listContentItems(params: {
   q?: string;
@@ -73,20 +83,25 @@ export async function getContentItemFiles(contentItemId: string): Promise<Conten
 export async function getContentFileDownloadOffers(
   contentFileId: string,
 ): Promise<DownloadOfferListResponse> {
-  return fetchApi<DownloadOfferListResponse>(`/content-files/${contentFileId}/downloads`);
+  return fetchContentApi<DownloadOfferListResponse>(
+    `/content-files/${contentFileId}/downloads`,
+  );
 }
 
 export async function prepareContentFileExport(
   contentFileId: string,
   payload: PrepareContentFileExportRequest,
 ): Promise<PrepareContentFileExportResponse> {
-  return fetchApi<PrepareContentFileExportResponse>(`/content-files/${contentFileId}/exports`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
+  return fetchContentApi<PrepareContentFileExportResponse>(
+    `/content-files/${contentFileId}/exports`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+  );
 }
 
 export async function getContentItemTextStatus(contentItemId: string): Promise<TextStatusDto> {
