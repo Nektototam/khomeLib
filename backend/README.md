@@ -1,6 +1,6 @@
 # Backend
 
-Здесь размещён стартовый FastAPI skeleton для `khomeLib`.
+Здесь размещён стартовый FastAPI skeleton для проекта `Аристотель`.
 
 ## Что уже есть
 

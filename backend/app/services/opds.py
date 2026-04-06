@@ -64,7 +64,7 @@ def get_content_item_for_opds(db: Session, content_item_id: UUID) -> ContentItem
 
 def render_root_feed(request: Request) -> str:
     feed = build_feed(
-        title="khomeLib OPDS Catalog",
+        title="Аристотель OPDS Catalog",
         feed_id=str(request.url_for("opds_root")),
         updated_at=datetime.now(UTC),
         self_href=str(request.url_for("opds_root")),
@@ -197,7 +197,7 @@ def build_feed(
     SubElement(feed, atom_tag("title")).text = title
     SubElement(feed, atom_tag("updated")).text = format_timestamp(updated_at)
     author = SubElement(feed, atom_tag("author"))
-    SubElement(author, atom_tag("name")).text = "khomeLib"
+    SubElement(author, atom_tag("name")).text = "Аристотель"
     add_link(feed, href=self_href, rel="self", title=title, kind=kind)
     return feed
 

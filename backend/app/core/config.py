@@ -9,7 +9,7 @@ EMBEDDING_DIMENSIONS_REVISION_20260404_0007 = 64
 
 
 class Settings(BaseSettings):
-    app_name: str = Field(default="khomeLib API", alias="KHOMELIB_APP_NAME")
+    app_name: str = Field(default="Аристотель API", alias="KHOMELIB_APP_NAME")
     env: str = Field(default="development", alias="KHOMELIB_ENV")
     debug: bool = Field(default=False, alias="KHOMELIB_DEBUG")
     api_prefix: str = Field(default="/api/v1", alias="KHOMELIB_API_PREFIX")

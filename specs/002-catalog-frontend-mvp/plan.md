@@ -5,7 +5,7 @@
 
 ## Summary
 
-Собрать первый пользовательский frontend slice для `khomeLib`: анонимный web-каталог на Next.js с простым текстовым поиском, обычной пагинацией, detail page и download-ссылками на файлы. Для выполнения spec потребуется не только frontend scaffold, но и минимальная backend-доработка контрактов: текущий `GET /api/v1/content-items` ещё не принимает `q`, а `GET /api/v1/content-files/{id}/download` пока не реализован.
+Собрать первый пользовательский frontend slice для `Аристотеля`: анонимный web-каталог на Next.js с простым текстовым поиском, обычной пагинацией, detail page и download-ссылками на файлы. Для выполнения spec потребуется не только frontend scaffold, но и минимальная backend-доработка контрактов: текущий `GET /api/v1/content-items` ещё не принимает `q`, а `GET /api/v1/content-files/{id}/download` пока не реализован.
 
 ## Technical Context
 

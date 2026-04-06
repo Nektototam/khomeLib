@@ -1,9 +1,9 @@
-# khomeLib Constitution
+# Aristotle Constitution
 
 ## Core Principles
 
 ### I. Local-First and Privacy-First
-`khomeLib` exists to serve a private local library. Core features MUST work in a local deployment over NAS and other attached storage roots without requiring cloud services. External services are optional accelerators, not mandatory dependencies. AI capabilities MUST prefer explainable answers with source attribution over opaque convenience.
+`Аристотель` exists to serve a private local library. Core features MUST work in a local deployment over NAS and other attached storage roots without requiring cloud services. External services are optional accelerators, not mandatory dependencies. AI capabilities MUST prefer explainable answers with source attribution over opaque convenience.
 
 ### II. Vertical Slices over Layer-Only Work
 Major work MUST be specified and delivered as user-visible or operator-visible vertical slices. A slice should connect contracts, storage, backend behavior, and UI or operational visibility where appropriate. Pure backend-first expansion is acceptable only for small internal refactors or enabling work that is clearly tied to an approved feature spec.

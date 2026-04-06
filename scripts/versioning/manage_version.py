@@ -18,7 +18,7 @@ from app.core.version import (  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Manage khomeLib product version surfaces")
+    parser = argparse.ArgumentParser(description="Manage Aristotle product version surfaces")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("show", help="Show the current product version and declared surfaces")

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "khomelib-backend"
 version = "0.1.0"
-description = "FastAPI backend skeleton for khomeLib"
+description = "FastAPI backend skeleton for Aristotle"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [

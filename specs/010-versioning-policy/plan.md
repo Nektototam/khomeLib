@@ -5,7 +5,7 @@
 
 ## Summary
 
-Реализовать репозиторно-центричную версионную политику для `khomeLib`: ввести корневой `version.json` как канонический source of truth для продуктовой версии, синхронизировать от него product-version surfaces в backend/frontend и GUI, добавить task-oriented workflow (`version:show`, `version:set`, `version:check`) и встроить version validation в существующий `task release:check`. При этом API namespace, Alembic state, parser/extractor version, AI runtime contract и pinned image versions остаются validation-only surfaces: их нужно явно показывать в отчётах и релизной проверке, но не переписывать автоматически.
+Реализовать репозиторно-центричную версионную политику для `Аристотеля`: ввести корневой `version.json` как канонический source of truth для продуктовой версии, синхронизировать от него product-version surfaces в backend/frontend и GUI, добавить task-oriented workflow (`version:show`, `version:set`, `version:check`) и встроить version validation в существующий `task release:check`. При этом API namespace, Alembic state, parser/extractor version, AI runtime contract и pinned image versions остаются validation-only surfaces: их нужно явно показывать в отчётах и релизной проверке, но не переписывать автоматически.
 
 ## Technical Context
 

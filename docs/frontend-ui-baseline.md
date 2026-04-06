@@ -48,7 +48,7 @@
 - icon set и icon wrappers без особой причины.
 
 ### Допустимо делать собственным кодом
-- layout-композиции экранов `khomeLib`;
+- layout-композиции экранов `Аристотель`;
 - library-specific cards, reader panels и operator dashboards;
 - domain-specific presentational components поверх базовых primitives;
 - специфичные для продукта CSS tokens и visual language.

@@ -9,7 +9,7 @@ import { getCurrentSessionUser } from '@/lib/server/session';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'khomeLib',
+  title: 'Аристотель',
   description: 'Локальная библиотека с каталогом, reader и смысловым поиском.',
 };
 
@@ -32,8 +32,8 @@ export default async function RootLayout({
       <body>
         <div className="app-shell">
           <header className="app-topbar panel">
-            <Link href="/" className="app-brand" aria-label="Перейти на главную страницу khomeLib">
-              <span className="app-brand-mark">khomeLib</span>
+            <Link href="/" className="app-brand" aria-label="Перейти на главную страницу Аристотеля">
+              <span className="app-brand-mark">Аристотель</span>
               <span className="app-brand-copy">
                 <span className="eyebrow">local-first library</span>
                 <span className="app-brand-subtitle">

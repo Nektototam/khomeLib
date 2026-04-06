@@ -18,7 +18,7 @@ class WorkerRunOptions:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run khomeLib background worker")
+    parser = argparse.ArgumentParser(description="Run Aristotle background worker")
     parser.add_argument(
         "--once",
         action="store_true",

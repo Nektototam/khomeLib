@@ -66,7 +66,7 @@ def test_opds_root_feed_exposes_navigation_links(client) -> None:
 
     root = ElementTree.fromstring(response.text)
     title = root.findtext("atom:title", namespaces=ATOM_NS)
-    assert title == "khomeLib OPDS Catalog"
+    assert title == "Аристотель OPDS Catalog"
 
     links = root.findall("atom:link", namespaces=ATOM_NS)
     hrefs = {link.get("href") for link in links}

@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: khomeLib Personal Library Search API
+  title: Aristotle Personal Library Search API
   version: 0.1.0
   description: >-
     Planned contract for feature 012-personal-library-search. Covers strict metadata-only
