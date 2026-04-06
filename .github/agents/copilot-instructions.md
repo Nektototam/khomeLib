@@ -1,6 +1,6 @@
 # Aristotle Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-04-05
+Auto-generated from all feature plans. Last updated: 2026-04-06
 
 ## Active Technologies
 - Python 3.13 + FastAPI 0.115, SQLAlchemy 2, Alembic, pydantic-settings 2, psycopg3 (007-quality-improvements)
@@ -15,6 +15,8 @@ Auto-generated from all feature plans. Last updated: 2026-04-05
 - PostgreSQL as primary persisted store for users/sessions/personalization; SQLite for backend tests; browser localStorage remains only a non-authoritative reader UX cache (011-auth-personalization)
 - Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI 0.115+, SQLAlchemy 2, Alembic, psycopg3, pgvector (existing but not for global catalog search), Next.js 16.2, React 19, Zod, Vitest, pytest (012-personal-library-search)
 - PostgreSQL as primary store; SQLite for backend tests; user-scoped filesystem artifacts under `data/runtime/users/`; storage roots may point to NAS/local/ZIP-backed source files (012-personal-library-search)
+- Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI, SQLAlchemy 2, Alembic, Pydantic, psycopg3, Next.js 16 App Router, React 19, Vitest, pytest, plus external host/container CLI dependency `calibre` (`ebook-convert`) for conversion (014-reader-export-conversion)
+- PostgreSQL for metadata/state, filesystem runtime cache under `data/runtime` for generated export artifacts, existing `content_files` and `storage_roots` as source-of-truth for original downloadable sources (014-reader-export-conversion)
 
 - TypeScript 5.x, Node.js 22 LTS, Python 3.13 for backend enabling work + Next.js App Router, React 19, built-in `fetch`, FastAPI, SQLAlchemy 2 (002-catalog-frontend-mvp)
 
@@ -35,9 +37,9 @@ cd src; pytest; ruff check .
 TypeScript 5.x, Node.js 22 LTS, Python 3.13 for backend enabling work: Follow standard conventions
 
 ## Recent Changes
+- 014-reader-export-conversion: Added Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI, SQLAlchemy 2, Alembic, Pydantic, psycopg3, Next.js 16 App Router, React 19, Vitest, pytest, plus external host/container CLI dependency `calibre` (`ebook-convert`) for conversion
 - 012-personal-library-search: Added Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI 0.115+, SQLAlchemy 2, Alembic, psycopg3, pgvector (existing but not for global catalog search), Next.js 16.2, React 19, Zod, Vitest, pytest
 - 011-auth-personalization: Added Python 3.13, TypeScript 5.8, Node.js 22 LTS + FastAPI, SQLAlchemy 2, Alembic, Pydantic Settings, psycopg3, Redis worker stack, Next.js 16 App Router, React 19, react-hook-form, Zod, Vitest, pytest, Argon2-capable password hashing library (`pwdlib[argon2]` or equivalent)
-- 010-versioning-policy: Added Python 3.13 for repo-level version helper and backend integration; TypeScript 5.x / Node.js 22 LTS for frontend integration; JSON as the canonical version manifest format + Taskfile, `uv`, FastAPI, Pydantic Settings, Next.js 16 App Router, React 19, Vitest, pytest, Python standard library JSON/TOML tooling
 
 
 <!-- MANUAL ADDITIONS START -->

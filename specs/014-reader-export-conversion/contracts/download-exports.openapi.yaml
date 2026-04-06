@@ -1,0 +1,220 @@
+openapi: 3.0.3
+info:
+  title: Aristotle Download Exports API
+  version: 0.1.0
+  description: >-
+    Contract for original and converted download offers for content files.
+servers:
+  - url: /api/v1
+paths:
+  /content-files/{content_file_id}/download:
+    get:
+      summary: Download the original source file or archive member
+      operationId: downloadContentFile
+      parameters:
+        - $ref: '#/components/parameters/ContentFileId'
+      responses:
+        '200':
+          description: Binary response for the original downloadable source
+        '404':
+          description: Content file or downloadable source not found
+  /content-files/{content_file_id}/downloads:
+    get:
+      summary: List original and converted download offers for a content file
+      operationId: listDownloadOffers
+      parameters:
+        - $ref: '#/components/parameters/ContentFileId'
+      responses:
+        '200':
+          description: Offer list resolved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DownloadOfferListResponse'
+        '404':
+          description: Content file not found
+  /content-files/{content_file_id}/exports:
+    post:
+      summary: Prepare or reuse a converted export artifact
+      operationId: prepareContentFileExport
+      parameters:
+        - $ref: '#/components/parameters/ContentFileId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareExportRequest'
+      responses:
+        '200':
+          description: Export artifact is ready or successfully reused
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareExportResponse'
+        '202':
+          description: Export preparation accepted but not yet ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrepareExportResponse'
+        '404':
+          description: Content file not found
+        '409':
+          description: Requested export is unsupported for this content file
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /content-file-exports/{export_id}/download:
+    get:
+      summary: Download a prepared converted artifact
+      operationId: downloadContentFileExport
+      parameters:
+        - $ref: '#/components/parameters/ExportId'
+      responses:
+        '200':
+          description: Binary response for a ready converted artifact
+        '404':
+          description: Export artifact not found
+        '409':
+          description: Export artifact exists but is not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  parameters:
+    ContentFileId:
+      name: content_file_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ExportId:
+      name: export_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    DownloadOfferListResponse:
+      type: object
+      required:
+        - content_file_id
+        - offers
+      properties:
+        content_file_id:
+          type: string
+          format: uuid
+        offers:
+          type: array
+          items:
+            $ref: '#/components/schemas/DownloadOffer'
+    DownloadOffer:
+      type: object
+      required:
+        - offer_key
+        - kind
+        - label
+        - availability_status
+      properties:
+        offer_key:
+          type: string
+        kind:
+          type: string
+          enum: [original, converted]
+        label:
+          type: string
+        description:
+          type: string
+          nullable: true
+        target_format:
+          type: string
+          nullable: true
+        delivery_profile:
+          type: string
+          nullable: true
+        availability_status:
+          type: string
+          enum: [ready, can_generate, pending, unsupported, error]
+        unsupported_reason:
+          type: string
+          nullable: true
+        mime_type:
+          type: string
+          nullable: true
+        file_name:
+          type: string
+          nullable: true
+        artifact_id:
+          type: string
+          format: uuid
+          nullable: true
+        download_url:
+          type: string
+          format: uri
+          nullable: true
+        prepare_url:
+          type: string
+          format: uri
+          nullable: true
+    PrepareExportRequest:
+      type: object
+      required:
+        - target_format
+        - delivery_profile
+      properties:
+        target_format:
+          type: string
+          example: epub
+        delivery_profile:
+          type: string
+          example: universal-epub
+        force_regenerate:
+          type: boolean
+          default: false
+    PrepareExportResponse:
+      type: object
+      required:
+        - export_id
+        - content_file_id
+        - target_format
+        - delivery_profile
+        - status
+      properties:
+        export_id:
+          type: string
+          format: uuid
+        content_file_id:
+          type: string
+          format: uuid
+        target_format:
+          type: string
+        delivery_profile:
+          type: string
+        status:
+          type: string
+          enum: [ready, pending, error, unsupported, stale]
+        message:
+          type: string
+          nullable: true
+        file_name:
+          type: string
+          nullable: true
+        mime_type:
+          type: string
+          nullable: true
+        download_url:
+          type: string
+          format: uri
+          nullable: true
+    ErrorResponse:
+      type: object
+      required:
+        - detail
+      properties:
+        detail:
+          type: string
