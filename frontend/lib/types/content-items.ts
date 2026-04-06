@@ -38,6 +38,8 @@ export type ContentItemCardDto = {
   series_name?: string | null;
   series_position?: number | null;
   identifiers?: Array<{ scheme: string; value: string }>;
+  file_size_bytes?: number | null;
+  page_count?: number | null;
   search_scope: 'catalog-metadata';
   primary_file: PrimaryFileDto | null;
   cover_url: string | null;
@@ -72,6 +74,8 @@ export type ContentItemDetailDto = {
   source_language?: string | null;
   publisher?: string | null;
   identifiers?: Array<{ scheme: string; value: string }>;
+  file_size_bytes?: number | null;
+  page_count?: number | null;
   raw_publication_date?: string | null;
   raw_metadata_excerpt?: Record<string, unknown> | null;
   search_scope: 'catalog-metadata';

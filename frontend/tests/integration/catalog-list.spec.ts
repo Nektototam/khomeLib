@@ -59,6 +59,8 @@ describe('catalog list smoke flow', () => {
           keywords: ['stoic'],
           series_name: 'Stoic Cycle',
           series_position: 1,
+          file_size_bytes: 524288,
+          page_count: 321,
           primary_file: {
             id: 'file-1',
             media_format: 'fb2',
@@ -235,6 +237,7 @@ describe('catalog list smoke flow', () => {
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Fiction' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByRole('heading', { name: 'Stoic Essays' })).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getAllByText('Marcus Example')[0]).toBeInTheDocument();
+    expect(within(catalogSection as HTMLElement).getByText(/321 стр\. · 512 КБ/i)).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getAllByText(/совпадение:/i).length).toBeGreaterThan(0);
     expect(within(catalogSection as HTMLElement).getByText(/Книги внутри цикла показаны в порядке серии/i)).toBeInTheDocument();
     expect(within(catalogSection as HTMLElement).getByText(/Отдельные книги и документы автора без привязки к циклу/i)).toBeInTheDocument();

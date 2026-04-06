@@ -32,16 +32,31 @@ def test_list_content_items_from_db(client, db_session: Session) -> None:
     )
     db_session.add(storage_root)
     db_session.flush()
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Пикник на обочине",
+        language="ru",
+        publication_year=1972,
+        summary="Философская НФ",
+        has_text=True,
+        metadata_quality="normalized",
+    )
+    db_session.add(item)
+    db_session.flush()
     db_session.add(
-        ContentItem(
+        ContentFile(
+            content_item_id=item.id,
             storage_root_id=storage_root.id,
-            content_type="book",
-            title="Пикник на обочине",
-            language="ru",
-            publication_year=1972,
-            summary="Философская НФ",
-            has_text=True,
-            metadata_quality="normalized",
+            relative_path="books/roadside-picnic.fb2",
+            file_name="roadside-picnic.fb2",
+            media_format="fb2",
+            mime_type="application/x-fictionbook+xml",
+            file_size_bytes=524288,
+            is_primary=True,
+            is_available=True,
+            extract_status="indexed",
+            raw_metadata_json={"sourceFormat": "fb2", "pageCount": 321},
         )
     )
     db_session.commit()
@@ -57,6 +72,8 @@ def test_list_content_items_from_db(client, db_session: Session) -> None:
     assert payload["total"] == 1
     assert payload["items"][0]["title"] == "Пикник на обочине"
     assert payload["items"][0]["has_text"] is True
+    assert payload["items"][0]["file_size_bytes"] == 524288
+    assert payload["items"][0]["page_count"] == 321
     assert payload["facets"] == {
         "authors": [],
         "series": [],

@@ -323,18 +323,25 @@ textarea {
 
 .catalog-workspace-controls {
   display: grid;
-  gap: 10px;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
 }
 
 .catalog-workspace-control-group {
   display: grid;
   gap: 8px;
+  align-content: start;
 }
 
 .catalog-toolbar-segmented {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.catalog-toolbar-segmented-buttons {
+  align-items: flex-start;
 }
 
 .catalog-toolbar-toggle {
@@ -372,6 +379,7 @@ textarea {
   margin: 0;
   max-width: 72ch;
   line-height: 1.55;
+  grid-column: 1 / -1;
 }
 
 .catalog-group-list {
@@ -1100,11 +1108,10 @@ textarea {
 }
 
 .catalog-workspace-toolbar {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
   gap: 16px;
-  align-items: flex-start;
-  flex-wrap: wrap;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 320px);
+  align-items: start;
 }
 
 .catalog-workspace-copy {
@@ -1117,15 +1124,8 @@ textarea {
 }
 
 .catalog-workspace-meta {
-  display: grid;
-  gap: 8px;
   min-width: 220px;
-  padding: 16px 18px;
-  border-radius: var(--radius-md);
-  background: var(--surface-soft);
-  border: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.95rem;
+  align-self: start;
 }
 
 .explorer-layout {
@@ -1213,7 +1213,7 @@ textarea {
   }
 }
 
-@media (max-width: 1320px) {
+@media (max-width: 1180px) {
   .explorer-layout-with-preview {
     grid-template-columns: minmax(248px, 292px) minmax(0, 1fr);
   }
@@ -2328,14 +2328,15 @@ textarea {
   }
 
   .catalog-workspace-toolbar {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
 
   .catalog-toolbar-segmented {
     width: 100%;
   }
 
-  .catalog-toolbar-toggle {
+  .catalog-toolbar-toggle,
+  .catalog-toolbar-button {
     flex: 1 1 180px;
   }
 

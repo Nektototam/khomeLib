@@ -131,6 +131,27 @@ def _coerce_float(value: Any) -> float | None:
     return None
 
 
+def _coerce_positive_int(value: Any) -> int | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value > 0 else None
+    if isinstance(value, float):
+        if value.is_integer() and value > 0:
+            return int(value)
+        return None
+    if isinstance(value, str):
+        normalized = value.strip()
+        if not normalized:
+            return None
+        try:
+            parsed = int(normalized)
+        except ValueError:
+            return None
+        return parsed if parsed > 0 else None
+    return None
+
+
 def _build_person_id(display_name: str) -> UUID:
     return uuid.uuid5(uuid.NAMESPACE_URL, f"khomelib-author:{display_name.casefold()}")
 
@@ -280,6 +301,29 @@ def _extract_raw_publication_date(raw_metadata: dict[str, Any]) -> str | None:
         if isinstance(publication, dict):
             return _coerce_string(publication.get("rawDate"))
     return _coerce_string(raw_metadata.get("rawPublicationDate"))
+
+
+def _extract_page_count(raw_metadata: dict[str, Any]) -> int | None:
+    bibliographic = raw_metadata.get("bibliographic")
+    if isinstance(bibliographic, dict):
+        publication = bibliographic.get("publication")
+        if isinstance(publication, dict):
+            for key in ("pageCount", "pages", "page_count"):
+                page_count = _coerce_positive_int(publication.get(key))
+                if page_count is not None:
+                    return page_count
+
+        for key in ("pageCount", "pages", "page_count"):
+            page_count = _coerce_positive_int(bibliographic.get(key))
+            if page_count is not None:
+                return page_count
+
+    for key in ("pageCount", "pages", "page_count"):
+        page_count = _coerce_positive_int(raw_metadata.get(key))
+        if page_count is not None:
+            return page_count
+
+    return None
 
 
 def _extract_raw_metadata_excerpt(raw_metadata: dict[str, Any]) -> dict[str, Any] | None:
@@ -579,6 +623,8 @@ def to_card_dto(model: ContentItem) -> ContentItemCardDto:
         series_name=series_name,
         series_position=series_position,
         identifiers=identifiers,
+        file_size_bytes=(primary_file.file_size_bytes if primary_file is not None else None),
+        page_count=_extract_page_count(raw_metadata),
         search_scope="catalog-metadata",
         primary_file=(
             PrimaryFileDto(
@@ -620,6 +666,8 @@ def to_detail_dto(model: ContentItem) -> ContentItemDetailDto:
         source_language=_extract_source_language(raw_metadata),
         publisher=_extract_publisher(raw_metadata),
         identifiers=_extract_identifiers(raw_metadata),
+        file_size_bytes=(get_primary_file(model).file_size_bytes if get_primary_file(model) is not None else None),
+        page_count=_extract_page_count(raw_metadata),
         raw_publication_date=_extract_raw_publication_date(raw_metadata),
         raw_metadata_excerpt=_extract_raw_metadata_excerpt(raw_metadata),
         search_scope="catalog-metadata",

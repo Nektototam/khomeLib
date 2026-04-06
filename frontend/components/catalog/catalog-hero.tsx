@@ -121,6 +121,52 @@ function CatalogResultsHero({
   const controlNote = getResultsControlNote(isTableView, isAuthorBibliographyMode);
   const hiddenFields = getResultStateHiddenFields(currentParams);
 
+  const viewModeOptions = [
+    {
+      label: 'Плотный список',
+      href: buildCatalogHref(currentParams, { viewMode: 'compact' }),
+      isActive: currentParams.viewMode === 'compact',
+    },
+    {
+      label: 'Комфортный список',
+      href: buildCatalogHref(currentParams, { viewMode: 'comfortable' }),
+      isActive: currentParams.viewMode === 'comfortable',
+    },
+    {
+      label: 'Таблица',
+      href: buildCatalogHref(currentParams, { viewMode: 'table' }),
+      isActive: isTableView,
+    },
+  ] as const;
+
+  const groupingModeOptions = hasAuthorGroupingChoice
+    ? [
+        {
+          label: 'Библиография автора',
+          href: buildCatalogHref(currentParams, { groupingMode: 'author' }),
+          isActive: isAuthorBibliographyMode,
+        },
+        {
+          label: 'Обычный список',
+          href: buildCatalogHref(currentParams, { groupingMode: 'list' }),
+          isActive: !isAuthorBibliographyMode,
+        },
+      ] as const
+    : null;
+
+  const previewModeOptions = [
+    {
+      label: 'Без панели',
+      href: buildCatalogHref(currentParams, { previewMode: 'off', selected: null }),
+      isActive: !isPreviewSplit,
+    },
+    {
+      label: 'Панель справа',
+      href: buildCatalogHref(currentParams, { previewMode: 'split' }),
+      isActive: isPreviewSplit,
+    },
+  ] as const;
+
   return (
     <section className="panel panel-content catalog-workspace-hero stack">
       <div className="catalog-workspace-toolbar">
@@ -130,7 +176,7 @@ function CatalogResultsHero({
           <p className="muted catalog-workspace-summary">{summary}</p>
         </div>
 
-        <div className="catalog-workspace-meta">
+        <div className="section-heading-meta catalog-workspace-meta">
           <span>{totalLabel}</span>
           <span>поиск по библиотечным полям</span>
           <span>{activeFilters.length > 0 ? `${activeFilters.length} активных условий` : 'без дополнительных условий'}</span>
@@ -158,68 +204,58 @@ function CatalogResultsHero({
       <div className="catalog-workspace-controls" aria-label="Управление представлением каталога">
         <div className="catalog-workspace-control-group">
           <span className="detail-fact-label">Модель выдачи</span>
-          <div className="catalog-toolbar-segmented">
-            <Link
-              prefetch={false}
-              href={buildCatalogHref(currentParams, { viewMode: 'compact' })}
-              className={cn('catalog-toolbar-toggle', currentParams.viewMode === 'compact' && 'catalog-toolbar-toggle-active')}
-            >
-              Плотный список
-            </Link>
-            <Link
-              prefetch={false}
-              href={buildCatalogHref(currentParams, { viewMode: 'comfortable' })}
-              className={cn('catalog-toolbar-toggle', currentParams.viewMode === 'comfortable' && 'catalog-toolbar-toggle-active')}
-            >
-              Комфортный список
-            </Link>
-            <Link
-              prefetch={false}
-              href={buildCatalogHref(currentParams, { viewMode: 'table' })}
-              className={cn('catalog-toolbar-toggle', isTableView && 'catalog-toolbar-toggle-active')}
-            >
-              Таблица
-            </Link>
+          <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
+            {viewModeOptions.map((option) => (
+              <Button
+                key={option.label}
+                asChild
+                size="sm"
+                variant={option.isActive ? 'default' : 'secondary'}
+                className={cn('catalog-toolbar-button', option.isActive && 'catalog-toolbar-button-active')}
+              >
+                <Link prefetch={false} href={option.href} aria-current={option.isActive ? 'page' : undefined}>
+                  {option.label}
+                </Link>
+              </Button>
+            ))}
           </div>
         </div>
-        {hasAuthorGroupingChoice ? (
+        {groupingModeOptions ? (
           <div className="catalog-workspace-control-group">
             <span className="detail-fact-label">Режим автора</span>
-            <div className="catalog-toolbar-segmented">
-              <Link
-                prefetch={false}
-                href={buildCatalogHref(currentParams, { groupingMode: 'author' })}
-                className={cn('catalog-toolbar-toggle', isAuthorBibliographyMode && 'catalog-toolbar-toggle-active')}
-              >
-                Библиография автора
-              </Link>
-              <Link
-                prefetch={false}
-                href={buildCatalogHref(currentParams, { groupingMode: 'list' })}
-                className={cn('catalog-toolbar-toggle', !isAuthorBibliographyMode && 'catalog-toolbar-toggle-active')}
-              >
-                Обычный список
-              </Link>
+            <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
+              {groupingModeOptions.map((option) => (
+                <Button
+                  key={option.label}
+                  asChild
+                  size="sm"
+                  variant={option.isActive ? 'default' : 'secondary'}
+                  className={cn('catalog-toolbar-button', option.isActive && 'catalog-toolbar-button-active')}
+                >
+                  <Link prefetch={false} href={option.href} aria-current={option.isActive ? 'page' : undefined}>
+                    {option.label}
+                  </Link>
+                </Button>
+              ))}
             </div>
           </div>
         ) : null}
         <div className="catalog-workspace-control-group">
           <span className="detail-fact-label">Быстрый просмотр</span>
-          <div className="catalog-toolbar-segmented">
-            <Link
-              prefetch={false}
-              href={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
-              className={cn('catalog-toolbar-toggle', !isPreviewSplit && 'catalog-toolbar-toggle-active')}
-            >
-              Без панели
-            </Link>
-            <Link
-              prefetch={false}
-              href={buildCatalogHref(currentParams, { previewMode: 'split' })}
-              className={cn('catalog-toolbar-toggle', isPreviewSplit && 'catalog-toolbar-toggle-active')}
-            >
-              Панель справа
-            </Link>
+          <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
+            {previewModeOptions.map((option) => (
+              <Button
+                key={option.label}
+                asChild
+                size="sm"
+                variant={option.isActive ? 'default' : 'secondary'}
+                className={cn('catalog-toolbar-button', option.isActive && 'catalog-toolbar-button-active')}
+              >
+                <Link prefetch={false} href={option.href} aria-current={option.isActive ? 'page' : undefined}>
+                  {option.label}
+                </Link>
+              </Button>
+            ))}
           </div>
         </div>
         <p className="muted catalog-workspace-control-note">{controlNote}</p>

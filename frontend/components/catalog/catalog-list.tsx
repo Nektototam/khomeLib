@@ -38,12 +38,22 @@ const contentTypeLabelMap = {
 
 const AUTHOR_BIBLIOGRAPHY_STORAGE_KEY_PREFIX = 'khome.catalog.author-bibliography';
 
+function formatFileSizeKilobytes(fileSizeBytes: number | null | undefined): string | null {
+  if (typeof fileSizeBytes !== 'number' || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
+    return null;
+  }
+
+  return `${Math.max(1, Math.round(fileSizeBytes / 1024))} КБ`;
+}
+
 function buildBibliography(item: ContentItemCardDto): string[] {
   const details = [
     item.language ? item.language.toUpperCase() : null,
     item.publication_year ? String(item.publication_year) : null,
     item.primary_file?.media_format ?? null,
     item.original_title ? `ориг. ${item.original_title}` : null,
+    typeof item.page_count === 'number' && Number.isFinite(item.page_count) ? `${item.page_count} стр.` : null,
+    formatFileSizeKilobytes(item.file_size_bytes),
   ];
 
   return details.filter((value): value is string => Boolean(value));

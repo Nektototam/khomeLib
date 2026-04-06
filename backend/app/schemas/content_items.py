@@ -52,6 +52,8 @@ class ContentItemCardDto(BaseModel):
     series_name: str | None = None
     series_position: float | None = None
     identifiers: list[dict[str, str]] = []
+    file_size_bytes: int | None = None
+    page_count: int | None = None
     search_scope: Literal["catalog-metadata"] = "catalog-metadata"
     primary_file: PrimaryFileDto | None = None
     cover_url: str | None = None
@@ -103,6 +105,8 @@ class ContentItemDetailDto(BaseModel):
     source_language: str | None = None
     publisher: str | None = None
     identifiers: list[dict[str, str]] = []
+    file_size_bytes: int | None = None
+    page_count: int | None = None
     raw_publication_date: str | None = None
     raw_metadata_excerpt: dict[str, object] | None = None
     search_scope: Literal["catalog-metadata"] = "catalog-metadata"
