@@ -5,6 +5,7 @@
 ## Зачем это нужно
 
 Мы уже построили хороший backend foundation, но проект включает не только backend:
+
 - `backend/` — API, ingestion, catalog, AI integration layer;
 - `frontend/` — пользовательский web UI и admin UI;
 - `worker/` — фоновые jobs, retry, embeddings, тяжёлый ingest;
@@ -15,11 +16,14 @@
 ## Канонический workflow
 
 1. Уточнить проектные правила в `.specify/memory/constitution.md`.
-2. Создать или обновить feature spec в `specs/NNN-name/spec.md` по шаблону Spec Kit.
-3. Использовать `/speckit.specify`, затем при необходимости `/speckit.clarify`.
-4. Построить `plan.md` через `/speckit.plan`.
-5. Построить `tasks.md` через `/speckit.tasks`.
-6. Только затем переходить к реализации.
+2. Вести входящий backlog и ticket-level orchestration через `beads`, если задача ещё не созрела до отдельной спецификации.
+3. Создать или обновить feature spec в `specs/NNN-name/spec.md` по шаблону Spec Kit.
+4. Использовать `/speckit.specify`, затем при необходимости `/speckit.clarify`.
+5. Построить `plan.md` через `/speckit.plan`.
+6. Построить `tasks.md` через `/speckit.tasks`.
+7. Только затем переходить к реализации.
+
+> `beads` в этом проекте — это слой управления тикетами и backlog, а `specs/` — слой execution-grade спецификаций. Они не конфликтуют: bead может быть входной точкой для будущего `spec`, но не заменяет его.
 
 ## Что считается правильной спецификацией
 
@@ -36,6 +40,7 @@
 ## Ритм работы
 
 Для `Аристотеля` следующий ритм удобнее всего:
+
 - одна спецификация = один вертикальный продуктовый slice;
 - внутри slice желательно затрагивать backend + worker + frontend/API contract, а не только один слой;
 - code-first допустим только для мелких локальных исправлений, но не для новых эпиков.
