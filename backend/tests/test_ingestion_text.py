@@ -24,6 +24,23 @@ FB2_TEXT_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
 </FictionBook>
 """
 
+FB2_MISDECLARED_CP1251_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
+<FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
+  <description>
+    <title-info>
+      <book-title>Пикник на обочине</book-title>
+      <lang>ru</lang>
+    </title-info>
+  </description>
+  <body>
+    <section>
+      <title><p>Глава 1</p></title>
+      <p>В Зоне было тихо.</p>
+    </section>
+  </body>
+</FictionBook>
+"""
+
 
 EPUB_HTML = (
   "<html xmlns='http://www.w3.org/1999/xhtml'><body><h1>Intro</h1>"
@@ -189,3 +206,42 @@ def test_scan_runner_extracts_fb2_text_from_zip_archive(
     item = db_session.query(ContentItem).one()
     assert item.has_text is True
     assert item.ingest_status == "indexed"
+
+
+def test_scan_runner_extracts_fb2_text_when_xml_encoding_is_misdeclared(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
+  root_dir = tmp_path / "fb2-cp1251"
+  root_dir.mkdir()
+  (root_dir / "piknik-na-obochine.fb2").write_bytes(
+    FB2_MISDECLARED_CP1251_SAMPLE.encode("cp1251")
+  )
+  storage_root = StorageRoot(
+    name="FB2 CP1251 Root",
+    source_type="nas",
+    root_path=str(root_dir),
+  )
+  db_session.add(storage_root)
+  db_session.commit()
+  db_session.refresh(storage_root)
+
+  response = client.post(
+    "/api/v1/admin/scan",
+    json={"storage_root_ids": [str(storage_root.id)]},
+  )
+  assert response.status_code == 202
+
+  process_single_queued_scan()
+
+  item = db_session.query(ContentItem).one()
+  assert item.title == "Пикник на обочине"
+  assert item.language == "ru"
+  assert item.has_text is True
+
+  content_text = db_session.query(ContentText).one()
+  assert content_text.char_count > 10
+  assert content_text.extraction_method == "fb2-body"

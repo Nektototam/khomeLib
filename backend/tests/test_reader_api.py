@@ -7,6 +7,23 @@ from app.models.storage_root import StorageRoot
 
 PASSWORD = "password123"
 
+FB2_MISDECLARED_CP1251_SAMPLE = """<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\">
+    <description>
+        <title-info>
+            <book-title>Пикник на обочине</book-title>
+            <lang>ru</lang>
+        </title-info>
+    </description>
+    <body>
+        <section>
+            <title><p>Глава 1</p></title>
+            <p>В Зоне было тихо.</p>
+        </section>
+    </body>
+</FictionBook>
+"""
+
 
 def _register_reader_user(client) -> None:
     response = client.post(
@@ -230,6 +247,131 @@ def test_reader_descriptor_requires_authenticated_user(
 
     response = client.get(f"/api/v1/content-items/{item.id}/read")
     assert response.status_code == 401
+
+
+def test_reader_descriptor_recovers_fb2_with_misdeclared_cp1251_encoding(
+    client,
+    db_session: Session,
+    tmp_path,
+) -> None:
+    _register_reader_user(client)
+    storage_root = StorageRoot(name="Reader Root", source_type="nas", root_path=r"\\nas\reader")
+    db_session.add(storage_root)
+    db_session.flush()
+
+    fb2_path = tmp_path / "piknik-na-obochine.fb2"
+    fb2_path.write_bytes(FB2_MISDECLARED_CP1251_SAMPLE.encode("cp1251"))
+
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Пикник на обочине",
+        has_text=True,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+
+    content_file = ContentFile(
+        content_item_id=item.id,
+        storage_root_id=storage_root.id,
+        relative_path="piknik-na-obochine.fb2",
+        absolute_path_cache=str(fb2_path),
+        file_name="piknik-na-obochine.fb2",
+        extension=".fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        is_primary=True,
+        is_available=True,
+        extract_status="indexed",
+    )
+    db_session.add(content_file)
+    db_session.flush()
+
+    db_session.add(
+        ContentText(
+            content_item_id=item.id,
+            source_file_id=content_file.id,
+            extraction_method="fb2-body",
+            language="ru",
+            full_text=None,
+            char_count=16,
+            token_estimate=4,
+        )
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-items/{item.id}/read")
+    assert response.status_code == 200
+    payload = response.json()
+
+    assert payload["reader_type"] == "fb2-html"
+    assert payload["content"]["mime_type"] == "text/html"
+    assert "Глава 1" in payload["content"]["html"]
+    assert "В Зоне было тихо." in payload["content"]["html"]
+
+
+def test_reader_descriptor_decodes_cp1251_plain_text_source(
+    client,
+    db_session: Session,
+    tmp_path,
+) -> None:
+    _register_reader_user(client)
+    storage_root = StorageRoot(name="Docs Root", source_type="documents", root_path=r"D:\Docs")
+    db_session.add(storage_root)
+    db_session.flush()
+
+    txt_path = tmp_path / "stoic-notes.txt"
+    txt_path.write_bytes("Первая строка\n\nВторая строка".encode("cp1251"))
+
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="document",
+        title="Stoicism Notes",
+        has_text=True,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+
+    content_file = ContentFile(
+        content_item_id=item.id,
+        storage_root_id=storage_root.id,
+        relative_path="stoic-notes.txt",
+        absolute_path_cache=str(txt_path),
+        file_name="stoic-notes.txt",
+        extension=".txt",
+        media_format="txt",
+        mime_type="text/plain",
+        is_primary=True,
+        is_available=True,
+        extract_status="indexed",
+    )
+    db_session.add(content_file)
+    db_session.flush()
+
+    db_session.add(
+        ContentText(
+            content_item_id=item.id,
+            source_file_id=content_file.id,
+            extraction_method="txt-plain",
+            language="ru",
+            full_text=None,
+            char_count=28,
+            token_estimate=4,
+        )
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-items/{item.id}/read")
+    assert response.status_code == 200
+    payload = response.json()
+
+    assert payload["reader_type"] == "plain-text"
+    assert payload["reader_status"] == "fallback"
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert "Первая строка" in payload["content"]["text"]
+    assert "Вторая строка" in payload["content"]["text"]
 
 
 def test_opening_reader_does_not_create_reader_state_until_explicit_progress(

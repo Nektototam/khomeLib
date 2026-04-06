@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import logging
 import mimetypes
 import re
@@ -12,6 +13,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
+from charset_normalizer import from_bytes
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -37,6 +39,40 @@ LIFECYCLE_ACTIONS = {"pause", "cancel"}
 logger = logging.getLogger(__name__)
 SCAN_PROGRESS_LOG_EVERY_FILES = 250
 SCAN_PROGRESS_LOG_MIN_SECONDS = 30
+COMMON_TEXT_ENCODINGS = (
+    "utf_8_sig",
+    "utf_8",
+    "cp1251",
+    "windows_1251",
+    "koi8_r",
+    "cp866",
+    "utf_16",
+    "utf_16_le",
+    "utf_16_be",
+)
+XML_ENCODING_PATTERN = re.compile(
+    rb"^\s*<\?xml[^>]*encoding=[\"']\s*([A-Za-z0-9._-]+)\s*[\"']",
+    flags=re.IGNORECASE,
+)
+HTML_META_CHARSET_PATTERN = re.compile(
+    rb"<meta[^>]+charset=[\"']?\s*([A-Za-z0-9._-]+)",
+    flags=re.IGNORECASE,
+)
+TEXT_ENCODING_ALIASES = {
+    "utf8": ("utf_8", "utf_8_sig"),
+    "utf_8": ("utf_8", "utf_8_sig"),
+    "utf_8_sig": ("utf_8_sig", "utf_8"),
+    "windows1251": ("windows_1251", "cp1251"),
+    "windows_1251": ("windows_1251", "cp1251"),
+    "cp1251": ("cp1251", "windows_1251"),
+    "koi8r": ("koi8_r",),
+    "koi8_r": ("koi8_r",),
+    "cp866": ("cp866",),
+    "utf16": ("utf_16", "utf_16_le", "utf_16_be"),
+    "utf_16": ("utf_16", "utf_16_le", "utf_16_be"),
+    "utf_16_le": ("utf_16_le", "utf_16"),
+    "utf_16_be": ("utf_16_be", "utf_16"),
+}
 
 
 def summarize_exception(exc: BaseException) -> str:
@@ -1181,7 +1217,7 @@ def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
     try:
         with zipfile.ZipFile(file_path.source_path) as archive:
             container_xml = archive.read("META-INF/container.xml")
-            container_root = ElementTree.fromstring(container_xml)
+            container_root = parse_xml_bytes(container_xml).getroot()
             rootfile = container_root.find(".//{*}rootfile")
             rootfile_path = rootfile.attrib.get("full-path") if rootfile is not None else None
     except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
@@ -1198,7 +1234,7 @@ def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
 
     try:
         with zipfile.ZipFile(file_path.source_path) as archive:
-            package_root = ElementTree.fromstring(archive.read(rootfile_path))
+            package_root = parse_xml_bytes(archive.read(rootfile_path)).getroot()
     except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
         logger.warning(
             "Failed to parse EPUB package relative_path=%s source_path=%s error=%s",
@@ -1258,7 +1294,9 @@ def extract_txt_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -
         first_line = next(
             (
                 line.strip()
-                for line in file_path.source_path.read_text(encoding="utf-8").splitlines()
+                for line in read_text_file_with_detected_encoding(
+                    file_path.source_path
+                ).splitlines()
                 if line.strip()
             ),
             None,
@@ -1303,7 +1341,7 @@ def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
                 if name.lower().endswith((".xhtml", ".html", ".htm"))
             ]
             html_parts = [
-                strip_markup(archive.read(name).decode("utf-8", errors="ignore"))
+                strip_markup(decode_text_bytes(archive.read(name))[0])
                 for name in html_entries
             ]
     except (OSError, zipfile.BadZipFile) as exc:
@@ -1346,7 +1384,7 @@ def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
 
 def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
-        full_text = file_path.source_path.read_text(encoding="utf-8")
+        full_text = read_text_file_with_detected_encoding(file_path.source_path)
     except OSError as exc:
         logger.warning(
             "Failed to read TXT text relative_path=%s source_path=%s error=%s",
@@ -1427,14 +1465,139 @@ def estimate_tokens(value: str) -> int:
     return max(1, len(value.split())) if value else 0
 
 
+def normalize_encoding_name(value: str | None) -> str | None:
+    if not value:
+        return None
+
+    normalized = value.strip().strip("\"'").replace("-", "_").casefold()
+    return normalized or None
+
+
+def expand_encoding_aliases(value: str | None) -> list[str]:
+    normalized = normalize_encoding_name(value)
+    if normalized is None:
+        return []
+
+    aliases = TEXT_ENCODING_ALIASES.get(normalized, (normalized,))
+    unique_aliases: list[str] = []
+    for alias in aliases:
+        if alias not in unique_aliases:
+            unique_aliases.append(alias)
+    return unique_aliases
+
+
+def extract_declared_encoding(raw_bytes: bytes) -> str | None:
+    sample = raw_bytes[:2048]
+
+    xml_match = XML_ENCODING_PATTERN.search(sample)
+    if xml_match is not None:
+        return normalize_encoding_name(xml_match.group(1).decode("ascii", errors="ignore"))
+
+    html_match = HTML_META_CHARSET_PATTERN.search(sample)
+    if html_match is not None:
+        return normalize_encoding_name(html_match.group(1).decode("ascii", errors="ignore"))
+
+    return None
+
+
+def try_decode_bytes(raw_bytes: bytes, encoding: str | None) -> str | None:
+    if encoding is None:
+        return None
+
+    try:
+        codecs.lookup(encoding)
+    except LookupError:
+        return None
+
+    try:
+        return raw_bytes.decode(encoding)
+    except UnicodeDecodeError:
+        return None
+
+
+def detect_text_encoding(raw_bytes: bytes, declared_encoding: str | None) -> str | None:
+    isolated_encodings = list(
+        dict.fromkeys([
+            *expand_encoding_aliases(declared_encoding),
+            *COMMON_TEXT_ENCODINGS,
+        ])
+    )
+    match = from_bytes(
+        raw_bytes,
+        cp_isolation=isolated_encodings,
+        preemptive_behaviour=True,
+    ).best()
+    if match is None:
+        return None
+
+    return normalize_encoding_name(match.encoding)
+
+
+def decode_text_bytes(raw_bytes: bytes) -> tuple[str, str | None]:
+    declared_encoding = extract_declared_encoding(raw_bytes)
+    preferred_encodings = list(
+        dict.fromkeys([
+            *expand_encoding_aliases(declared_encoding),
+            "utf_8_sig",
+            "utf_8",
+        ])
+    )
+
+    for encoding in preferred_encodings:
+        decoded = try_decode_bytes(raw_bytes, encoding)
+        if decoded is not None:
+            return decoded, encoding
+
+    detected_encoding = detect_text_encoding(raw_bytes, declared_encoding)
+    detected_aliases = expand_encoding_aliases(detected_encoding)
+    for encoding in detected_aliases:
+        decoded = try_decode_bytes(raw_bytes, encoding)
+        if decoded is not None:
+            return decoded, encoding
+
+    fallback_encodings = list(
+        dict.fromkeys([
+            *COMMON_TEXT_ENCODINGS,
+            *expand_encoding_aliases(declared_encoding),
+            *detected_aliases,
+        ])
+    )
+    for encoding in fallback_encodings:
+        decoded = try_decode_bytes(raw_bytes, encoding)
+        if decoded is not None:
+            return decoded, encoding
+
+    return raw_bytes.decode("utf-8", errors="replace"), None
+
+
+def strip_xml_declaration(value: str) -> str:
+    return re.sub(r"^\ufeff?\s*<\?xml[^>]+\?>\s*", "", value, count=1)
+
+
+def parse_xml_bytes(raw_bytes: bytes) -> ElementTree.ElementTree:
+    try:
+        root = ElementTree.fromstring(raw_bytes)
+        return ElementTree.ElementTree(root)
+    except ElementTree.ParseError:
+        decoded_text, _ = decode_text_bytes(raw_bytes)
+        sanitized_text = strip_xml_declaration(decoded_text)
+        root = ElementTree.fromstring(sanitized_text)
+        return ElementTree.ElementTree(root)
+
+
+def read_text_file_with_detected_encoding(file_path: Path) -> str:
+    raw_bytes = file_path.read_bytes()
+    decoded_text, _ = decode_text_bytes(raw_bytes)
+    return decoded_text
+
+
 def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
     try:
         if file_path.is_archive_member:
             with zipfile.ZipFile(file_path.source_path) as archive:
                 content = archive.read(file_path.archive_member_path or "")
-            root = ElementTree.fromstring(content)
-            return ElementTree.ElementTree(root)
-        return ElementTree.parse(file_path.source_path)
+            return parse_xml_bytes(content)
+        return parse_xml_bytes(file_path.source_path.read_bytes())
     except (ElementTree.ParseError, OSError, KeyError, zipfile.BadZipFile) as exc:
         logger.warning(
             (
