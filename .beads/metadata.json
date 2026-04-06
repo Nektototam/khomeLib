@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "server",
+  "dolt_database": "khomeLib",
+  "project_id": "4fed3c57-da00-48ba-b9a5-a2eb3dd07995"
+}
