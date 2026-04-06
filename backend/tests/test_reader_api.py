@@ -230,3 +230,79 @@ def test_reader_descriptor_requires_authenticated_user(
 
     response = client.get(f"/api/v1/content-items/{item.id}/read")
     assert response.status_code == 401
+
+
+def test_opening_reader_does_not_create_reader_state_until_explicit_progress(
+    client,
+    db_session: Session,
+    tmp_path,
+) -> None:
+    _register_reader_user(client)
+    storage_root = StorageRoot(name="Reader Root", source_type="nas", root_path=r"\\nas\reader")
+    db_session.add(storage_root)
+    db_session.flush()
+
+    fb2_path = tmp_path / "roadside-picnic.fb2"
+    fb2_path.write_text(
+        """<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\">
+    <description>
+        <title-info>
+            <book-title>Roadside Picnic</book-title>
+            <lang>en</lang>
+        </title-info>
+    </description>
+    <body>
+        <section>
+            <title><p>Chapter 1</p></title>
+            <p>The road to the zone was quiet.</p>
+        </section>
+    </body>
+</FictionBook>
+""",
+        encoding="utf-8",
+    )
+
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Roadside Picnic",
+        has_text=True,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+
+    content_file = ContentFile(
+        content_item_id=item.id,
+        storage_root_id=storage_root.id,
+        relative_path="roadside-picnic.fb2",
+        absolute_path_cache=str(fb2_path),
+        file_name="roadside-picnic.fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        is_primary=True,
+        is_available=True,
+        extract_status="indexed",
+    )
+    db_session.add(content_file)
+    db_session.flush()
+
+    db_session.add(
+        ContentText(
+            content_item_id=item.id,
+            source_file_id=content_file.id,
+            extraction_method="fb2-body",
+            language="en",
+            full_text="The road to the zone was quiet.",
+            char_count=31,
+            token_estimate=7,
+        )
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-items/{item.id}/read")
+    assert response.status_code == 200
+
+    state_response = client.get(f"/api/v1/me/content-items/{item.id}/reader-state")
+    assert state_response.status_code == 404

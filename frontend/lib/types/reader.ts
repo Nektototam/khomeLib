@@ -16,6 +16,16 @@ export type ReaderChapter = {
   depth: number;
 };
 
+export type ReaderCurrentPlace = {
+  label: string;
+  hint: string | null;
+  anchorId: string | null;
+};
+
+export type ReaderResumeTarget = ReaderCurrentPlace & {
+  href: string | null;
+};
+
 export type ReaderPersonalCopy = {
   storage_scope: 'user-library';
   char_count: number;

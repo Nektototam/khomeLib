@@ -7,10 +7,12 @@
 - анонимный и authenticated каталог материалов;
 - metadata-only поиск по общему каталогу;
 - отдельный маршрут `/me/search` для личного полнотекстового поиска;
+- маршрут `/me` с personal reading context и resume CTA для активных книг;
 - обычная пагинация списка;
 - detail page записи;
 - download-ссылки на связанные файлы;
 - индикатор text readiness и личной доступности для reader / AI.
+- continuity-friendly reader: persisted resume без cold-start reset и компактный current-context блок прямо на reader surface.
 
 Ключевая UX-граница текущего frontend slice:
 - `/catalog` ищет только по metadata и не делает скрытый semantic/full-text fallback;
@@ -35,6 +37,10 @@
 Frontend-поток логина, регистрации и personal/admin access теперь рассчитан на same-origin
 session cookie. В обычной локальной разработке браузер работает через internal proxy routes,
 а server components / server actions проксируют текущую session cookie в backend.
+
+Reader continuity тоже завязана на этот же session-backed поток: reader сначала читает
+`GET /me/content-items/{id}/reader-state`, восстанавливает сохранённое meaningful место,
+и только после реального movement/context change синхронизирует обновлённый state обратно в backend.
 
 Это означает, что для типового dev-сценария больше не требуется отдельный frontend-side bridge
 для backend admin HTTP Basic Auth.

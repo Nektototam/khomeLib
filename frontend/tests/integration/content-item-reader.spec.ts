@@ -2,6 +2,8 @@ import { act, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/lib/api/client';
+
 const { getContentItemReaderForSession } = vi.hoisted(() => ({
   getContentItemReaderForSession: vi.fn(),
 }));
@@ -10,9 +12,10 @@ const { requireAuthenticatedUser } = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
 }));
 
-const { saveReaderState, deletePersonalCopy } = vi.hoisted(() => ({
+const { saveReaderState, deletePersonalCopy, getReaderState } = vi.hoisted(() => ({
   saveReaderState: vi.fn(),
   deletePersonalCopy: vi.fn(),
+  getReaderState: vi.fn(),
 }));
 
 vi.mock('@/lib/server/reader', () => ({
@@ -26,6 +29,7 @@ vi.mock('@/lib/server/session', () => ({
 vi.mock('@/lib/api/personalization', () => ({
   saveReaderState,
   deletePersonalCopy,
+  getReaderState,
 }));
 
 import ContentItemReaderPage from '@/app/items/[id]/read/page';
@@ -51,6 +55,9 @@ describe('content item reader smoke flow', () => {
       content_item_title: 'Roadside Picnic',
       progress_percent: 0,
       current_locator: { navigation_mode: 'chapters' },
+      current_place_label: null,
+      current_place_hint: null,
+      has_meaningful_progress: false,
       first_opened_at: null,
       last_opened_at: null,
       completed_at: null,
@@ -58,6 +65,7 @@ describe('content item reader smoke flow', () => {
       view_preferences: {},
     });
     deletePersonalCopy.mockResolvedValue(undefined);
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
   });
 
   afterEach(() => {
@@ -106,10 +114,12 @@ describe('content item reader smoke flow', () => {
     );
 
     expect(getContentItemReaderForSession).toHaveBeenCalledWith('item-1');
+    expect(getReaderState).toHaveBeenCalledWith('item-1');
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
     expect(screen.getByText('reader')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Chapter 1/i })).toHaveLength(1);
     expect(screen.getByRole('article')).toHaveTextContent('The road to the zone was quiet.');
+    expect(saveReaderState).not.toHaveBeenCalled();
   });
 
   it('renders plain-text fallback content', async () => {
@@ -141,13 +151,66 @@ describe('content item reader smoke flow', () => {
     );
 
     expect(screen.getByText('Control what you can control.')).toBeInTheDocument();
-    expect(saveReaderState).toHaveBeenCalledWith(
-      'item-1',
-      expect.objectContaining({
-        current_locator: expect.objectContaining({
-          navigation_mode: 'full-document',
-        }),
+    expect(getReaderState).toHaveBeenCalledWith('item-1');
+    expect(saveReaderState).not.toHaveBeenCalled();
+  });
+
+  it('renders a resume banner when a meaningful saved place exists', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: {
+        anchor_id: 'fb2-section-1',
+        navigation_mode: 'chapters',
+      },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'fb2-html',
+      reader_status: 'ready',
+      source_file_id: 'file-1',
+      source_format: 'fb2',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/html',
+        text: 'The road to the zone was quiet. Red knew better than to trust the silence.',
+        html: '<section id="fb2-section-1" class="fb2-section"><h2 class="fb2-title">Chapter 1</h2><p>The road to the zone was quiet.</p></section>',
+        char_count: 75,
+        language: 'en',
+        extraction_method: 'fb2-body',
+      },
+      chapters: [
+        {
+          id: 'fb2-section-1',
+          title: 'Chapter 1',
+          depth: 1,
+        },
+      ],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
       }),
     );
+
+    expect(screen.getByRole('heading', { name: 'Вы остановились здесь' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Сейчас вы на последнем сохранённом месте чтения.'),
+    ).toBeInTheDocument();
+    expect(saveReaderState).not.toHaveBeenCalled();
   });
 });

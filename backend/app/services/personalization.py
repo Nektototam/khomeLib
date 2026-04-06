@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -38,13 +39,176 @@ def _to_float(value: Decimal | float | int) -> float:
     return float(value)
 
 
+def _as_non_empty_string(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+
+    normalized = value.strip()
+    return normalized or None
+
+
+def _as_finite_number(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        return None
+
+    return numeric if math.isfinite(numeric) else None
+
+
+def _extract_current_place_summary(
+    current_locator: dict[str, Any],
+    progress_percent: float,
+) -> tuple[str | None, str | None]:
+    navigation_label = _as_non_empty_string(
+        current_locator.get("navigation_label")
+    )
+    navigation_hint = _as_non_empty_string(
+        current_locator.get("navigation_hint")
+    )
+    anchor_id = _as_non_empty_string(current_locator.get("anchor_id"))
+    chunk_offset = _as_finite_number(current_locator.get("chunk_offset"))
+    chunk_limit = _as_finite_number(current_locator.get("chunk_limit"))
+
+    if navigation_label or navigation_hint:
+        return navigation_label, navigation_hint
+
+    if anchor_id and progress_percent > 0:
+        return "Последнее место", None
+
+    if (
+        chunk_offset is not None
+        and chunk_limit is not None
+        and chunk_limit > 0
+        and chunk_offset >= 0
+    ):
+        page_number = int(chunk_offset // chunk_limit) + 1
+        return f"Страница {page_number}", None
+
+    if progress_percent > 0:
+        return "Продолжить чтение", None
+
+    return None, None
+
+
+def _has_meaningful_reader_position(
+    current_locator: dict[str, Any],
+    progress_percent: float,
+    view_preferences: dict[str, Any] | None = None,
+) -> bool:
+    navigation_label, navigation_hint = _extract_current_place_summary(
+        current_locator,
+        progress_percent,
+    )
+    if navigation_label is not None or navigation_hint is not None:
+        return True
+
+    paragraph_index = _as_finite_number(current_locator.get("paragraph_index"))
+    char_offset = _as_finite_number(current_locator.get("char_offset"))
+    if (paragraph_index is not None and paragraph_index > 0) or (
+        char_offset is not None and char_offset > 0
+    ):
+        return True
+
+    if progress_percent >= 100:
+        return True
+
+    saved_places = (view_preferences or {}).get("saved_places")
+    return isinstance(saved_places, list) and len(saved_places) > 0
+
+
+def _is_weak_default_reader_update(
+    current_locator: dict[str, Any],
+    progress_percent: float,
+    view_preferences: dict[str, Any],
+) -> bool:
+    if progress_percent > 0:
+        return False
+
+    if _has_meaningful_reader_position(
+        current_locator,
+        progress_percent,
+        view_preferences,
+    ):
+        return False
+
+    anchor_id = _as_non_empty_string(current_locator.get("anchor_id"))
+    chunk_offset = _as_finite_number(current_locator.get("chunk_offset"))
+    chunk_limit = _as_finite_number(current_locator.get("chunk_limit"))
+
+    return (
+        _as_non_empty_string(current_locator.get("navigation_mode"))
+        is not None
+        or _as_non_empty_string(current_locator.get("reader_type")) is not None
+        or anchor_id is not None
+        or chunk_offset is not None
+        or chunk_limit is not None
+    )
+
+
+def _should_preserve_existing_reader_state(
+    state: UserReaderState,
+    current_locator: dict[str, Any],
+    progress_percent: float,
+    view_preferences: dict[str, Any],
+) -> bool:
+    if not _is_weak_default_reader_update(
+        current_locator,
+        progress_percent,
+        view_preferences,
+    ):
+        return False
+
+    existing_progress = _to_float(state.progress_percent)
+    return _has_meaningful_reader_position(
+        state.current_locator_json,
+        existing_progress,
+        state.view_preferences_json,
+    ) or state.completed_at is not None
+
+
+def _apply_reader_state_update(
+    state: UserReaderState,
+    *,
+    current_locator: dict[str, Any],
+    progress_percent: float,
+    view_preferences: dict[str, Any],
+    now: datetime,
+) -> None:
+    state.current_locator_json = current_locator
+    state.progress_percent = progress_percent
+    state.view_preferences_json = view_preferences
+
+    if progress_percent >= 100:
+        if state.completed_at is None:
+            state.completed_at = now
+        return
+
+    state.completed_at = None
+
+
 def to_reader_state_dto(model: UserReaderState) -> ReaderStateDto:
     content_item = model.content_item
+    progress_percent = _to_float(model.progress_percent)
+    current_place_label, current_place_hint = _extract_current_place_summary(
+        model.current_locator_json,
+        progress_percent,
+    )
     return ReaderStateDto(
         content_item_id=model.content_item_id,
         content_item_title=content_item.title if content_item is not None else None,
-        progress_percent=_to_float(model.progress_percent),
+        progress_percent=progress_percent,
         current_locator=model.current_locator_json,
+        current_place_label=current_place_label,
+        current_place_hint=current_place_hint,
+        has_meaningful_progress=_has_meaningful_reader_position(
+            model.current_locator_json,
+            progress_percent,
+            model.view_preferences_json,
+        ),
         first_opened_at=model.first_opened_at,
         last_opened_at=model.last_opened_at,
         completed_at=model.completed_at,
@@ -61,6 +225,9 @@ def to_reader_state_dto_from_artifact(model: UserContentArtifact) -> ReaderState
         content_item_title=content_item.title if content_item is not None else None,
         progress_percent=0,
         current_locator={},
+        current_place_label=None,
+        current_place_hint=None,
+        has_meaningful_progress=False,
         first_opened_at=model.created_at,
         last_opened_at=opened_at,
         completed_at=None,
@@ -175,13 +342,25 @@ def save_reader_state(
         )
         db.add(state)
     else:
-        state.current_locator_json = current_locator
-        state.progress_percent = progress_percent
         state.last_opened_at = now
         state.open_count += 1
-        state.view_preferences_json = view_preferences
-        if progress_percent >= 100 and state.completed_at is None:
-            state.completed_at = now
+
+        if _should_preserve_existing_reader_state(
+            state,
+            current_locator,
+            progress_percent,
+            view_preferences,
+        ):
+            if state.completed_at is None and _to_float(state.progress_percent) >= 100:
+                state.completed_at = now
+        else:
+            _apply_reader_state_update(
+                state,
+                current_locator=current_locator,
+                progress_percent=progress_percent,
+                view_preferences=view_preferences,
+                now=now,
+            )
 
     db.commit()
     db.refresh(state)

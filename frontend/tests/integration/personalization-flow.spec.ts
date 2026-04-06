@@ -1,6 +1,8 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { ApiError } from '@/lib/api/client';
 
 const { requireAuthenticatedUser } = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
@@ -10,9 +12,10 @@ const { getPersonalContext } = vi.hoisted(() => ({
   getPersonalContext: vi.fn(),
 }));
 
-const { saveReaderState, deletePersonalCopy } = vi.hoisted(() => ({
+const { saveReaderState, deletePersonalCopy, getReaderState } = vi.hoisted(() => ({
   saveReaderState: vi.fn(),
   deletePersonalCopy: vi.fn(),
+  getReaderState: vi.fn(),
 }));
 
 vi.mock('@/lib/server/session', () => ({
@@ -26,6 +29,7 @@ vi.mock('@/lib/server/personalization', () => ({
 vi.mock('@/lib/api/personalization', () => ({
   saveReaderState,
   deletePersonalCopy,
+  getReaderState,
 }));
 
 import MePage from '@/app/me/page';
@@ -58,6 +62,9 @@ describe('personalization flow', () => {
           content_item_title: 'Roadside Picnic',
           progress_percent: 42,
           current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+          current_place_label: 'Глава 1',
+          current_place_hint: 'Раздел 1',
+          has_meaningful_progress: true,
           first_opened_at: null,
           last_opened_at: '2026-04-05T09:00:00Z',
           completed_at: null,
@@ -74,15 +81,23 @@ describe('personalization flow', () => {
     expect(screen.getByRole('heading', { name: 'Здравствуйте, reader' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Продолжить чтение' })).toBeInTheDocument();
     expect(screen.getByText('Roadside Picnic')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Открыть reader' })).toHaveAttribute('href', '/items/book-1/read');
+    expect(screen.getByRole('link', { name: 'Продолжить чтение' })).toHaveAttribute(
+      'href',
+      '/items/book-1/read#fb2-section-1',
+    );
+    expect(screen.getByText('Сейчас: Глава 1')).toBeInTheDocument();
   });
 
-  it('syncs a generic locator to the personalization API for authenticated users', async () => {
+  it('does not overwrite continuity on initial reader mount without a saved state', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
     saveReaderState.mockResolvedValue({
       content_item_id: 'book-1',
       content_item_title: 'Roadside Picnic',
       progress_percent: 0,
       current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: null,
+      current_place_hint: null,
+      has_meaningful_progress: false,
       first_opened_at: null,
       last_opened_at: null,
       completed_at: null,
@@ -127,12 +142,95 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
+    expect(getReaderState).toHaveBeenCalledWith('book-1');
+    expect(saveReaderState).not.toHaveBeenCalled();
+  });
+
+  it('persists a meaningful chapter move and shows the saved resume context', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    saveReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 50,
+      current_locator: { anchor_id: 'fb2-section-2', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 2',
+      current_place_hint: 'Раздел 2',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:10:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: {},
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('heading', { name: 'Вы остановились здесь' })).toBeInTheDocument();
+    expect(saveReaderState).not.toHaveBeenCalled();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: /Chapter 2/i }));
+      await Promise.resolve();
+    });
+
     expect(saveReaderState).toHaveBeenCalledWith(
       'book-1',
       expect.objectContaining({
         current_locator: expect.objectContaining({
-          anchor_id: 'fb2-section-1',
-          navigation_mode: 'chapters',
+          anchor_id: 'fb2-section-2',
+          navigation_label: 'Chapter 2',
         }),
       }),
     );

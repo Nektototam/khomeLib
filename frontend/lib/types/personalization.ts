@@ -1,10 +1,26 @@
 import type { UserSummary } from '@/lib/types/auth';
 
+export type ReaderLocator = {
+  anchor_id?: string | null;
+  navigation_mode?: string | null;
+  navigation_label?: string | null;
+  navigation_hint?: string | null;
+  paragraph_index?: number | null;
+  char_offset?: number | null;
+  chunk_offset?: number | null;
+  chunk_limit?: number | null;
+  reader_type?: string | null;
+  [key: string]: unknown;
+};
+
 export type ReaderState = {
   content_item_id: string;
   content_item_title: string | null;
   progress_percent: number;
-  current_locator: Record<string, unknown>;
+  current_locator: ReaderLocator;
+  current_place_label: string | null;
+  current_place_hint: string | null;
+  has_meaningful_progress: boolean;
   first_opened_at: string | null;
   last_opened_at: string | null;
   completed_at: string | null;
@@ -59,7 +75,7 @@ export type PersonalContext = {
 };
 
 export type SaveReaderStateInput = {
-  current_locator: Record<string, unknown>;
+  current_locator: ReaderLocator;
   progress_percent: number;
   view_preferences?: Record<string, unknown>;
 };

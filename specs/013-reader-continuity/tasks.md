@@ -17,8 +17,8 @@
 
 **Purpose**: Prepare continuity-specific test and contract surfaces before changing reader semantics.
 
-- [ ] T001 Seed continuity-focused backend and frontend regression cases in `backend/tests/test_personalization_api.py`, `backend/tests/test_reader_api.py`, `frontend/tests/integration/content-item-reader.spec.ts`, and `frontend/tests/integration/personalization-flow.spec.ts`
-- [ ] T002 [P] Align continuity-oriented payload placeholders and helper signatures in `backend/app/schemas/personalization.py`, `frontend/lib/types/personalization.ts`, `frontend/lib/types/reader.ts`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
+- [X] T001 Seed continuity-focused backend and frontend regression cases in `backend/tests/test_personalization_api.py`, `backend/tests/test_reader_api.py`, `frontend/tests/integration/content-item-reader.spec.ts`, and `frontend/tests/integration/personalization-flow.spec.ts`
+- [X] T002 [P] Align continuity-oriented payload placeholders and helper signatures in `backend/app/schemas/personalization.py`, `frontend/lib/types/personalization.ts`, `frontend/lib/types/reader.ts`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
 
 **Checkpoint**: Test and contract surfaces are ready for foundational continuity work.
 
@@ -30,9 +30,9 @@
 
 **⚠️ CRITICAL**: No user story work should begin until this phase is complete.
 
-- [ ] T003 Implement shared meaningful-locator and weak-default-update decision helpers in `backend/app/services/personalization.py`
-- [ ] T004 [P] Extend continuity-friendly DTO and route behavior for `/api/v1/me/context` and `/api/v1/me/content-items/{id}/reader-state` in `backend/app/schemas/personalization.py`, `backend/app/api/routes/me.py`, `frontend/lib/types/personalization.ts`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
-- [ ] T005 [P] Add shared reader-side continuity parsing and fallback helpers in `frontend/components/reader/reader-view.tsx` and `frontend/lib/types/reader.ts`
+- [X] T003 Implement shared meaningful-locator and weak-default-update decision helpers in `backend/app/services/personalization.py`
+- [X] T004 [P] Extend continuity-friendly DTO and route behavior for `/api/v1/me/context` and `/api/v1/me/content-items/{id}/reader-state` in `backend/app/schemas/personalization.py`, `backend/app/api/routes/me.py`, `frontend/lib/types/personalization.ts`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
+- [X] T005 [P] Add shared reader-side continuity parsing and fallback helpers in `frontend/components/reader/reader-view.tsx` and `frontend/lib/types/reader.ts`
 
 **Checkpoint**: Continuity semantics and shared payload contracts are stable; user-story work can proceed in priority order.
 
@@ -46,14 +46,14 @@
 
 ### Tests for User Story 1
 
-- [ ] T006 [P] [US1] Add backend coverage for saved resume, weak-default protection, and safe locator fallback in `backend/tests/test_personalization_api.py` and `backend/tests/test_reader_api.py`
-- [ ] T007 [P] [US1] Add frontend coverage for persisted reader-state hydration and resume behavior in `frontend/tests/integration/content-item-reader.spec.ts`
+- [X] T006 [P] [US1] Add backend coverage for saved resume, weak-default protection, and safe locator fallback in `backend/tests/test_personalization_api.py` and `backend/tests/test_reader_api.py`
+- [X] T007 [P] [US1] Add frontend coverage for persisted reader-state hydration and resume behavior in `frontend/tests/integration/content-item-reader.spec.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] Harden `save_reader_state(...)` so weak default updates do not degrade a stronger saved state in `backend/app/services/personalization.py`
-- [ ] T009 [US1] Hydrate reader position from persisted state before applying a default locator in `frontend/components/reader/reader-view.tsx`
-- [ ] T010 [US1] Persist location/progress only on meaningful reader movement or progress changes in `frontend/components/reader/reader-view.tsx`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
+- [X] T008 [US1] Harden `save_reader_state(...)` so weak default updates do not degrade a stronger saved state in `backend/app/services/personalization.py`
+- [X] T009 [US1] Hydrate reader position from persisted state before applying a default locator in `frontend/components/reader/reader-view.tsx`
+- [X] T010 [US1] Persist location/progress only on meaningful reader movement or progress changes in `frontend/components/reader/reader-view.tsx`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
 
 **Checkpoint**: Reader reliably restores the last meaningful place and no longer resets continuity on mount.
 
@@ -67,14 +67,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T011 [P] [US2] Add backend coverage for continuity-friendly `continue_reading` ordering and current-context fields in `backend/tests/test_personalization_api.py`
-- [ ] T012 [P] [US2] Add frontend coverage for resume CTA and current-context rendering in `frontend/tests/integration/personalization-flow.spec.ts` and `frontend/tests/integration/home-hub.spec.ts`
+- [X] T011 [P] [US2] Add backend coverage for continuity-friendly `continue_reading` ordering and current-context fields in `backend/tests/test_personalization_api.py`
+- [X] T012 [P] [US2] Add frontend coverage for resume CTA and current-context rendering in `frontend/tests/integration/personalization-flow.spec.ts` and `frontend/tests/integration/home-hub.spec.ts`
 
 ### Implementation for User Story 2
 
-- [ ] T013 [US2] Extend personal-context aggregation with continuity-friendly summary signals in `backend/app/services/personalization.py` and `backend/app/schemas/personalization.py`
-- [ ] T014 [P] [US2] Render resume CTA and compact continuity cards on the personal hub in `frontend/components/app/personal-context.tsx` and `frontend/app/me/page.tsx`
-- [ ] T015 [P] [US2] Add a compact current-reading-context block to the reader surface in `frontend/components/reader/reader-view.tsx`
+- [X] T013 [US2] Extend personal-context aggregation with continuity-friendly summary signals in `backend/app/services/personalization.py` and `backend/app/schemas/personalization.py`
+- [X] T014 [P] [US2] Render resume CTA and compact continuity cards on the personal hub in `frontend/components/app/personal-context.tsx` and `frontend/app/me/page.tsx`
+- [X] T015 [P] [US2] Add a compact current-reading-context block to the reader surface in `frontend/components/reader/reader-view.tsx`
 
 **Checkpoint**: Continuity is visible and actionable, not just stored in the backend.
 
@@ -88,14 +88,14 @@
 
 ### Tests for User Story 3
 
-- [ ] T016 [P] [US3] Add backend regression coverage for user isolation, completed-book reopen behavior, and continuity-safe fallback rules in `backend/tests/test_personalization_api.py` and `backend/tests/test_reader_api.py`
-- [ ] T017 [P] [US3] Add frontend regression coverage for first-open/no-saved-state UX and no-false-resume behavior in `frontend/tests/integration/content-item-reader.spec.ts` and `frontend/tests/integration/personalization-flow.spec.ts`
+- [X] T016 [P] [US3] Add backend regression coverage for user isolation, completed-book reopen behavior, and continuity-safe fallback rules in `backend/tests/test_personalization_api.py` and `backend/tests/test_reader_api.py`
+- [X] T017 [P] [US3] Add frontend regression coverage for first-open/no-saved-state UX and no-false-resume behavior in `frontend/tests/integration/content-item-reader.spec.ts` and `frontend/tests/integration/personalization-flow.spec.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T018 [US3] Normalize continuity-oriented locator and view-preference payloads across backend and frontend in `backend/app/schemas/personalization.py`, `frontend/lib/types/personalization.ts`, and `frontend/lib/types/reader.ts`
-- [ ] T019 [US3] Implement safe first-open and completed-book fallback behavior in `backend/app/services/personalization.py` and `backend/app/api/routes/me.py`
-- [ ] T020 [US3] Refine first-open / no-saved-state UX and fallback messaging in `frontend/components/reader/reader-view.tsx` and `frontend/components/app/personal-context-empty-state.tsx`
+- [X] T018 [US3] Normalize continuity-oriented locator and view-preference payloads across backend and frontend in `backend/app/schemas/personalization.py`, `frontend/lib/types/personalization.ts`, and `frontend/lib/types/reader.ts`
+- [X] T019 [US3] Implement safe first-open and completed-book fallback behavior in `backend/app/services/personalization.py` and `backend/app/api/routes/me.py`
+- [X] T020 [US3] Refine first-open / no-saved-state UX and fallback messaging in `frontend/components/reader/reader-view.tsx` and `frontend/components/app/personal-context-empty-state.tsx`
 
 **Checkpoint**: Continuity semantics are stable enough to become the substrate for follow-up reader slices.
 
@@ -105,8 +105,8 @@
 
 **Purpose**: Finish documentation, smoke validation, and cross-story cleanup.
 
-- [ ] T021 [P] Update continuity documentation and manual smoke flow in `specs/013-reader-continuity/quickstart.md`, `docs/mvp.md`, and `frontend/README.md`
-- [ ] T022 Run continuity validation and record final backend/frontend verification commands in `specs/013-reader-continuity/quickstart.md`
+- [X] T021 [P] Update continuity documentation and manual smoke flow in `specs/013-reader-continuity/quickstart.md`, `docs/mvp.md`, and `frontend/README.md`
+- [X] T022 Run continuity validation and record final backend/frontend verification commands in `specs/013-reader-continuity/quickstart.md`
 
 ---
 

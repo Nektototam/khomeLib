@@ -14,6 +14,9 @@ class ReaderStateDto(BaseModel):
     content_item_title: str | None = None
     progress_percent: float
     current_locator: dict[str, Any] = Field(default_factory=dict)
+    current_place_label: str | None = None
+    current_place_hint: str | None = None
+    has_meaningful_progress: bool = False
     first_opened_at: datetime | None = None
     last_opened_at: datetime | None = None
     completed_at: datetime | None = None
