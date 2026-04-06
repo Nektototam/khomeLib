@@ -127,7 +127,6 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
 
   const totalFiles = sumMetric(items, 'filesDiscovered');
   const totalTexts = sumMetric(items, 'textsExtracted');
-  const totalChunks = sumMetric(items, 'chunksCreated');
   const totalEvents = sumMetric(items, 'ingestEventsCreated');
   const outcomeMetrics = getOutcomeScanJobMetrics({
     contentFilesCreated: sumMetric(items, 'contentFilesCreated'),
@@ -225,10 +224,10 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
           <p className="card-summary">Текстов извлечено; для running job счётчик обновляется live.</p>
         </article>
         <article className="admin-stat-card">
-          <span className="kicker">text prep</span>
-          <strong className="admin-stat-value">{formatScanMetricValue(totalChunks)}</strong>
+          <span className="kicker">events</span>
+          <strong className="admin-stat-value">{formatScanMetricValue(totalEvents)}</strong>
           <p className="card-summary">
-            Подготовленных текстовых единиц для дальнейшей semantic-обработки: {formatScanMetricValue(totalChunks)}. Events: {formatScanMetricValue(totalEvents)}.
+            Ingest events, записанные по видимой выборке job.
           </p>
         </article>
       </section>

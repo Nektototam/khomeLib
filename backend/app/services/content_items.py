@@ -16,7 +16,6 @@ from sqlalchemy.sql.elements import ClauseElement
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
-from app.models.text_chunk import TextChunk
 from app.schemas.content_items import (
     ContentItemsFacetsDto,
     ContentFileDto,
@@ -920,34 +919,33 @@ def get_content_item(db: Session, content_item_id: UUID) -> ContentItem | None:
     ).options(
         selectinload(ContentItem.content_files),
         selectinload(ContentItem.content_texts).selectinload(ContentText.source_file),
-        selectinload(ContentItem.text_chunks),
     )
     return db.scalar(stmt)
 
 
 def get_text_status(model: ContentItem) -> TextStatusDto:
-    embedding_status = derive_embedding_status(model.text_chunks, model.has_text)
-    prepared_segment_count = len(model.text_chunks)
+    preferred_text = get_preferred_content_text_record(model)
+    reader_status = "ready" if model.has_text else "pending"
     return TextStatusDto(
         content_item_id=model.id,
         has_text=model.has_text,
-        prepared_segment_count=prepared_segment_count,
-        chunk_count=prepared_segment_count,
-        embedding_status=embedding_status,
-        text_storage_strategy="metadata-only",
+        reader_status=reader_status,
+        char_count=preferred_text.char_count if preferred_text is not None else 0,
+        extraction_method=(
+            preferred_text.extraction_method if preferred_text is not None else None
+        ),
+        text_storage_strategy="metadata-plus-runtime",
     )
 
 
-def derive_embedding_status(text_chunks: list[TextChunk], has_text: bool) -> str:
-    if not has_text:
-        return "not-indexed"
-    if not text_chunks:
-        return "pending"
-    statuses = {chunk.embedding_status for chunk in text_chunks}
-    if statuses == {"ready"}:
-        return "ready"
-    if "error" in statuses:
-        return "error"
-    if statuses <= {"pending", "skipped"}:
-        return "pending"
-    return "partial"
+def get_preferred_content_text_record(model: ContentItem) -> ContentText | None:
+    if not model.content_texts:
+        return None
+
+    primary_file = get_primary_file(model)
+    if primary_file is not None:
+        for content_text in model.content_texts:
+            if content_text.source_file_id == primary_file.id:
+                return content_text
+
+    return model.content_texts[0]

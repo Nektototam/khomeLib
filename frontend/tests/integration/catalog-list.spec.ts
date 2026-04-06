@@ -141,10 +141,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 42,
-      chunk_count: 42,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 4200,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     await act(async () => {
@@ -293,7 +293,12 @@ describe('catalog list smoke flow', () => {
     expect(within(previewSection as HTMLElement).getByRole('heading', { name: 'Быстрый просмотр' })).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('Marcus Example')).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText('Чтение доступно')).toBeInTheDocument();
-    expect(within(previewSection as HTMLElement).getByText('42 опорных мест')).toBeInTheDocument();
+    expect(
+      within(previewSection as HTMLElement).getByText(
+        (_content, node) =>
+          node?.tagName.toLowerCase() === 'strong' && node.textContent?.trim() === '4 200 знаков • fb2-body',
+      ),
+    ).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByText(/не уходя со страницы результатов/i)).toBeInTheDocument();
     expect(within(previewSection as HTMLElement).getByRole('link', { name: 'Закрыть просмотр' })).toHaveAttribute(
       'href',
@@ -361,10 +366,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: false,
-      prepared_segment_count: 0,
-      chunk_count: 0,
-      embedding_status: 'not-indexed',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'pending',
+      char_count: 0,
+      extraction_method: null,
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     await act(async () => {
@@ -432,10 +437,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 3,
-      chunk_count: 3,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 3000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     await act(async () => {
@@ -528,10 +533,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 3,
-      chunk_count: 3,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 3000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     await act(async () => {
@@ -639,10 +644,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 3,
-      chunk_count: 3,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 3000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     const firstRender = render(
@@ -776,10 +781,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 3,
-      chunk_count: 3,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 3000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     await act(async () => {
@@ -871,10 +876,10 @@ describe('catalog list smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 4,
-      chunk_count: 4,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 4000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     await act(async () => {

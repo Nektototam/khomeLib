@@ -114,7 +114,7 @@
 
 ## Статус
 
-Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` выполняет базовый synchronous runner, извлекает richer metadata и формирует metadata-only текстовый слой в `content_texts`/`text_chunks`, общий каталог ищет только по metadata projection, а reader materializes user-scoped personal copies и personal full-text search вне основной БД.
+Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` извлекает richer metadata и сохраняет metadata-only текстовый слой в `content_texts`, общий каталог ищет только по metadata projection, а reader materializes user-scoped personal copies и personal full-text search вне основной БД.
 
 ## Локальный запуск: контейнеры + локальный код
 

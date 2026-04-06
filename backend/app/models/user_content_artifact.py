@@ -53,7 +53,7 @@ class UserContentArtifact(Base):
         default=0,
         server_default="0",
     )
-    prepared_segment_count: Mapped[int] = mapped_column(
+    search_segment_count: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
         default=0,

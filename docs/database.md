@@ -279,46 +279,6 @@ PK:
 Замечание:
 - В текущей стратегии raw text в БД не хранится: `full_text` зарезервирован для совместимости/миграции, но новые ingestion paths оставляют его `NULL`.
 
-### `text_chunks`
-
-Metadata-only текстовые единицы для поиска, embeddings и reader-навигации.
-
-Поля:
-- `id` UUID PK
-- `content_text_id` UUID not null FK -> `content_texts.id`
-- `content_item_id` UUID not null FK -> `content_items.id`
-- `chunk_index` integer not null
-- `section_label` text null
-- `locator_json` jsonb not null default '{}'
-- `chunk_text` text not null
-- `char_start` integer null
-- `char_end` integer null
-- `token_count` integer not null default 0
-- `embedding_status` text not null default `pending`
-- `created_at` timestamptz not null
-
-Ограничения:
-- unique(`content_text_id`, `chunk_index`)
-- check `embedding_status` in (`pending`, `ready`, `error`, `skipped`)
-
-Замечание:
-- В текущем runtime `chunk_text` не является каноническим persisted source книги и после scrub/migration может оставаться пустым техническим полем совместимости; reader и snippets восстанавливают фактический текст из личной копии пользователя или из исходного файла runtime-способом.
-
-### `chunk_embeddings`
-
-В текущем MVP хранит persisted embedding payload, связанный с `text_chunks`.
-
-Поля:
-- `chunk_id` UUID PK FK -> `text_chunks.id`
-- `model_name` text not null
-- `embedding_json` json/jsonb not null
-- `created_at` timestamptz not null
-- `updated_at` timestamptz not null
-
-Замечание:
-- локальный MVP использует deterministic embedding representation, совместимую с SQLite-тестами и простым PostgreSQL storage;
-- позже таблица может быть адаптирована под `pgvector` или внешний vector store без смены связи `chunk_id -> vector artifact`.
-
 ### `user_content_artifacts`
 
 Метаданные личных reader-копий, материализованных для конкретного пользователя.
@@ -335,7 +295,6 @@ Metadata-only текстовые единицы для поиска, embeddings 
 - `language` text null
 - `extraction_method` text null
 - `char_count` integer not null default 0
-- `prepared_segment_count` integer not null default 0
 - `status` text not null default `ready`
 - `created_at` timestamptz not null
 - `updated_at` timestamptz not null
@@ -487,12 +446,12 @@ PK:
 Поля:
 - `message_id` UUID not null FK -> `ai_chat_messages.id`
 - `content_item_id` UUID not null FK -> `content_items.id`
-- `text_chunk_id` UUID null FK -> `text_chunks.id`
+- `locator_json` jsonb not null default '{}'
 - `rank` integer not null default 0
 - `reason` text null
 
 PK:
-- (`message_id`, `content_item_id`, `text_chunk_id`)
+- (`message_id`, `content_item_id`, `rank`)
 
 Назначение:
 - хранить источники, на которые опирался AI-ответ;
@@ -530,7 +489,7 @@ PK:
 - один `content_item` -> ноль или одна запись в `document_details`
 - один `content_item` -> много `content_contributors`
 - один `content_item` -> много `content_genres`
-- один `content_item` -> много `text_chunks`
+- один `content_item` -> много `content_texts`
 - один `ai_chat_message` -> много `ai_message_sources`
 
 ## Ключевые инварианты
@@ -571,12 +530,6 @@ PK:
 ### На `content_contributors`
 - index on `person_id`
 - index on `role`
-
-### На `text_chunks`
-- index on `content_item_id`
-- unique index on (`content_text_id`, `chunk_index`)
-- index on `embedding_status`
-- при необходимости future FTS должен строиться на отдельном derived artifact, а не считать `chunk_text` canonical persisted source
 
 ### На пользовательских таблицах
 - unique index on `user_reader_states(user_id, content_item_id)`

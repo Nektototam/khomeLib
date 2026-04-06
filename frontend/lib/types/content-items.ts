@@ -87,10 +87,10 @@ export type ContentItemDetailDto = {
 export type TextStatusDto = {
   content_item_id: string;
   has_text: boolean;
-  prepared_segment_count: number;
-  chunk_count: number;
-  embedding_status: 'not-indexed' | 'pending' | 'ready' | 'error' | 'partial';
-  text_storage_strategy: 'metadata-only';
+  reader_status: 'ready' | 'pending' | 'unavailable';
+  char_count: number;
+  extraction_method: string | null;
+  text_storage_strategy: 'metadata-plus-runtime';
 };
 
 export type SemanticSearchResultDto = {
@@ -98,7 +98,6 @@ export type SemanticSearchResultDto = {
   title: string;
   content_type: ContentType;
   source_file_id: string | null;
-  chunk_id: string;
   semantic_score: number;
   reason: string;
   snippet: string | null;

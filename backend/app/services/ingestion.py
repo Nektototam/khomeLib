@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.content_file import ContentFile
@@ -21,9 +21,7 @@ from app.models.content_text import ContentText
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
-from app.models.text_chunk import TextChunk
 from app.schemas.admin import ScanRequest
-from app.services import embedding_queue
 
 SUPPORTED_FORMATS = {".fb2", ".epub", ".pdf", ".txt"}
 ARCHIVE_FORMATS = {".zip"}
@@ -95,7 +93,7 @@ def maybe_log_scan_progress(
     logger.info(
         (
             "Scan progress job=%s root=%s (%s) files=%s created=%s updated=%s "
-            "skipped=%s texts=%s chunks=%s last_path=%s archive_member=%s"
+            "skipped=%s texts=%s last_path=%s archive_member=%s"
         ),
         scan_job.id,
         storage_root.id,
@@ -105,7 +103,6 @@ def maybe_log_scan_progress(
         int(stats.get("contentFilesUpdated", 0)),
         int(stats.get("contentFilesSkipped", 0)),
         int(stats.get("textsExtracted", 0)),
-        int(stats.get("chunksCreated", 0)),
         (
             checkpoint.get("last_completed_relative_path")
             if isinstance(checkpoint, dict)
@@ -166,7 +163,6 @@ class ExtractedText:
     full_text: str | None = None
     extraction_method: str | None = None
     language: str | None = None
-    chunks: list[str] | None = None
 
     @property
     def has_text(self) -> bool:
@@ -192,7 +188,6 @@ def run_basic_scan(
         processed_files=int(stats.get("filesDiscovered", 0)),
         root_started=False,
     )
-    chunks_to_embed: set = set()
     progress_log_state: dict[str, Any] = {
         "last_logged_files": int(stats.get("filesDiscovered", 0)),
         "last_logged_at": datetime.now(UTC),
@@ -291,7 +286,6 @@ def run_basic_scan(
                     content_file,
                     created_content_item,
                     created_content_file,
-                    chunk_ids,
                     skipped_unchanged,
                     restored_content_item,
                 ) = (
@@ -322,7 +316,6 @@ def run_basic_scan(
             if skipped_unchanged:
                 stats["contentFilesSkipped"] = int(stats.get("contentFilesSkipped", 0)) + 1
             else:
-                chunks_to_embed.update(chunk_ids)
                 if created_content_item:
                     stats["contentItemsCreated"] += 1
                 if created_content_file:
@@ -338,9 +331,6 @@ def run_basic_scan(
                     stats["metadataExtracted"] += 1
                 if content_file.raw_metadata_json.get("textExtracted"):
                     stats["textsExtracted"] += 1
-                    stats["chunksCreated"] += int(
-                        content_file.raw_metadata_json.get("chunkCount", 0)
-                    )
 
                 db.add(
                     IngestEvent(
@@ -382,7 +372,6 @@ def run_basic_scan(
                         ),
                         payload_json={
                             "char_count": content_file.raw_metadata_json.get("charCount", 0),
-                            "chunk_count": content_file.raw_metadata_json.get("chunkCount", 0),
                         },
                     )
                 )
@@ -440,15 +429,6 @@ def run_basic_scan(
         return control_result
 
     scan_job.finished_at = datetime.now(UTC)
-    if chunks_to_embed:
-        try:
-            embedding_queue.enqueue_embedding_job(
-                embedding_queue.EmbeddingQueuePayload(chunk_ids=list(chunks_to_embed))
-            )
-            stats["embeddingJobsEnqueued"] = int(stats.get("embeddingJobsEnqueued", 0)) + 1
-            stats["chunksQueuedForEmbeddings"] = len(chunks_to_embed)
-        except embedding_queue.EmbeddingQueueUnavailableError:
-            stats["embeddingQueueUnavailable"] = 1
     scan_job.checkpoint_json = None
     scan_job.control_request_json = None
     persist_scan_job_progress(db, scan_job, stats, status="completed")
@@ -590,7 +570,6 @@ def initialize_scan_stats(
         "ingestEventsCreated": 0,
         "metadataExtracted": 0,
         "textsExtracted": 0,
-        "chunksCreated": 0,
         "missingRoots": 0,
         "scanLimitReached": 0,
     }
@@ -723,7 +702,7 @@ def upsert_discovered_file(
     file_path: DiscoveredFile,
     *,
     skip_unchanged: bool = False,
-) -> tuple[ContentFile, bool, bool, list, bool, bool]:
+) -> tuple[ContentFile, bool, bool, bool, bool]:
     relative_path = file_path.relative_path
     stat_result = file_path.source_path.stat()
     current_file_size = file_path.file_size_bytes or stat_result.st_size
@@ -769,7 +748,7 @@ def upsert_discovered_file(
         existing_file.last_seen_at = datetime.now(UTC)
         existing_file.content_signature = current_signature
         db.flush()
-        return existing_file, False, False, [], True, restored_content_item
+        return existing_file, False, False, True, restored_content_item
 
     extracted_metadata = extract_metadata(file_path, storage_root)
     extracted_text = extract_text(file_path, storage_root)
@@ -809,7 +788,6 @@ def upsert_discovered_file(
         "language": extracted_metadata.language,
         "publicationYear": extracted_metadata.publication_year,
         "charCount": len(extracted_text.full_text or ""),
-        "chunkCount": len(extracted_text.chunks or []),
         **(extracted_metadata.raw_metadata or {}),
     }
     if file_path.is_archive_member:
@@ -871,7 +849,7 @@ def upsert_discovered_file(
         content_file.indexed_at = datetime.now(UTC)
         content_file.raw_metadata_json = raw_metadata_json
 
-    chunk_ids = upsert_content_text_and_chunks(db, content_item, content_file, extracted_text)
+    upsert_content_text_metadata(db, content_item, content_file, extracted_text)
 
     if content_file.is_primary:
         content_item.canonical_file_id = content_file.id
@@ -879,7 +857,6 @@ def upsert_discovered_file(
         content_file,
         created_content_item,
         created_content_file,
-        chunk_ids,
         False,
         restored_content_item,
     )
@@ -1026,24 +1003,23 @@ def apply_extracted_text_state(content_item: ContentItem, extracted_text: Extrac
     content_item.ingest_status = "indexed" if extracted_text.has_text else "partial"
 
 
-def upsert_content_text_and_chunks(
+def upsert_content_text_metadata(
     db: Session,
     content_item: ContentItem,
     content_file: ContentFile,
     extracted_text: ExtractedText,
-) -> list:
+) -> None:
     existing_text = db.scalar(
         select(ContentText).where(ContentText.source_file_id == content_file.id)
     )
     if not extracted_text.has_text:
         if existing_text is not None:
-            db.execute(delete(TextChunk).where(TextChunk.content_text_id == existing_text.id))
             existing_text.full_text = None
             existing_text.char_count = 0
             existing_text.token_estimate = 0
             existing_text.extraction_method = extracted_text.extraction_method
             existing_text.language = extracted_text.language
-        return []
+        return None
 
     full_text = extracted_text.full_text or ""
     token_estimate = estimate_tokens(full_text)
@@ -1066,29 +1042,7 @@ def upsert_content_text_and_chunks(
         content_text.full_text = None
         content_text.char_count = len(full_text)
         content_text.token_estimate = token_estimate
-        db.execute(delete(TextChunk).where(TextChunk.content_text_id == content_text.id))
-        db.flush()
-
-    chunk_ids = []
-    chunk_cursor = 0
-    for index, chunk in enumerate(extracted_text.chunks or []):
-        char_start, char_end, chunk_cursor = locate_chunk_span(full_text, chunk, chunk_cursor)
-        text_chunk = TextChunk(
-            content_text_id=content_text.id,
-            content_item_id=content_item.id,
-            chunk_index=index,
-            section_label=None,
-            locator_json={"chunkIndex": index},
-            chunk_text="",
-            char_start=char_start,
-            char_end=char_end,
-            token_count=estimate_tokens(chunk),
-            embedding_status="pending",
-        )
-        db.add(text_chunk)
-        db.flush()
-        chunk_ids.append(text_chunk.id)
-    return chunk_ids
+    return None
 
 
 def has_primary_file(db: Session, content_item_id) -> bool:
@@ -1337,7 +1291,6 @@ def extract_fb2_text(file_path: DiscoveredFile) -> ExtractedText:
     return ExtractedText(
         full_text=full_text or None,
         extraction_method="fb2-body",
-        chunks=chunk_text(full_text),
     )
 
 
@@ -1366,7 +1319,6 @@ def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
     return ExtractedText(
         full_text=full_text or None,
         extraction_method="epub-html",
-        chunks=chunk_text(full_text),
     )
 
 
@@ -1389,7 +1341,6 @@ def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
         full_text=full_text or None,
         extraction_method="pdf-basic",
         language=None,
-        chunks=chunk_text(full_text),
     )
 
 
@@ -1409,7 +1360,6 @@ def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> Ex
         full_text=normalized or None,
         extraction_method="txt-plain",
         language=None,
-        chunks=chunk_text(normalized),
     )
 
 
@@ -1471,45 +1421,6 @@ def normalize_text(value: str) -> str:
 def strip_markup(value: str) -> str:
     without_tags = re.sub(r"<[^>]+>", " ", value)
     return normalize_text(without_tags)
-
-
-def chunk_text(value: str, chunk_size: int = 500) -> list[str]:
-    if not value:
-        return []
-    words = value.split()
-    chunks: list[str] = []
-    current: list[str] = []
-    current_len = 0
-    for word in words:
-        projected = current_len + len(word) + (1 if current else 0)
-        if current and projected > chunk_size:
-            chunks.append(" ".join(current))
-            current = [word]
-            current_len = len(word)
-        else:
-            current.append(word)
-            current_len = projected
-    if current:
-        chunks.append(" ".join(current))
-    return chunks
-
-
-def locate_chunk_span(
-    full_text: str,
-    chunk: str,
-    search_from: int = 0,
-) -> tuple[int | None, int | None, int]:
-    if not full_text or not chunk:
-        return None, None, search_from
-
-    char_start = full_text.find(chunk, max(0, search_from))
-    if char_start < 0 and search_from > 0:
-        char_start = full_text.find(chunk)
-    if char_start < 0:
-        return None, None, search_from
-
-    char_end = char_start + len(chunk)
-    return char_start, char_end, char_end
 
 
 def estimate_tokens(value: str) -> int:

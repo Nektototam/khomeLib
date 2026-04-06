@@ -1,8 +1,7 @@
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import ChunkEmbedding, ContentItem, ContentText, TextChunk
+from app.models import ContentFile, ContentItem, ContentText, StorageRoot
 from app.services import semantic
 
 
@@ -11,37 +10,48 @@ def _seed_semantic_item(
     *,
     title: str,
     summary: str,
-    chunk_text: str,
+    searchable_text: str,
     language: str = "ru",
 ) -> ContentItem:
+    storage_root = StorageRoot(name=f"Root {title}", source_type="nas", root_path=rf"\\nas\{title}")
+    db_session.add(storage_root)
+    db_session.flush()
+
     item = ContentItem(
+        storage_root_id=storage_root.id,
         content_type="book",
         title=title,
         summary=summary,
+        searchable_metadata_text=searchable_text,
         language=language,
         has_text=True,
     )
     db_session.add(item)
     db_session.flush()
-    content_text = ContentText(
+
+    content_file = ContentFile(
         content_item_id=item.id,
-        extraction_method="test",
-        language=language,
-        full_text=chunk_text,
-        char_count=len(chunk_text),
-        token_estimate=len(chunk_text.split()),
+        storage_root_id=storage_root.id,
+        relative_path=f"{title.casefold().replace(' ', '-')}.fb2",
+        file_name=f"{title.casefold().replace(' ', '-')}.fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        is_primary=True,
+        is_available=True,
+        extract_status="indexed",
     )
-    db_session.add(content_text)
+    db_session.add(content_file)
     db_session.flush()
+
     db_session.add(
-        TextChunk(
-            content_text_id=content_text.id,
+        ContentText(
             content_item_id=item.id,
-            chunk_index=0,
-            locator_json={"chunkIndex": 0},
-            chunk_text=chunk_text,
-            token_count=len(chunk_text.split()),
-            embedding_status="pending",
+            source_file_id=content_file.id,
+            extraction_method="test",
+            language=language,
+            full_text=None,
+            char_count=len(searchable_text),
+            token_estimate=len(searchable_text.split()),
         )
     )
     db_session.commit()
@@ -49,29 +59,19 @@ def _seed_semantic_item(
     return item
 
 
-def test_semantic_search_returns_ranked_result(
-    client,
-    db_session: Session,
-    fake_embedding_queue,
-    process_single_queued_embedding,
-) -> None:
+def test_semantic_search_returns_ranked_result(client, db_session: Session) -> None:
     _seed_semantic_item(
         db_session,
         title="Roadside Picnic",
         summary="Мрачная интеллектуальная фантастика",
-        chunk_text="Мрачная интеллектуальная фантастика о зоне, артефактах и опасных экспедициях.",
+        searchable_text="Мрачная интеллектуальная фантастика о зоне, артефактах и опасных экспедициях.",
     )
     _seed_semantic_item(
         db_session,
         title="Stoic Notes",
         summary="Практики стоицизма",
-        chunk_text="Практические заметки о дисциплине, добродетели и спокойствии.",
+        searchable_text="Практические заметки о дисциплине, добродетели и спокойствии.",
     )
-
-    backfill = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
-    assert backfill.status_code == 202
-    assert backfill.json()["chunk_count"] == 2
-    assert process_single_queued_embedding() == 2
 
     response = client.post(
         "/api/v1/search/semantic",
@@ -86,25 +86,18 @@ def test_semantic_search_returns_ranked_result(
     assert payload["total"] >= 1
     assert payload["items"][0]["title"] == "Roadside Picnic"
     assert payload["items"][0]["semantic_score"] > 0
-    assert payload["items"][0]["chunk_id"] is not None
 
 
-def test_ai_chat_library_uses_retrieval_backed_sources(
+def test_ai_chat_library_uses_semantic_sources(
     client,
     db_session: Session,
-    fake_embedding_queue,
-    process_single_queued_embedding,
 ) -> None:
     item = _seed_semantic_item(
         db_session,
         title="Roadside Picnic",
         summary="Мрачная интеллектуальная фантастика",
-        chunk_text="Роман о зоне, странных артефактах и рискованных вылазках.",
+        searchable_text="Роман о зоне, странных артефактах и рискованных вылазках.",
     )
-
-    backfill = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
-    assert backfill.status_code == 202
-    assert process_single_queued_embedding() == 1
 
     response = client.post(
         "/api/v1/ai/chat/library",
@@ -118,11 +111,10 @@ def test_ai_chat_library_uses_retrieval_backed_sources(
     assert "смыслово близкие материалы" in payload["content"]
     assert len(payload["sources"]) == 1
     assert payload["sources"][0]["content_item_id"] == str(item.id)
-    assert payload["sources"][0]["chunk_id"] is not None
     assert payload["sources"][0]["semantic_score"] is not None
 
 
-def test_ai_chat_library_falls_back_to_metadata_when_embeddings_missing(
+def test_ai_chat_library_falls_back_to_metadata_when_semantic_hits_missing(
     client,
     db_session: Session,
 ) -> None:
@@ -142,52 +134,17 @@ def test_ai_chat_library_falls_back_to_metadata_when_embeddings_missing(
     )
     assert response.status_code == 200
     payload = response.json()
-    assert "смыслово близкие материалы" not in payload["content"]
     assert len(payload["sources"]) == 1
-    assert payload["sources"][0]["chunk_id"] is None
+    assert payload["sources"][0]["content_item_id"] == str(item.id)
 
 
-def test_embedding_backfill_refreshes_stale_embeddings_for_new_model(
-    client,
-    db_session: Session,
-    fake_embedding_queue,
-) -> None:
-    _seed_semantic_item(
-        db_session,
-        title="Roadside Picnic",
-        summary="Мрачная интеллектуальная фантастика",
-        chunk_text="Роман о зоне и артефактах.",
-    )
-    chunk = db_session.scalar(select(TextChunk))
-    assert chunk is not None
-    db_session.add(
-        ChunkEmbedding(
-            chunk_id=chunk.id,
-            model_name="local-hash-v1",
-            embedding=[0.1] + [0.0] * 63,
-        )
-    )
-    chunk.embedding_status = "ready"
-    db_session.commit()
-
-    backfill = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
-    assert backfill.status_code == 202
-    assert backfill.json()["chunk_count"] == 1
+def test_embedding_backfill_endpoint_is_disabled(client) -> None:
+    response = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
+    assert response.status_code == 202
+    assert response.json() == {"status": "disabled", "item_count": 0}
 
 
-def test_embedding_builder_uses_ollama_provider_when_configured(
-    client,
-    db_session: Session,
-    fake_embedding_queue,
-    process_single_queued_embedding,
-    monkeypatch,
-) -> None:
-    _seed_semantic_item(
-        db_session,
-        title="Roadside Picnic",
-        summary="Мрачная интеллектуальная фантастика",
-        chunk_text="Роман о зоне и артефактах.",
-    )
+def test_embedding_builder_uses_ollama_provider_when_configured(monkeypatch) -> None:
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER", "ollama")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "nomic-embed-text")
     monkeypatch.setattr(
@@ -198,34 +155,16 @@ def test_embedding_builder_uses_ollama_provider_when_configured(
     get_settings.cache_clear()
 
     try:
-        backfill = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
-        assert backfill.status_code == 202
-        assert process_single_queued_embedding() == 1
-
-        chunk = db_session.scalar(select(TextChunk))
-        assert chunk is not None
-        embedding = db_session.get(ChunkEmbedding, chunk.id)
-        assert embedding is not None
-        assert embedding.model_name == "ollama:nomic-embed-text"
-        assert abs(list(embedding.embedding)[0] - 0.2182178902359924) < 1e-5
-        assert list(embedding.embedding)[1:] == [0.0] * 63
+        artifacts = semantic.build_embeddings(["roadside picnic"])
+        assert len(artifacts) == 1
+        assert artifacts[0].model_name == "ollama:nomic-embed-text"
+        assert abs(artifacts[0].vector[0] - 0.2182178902359924) < 1e-5
+        assert artifacts[0].vector[1:] == [0.0] * 63
     finally:
         get_settings.cache_clear()
 
 
-def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(
-    client,
-    db_session: Session,
-    fake_embedding_queue,
-    process_single_queued_embedding,
-    monkeypatch,
-) -> None:
-    _seed_semantic_item(
-        db_session,
-        title="Roadside Picnic",
-        summary="Мрачная интеллектуальная фантастика",
-        chunk_text="Роман о зоне и артефактах.",
-    )
+def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(monkeypatch) -> None:
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER", "ollama")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "nomic-embed-text")
 
@@ -236,14 +175,8 @@ def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(
     get_settings.cache_clear()
 
     try:
-        backfill = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
-        assert backfill.status_code == 202
-        assert process_single_queued_embedding() == 1
-
-        chunk = db_session.scalar(select(TextChunk))
-        assert chunk is not None
-        embedding = db_session.get(ChunkEmbedding, chunk.id)
-        assert embedding is not None
-        assert embedding.model_name == semantic.LOCAL_HASH_FALLBACK_MODEL
+        artifacts = semantic.build_embeddings(["roadside picnic"])
+        assert len(artifacts) == 1
+        assert artifacts[0].model_name == semantic.LOCAL_HASH_FALLBACK_MODEL
     finally:
         get_settings.cache_clear()

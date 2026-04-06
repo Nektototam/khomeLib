@@ -118,10 +118,10 @@ class ContentItemDetailDto(BaseModel):
 class TextStatusDto(BaseModel):
     content_item_id: UUID
     has_text: bool
-    prepared_segment_count: int
-    chunk_count: int
-    embedding_status: str
-    text_storage_strategy: Literal["metadata-only"] = "metadata-only"
+    reader_status: Literal["ready", "pending", "unavailable"] = "unavailable"
+    char_count: int = 0
+    extraction_method: str | None = None
+    text_storage_strategy: Literal["metadata-plus-runtime"] = "metadata-plus-runtime"
 
 
 class PaginatedContentItemsResponse(PaginatedResponse[ContentItemCardDto]):

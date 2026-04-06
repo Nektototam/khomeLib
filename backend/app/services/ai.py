@@ -54,7 +54,6 @@ def _build_retrieval_sources(
             content_item_id=result.content_item_id,
             title=result.title,
             source_file_id=result.source_file_id,
-            chunk_id=result.chunk_id,
             semantic_score=result.semantic_score,
             reason=result.reason,
             snippet=result.snippet,

@@ -62,13 +62,7 @@ def backfill_embeddings(
     payload: EmbeddingBackfillRequest,
     db: DbSession = None,
 ) -> EmbeddingBackfillResponse:
-    try:
-        return admin_service.enqueue_pending_embeddings(db, payload.limit)
-    except admin_service.EmbeddingQueueUnavailableError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Embedding queue is unavailable.",
-        ) from exc
+    return admin_service.enqueue_pending_embeddings(db, payload.limit)
 
 
 @router.get("/scan-jobs", response_model=PaginatedResponse[ScanJobDto])

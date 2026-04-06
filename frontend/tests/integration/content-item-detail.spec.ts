@@ -65,10 +65,10 @@ describe('content item detail smoke flow', () => {
     getContentItemTextStatus.mockResolvedValue({
       content_item_id: 'item-1',
       has_text: true,
-      prepared_segment_count: 2,
-      chunk_count: 2,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 2000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     render(

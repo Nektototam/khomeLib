@@ -8,7 +8,7 @@ import type {
 
 import { Button } from '@/components/ui/button';
 import {
-  formatPreparedPlaces,
+  formatTextReadinessDetails,
   getCatalogPreviewReadiness,
 } from '@/lib/formatters/catalog-readiness';
 
@@ -140,11 +140,11 @@ export function CatalogPreviewPane({
           <span className="muted">{readiness.description}</span>
         </article>
         <article className="explorer-preview-stat">
-          <span className="detail-fact-label">Навигация</span>
-          <strong>{formatPreparedPlaces(textStatus)}</strong>
+          <span className="detail-fact-label">Текст</span>
+          <strong>{formatTextReadinessDetails(textStatus)}</strong>
           <span className="muted">
             {textStatus
-              ? 'Показываем число навигационных ориентиров, а не исходный текст.'
+              ? 'Показываем текущую готовность текста и способ извлечения.'
               : 'Детали появятся после загрузки расширенного статуса.'}
           </span>
         </article>

@@ -25,12 +25,22 @@ vi.mock('@/lib/server/session', () => ({
 
 import ContentItemPage from '@/app/items/[id]/page';
 
+function hasTextContent(fragment: string) {
+  return (_content: string, node: Element | null) => {
+    if (!node || node.tagName.toLowerCase() !== 'p') {
+      return false;
+    }
+
+    return node.textContent?.trim() === fragment;
+  };
+}
+
 async function renderDetailWithStatus(status: {
   has_text: boolean;
-  prepared_segment_count: number;
-  chunk_count: number;
-  embedding_status: 'not-indexed' | 'pending' | 'ready' | 'error' | 'partial';
-  text_storage_strategy: 'metadata-only';
+  reader_status: 'ready' | 'pending' | 'unavailable';
+  char_count: number;
+  extraction_method: string | null;
+  text_storage_strategy: 'metadata-plus-runtime';
 }) {
   getCurrentSessionUser.mockResolvedValue(null);
   getContentItemDetail.mockResolvedValue({
@@ -70,15 +80,15 @@ describe('content item text readiness', () => {
   it('shows ready text state on the detail page', async () => {
     await renderDetailWithStatus({
       has_text: true,
-      prepared_segment_count: 12,
-      chunk_count: 12,
-      embedding_status: 'ready',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 12000,
+      extraction_method: 'fb2-body',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     expect(screen.getByText('Чтение и личная библиотека')).toBeInTheDocument();
     expect(screen.getByText('Можно открыть')).toBeInTheDocument();
-    expect(screen.getByText('Навигация по тексту: 12 опорных мест')).toBeInTheDocument();
+    expect(screen.getByText(hasTextContent('Текст: 12 000 знаков • fb2-body'))).toBeInTheDocument();
     expect(screen.queryByText('metadata-only text pipeline')).not.toBeInTheDocument();
     expect(screen.queryByText('metadata-only')).not.toBeInTheDocument();
     expect(screen.queryByText('Reader')).not.toBeInTheDocument();
@@ -87,28 +97,28 @@ describe('content item text readiness', () => {
   it('shows pending text state on the detail page', async () => {
     await renderDetailWithStatus({
       has_text: false,
-      prepared_segment_count: 0,
-      chunk_count: 0,
-      embedding_status: 'pending',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'pending',
+      char_count: 0,
+      extraction_method: null,
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     expect(screen.getByText('Подготовка ещё идёт')).toBeInTheDocument();
-    expect(screen.queryByText(/Навигация по тексту:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Текст:/)).not.toBeInTheDocument();
     expect(screen.queryByText('metadata-only')).not.toBeInTheDocument();
   });
 
-  it('does not conflict when reader is already available during pending enrichment', async () => {
+  it('shows ready state whenever text is already available', async () => {
     await renderDetailWithStatus({
       has_text: true,
-      prepared_segment_count: 517,
-      chunk_count: 517,
-      embedding_status: 'pending',
-      text_storage_strategy: 'metadata-only',
+      reader_status: 'ready',
+      char_count: 517000,
+      extraction_method: 'txt-plain',
+      text_storage_strategy: 'metadata-plus-runtime',
     });
 
     expect(screen.getByText('Можно открыть')).toBeInTheDocument();
-    expect(screen.getByText('Книгу уже можно читать. Навигация по тексту и подсказки станут точнее чуть позже.')).toBeInTheDocument();
-    expect(screen.getByText('Навигация по тексту: 517 опорных мест')).toBeInTheDocument();
+    expect(screen.getByText('Книгу уже можно читать через личную копию или runtime-reader.')).toBeInTheDocument();
+    expect(screen.getByText(hasTextContent('Текст: 517 000 знаков • txt-plain'))).toBeInTheDocument();
   });
 });

@@ -15,14 +15,13 @@ from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import (
     EmbeddingBackfillResponse,
-    EmbeddingQueuePayload,
     IngestEventDto,
     LifecycleControlAction,
     ScanJobDto,
     ScanQueuePayload,
     ScanRequest,
 )
-from app.services import embedding_queue, scan_queue, semantic
+from app.services import scan_queue
 
 logger = logging.getLogger(__name__)
 
@@ -45,10 +44,6 @@ class ScanJobConflictError(Exception):
 
 class ScanQueueUnavailableError(Exception):
     """Raised when a scan job cannot be enqueued for background execution."""
-
-
-class EmbeddingQueueUnavailableError(Exception):
-    """Raised when embedding jobs cannot be enqueued."""
 
 
 TERMINAL_SCAN_JOB_STATUSES = {"completed", "error", "cancelled"}
@@ -769,13 +764,7 @@ def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
 
 
 def enqueue_pending_embeddings(db: Session, limit: int) -> EmbeddingBackfillResponse:
-    chunk_ids = semantic.get_pending_chunk_ids(db, limit)
-    if chunk_ids:
-        try:
-            embedding_queue.enqueue_embedding_job(EmbeddingQueuePayload(chunk_ids=chunk_ids))
-        except embedding_queue.EmbeddingQueueUnavailableError as exc:
-            raise EmbeddingQueueUnavailableError() from exc
-    return EmbeddingBackfillResponse(chunk_count=len(chunk_ids))
+    return EmbeddingBackfillResponse(status="disabled", item_count=0)
 
 
 def resolve_scan_roots(db: Session, requested_root_ids: list[UUID]) -> list[StorageRoot]:

@@ -40,7 +40,7 @@ def test_reader_state_is_persisted_per_user(client, db_session: Session) -> None
     save_response = client.put(
         f"/api/v1/me/content-items/{item.id}/reader-state",
         json={
-            "current_locator": {"chunk_offset": 20, "chunk_limit": 20},
+            "current_locator": {"anchor_id": "chapter-1", "navigation_mode": "chapters"},
             "progress_percent": 33,
             "view_preferences": {"theme": "sepia"},
         },
@@ -74,7 +74,7 @@ def test_personal_context_does_not_leak_between_users(client, db_session: Sessio
     save_response = client.put(
         f"/api/v1/me/content-items/{item.id}/reader-state",
         json={
-            "current_locator": {"chunk_offset": 40, "chunk_limit": 20},
+            "current_locator": {"anchor_id": "chapter-2", "navigation_mode": "chapters"},
             "progress_percent": 70,
             "view_preferences": {},
         },
@@ -139,7 +139,7 @@ def test_personal_copy_can_be_deleted_explicitly(client, db_session: Session) ->
 
     copy_response = client.get(f"/api/v1/me/content-items/{item.id}/personal-copy")
     assert copy_response.status_code == 200
-    assert copy_response.json()["prepared_segment_count"] == 0
+    assert copy_response.json()["char_count"] == 31
 
     delete_response = client.delete(f"/api/v1/me/content-items/{item.id}/personal-copy")
     assert delete_response.status_code == 204

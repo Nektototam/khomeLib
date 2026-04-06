@@ -1,25 +1,8 @@
 import { fetchApi } from '@/lib/api/client';
 import type { ReaderDescriptor } from '@/lib/types/reader';
 
-type GetContentItemReaderOptions = {
-  chunkOffset?: number;
-  chunkLimit?: number;
-};
-
 export async function getContentItemReader(
   contentItemId: string,
-  options: GetContentItemReaderOptions = {},
 ): Promise<ReaderDescriptor> {
-  const params = new URLSearchParams();
-
-  if (options.chunkOffset !== undefined) {
-    params.set('chunk_offset', String(options.chunkOffset));
-  }
-
-  if (options.chunkLimit !== undefined) {
-    params.set('chunk_limit', String(options.chunkLimit));
-  }
-
-  const suffix = params.size > 0 ? `?${params.toString()}` : '';
-  return fetchApi<ReaderDescriptor>(`/content-items/${contentItemId}/read${suffix}`);
+  return fetchApi<ReaderDescriptor>(`/content-items/${contentItemId}/read`);
 }

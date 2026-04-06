@@ -5,14 +5,11 @@ from sqlalchemy.orm import Session
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
-from app.models.text_chunk import TextChunk
 from app.models.user_account import UserAccount
 from app.schemas.reader import (
     ReaderChapterDto,
-    ReaderChunkPageDto,
     ReaderContentDto,
     ReaderDescriptorDto,
-    ReaderLocatorSeedDto,
     ReaderPersonalCopyDto,
 )
 from app.services import content_items as content_items_service
@@ -21,19 +18,8 @@ from app.services import reader_formats
 
 
 def build_reader_descriptor(item: ContentItem, db: Session, user: UserAccount) -> ReaderDescriptorDto:
-    return build_reader_descriptor_paginated(item, chunk_offset=0, chunk_limit=20, db=db, user=user)
-
-
-def build_reader_descriptor_paginated(
-    item: ContentItem,
-    chunk_offset: int,
-    chunk_limit: int,
-    db: Session,
-    user: UserAccount,
-) -> ReaderDescriptorDto:
     source_file = content_items_service.get_primary_file(item)
     preferred_text = get_preferred_content_text(item, source_file)
-    relevant_chunks = get_relevant_chunks(item.text_chunks, preferred_text)
 
     personal_copy = personal_content.ensure_personal_copy(
         db,
@@ -60,12 +46,11 @@ def build_reader_descriptor_paginated(
         rich_html = rich_document.html if rich_document is not None else ""
     has_renderable_full_text = bool(full_text.strip())
     has_rich_html = bool(rich_html.strip())
-    has_renderable_text = bool(relevant_chunks) or has_renderable_full_text or has_rich_html
+    has_renderable_text = has_renderable_full_text or has_rich_html
 
     reader_type = determine_reader_type(source_file, has_renderable_text)
     reader_status = determine_reader_status(reader_type, has_renderable_text, source_file)
 
-    chunk_page = relevant_chunks[chunk_offset : chunk_offset + chunk_limit]
     content = None
     rich_html_mode = bool(
         source_file is not None
@@ -81,8 +66,7 @@ def build_reader_descriptor_paginated(
             language=full_text_language,
             extraction_method=full_text_extraction_method,
         )
-        chunk_page = []
-    elif preferred_text is not None and has_renderable_full_text and not relevant_chunks:
+    elif has_renderable_full_text:
         content = ReaderContentDto(
             mime_type="text/plain",
             text=full_text,
@@ -101,16 +85,10 @@ def build_reader_descriptor_paginated(
         has_text=item.has_text,
         content_text_id=preferred_text.id if preferred_text is not None else None,
         content=content,
-        chunks=build_chunk_page(chunk_page, full_text),
-        total_chunks=0 if rich_html_mode else len(relevant_chunks),
-        chunk_offset=0 if rich_html_mode else chunk_offset,
-        chunk_limit=chunk_limit,
-        locator_seeds=[] if rich_html_mode else build_locator_seeds(chunk_page),
         chapters=build_html_chapters(rich_html) if rich_html_mode else [],
         personal_copy=(
             ReaderPersonalCopyDto(
                 char_count=personal_copy_for_response.char_count,
-                prepared_segment_count=personal_copy_for_response.prepared_segment_count,
                 stored_at=personal_copy_for_response.created_at,
                 last_accessed_at=personal_copy_for_response.last_accessed_at,
             )
@@ -139,20 +117,6 @@ def get_preferred_content_text(
                 return content_text
 
     return item.content_texts[0]
-
-
-def get_relevant_chunks(
-    text_chunks: list[TextChunk],
-    preferred_text: ContentText | None,
-) -> list[TextChunk]:
-    if preferred_text is None:
-        return []
-
-    relevant_chunks = [
-        chunk for chunk in text_chunks if chunk.content_text_id == preferred_text.id
-    ]
-    relevant_chunks.sort(key=lambda chunk: chunk.chunk_index)
-    return relevant_chunks
 
 
 def determine_reader_type(source_file: ContentFile | None, has_renderable_text: bool) -> str:
@@ -192,46 +156,6 @@ def determine_reader_status(
     return "pending"
 
 
-def build_chunk_page(
-    chunks: list[TextChunk],
-    full_text: str,
-) -> list[ReaderChunkPageDto]:
-    return [
-        ReaderChunkPageDto(
-            chunk_index=chunk.chunk_index,
-            section_label=chunk.section_label,
-            chunk_text=resolve_chunk_text(chunk, full_text),
-            char_start=chunk.char_start,
-            char_end=chunk.char_end,
-        )
-        for chunk in chunks
-    ]
-
-
-def resolve_chunk_text(chunk: TextChunk, full_text: str) -> str:
-    if full_text and chunk.char_start is not None and chunk.char_end is not None:
-        safe_start = max(0, chunk.char_start)
-        safe_end = min(len(full_text), chunk.char_end)
-        if safe_start < safe_end:
-            return full_text[safe_start:safe_end]
-    return chunk.chunk_text or ""
-
-
-def build_locator_seeds(chunks: list[TextChunk]) -> list[ReaderLocatorSeedDto]:
-    sorted_chunks = sorted(chunks, key=lambda chunk: chunk.chunk_index)
-
-    return [
-        ReaderLocatorSeedDto(
-            chunk_index=chunk.chunk_index,
-            label=chunk.section_label,
-            char_start=chunk.char_start,
-            char_end=chunk.char_end,
-            locator=chunk.locator_json,
-        )
-        for chunk in sorted_chunks
-    ]
-
-
 def build_html_chapters(html: str) -> list[ReaderChapterDto]:
     if not html:
         return []
@@ -259,7 +183,6 @@ def build_html_chapters(html: str) -> list[ReaderChapterDto]:
                 id=chapter_id,
                 title=title,
                 depth=max(1, depth),
-                locator_seed_index=None,
             )
         )
     return chapters

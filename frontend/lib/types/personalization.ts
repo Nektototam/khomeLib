@@ -19,7 +19,6 @@ export type PersonalCopy = {
   availability_status: 'absent' | 'ready' | 'stale' | 'error';
   can_search_full_text: boolean;
   char_count: number;
-  prepared_segment_count: number;
   stored_at: string | null;
   last_accessed_at: string | null;
 };

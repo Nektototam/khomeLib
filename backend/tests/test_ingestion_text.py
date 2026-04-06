@@ -1,6 +1,6 @@
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from app.models import ContentItem, ContentText, IngestEvent, StorageRoot, TextChunk
+from app.models import ContentItem, ContentText, IngestEvent, StorageRoot
 
 FB2_TEXT_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
 <FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
@@ -63,7 +63,7 @@ def create_fb2_zip(zip_path, member_path: str = "flibusta/roadside-picnic.fb2") 
         archive.writestr(member_path, FB2_TEXT_SAMPLE)
 
 
-def test_scan_runner_extracts_fb2_text_and_chunks(
+def test_scan_runner_extracts_fb2_text_metadata(
   client,
   db_session,
   tmp_path,
@@ -84,16 +84,9 @@ def test_scan_runner_extracts_fb2_text_and_chunks(
     process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
-    assert content_text.full_text is None  # not stored during ingestion (ADR-0003)
+    assert content_text.full_text is None
     assert content_text.char_count > 20
     assert content_text.extraction_method == "fb2-body"
-
-    chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
-    assert len(chunks) >= 1
-    assert all(c.chunk_text == "" for c in chunks)
-    assert chunks[0].char_start is not None
-    assert chunks[0].char_end is not None
-    assert chunks[0].embedding_status == "pending"
 
     item = db_session.query(ContentItem).one()
     assert item.has_text is True
@@ -105,10 +98,10 @@ def test_scan_runner_extracts_fb2_text_and_chunks(
         .one()
     )
     assert text_event.status == "completed"
-    assert text_event.payload_json["chunk_count"] >= 1
+    assert text_event.payload_json["char_count"] == content_text.char_count
 
 
-def test_content_item_text_status_uses_real_chunks(
+def test_content_item_text_status_uses_runtime_reader_readiness(
   client,
   db_session,
   tmp_path,
@@ -136,13 +129,13 @@ def test_content_item_text_status_uses_real_chunks(
     assert status_response.status_code == 200
     payload = status_response.json()
     assert payload["has_text"] is True
-    assert payload["prepared_segment_count"] >= 1
-    assert payload["chunk_count"] >= 1
-    assert payload["embedding_status"] == "pending"
-    assert payload["text_storage_strategy"] == "metadata-only"
+    assert payload["reader_status"] == "ready"
+    assert payload["char_count"] > 0
+    assert payload["extraction_method"] == "txt-plain"
+    assert payload["text_storage_strategy"] == "metadata-plus-runtime"
 
 
-def test_scan_runner_extracts_epub_text(
+def test_scan_runner_extracts_epub_text_metadata(
   client,
   db_session,
   tmp_path,
@@ -163,23 +156,17 @@ def test_scan_runner_extracts_epub_text(
     process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
-    assert content_text.full_text is None  # not stored during ingestion (ADR-0003)
+    assert content_text.full_text is None
     assert content_text.char_count > 20
     assert content_text.extraction_method == "epub-html"
 
-    chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
-    assert len(chunks) >= 1
-    assert all(c.chunk_text == "" for c in chunks)
-    assert chunks[0].char_start is not None
-    assert chunks[0].char_end is not None
 
-
-def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
+def test_scan_runner_extracts_fb2_text_from_zip_archive(
     client,
     db_session,
     tmp_path,
-  fake_scan_queue,
-  process_single_queued_scan,
+    fake_scan_queue,
+    process_single_queued_scan,
 ) -> None:
     root_dir = tmp_path / "zip-texts"
     root_dir.mkdir()
@@ -195,25 +182,10 @@ def test_scan_runner_extracts_fb2_text_and_chunks_from_zip_archive(
     process_single_queued_scan()
 
     content_text = db_session.query(ContentText).one()
-    assert content_text.full_text is None  # not stored during ingestion (ADR-0003)
+    assert content_text.full_text is None
     assert content_text.char_count > 20
     assert content_text.extraction_method == "fb2-body"
-
-    chunks = db_session.query(TextChunk).order_by(TextChunk.chunk_index.asc()).all()
-    assert len(chunks) >= 1
-    assert all(c.chunk_text == "" for c in chunks)
-    assert chunks[0].char_start is not None
-    assert chunks[0].char_end is not None
-    assert chunks[0].embedding_status == "pending"
 
     item = db_session.query(ContentItem).one()
     assert item.has_text is True
     assert item.ingest_status == "indexed"
-
-    text_event = (
-        db_session.query(IngestEvent)
-        .filter(IngestEvent.event_type == "text_extract")
-        .one()
-    )
-    assert text_event.status == "completed"
-    assert text_event.payload_json["chunk_count"] >= 1

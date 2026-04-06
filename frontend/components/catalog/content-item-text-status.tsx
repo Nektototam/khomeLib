@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 
 import { addPersonalCopy } from '@/lib/api/personalization';
-import { formatPreparedPlaces } from '@/lib/formatters/catalog-readiness';
+import { formatTextReadinessDetails } from '@/lib/formatters/catalog-readiness';
 import type { TextStatusDto } from '@/lib/types/content-items';
 import type { PersonalCopy } from '@/lib/types/personalization';
 
@@ -18,40 +18,20 @@ type ContentItemTextStatusProps = {
 };
 
 function getReaderStatus(textStatus: TextStatusDto): { label: string; tone: 'ok' | 'warn'; description: string } {
-  switch (textStatus.embedding_status) {
+  switch (textStatus.reader_status) {
     case 'ready':
       return {
         label: 'Можно открыть',
         tone: 'ok',
-        description: 'Книгу уже можно читать, а навигация по тексту готова.',
+        description: 'Книгу уже можно читать через личную копию или runtime-reader.',
       };
     case 'pending':
-      return textStatus.has_text
-        ? {
-            label: 'Можно открыть',
-            tone: 'ok',
-            description: 'Книгу уже можно читать. Навигация по тексту и подсказки станут точнее чуть позже.',
-          }
-        : {
-            label: 'Подготовка ещё идёт',
-            tone: 'warn',
-            description: 'Книга появится для чтения чуть позже. Сейчас идёт подготовка.',
-          };
-    case 'partial':
       return {
-        label: textStatus.has_text ? 'Можно открыть' : 'Почти готово',
+        label: 'Подготовка ещё идёт',
         tone: 'warn',
-        description: textStatus.has_text
-          ? 'Книгу уже можно читать, но навигация по тексту ещё собирается.'
-          : 'Подготовка почти завершена, но чтение пока может работать не полностью.',
+        description: 'Книга появится для чтения чуть позже. Сейчас идёт подготовка текста.',
       };
-    case 'error':
-      return {
-        label: 'Есть проблема с подготовкой',
-        tone: 'warn',
-        description: 'Сейчас открыть книгу может не получиться. Попробуйте позже.',
-      };
-    case 'not-indexed':
+    case 'unavailable':
     default:
       return {
         label: 'Пока недоступно',
@@ -93,8 +73,8 @@ export function ContentItemTextStatus({
   const [availability, setAvailability] = useState<PersonalCopy | null>(personalCopy);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const availabilityStatus = availability ? availabilityMap[availability.availability_status] : null;
-  const preparedPlaces = formatPreparedPlaces(textStatus);
-  const showPreparedPlaces = textStatus.prepared_segment_count > 0;
+  const textDetails = formatTextReadinessDetails(textStatus);
+  const showTextDetails = textStatus.has_text;
 
   async function handleAddToLibrary() {
     try {
@@ -112,7 +92,7 @@ export function ContentItemTextStatus({
       <span className={`status-pill${status.tone === 'warn' ? ' warn' : ''}`}>{status.label}</span>
       <p className="muted detail-status-summary">{status.description}</p>
 
-      {showPreparedPlaces ? <p className="muted detail-status-summary">Навигация по тексту: {preparedPlaces}</p> : null}
+      {showTextDetails ? <p className="muted detail-status-summary">Текст: {textDetails}</p> : null}
 
       {availability && availabilityStatus ? (
         <div className="stack compact-gap">

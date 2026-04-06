@@ -9,7 +9,6 @@ from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.storage_root import StorageRoot
-from app.models.text_chunk import TextChunk
 from app.services import content_items as content_items_service
 
 PASSWORD = "password123"
@@ -711,10 +710,10 @@ def test_get_content_item_detail_and_text_status(client, db_session: Session) ->
     assert text_status_response.status_code == 200
     text_status = text_status_response.json()
     assert text_status["has_text"] is False
-    assert text_status["prepared_segment_count"] == 0
-    assert text_status["chunk_count"] == 0
-    assert text_status["embedding_status"] == "not-indexed"
-    assert text_status["text_storage_strategy"] == "metadata-only"
+    assert text_status["reader_status"] == "pending"
+    assert text_status["char_count"] == 0
+    assert text_status["extraction_method"] is None
+    assert text_status["text_storage_strategy"] == "metadata-plus-runtime"
 
     files_response = client.get(f"/api/v1/content-items/{item.id}/files")
     assert files_response.status_code == 200
@@ -765,21 +764,6 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
         token_estimate=7,
     )
     db_session.add(content_text)
-    db_session.flush()
-    db_session.add(
-        TextChunk(
-            content_text_id=content_text.id,
-            content_item_id=item.id,
-            chunk_index=0,
-            section_label="Chapter 1",
-            locator_json={"chunkIndex": 0},
-            chunk_text="The road to the zone was quiet.",
-            char_start=0,
-            char_end=31,
-            token_count=7,
-            embedding_status="pending",
-        )
-    )
     db_session.commit()
     db_session.refresh(item)
 
@@ -794,21 +778,9 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
     assert payload["reader_type"] == "fb2-html"
     assert payload["reader_status"] == "ready"
     assert payload["source_file_id"] is not None
-    assert payload["content"] is None
-    assert payload["total_chunks"] == 1
-    assert payload["chunk_offset"] == 0
-    assert payload["chunk_limit"] == 20
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert payload["content"]["text"] == "The road to the zone was quiet."
     assert payload["personal_copy"]["storage_scope"] == "user-library"
-    assert payload["chunks"] == [
-        {
-            "chunk_index": 0,
-            "section_label": "Chapter 1",
-            "chunk_text": "The road to the zone was quiet.",
-            "char_start": 0,
-                "char_end": 31,
-        }
-    ]
-    assert payload["locator_seeds"][0]["label"] == "Chapter 1"
     assert payload["chapters"] == []
 
 

@@ -211,7 +211,6 @@ def get_personal_copy(
             availability_status="absent",
             can_search_full_text=False,
             char_count=0,
-            prepared_segment_count=0,
             stored_at=None,
             last_accessed_at=None,
         )
@@ -272,7 +271,6 @@ def materialize_personal_copy(
             availability_status="error",
             can_search_full_text=False,
             char_count=0,
-            prepared_segment_count=0,
             stored_at=None,
             last_accessed_at=None,
         )

@@ -64,12 +64,11 @@
   "contentItemId": "uuid",
   "title": "Название",
   "sourceFileId": "uuid",
-  "chunkId": "uuid",
   "reason": "Matched semantic search",
   "snippet": "...",
   "locator": {
     "chapter": "Глава 3",
-    "offset": 1200
+    "anchorId": "chapter-3"
   }
 }
 ```
@@ -336,14 +335,14 @@ Response shape:
 {
   "contentItemId": "uuid",
   "hasText": true,
-  "preparedSegmentCount": 128,
-  "chunkCount": 412,
-  "embeddingStatus": "ready",
-  "textStorageStrategy": "metadata-only"
+  "readerStatus": "ready",
+  "charCount": 184231,
+  "extractionMethod": "fb2-body",
+  "textStorageStrategy": "metadata-plus-runtime"
 }
 ```
 
-`text-status` описывает готовность reader/navigation/AI-метаданных и не означает, что канонический raw text хранится в основной БД.
+`text-status` описывает готовность reader/runtime-слоя и не означает, что канонический raw text хранится в основной БД.
 
 ---
 
@@ -411,13 +410,10 @@ AI/runtime-сценариев.
       "title": "Roadside Picnic",
       "contentType": "book",
       "sourceFileId": "uuid",
-      "chunkId": "uuid",
       "semanticScore": 0.8123,
-      "reason": "Matched semantic similarity against runtime text artifact",
+      "reason": "Matched title and catalog metadata similarity",
       "snippet": "Мрачная интеллектуальная фантастика о зоне...",
-      "locator": {
-        "chunkIndex": 0
-      }
+      "locator": {}
     }
   ]
 }
@@ -638,7 +634,6 @@ Response:
       "contentItemId": "uuid",
       "title": "История античной философии",
       "sourceFileId": "uuid",
-      "chunkId": "uuid",
       "semanticScore": 0.731,
       "reason": "Matched subject and introductory level",
       "snippet": "...",
@@ -733,7 +728,7 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 Во время выполнения `stats` обновляются инкрементально: например, `rootsScanned`, `archivesScanned`, `filesDiscovered`, `contentItemsCreated`, `ingestEventsCreated`, `scanLimitReached`.
 
 ### `POST /api/v1/admin/embeddings/backfill`
-Ставит в очередь bounded batch для `pending`/`error` text units (`text_chunks`), чтобы добрать semantic layer для уже существующего каталога.
+Совместимый endpoint для admin UI. В текущей реализации возвращает no-op статус и не запускает отдельный background indexing pipeline.
 
 Пример request:
 
@@ -747,8 +742,8 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 
 ```json
 {
-  "status": "queued",
-  "chunkCount": 100
+  "status": "disabled",
+  "itemCount": 0
 }
 ```
 

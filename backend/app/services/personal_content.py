@@ -51,7 +51,6 @@ def to_personal_copy_dto(model: UserContentArtifact) -> PersonalCopyDto:
             model.status == "ready" and model.char_count > 0
         ),
         char_count=model.char_count,
-        prepared_segment_count=model.prepared_segment_count,
         stored_at=model.created_at,
         last_accessed_at=model.last_accessed_at,
     )
@@ -123,7 +122,7 @@ def ensure_personal_copy(
                 language=language,
                 extraction_method=extraction_method,
                 char_count=0,
-                prepared_segment_count=0,
+                search_segment_count=0,
                 status="error",
                 last_accessed_at=_now(),
             )
@@ -138,7 +137,7 @@ def ensure_personal_copy(
     ensure_rich_personal_copy_assets(storage_path, source_file)
     ensure_search_personal_copy_assets(storage_path, full_text)
 
-    prepared_segment_count = len(preferred_text.text_chunks) if preferred_text is not None else len((extracted.chunks if extracted is not None else []) or [])
+    search_segment_count = len(build_search_segments(full_text))
     if existing is None:
         existing = UserContentArtifact(
             user_id=user.id,
@@ -151,7 +150,7 @@ def ensure_personal_copy(
             language=language,
             extraction_method=extraction_method,
             char_count=len(full_text),
-            prepared_segment_count=prepared_segment_count,
+            search_segment_count=search_segment_count,
             status="ready",
             last_accessed_at=_now(),
         )
@@ -165,7 +164,7 @@ def ensure_personal_copy(
         existing.language = language
         existing.extraction_method = extraction_method
         existing.char_count = len(full_text)
-        existing.prepared_segment_count = prepared_segment_count
+        existing.search_segment_count = search_segment_count
         existing.status = "ready"
         existing.last_accessed_at = _now()
 

@@ -27,32 +27,20 @@ export function getCatalogPreviewReadiness(
   fallback: ContentItemCardDto | null,
 ): CatalogReadiness {
   if (textStatus) {
-    switch (textStatus.embedding_status) {
+    switch (textStatus.reader_status) {
       case 'ready':
         return {
           label: 'Чтение доступно',
-          description: 'Reader сможет открыть личную копию и показать навигацию по тексту.',
+          description: 'Reader сможет открыть личную копию или runtime-представление текста.',
           tone: 'ok',
         };
       case 'pending':
         return {
           label: 'Идёт подготовка',
-          description: 'Читательский слой ещё собирается; часть функций появится чуть позже.',
+          description: 'Читательский слой ещё собирается; попробуйте открыть материал чуть позже.',
           tone: 'warn',
         };
-      case 'partial':
-        return {
-          label: 'Частично готово',
-          description: 'Читать уже можно, но навигация по тексту пока неполная.',
-          tone: 'warn',
-        };
-      case 'error':
-        return {
-          label: 'Нужна проверка',
-          description: 'Подготовка текста сбилась; материал стоит перепроверить оператору.',
-          tone: 'warn',
-        };
-      case 'not-indexed':
+      case 'unavailable':
       default:
         return {
           label: 'Ещё не подготовлено',
@@ -80,14 +68,18 @@ export function getCatalogPreviewReadiness(
   );
 }
 
-export function formatPreparedPlaces(textStatus: TextStatusDto | null): string {
+export function formatTextReadinessDetails(textStatus: TextStatusDto | null): string {
   if (!textStatus) {
     return '—';
   }
 
-  if (textStatus.prepared_segment_count <= 0) {
-    return 'ещё не собраны';
+  if (!textStatus.has_text) {
+    return 'текст ещё не подготовлен';
   }
 
-  return `${textStatus.prepared_segment_count} опорных мест`;
+  const parts = [`${textStatus.char_count.toLocaleString('ru-RU')} знаков`];
+  if (textStatus.extraction_method) {
+    parts.push(textStatus.extraction_method);
+  }
+  return parts.join(' • ');
 }

@@ -7,9 +7,9 @@ Accepted
 Библиотека содержит ~600 К – 1,5 М книг (520 ГБ в формате Flibusta). Для такого объёма хранение полного текста в PostgreSQL слишком дорого и создаёт ложную архитектурную зависимость: reader и AI начинают опираться на БД как на primary text store, хотя canonical source остаётся исходный файл на storage root. Дополнительно продуктовая модель требует, чтобы открытая пользователем книга попадала в его личную область и сохранялась там, а не в shared persisted text layer.
 
 ## Decision
-- При ingestion raw text **не сохраняется в БД**: `content_texts.full_text` остаётся `NULL`, а `text_chunks.chunk_text` не содержит канонический текст книги.
-- `content_texts` и `text_chunks` сохраняют только metadata-only слой: `char_count`, `token_estimate`, `chunk_index`, `char_start`, `char_end`, `locator_json`, `embedding_status` и связанные дешёвые признаки.
-- Semantic search и embeddings используют persisted metadata/embedding records, а snippet text при необходимости восстанавливается из исходного файла runtime-способом.
+- При ingestion raw text **не сохраняется в БД**: `content_texts.full_text` остаётся `NULL`, а canonical source книги остаётся исходный файл на storage root.
+- `content_texts` сохраняет только metadata-only слой: `char_count`, `token_estimate`, `extraction_method`, `language` и связанные дешёвые признаки.
+- Semantic search использует metadata-aware embeddings на уровне `content_item` и не требует persisted text-unit таблиц.
 - Reader требует аутентифицированного пользователя и при первом открытии materializes текст в **личную область пользователя** (`user_content_artifacts` + файловый artifact на диске), не превращая PostgreSQL в text blob store.
 - Личная копия хранится до явного удаления пользователем и используется как retained reader source при последующих открытиях.
 - Transitional fallback из legacy `content_texts.full_text` допустим только как миграционный путь для уже существующих записей; новые ingestion paths не должны писать raw text в БД.

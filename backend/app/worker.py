@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--batch",
         action="store_true",
         help=(
-            "Drain queued scan/embedding work and exit after the queues go idle. "
+            "Drain queued scan work and exit after the queue goes idle. "
             "If --poll-timeout is omitted, batch mode uses 1 second for a faster exit."
         ),
     )

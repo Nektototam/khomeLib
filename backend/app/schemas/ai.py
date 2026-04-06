@@ -8,7 +8,6 @@ class AiSourceDto(BaseModel):
     content_item_id: UUID
     title: str
     source_file_id: UUID | None = None
-    chunk_id: UUID | None = None
     semantic_score: float | None = None
     reason: str
     snippet: str | None = None

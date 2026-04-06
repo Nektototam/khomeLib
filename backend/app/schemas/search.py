@@ -15,7 +15,6 @@ class SemanticSearchResultDto(BaseModel):
     title: str
     content_type: str
     source_file_id: UUID | None = None
-    chunk_id: UUID
     semantic_score: float
     reason: str
     snippet: str | None = None

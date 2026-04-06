@@ -29,12 +29,8 @@ class EmbeddingBackfillRequest(BaseModel):
 
 
 class EmbeddingBackfillResponse(BaseModel):
-    status: str = "queued"
-    chunk_count: int
-
-
-class EmbeddingQueuePayload(BaseModel):
-    chunk_ids: list[UUID] = Field(default_factory=list)
+    status: str = "disabled"
+    item_count: int = 0
 
 
 class ScanJobDto(BaseModel):

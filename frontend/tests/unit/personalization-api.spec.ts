@@ -46,7 +46,7 @@ describe('personalization api client', () => {
         content_item_id: 'book-1',
         content_item_title: 'Roadside Picnic',
         progress_percent: 30,
-        current_locator: { chunk_offset: 10, chunk_limit: 5 },
+        current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
         first_opened_at: null,
         last_opened_at: null,
         completed_at: null,
@@ -59,7 +59,7 @@ describe('personalization api client', () => {
     );
 
     await saveReaderState('book-1', {
-      current_locator: { chunk_offset: 10, chunk_limit: 5 },
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
       progress_percent: 30,
       view_preferences: {},
     });

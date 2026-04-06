@@ -8,7 +8,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.db import Base, get_db
 from app.main import app
-from app.services import embedding_queue, embedding_worker, scan_queue, scan_worker
+from app.services import scan_queue, scan_worker
 
 
 class FakeRedis:
@@ -82,17 +82,9 @@ def fake_scan_queue(monkeypatch) -> FakeRedis:
 
 
 @pytest.fixture()
-def fake_embedding_queue(monkeypatch) -> FakeRedis:
-    fake_redis = FakeRedis()
-    monkeypatch.setattr(embedding_queue, "get_redis_client", lambda: fake_redis)
-    return fake_redis
-
-
-@pytest.fixture()
 def fake_worker_queues(monkeypatch) -> FakeRedis:
     fake_redis = FakeRedis()
     monkeypatch.setattr(scan_queue, "get_redis_client", lambda: fake_redis)
-    monkeypatch.setattr(embedding_queue, "get_redis_client", lambda: fake_redis)
     return fake_redis
 
 
@@ -106,11 +98,3 @@ def process_single_queued_scan(db_session: Session):
     return _process_single_queued_scan
 
 
-@pytest.fixture()
-def process_single_queued_embedding(db_session: Session):
-    def _process_single_queued_embedding():
-        payload = embedding_queue.dequeue_embedding_job(block=False)
-        assert payload is not None
-        return embedding_worker.process_embedding_payload(db_session, payload)
-
-    return _process_single_queued_embedding

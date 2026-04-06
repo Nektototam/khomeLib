@@ -125,7 +125,7 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 - первая миграция для `storage_roots` и `content_items`;
 - миграция `scan_jobs` для очереди сканирования;
 - миграция `content_files` и `ingest_events` для физического слоя ingestion;
-- миграции `content_texts` и `text_chunks` для metadata-only текстового слоя и retrieval-/navigation-метаданных;
+- миграция `content_texts` для metadata-plus-runtime текстового слоя;
 - миграция `user_content_artifacts` для пользовательских личных копий reader-текста;
 - стартовые ORM-модели для этих таблиц.
 
@@ -139,13 +139,13 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 - `admin` получил реальный список `ingest_events` для наблюдаемости ingestion pipeline;
 - `admin/scan` теперь ставит `scan_job` в Redis-backed очередь и исполняется через background worker, сохраняя тот же admin-facing API;
 - `admin/scan` теперь также извлекает базовые metadata из `fb2`, `epub`, `pdf` и `txt` на stdlib-based MVP-уровне;
-- `admin/scan` теперь извлекает базовый текст из `fb2`, `epub`, `pdf` и `txt`, сохраняет только metadata-only `content_texts`/`text_chunks` без канонического raw text в БД и пишет `text_extract` ingest events;
+- `admin/scan` теперь извлекает базовый текст из `fb2`, `epub`, `pdf` и `txt`, сохраняет только metadata в `content_texts` без канонического raw text в БД и пишет `text_extract` ingest events;
 - `scan_jobs.stats` теперь обновляются инкрементально по мере фоновой обработки;
-- `content-items/{id}/text-status` теперь описывает metadata-only readiness (`prepared_segment_count`, embedding status, storage strategy) без обещания, что raw text лежит в БД;
+- `content-items/{id}/text-status` теперь описывает reader readiness, `char_count`, `extraction_method` и runtime storage strategy без обещания, что raw text лежит в БД;
 - `content-items/{id}/read` теперь требует пользовательскую сессию, materializes retained personal copy в `user_content_artifacts` + файловую личную область и поддерживает freshness-состояния `absent|ready|stale|error`;
-- semantic layer MVP теперь включает persisted `chunk_embeddings`, `POST /search/semantic`, retrieval-backed `ai/chat/library`, title-aware reranking и background embedding jobs;
+- semantic layer MVP теперь работает на уровне `content_items`, использует metadata-aware embeddings on demand, `POST /search/semantic` и retrieval-backed `ai/chat/library` без persisted text-unit таблиц;
 - `/api/v1/me/search/full-text` теперь ищет только по runtime-артефактам текущего пользователя и не использует hidden global-text fallback;
-- `POST /admin/embeddings/backfill` теперь позволяет безопасно добрать embeddings для уже существующих `pending` text units (`text_chunks`);
+- `POST /admin/embeddings/backfill` сейчас сохранён как совместимый no-op endpoint и не запускает отдельный background indexing pipeline;
 - embeddings provider теперь переключается через `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER`: локальный `local-hash-v2` остаётся дефолтом, а `ollama` можно включить для более качественных векторов без изменения API-контракта;
 - добавлены API-тесты для create/list/update/stats/conflict сценариев;
 - добавлены API-тесты для list/detail/text-status/read/404 сценариев `content_items`;
@@ -154,7 +154,7 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 - добавлены API-тесты для реальных `content_files`, `readerType/sourceFileId` и `admin/ingest-events`;
 - добавлены API-тесты для базового scan discovery по файловой системе и обработки отсутствующего storage root;
 - добавлены metadata extraction тесты для `fb2`, `epub` и `pdf` временных файлов;
-- добавлены text extraction тесты для `fb2`, `epub` и `txt`, включая metadata-only `content_texts`, `text_chunks`, personal-copy flow и API `text-status`;
+- добавлены text extraction тесты для `fb2`, `epub` и `txt`, включая metadata-only `content_texts`, personal-copy flow и API `text-status`;
 - тестовая БД в `pytest` поднимается через SQLite override.
 
 ## Что уже проверено дополнительно

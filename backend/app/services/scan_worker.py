@@ -11,7 +11,7 @@ from app.db import SessionLocal
 from app.models.scan_job import ScanJob
 from app.schemas.admin import ScanQueuePayload
 from app.services import admin as admin_service
-from app.services import embedding_worker, ingestion, scan_queue
+from app.services import ingestion, scan_queue
 
 logger = logging.getLogger(__name__)
 
@@ -216,25 +216,11 @@ def run_worker_loop(
             continue
 
         if job is None:
-            embedding_result = embedding_worker.process_next_embedding_job(
-                block=not once,
-                timeout=poll_timeout,
-            )
-            if embedding_result is None:
-                if once or exit_on_idle:
-                    logger.info(
-                        "Worker exiting after idle poll (processed_jobs=%s)",
-                        processed_jobs,
-                    )
-                    return processed_jobs
-                continue
-            processed_jobs += 1
-            logger.info(
-                "Worker processed embedding payload with %s chunk(s) (processed_jobs=%s)",
-                embedding_result,
-                processed_jobs,
-            )
-            if once or (max_jobs is not None and processed_jobs >= max_jobs):
+            if once or exit_on_idle:
+                logger.info(
+                    "Worker exiting after idle poll (processed_jobs=%s)",
+                    processed_jobs,
+                )
                 return processed_jobs
             continue
 

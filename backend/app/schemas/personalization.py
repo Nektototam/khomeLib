@@ -28,7 +28,6 @@ class PersonalCopyDto(BaseModel):
     availability_status: str
     can_search_full_text: bool = False
     char_count: int = 0
-    prepared_segment_count: int = 0
     stored_at: datetime | None = None
     last_accessed_at: datetime | None = None
 

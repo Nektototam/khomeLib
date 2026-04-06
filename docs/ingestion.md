@@ -217,7 +217,7 @@ Ingestion pipeline работает не с абстрактной библио�
 - запись в `content_texts`
 - или частичный успех с пометкой, что `has_text = false/partial`
 
-Важно: `content_texts` и `text_chunks` не являются общим полнотекстовым каталогом библиотеки. Они служат metadata-only/navigation/retrieval-слоем; searchable personal full-text materializes отдельно в runtime user artifacts.
+Важно: `content_texts` не является общим полнотекстовым каталогом библиотеки. Это metadata-only слой; searchable personal full-text materializes отдельно в runtime user artifacts.
 
 ## 7. Cover Extraction
 
@@ -327,49 +327,41 @@ Ingestion pipeline работает не с абстрактной библио�
 ### Результат
 Система может отвечать на endpoint `/read` без повторного полного парсинга файла каждый раз.
 
-## 12. Text Preparation (`text_chunks`)
+## 12. Reader and Search Preparation
 
 ### Цель
-Подготовить metadata-only текстовые единицы для retrieval, embeddings и reader-навигации без сохранения канонического raw text книги в основной БД.
-
-### Принципы text preparation
-- текстовая единица должна быть достаточно компактной для embeddings и retrieval;
-- разбиение не должно рвать текст совсем случайно;
-- нужно сохранять locator к разделу/главе/странице.
+Подготовить минимальный metadata layer для reader и semantic search без сохранения канонического raw text книги в основной БД.
 
 ### Практика MVP
-- для `fb2` и `epub`: разбиение по секциям, затем по длине;
-- для `pdf`: разбиение по страницам и подпороговой длине;
-- ориентир по размеру — умеренная текстовая единица, чтобы сохранять смысловой контекст.
+- ingestion считает `char_count`, `token_estimate`, `extraction_method` и `language`;
+- reader materializes полный текст в личную пользовательскую копию при первом открытии;
+- personal full-text поиск работает по `search.json`, построенному рядом с личной копией;
+- semantic search работает на уровне `content_item` и catalog metadata.
 
 ### Выход
-- `text_chunks`
-- `locator_json`
-- `chunk_index`
+- `content_texts`
+- `user_content_artifacts`
+- runtime files `content.txt`, `content.html`, `search.json`
 
-Текущая продуктовая граница: эти структуры не должны использоваться как скрытый whole-library fallback для catalog UI или OPDS search.
+Текущая продуктовая граница: catalog UI и OPDS search не используют hidden whole-library full-text fallback.
 
-## 13. Embeddings
+## 13. Semantic Search
 
 ### Что делает стадия
 Строит векторные представления для semantic search и AI retrieval.
 
 ### Уровни embeddings в MVP
 1. item-level embeddings
-   - title + summary + annotation
-2. text-unit-level embeddings
-   - metadata-only текстовые единицы
+   - title + summary + annotation + searchable metadata projection
 
 ### Хранение
-- на старте возможно `pgvector`;
-- позже допускается миграция во внешний vector store.
-- в текущем semantic MVP persisted linkage хранится в `chunk_embeddings`, а сами embeddings строятся в background worker.
+- embeddings строятся on demand;
+- later допускается перенос во внешний vector store или persisted content-level table, если это реально понадобится.
 
 ### Ошибки
 Если embeddings временно недоступны:
 - контент всё равно должен попадать в каталог;
-- `embedding_status` остаётся `pending` или `error`;
-- допускается повторная фоновая обработка.
+- semantic search должен gracefully fallback на локальный deterministic provider.
 
 ## 14. Publish to Catalog
 
@@ -379,7 +371,6 @@ Ingestion pipeline работает не с абстрактной библио�
 - `content_files`
 - `book_details` / `document_details`
 - `content_texts`
-- `text_chunks`
 - `scan_jobs` / `ingest_events`
 
 ### Принцип публикации
@@ -409,8 +400,6 @@ Personal full-text поиск появляется только после mater
 - text extraction
 - cover extraction
 - normalization
-- chunking
-- embeddings
 - heavy dedupe decisions
 
 ## Очереди задач MVP
@@ -421,8 +410,6 @@ Personal full-text поиск появляется только после mater
 - `extract_text`
 - `extract_cover`
 - `normalize_content`
-- `build_chunks`
-- `build_embeddings`
 - `reindex_content_item`
 
 ## Failure handling
@@ -433,7 +420,6 @@ Personal full-text поиск появляется только после mater
 - parser failure
 - metadata incomplete
 - text extraction partial
-- embedding generation failure
 - storage root unavailable
 
 ### Политика MVP
@@ -442,7 +428,6 @@ Personal full-text поиск появляется только после mater
 - пайплайн не должен валить весь scan job из-за одного плохого файла;
 - для больших NAS/ZIP корпусов test/smoke scan должен поддерживать ограничители вроде `max_files` и `max_archive_members_per_archive`, чтобы не запускать полный разбор архива на сотни гигабайт в рамках одного HTTP-запроса.
 - текущий `POST /api/v1/admin/scan` уже использует Redis-backed queue и background worker для выполнения scan вне HTTP request lifecycle;
-- новые или обновлённые text units (`text_chunks`) после scan ставятся в background embedding queue, а для старого каталога доступен bounded backfill pending text units;
 - допускается retry для временных ошибок.
 
 ## Idempotency
@@ -548,8 +533,7 @@ Pipeline обслуживает прежде всего:
 - `document_details`
 - `content_files`
 - `content_texts`
-- `text_chunks`
-- `chunk_embeddings`
+- `user_content_artifacts`
 - `scan_jobs`
 - `ingest_events`
 

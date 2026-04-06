@@ -18,7 +18,6 @@ BOOK_ID = UUID("22222222-2222-2222-2222-222222222222")
 FILE_ID = UUID("33333333-3333-3333-3333-333333333333")
 SESSION_ID = UUID("44444444-4444-4444-4444-444444444444")
 MESSAGE_ID = UUID("55555555-5555-5555-5555-555555555555")
-CHUNK_ID = UUID("66666666-6666-6666-6666-666666666666")
 
 
 def list_storage_roots() -> list[StorageRootDto]:
@@ -114,8 +113,9 @@ def get_text_status(content_item_id: UUID) -> TextStatusDto:
     return TextStatusDto(
         content_item_id=content_item_id,
         has_text=True,
-        chunk_count=412,
-        embedding_status="pending",
+        reader_status="ready",
+        char_count=128734,
+        extraction_method="fb2-body",
     )
 
 
@@ -143,7 +143,6 @@ def chat_over_library() -> AiChatResponse:
                 content_item_id=BOOK_ID,
                 title="Пикник на обочине",
                 source_file_id=FILE_ID,
-                chunk_id=CHUNK_ID,
                 reason="Demo source for API contract validation",
                 snippet="Философская научная фантастика о Зоне и её последствиях.",
                 locator={"section": "Аннотация"},

@@ -20,7 +20,6 @@ from app.db import Base
 if TYPE_CHECKING:
     from app.models.content_file import ContentFile
     from app.models.content_item import ContentItem
-    from app.models.text_chunk import TextChunk
 
 
 class ContentText(Base):
@@ -75,4 +74,3 @@ class ContentText(Base):
 
     content_item: Mapped[ContentItem] = relationship(back_populates="content_texts")
     source_file: Mapped[ContentFile | None] = relationship(back_populates="content_texts")
-    text_chunks: Mapped[list[TextChunk]] = relationship(back_populates="content_text")

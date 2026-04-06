@@ -10,10 +10,9 @@ const { requireAuthenticatedUser } = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
 }));
 
-const { getCurrentUser, getReaderState, saveReaderState } = vi.hoisted(() => ({
-  getCurrentUser: vi.fn(),
-  getReaderState: vi.fn(),
+const { saveReaderState, deletePersonalCopy } = vi.hoisted(() => ({
   saveReaderState: vi.fn(),
+  deletePersonalCopy: vi.fn(),
 }));
 
 vi.mock('@/lib/server/reader', () => ({
@@ -24,13 +23,9 @@ vi.mock('@/lib/server/session', () => ({
   requireAuthenticatedUser,
 }));
 
-vi.mock('@/lib/api/auth', () => ({
-  getCurrentUser,
-}));
-
 vi.mock('@/lib/api/personalization', () => ({
-  getReaderState,
   saveReaderState,
+  deletePersonalCopy,
 }));
 
 import ContentItemReaderPage from '@/app/items/[id]/read/page';
@@ -43,11 +38,6 @@ async function renderReaderPage(element: ReactNode) {
 }
 
 describe('content item reader smoke flow', () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-    window.localStorage.clear();
-  });
-
   beforeEach(() => {
     requireAuthenticatedUser.mockResolvedValue({
       id: 'user-1',
@@ -56,32 +46,25 @@ describe('content item reader smoke flow', () => {
       is_active: true,
       last_login_at: null,
     });
-    getCurrentUser.mockResolvedValue(null);
-    getReaderState.mockResolvedValue({
-      content_item_id: 'item-1',
-      content_item_title: 'Roadside Picnic',
-      progress_percent: 0,
-      current_locator: {},
-      first_opened_at: null,
-      last_opened_at: null,
-      completed_at: null,
-      open_count: 0,
-      view_preferences: {},
-    });
     saveReaderState.mockResolvedValue({
       content_item_id: 'item-1',
       content_item_title: 'Roadside Picnic',
       progress_percent: 0,
-      current_locator: {},
+      current_locator: { navigation_mode: 'chapters' },
       first_opened_at: null,
       last_opened_at: null,
       completed_at: null,
-      open_count: 0,
+      open_count: 1,
       view_preferences: {},
     });
+    deletePersonalCopy.mockResolvedValue(undefined);
   });
 
-  it('renders rich fb2 content for a text-capable item and forwards query params', async () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders rich fb2 content without forwarding chunk query params', async () => {
     getContentItemReaderForSession.mockResolvedValue({
       content_item_id: 'item-1',
       title: 'Roadside Picnic',
@@ -99,23 +82,16 @@ describe('content item reader smoke flow', () => {
         language: 'en',
         extraction_method: 'fb2-body',
       },
-      chunks: [],
-      total_chunks: 0,
-      chunk_offset: 0,
-      chunk_limit: 20,
-      locator_seeds: [],
       chapters: [
         {
           id: 'fb2-section-1',
           title: 'Chapter 1',
           depth: 1,
-          locator_seed_index: null,
         },
       ],
       personal_copy: {
         storage_scope: 'user-library',
         char_count: 75,
-        prepared_segment_count: 40,
         stored_at: '2026-04-05T09:00:00Z',
         last_accessed_at: '2026-04-05T09:05:00Z',
         deletion_supported: true,
@@ -126,28 +102,17 @@ describe('content item reader smoke flow', () => {
     await renderReaderPage(
       await ContentItemReaderPage({
         params: Promise.resolve({ id: 'item-1' }),
-        searchParams: Promise.resolve({ chunk_offset: '0', chunk_limit: '20' }),
       }),
     );
 
-    expect(getContentItemReaderForSession).toHaveBeenCalledWith('item-1', {
-      chunkOffset: 0,
-      chunkLimit: 20,
-    });
+    expect(getContentItemReaderForSession).toHaveBeenCalledWith('item-1');
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
-    expect(screen.getByText('Reader готов')).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        (_, node) => node?.tagName === 'P' && (node.textContent?.includes('The road to the zone was quiet.') ?? false),
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Red knew better than to trust the silence.')).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /Chapter 1/i })).toHaveLength(2);
-    expect(screen.queryByRole('link', { name: 'Следующая страница →' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /Chapter 1/i })[0]).toHaveAttribute('href', '#fb2-section-1');
+    expect(screen.getByText('reader')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Chapter 1/i })).toHaveLength(1);
+    expect(screen.getByRole('article')).toHaveTextContent('The road to the zone was quiet.');
   });
 
-  it('renders fallback full-text content when chunks are absent', async () => {
+  it('renders plain-text fallback content', async () => {
     getContentItemReaderForSession.mockResolvedValue({
       content_item_id: 'item-1',
       title: 'Stoicism Notes',
@@ -164,20 +129,8 @@ describe('content item reader smoke flow', () => {
         language: 'en',
         extraction_method: 'pdf-text',
       },
-      chunks: [],
-      total_chunks: 0,
-      chunk_offset: 0,
-      chunk_limit: 20,
-      locator_seeds: [],
       chapters: [],
-      personal_copy: {
-        storage_scope: 'user-library',
-        char_count: 29,
-        prepared_segment_count: 0,
-        stored_at: '2026-04-05T09:00:00Z',
-        last_accessed_at: '2026-04-05T09:05:00Z',
-        deletion_supported: true,
-      },
+      personal_copy: null,
       status_message: 'Используется личная текстовая копия материала из вашей области чтения.',
     });
 
@@ -188,48 +141,13 @@ describe('content item reader smoke flow', () => {
     );
 
     expect(screen.getByText('Control what you can control.')).toBeInTheDocument();
-    expect(screen.queryByText('Следующая страница →')).not.toBeInTheDocument();
-  });
-
-  it('renders empty chunk page state for past-the-end offsets', async () => {
-    getContentItemReaderForSession.mockResolvedValue({
-      content_item_id: 'item-1',
-      title: 'Roadside Picnic',
-      reader_type: 'fb2-html',
-      reader_status: 'ready',
-      source_file_id: 'file-1',
-      source_format: 'fb2',
-      has_text: true,
-      content_text_id: 'text-1',
-      content: null,
-      chunks: [],
-      total_chunks: 40,
-      chunk_offset: 99,
-      chunk_limit: 20,
-      locator_seeds: [],
-      chapters: [],
-      personal_copy: {
-        storage_scope: 'user-library',
-        char_count: 75,
-        prepared_segment_count: 40,
-        stored_at: '2026-04-05T09:00:00Z',
-        last_accessed_at: '2026-04-05T09:05:00Z',
-        deletion_supported: true,
-      },
-      status_message: null,
-    });
-
-    await renderReaderPage(
-      await ContentItemReaderPage({
-        params: Promise.resolve({ id: 'item-1' }),
-        searchParams: Promise.resolve({ chunk_offset: '99', chunk_limit: '20' }),
+    expect(saveReaderState).toHaveBeenCalledWith(
+      'item-1',
+      expect.objectContaining({
+        current_locator: expect.objectContaining({
+          navigation_mode: 'full-document',
+        }),
       }),
-    );
-
-    expect(screen.getByText('На этой странице больше нет подготовленного текста.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '← Предыдущая страница' })).toHaveAttribute(
-      'href',
-      '/items/item-1/read?chunk_offset=79&chunk_limit=20',
     );
   });
 });
