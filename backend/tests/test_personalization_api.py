@@ -113,6 +113,72 @@ def test_weak_default_reader_update_does_not_clobber_saved_progress(client, db_s
     assert payload["view_preferences"] == {"theme": "sepia"}
 
 
+def test_reader_state_update_preserves_saved_places_with_partial_view_preferences(client, db_session: Session) -> None:
+    item = _create_content_item(db_session)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "owner", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+    initial_save = client.put(
+        f"/api/v1/me/content-items/{item.id}/reader-state",
+        json={
+            "current_locator": {
+                "anchor_id": "chapter-1",
+                "navigation_mode": "chapters",
+                "navigation_label": "Глава 1",
+            },
+            "progress_percent": 24,
+            "view_preferences": {
+                "theme": "sepia",
+                "saved_places": [
+                    {
+                        "id": "anchor:chapter-1",
+                        "label": "Выделенный фрагмент",
+                        "hint": "Глава 1 · Важная мысль",
+                        "anchor_id": "chapter-1",
+                        "created_at": "2026-04-06T10:00:00Z",
+                    }
+                ],
+            },
+        },
+    )
+    assert initial_save.status_code == 200
+
+    follow_up_save = client.put(
+        f"/api/v1/me/content-items/{item.id}/reader-state",
+        json={
+            "current_locator": {
+                "anchor_id": "chapter-2",
+                "navigation_mode": "chapters",
+                "navigation_label": "Глава 2",
+            },
+            "progress_percent": 51,
+            "view_preferences": {
+                "reader_type": "fb2-html",
+                "source_format": "fb2",
+            },
+        },
+    )
+    assert follow_up_save.status_code == 200
+    payload = follow_up_save.json()
+
+    assert payload["progress_percent"] == 51
+    assert payload["view_preferences"]["theme"] == "sepia"
+    assert payload["view_preferences"]["reader_type"] == "fb2-html"
+    assert payload["view_preferences"]["source_format"] == "fb2"
+    assert payload["view_preferences"]["saved_places"] == [
+        {
+            "id": "anchor:chapter-1",
+            "label": "Выделенный фрагмент",
+            "hint": "Глава 1 · Важная мысль",
+            "anchor_id": "chapter-1",
+            "created_at": "2026-04-06T10:00:00Z",
+        }
+    ]
+
+
 def test_completed_book_can_restart_after_meaningful_update(client, db_session: Session) -> None:
     item = _create_content_item(db_session)
     response = client.post(

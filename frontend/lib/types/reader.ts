@@ -22,6 +22,16 @@ export type ReaderCurrentPlace = {
   anchorId: string | null;
 };
 
+export type ReaderSavedPlace = {
+  id: string;
+  label: string;
+  hint: string | null;
+  anchorId: string | null;
+  chunkOffset: number | null;
+  chunkLimit: number | null;
+  createdAt: string;
+};
+
 export type ReaderResumeTarget = ReaderCurrentPlace & {
   href: string | null;
 };

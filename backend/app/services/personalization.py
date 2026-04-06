@@ -170,6 +170,15 @@ def _should_preserve_existing_reader_state(
     ) or state.completed_at is not None
 
 
+def _merge_view_preferences(
+    existing_view_preferences: dict[str, Any] | None,
+    incoming_view_preferences: dict[str, Any] | None,
+) -> dict[str, Any]:
+    merged: dict[str, Any] = dict(existing_view_preferences or {})
+    merged.update(incoming_view_preferences or {})
+    return merged
+
+
 def _apply_reader_state_update(
     state: UserReaderState,
     *,
@@ -180,7 +189,10 @@ def _apply_reader_state_update(
 ) -> None:
     state.current_locator_json = current_locator
     state.progress_percent = progress_percent
-    state.view_preferences_json = view_preferences
+    state.view_preferences_json = _merge_view_preferences(
+        state.view_preferences_json,
+        view_preferences,
+    )
 
     if progress_percent >= 100:
         if state.completed_at is None:

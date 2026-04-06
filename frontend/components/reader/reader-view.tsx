@@ -25,6 +25,7 @@ import type {
   ReaderCurrentPlace,
   ReaderDescriptor,
   ReaderResumeTarget,
+  ReaderSavedPlace,
 } from '@/lib/types/reader';
 
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,44 @@ import { Button } from '@/components/ui/button';
 type ReaderViewProps = {
   descriptor: ReaderDescriptor;
   basePath: string;
+};
+
+type ReaderChapterNavigationProps = {
+  chapters: ReaderDescriptor['chapters'];
+  currentPlace: ReaderCurrentPlace | null;
+  descriptor: ReaderDescriptor;
+  onSelect: (place: ReaderCurrentPlace) => void;
+};
+
+type ReaderSavedPlacesCardProps = {
+  basePath: string;
+  currentPlace: ReaderCurrentPlace | null;
+  currentSavedPlaceId: string | null;
+  isSavingPlace: boolean;
+  readerStateHydrated: boolean;
+  savedPlaces: ReaderSavedPlace[];
+  onCaptureSelection: () => void;
+  onSaveMarkedPlace: () => void;
+};
+
+type ReaderPersonalCopyCardProps = {
+  deleteError: string | null;
+  isDeleting: boolean;
+  personalCopy: ReaderDescriptor['personal_copy'];
+  onDeleteCopy: () => void;
+};
+
+type ReaderResumeBannerProps = {
+  isAtSavedPlace: boolean;
+  resumeTarget: ReaderResumeTarget | null;
+};
+
+type ReaderContentProps = {
+  descriptor: ReaderDescriptor;
+  hasRenderableHtml: boolean;
+  hasRenderableText: boolean;
+  plainTextParagraphs: string[];
+  readerBodyRef: React.RefObject<HTMLElement | null>;
 };
 
 function formatDateTime(value: string | null): string {
@@ -147,12 +186,182 @@ function splitPlainText(text: string): string[] {
     .filter(Boolean);
 }
 
+function normalizeReaderLabel(text: string, maxLength = 88): string | null {
+  const normalized = text.replaceAll(/\s+/g, ' ').trim();
+  if (!normalized) {
+    return null;
+  }
+
+  if (normalized.length <= maxLength) {
+    return normalized;
+  }
+
+  const shortened = normalized.slice(0, maxLength);
+  const lastSpace = shortened.lastIndexOf(' ');
+  const preview = lastSpace > 24 ? shortened.slice(0, lastSpace) : shortened;
+  return `${preview}…`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isNodeWithinElement(node: Node | null, element: HTMLElement | null): boolean {
+  if (!node || !element) {
+    return false;
+  }
+
+  const candidate = node.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+  return candidate instanceof Node ? element.contains(candidate) : false;
+}
+
+function readSelectionLabelFromElement(element: HTMLElement | null): string | null {
+  if (!element || typeof globalThis.getSelection !== 'function') {
+    return null;
+  }
+
+  const selection = globalThis.getSelection();
+  if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+    return null;
+  }
+
+  const selectionText = normalizeReaderLabel(selection.toString(), 72);
+  if (!selectionText) {
+    return null;
+  }
+
+  const range = selection.getRangeAt(0);
+  if (
+    !isNodeWithinElement(range.commonAncestorContainer, element)
+    || !isNodeWithinElement(selection.anchorNode, element)
+    || !isNodeWithinElement(selection.focusNode, element)
+  ) {
+    return null;
+  }
+
+  return selectionText;
+}
+
 function buildLocationSignature(currentPlace: ReaderCurrentPlace | null): string | null {
   if (!currentPlace) {
     return null;
   }
 
   return [currentPlace.anchorId ?? '', currentPlace.label, currentPlace.hint ?? ''].join('::');
+}
+
+function buildSavedPlaceId(currentPlace: ReaderCurrentPlace): string {
+  return currentPlace.anchorId ? `anchor:${currentPlace.anchorId}` : `label:${currentPlace.label}`;
+}
+
+function buildSavedPlaceFromSelection(
+  currentPlace: ReaderCurrentPlace,
+  selectionLabel: string | null,
+): ReaderSavedPlace {
+  if (!selectionLabel || selectionLabel === currentPlace.label) {
+    return {
+      id: buildSavedPlaceId(currentPlace),
+      label: currentPlace.label,
+      hint: currentPlace.hint,
+      anchorId: currentPlace.anchorId,
+      chunkOffset: null,
+      chunkLimit: null,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  const hintParts = [currentPlace.label, currentPlace.hint].filter(
+    (part, index, parts): part is string => Boolean(part) && parts.indexOf(part) === index,
+  );
+
+  return {
+    id: buildSavedPlaceId(currentPlace),
+    label: selectionLabel,
+    hint: hintParts.length > 0 ? hintParts.join(' · ') : null,
+    anchorId: currentPlace.anchorId,
+    chunkOffset: null,
+    chunkLimit: null,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+function sanitizeSavedPlaces(places: ReaderSavedPlace[]): ReaderSavedPlace[] {
+  const uniquePlaces = new Map<string, ReaderSavedPlace>();
+
+  for (const place of places) {
+    if (!place.id.trim()) {
+      continue;
+    }
+
+    uniquePlaces.set(place.id, place);
+  }
+
+  return Array.from(uniquePlaces.values())
+    .sort((left, right) => Date.parse(right.createdAt) - Date.parse(left.createdAt))
+    .slice(0, 100);
+}
+
+function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSavedPlace[] {
+  const rawPlaces = viewPreferences.saved_places;
+  if (!Array.isArray(rawPlaces)) {
+    return [];
+  }
+
+  const parsedPlaces = rawPlaces.flatMap((rawPlace) => {
+    if (!isRecord(rawPlace)) {
+      return [];
+    }
+
+    const id = typeof rawPlace.id === 'string' ? rawPlace.id.trim() : '';
+    const label = typeof rawPlace.label === 'string' ? rawPlace.label.trim() : '';
+    const createdAt = typeof rawPlace.created_at === 'string'
+      ? rawPlace.created_at
+      : new Date(0).toISOString();
+    const hint = typeof rawPlace.hint === 'string' && rawPlace.hint.trim()
+      ? rawPlace.hint.trim()
+      : null;
+    const anchorId = typeof rawPlace.anchor_id === 'string' && rawPlace.anchor_id.trim()
+      ? rawPlace.anchor_id.trim()
+      : null;
+    const chunkOffset = Number(rawPlace.chunk_offset);
+    const chunkLimit = Number(rawPlace.chunk_limit);
+
+    if (!id || !label) {
+      return [];
+    }
+
+    return [{
+      id,
+      label,
+      hint,
+      anchorId,
+      chunkOffset: Number.isFinite(chunkOffset) ? chunkOffset : null,
+      chunkLimit: Number.isFinite(chunkLimit) && chunkLimit > 0 ? chunkLimit : null,
+      createdAt,
+    } satisfies ReaderSavedPlace];
+  });
+
+  return sanitizeSavedPlaces(parsedPlaces);
+}
+
+function serializeSavedPlaces(places: ReaderSavedPlace[]): Array<Record<string, unknown>> {
+  return places.map((place) => ({
+    id: place.id,
+    label: place.label,
+    hint: place.hint,
+    anchor_id: place.anchorId,
+    chunk_offset: place.chunkOffset,
+    chunk_limit: place.chunkLimit,
+    created_at: place.createdAt,
+  }));
+}
+
+function buildSavedPlaceHref(basePath: string, place: ReaderSavedPlace): string {
+  if (place.anchorId) {
+    return `#${place.anchorId}`;
+  }
+
+  return basePath;
 }
 
 function computeProgressPercent(
@@ -176,6 +385,8 @@ function computeProgressPercent(
 function buildReaderStatePayload(
   descriptor: ReaderDescriptor,
   currentPlace: ReaderCurrentPlace | null,
+  savedPlaces: ReaderSavedPlace[],
+  existingViewPreferences: Record<string, unknown>,
 ): {
   current_locator: Record<string, unknown>;
   progress_percent: number;
@@ -185,8 +396,10 @@ function buildReaderStatePayload(
     current_locator: getDefaultLocator(descriptor, currentPlace),
     progress_percent: computeProgressPercent(descriptor, currentPlace),
     view_preferences: {
+      ...existingViewPreferences,
       reader_type: descriptor.reader_type,
       source_format: descriptor.source_format,
+      saved_places: serializeSavedPlaces(savedPlaces),
     },
   };
 }
@@ -218,61 +431,27 @@ function buildResumeTarget(
   };
 }
 
-export function ReaderView(
-  { descriptor, basePath }: Readonly<ReaderViewProps>,
+function useHydrateReaderState(
+  contentItemId: string,
+  setActiveSection: React.Dispatch<React.SetStateAction<ReaderCurrentPlace | null>>,
 ) {
-  const router = useRouter();
-  const [isDeleting, startDeleteTransition] = useTransition();
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [copyRemoved, setCopyRemoved] = useState(false);
   const [persistedReaderState, setPersistedReaderState] = useState<ReaderState | null>(null);
   const [readerStateHydrated, setReaderStateHydrated] = useState(false);
-  const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
-    getDefaultCurrentPlace(descriptor),
-  );
-  const lastPersistedLocationRef = useRef<string | null>(null);
-  const readerBodyRef = useRef<HTMLElement | null>(null);
-
-  const plainTextParagraphs = useMemo(
-    () => splitPlainText(descriptor.content?.text ?? ''),
-    [descriptor.content?.text],
-  );
-  const defaultCurrentPlace = useMemo(
-    () => getDefaultCurrentPlace(descriptor),
-    [descriptor],
-  );
-  const currentPlace = activeSection ?? defaultCurrentPlace;
-  const defaultLocationSignature = useMemo(
-    () => buildLocationSignature(defaultCurrentPlace),
-    [defaultCurrentPlace],
-  );
-  const resumeTarget = useMemo(
-    () => buildResumeTarget(basePath, descriptor, persistedReaderState),
-    [basePath, descriptor, persistedReaderState],
-  );
-  const currentLocationSignature = useMemo(
-    () => buildLocationSignature(currentPlace),
-    [currentPlace],
-  );
-  const isAtSavedPlace = Boolean(
-    resumeTarget?.anchorId
-      && currentPlace?.anchorId
-      && resumeTarget.anchorId === currentPlace.anchorId,
-  );
+  const [savedPlaces, setSavedPlaces] = useState<ReaderSavedPlace[]>([]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function hydrateReaderState() {
       try {
-        const state = await getReaderState(descriptor.content_item_id);
+        const state = await getReaderState(contentItemId);
         if (cancelled) {
           return;
         }
 
         const savedPlace = getStateCurrentPlace(state);
-        lastPersistedLocationRef.current = buildLocationSignature(savedPlace);
         setPersistedReaderState(state);
+        setSavedPlaces(parseSavedPlaces(state.view_preferences));
         if (savedPlace) {
           setActiveSection(savedPlace);
         }
@@ -284,6 +463,7 @@ export function ReaderView(
 
         if (!(error instanceof ApiError && error.status === 404) && !cancelled) {
           setPersistedReaderState(null);
+          setSavedPlaces([]);
         }
       } finally {
         if (!cancelled) {
@@ -297,8 +477,21 @@ export function ReaderView(
     return () => {
       cancelled = true;
     };
-  }, [descriptor.content_item_id]);
+  }, [contentItemId, setActiveSection]);
 
+  return {
+    persistedReaderState,
+    readerStateHydrated,
+    savedPlaces,
+    setPersistedReaderState,
+    setSavedPlaces,
+  };
+}
+
+function useTrackHtmlActiveSection(
+  descriptor: ReaderDescriptor,
+  setActiveSection: React.Dispatch<React.SetStateAction<ReaderCurrentPlace | null>>,
+) {
   useEffect(() => {
     if (descriptor.content?.mime_type !== 'text/html' || !descriptor.content?.html) {
       return;
@@ -352,22 +545,24 @@ export function ReaderView(
     return () => {
       observer.disconnect();
     };
-  }, [descriptor.chapters, descriptor.content?.html, descriptor.content?.mime_type]);
+  }, [descriptor, setActiveSection]);
+}
 
+function useResumeAnchorScroll(
+  contentMimeType: string | undefined,
+  readerStateHydrated: boolean,
+  anchorId: string | null | undefined,
+) {
   useEffect(() => {
-    if (!readerStateHydrated || descriptor.content?.mime_type !== 'text/html') {
+    if (!readerStateHydrated || contentMimeType !== 'text/html') {
       return;
     }
 
     if (
       globalThis.window === undefined
       || globalThis.window.location.hash
+      || !anchorId
     ) {
-      return;
-    }
-
-    const anchorId = resumeTarget?.anchorId;
-    if (!anchorId) {
       return;
     }
 
@@ -377,7 +572,41 @@ export function ReaderView(
     }
 
     target.scrollIntoView({ block: 'start', behavior: 'auto' });
-  }, [descriptor.content?.mime_type, readerStateHydrated, resumeTarget?.anchorId]);
+  }, [anchorId, contentMimeType, readerStateHydrated]);
+}
+
+function usePersistReaderProgress({
+  contentItemId,
+  currentLocationSignature,
+  currentPlace,
+  defaultLocationSignature,
+  descriptor,
+  persistedReaderState,
+  persistedViewPreferences,
+  readerStateHydrated,
+  savedPlaces,
+  setPersistedReaderState,
+  setSavedPlaces,
+}: {
+  contentItemId: string;
+  currentLocationSignature: string | null;
+  currentPlace: ReaderCurrentPlace | null;
+  defaultLocationSignature: string | null;
+  descriptor: ReaderDescriptor;
+  persistedReaderState: ReaderState | null;
+  persistedViewPreferences: Record<string, unknown>;
+  readerStateHydrated: boolean;
+  savedPlaces: ReaderSavedPlace[];
+  setPersistedReaderState: React.Dispatch<React.SetStateAction<ReaderState | null>>;
+  setSavedPlaces: React.Dispatch<React.SetStateAction<ReaderSavedPlace[]>>;
+}) {
+  const lastPersistedLocationRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    lastPersistedLocationRef.current = buildLocationSignature(
+      getStateCurrentPlace(persistedReaderState),
+    );
+  }, [persistedReaderState]);
 
   useEffect(() => {
     if (!readerStateHydrated || currentLocationSignature === null || !currentPlace) {
@@ -395,12 +624,18 @@ export function ReaderView(
       return;
     }
 
-    const payload = buildReaderStatePayload(descriptor, currentPlace);
+    const payload = buildReaderStatePayload(
+      descriptor,
+      currentPlace,
+      savedPlaces,
+      persistedViewPreferences,
+    );
 
-    void saveReaderState(descriptor.content_item_id, payload)
+    void saveReaderState(contentItemId, payload)
       .then((state) => {
         lastPersistedLocationRef.current = currentLocationSignature;
         setPersistedReaderState(state);
+        setSavedPlaces(parseSavedPlaces(state.view_preferences));
       })
       .catch((error) => {
         if (error instanceof AuthRequiredError) {
@@ -408,13 +643,317 @@ export function ReaderView(
         }
       });
   }, [
+    contentItemId,
     currentLocationSignature,
     currentPlace,
     defaultLocationSignature,
     descriptor,
     persistedReaderState,
+    persistedViewPreferences,
     readerStateHydrated,
+    savedPlaces,
+    setPersistedReaderState,
+    setSavedPlaces,
   ]);
+}
+
+function ReaderResumeBanner({ isAtSavedPlace, resumeTarget }: Readonly<ReaderResumeBannerProps>) {
+  if (!resumeTarget) {
+    return null;
+  }
+
+  return (
+    <section className="reader-resume-banner reader-toolbar-panel">
+      <div className="stack reader-toolbar-copy compact-gap">
+        <span className="kicker">resume</span>
+        <h2 className="card-title">Вы остановились здесь</h2>
+        <p className="muted">
+          {isAtSavedPlace
+            ? 'Сейчас вы на последнем сохранённом месте чтения.'
+            : resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.'}
+        </p>
+      </div>
+      {resumeTarget.href && !isAtSavedPlace ? (
+        <Button asChild variant="secondary">
+          {resumeTarget.href.startsWith('#') ? (
+            <a href={resumeTarget.href}>Перейти к месту</a>
+          ) : (
+            <Link href={resumeTarget.href}>Перейти к месту</Link>
+          )}
+        </Button>
+      ) : (
+        <span className="reader-resume-label">{resumeTarget.label}</span>
+      )}
+    </section>
+  );
+}
+
+function ReaderContent({
+  descriptor,
+  hasRenderableHtml,
+  hasRenderableText,
+  plainTextParagraphs,
+  readerBodyRef,
+}: Readonly<ReaderContentProps>) {
+  if (hasRenderableHtml) {
+    return (
+      <article
+        ref={readerBodyRef}
+        className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
+        dangerouslySetInnerHTML={{ __html: descriptor.content?.html ?? '' }}
+      />
+    );
+  }
+
+  if (hasRenderableText) {
+    return (
+      <article
+        ref={readerBodyRef}
+        className="reader-document reader-document-plain reader-body stack compact-gap"
+      >
+        {plainTextParagraphs.map((paragraph, index) => (
+          <p
+            key={`${paragraph}-${paragraph.length}`}
+            id={`paragraph-${index}`}
+          >
+            {paragraph}
+          </p>
+        ))}
+      </article>
+    );
+  }
+
+  return (
+    <div className="panel stack compact-gap">
+      <h2 className="card-title">Материал пока недоступен</h2>
+      <p className="muted">
+        {descriptor.status_message ?? 'Открыть этот материал для чтения сейчас нельзя.'}
+      </p>
+    </div>
+  );
+}
+
+function ReaderChapterNavigation({
+  chapters,
+  currentPlace,
+  descriptor,
+  onSelect,
+}: Readonly<ReaderChapterNavigationProps>) {
+  if (chapters.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="panel panel-content stack reader-sidebar-card">
+      <span className="kicker">navigation</span>
+      <h2 className="card-title">Разделы</h2>
+      <div className="reader-sidebar-list scrollable" aria-label="Навигация по разделам">
+        {chapters.map((chapter) => {
+          const isCurrent = currentPlace?.anchorId === chapter.id;
+
+          return (
+            <a
+              key={chapter.id}
+              href={`#${chapter.id}`}
+              className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
+              onClick={() => {
+                onSelect({
+                  label: chapter.title,
+                  hint: getChapterHint(descriptor, chapter.id),
+                  anchorId: chapter.id,
+                });
+              }}
+            >
+              <strong>{chapter.title}</strong>
+              <span className="muted">
+                {getChapterHint(descriptor, chapter.id) ?? 'Открыть это место в тексте'}
+              </span>
+            </a>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function ReaderSavedPlacesCard({
+  basePath,
+  currentPlace,
+  currentSavedPlaceId,
+  isSavingPlace,
+  readerStateHydrated,
+  savedPlaces,
+  onCaptureSelection,
+  onSaveMarkedPlace,
+}: Readonly<ReaderSavedPlacesCardProps>) {
+  return (
+    <section className="panel panel-content stack reader-sidebar-card">
+      <span className="kicker">saved places</span>
+      <h2 className="card-title">Пометки</h2>
+      <p className="muted">
+        Здесь сохраняются ваши выделения и быстрые точки возврата по книге.
+      </p>
+      <div className="detail-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={isSavingPlace || currentPlace === null || !readerStateHydrated}
+          onMouseDownCapture={onCaptureSelection}
+          onPointerDownCapture={onCaptureSelection}
+          onClick={onSaveMarkedPlace}
+        >
+          {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
+        </Button>
+      </div>
+      {savedPlaces.length > 0 ? (
+        <div className="reader-sidebar-list scrollable">
+          {savedPlaces.map((place) => {
+            const href = buildSavedPlaceHref(basePath, place);
+            const isCurrent = currentSavedPlaceId === place.id;
+
+            return (
+              <a
+                key={place.id}
+                href={href}
+                className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
+              >
+                <strong>{place.label}</strong>
+                {place.hint ? (
+                  <span className="muted">{place.hint}</span>
+                ) : (
+                  <span className="muted">Быстрый возврат к сохранённому месту</span>
+                )}
+              </a>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="reader-sidebar-link static">
+          <strong>Пока без отметок</strong>
+          <span className="muted">
+            Выделите фрагмент или сохраните текущее место, чтобы потом быстро к нему вернуться.
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ReaderPersonalCopyCard({
+  deleteError,
+  isDeleting,
+  personalCopy,
+  onDeleteCopy,
+}: Readonly<ReaderPersonalCopyCardProps>) {
+  if (!personalCopy) {
+    return null;
+  }
+
+  return (
+    <div className="panel panel-content stack reader-sidebar-card reader-copy-card">
+      <span className="kicker">personal copy</span>
+      <h2 className="card-title">Личная копия</h2>
+      <p className="muted">
+        Копия готова для чтения и полнотекстового поиска в вашей личной библиотеке.
+      </p>
+      <div className="section-heading-meta">
+        <span>{personalCopy.char_count.toLocaleString('ru-RU')} знаков</span>
+        <span>{personalCopy.storage_scope}</span>
+      </div>
+      <div className="detail-actions">
+        <Button asChild variant="secondary">
+          <Link href="/me/search">Искать по моей библиотеке</Link>
+        </Button>
+        {personalCopy.deletion_supported ? (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onDeleteCopy}
+            disabled={isDeleting}
+          >
+            {isDeleting ? 'Удаляем…' : 'Удалить личную копию'}
+          </Button>
+        ) : null}
+      </div>
+      {deleteError ? <p className="muted">{deleteError}</p> : null}
+    </div>
+  );
+}
+
+export function ReaderView(
+  { descriptor, basePath }: Readonly<ReaderViewProps>,
+) {
+  const router = useRouter();
+  const [isDeleting, startDeleteTransition] = useTransition();
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [copyRemoved, setCopyRemoved] = useState(false);
+  const [isSavingPlace, setIsSavingPlace] = useState(false);
+  const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
+    getDefaultCurrentPlace(descriptor),
+  );
+  const pendingSelectionLabelRef = useRef<string | null>(null);
+  const readerBodyRef = useRef<HTMLElement | null>(null);
+  const {
+    persistedReaderState,
+    readerStateHydrated,
+    savedPlaces,
+    setPersistedReaderState,
+    setSavedPlaces,
+  } = useHydrateReaderState(descriptor.content_item_id, setActiveSection);
+
+  const plainTextParagraphs = useMemo(
+    () => splitPlainText(descriptor.content?.text ?? ''),
+    [descriptor.content?.text],
+  );
+  const defaultCurrentPlace = useMemo(
+    () => getDefaultCurrentPlace(descriptor),
+    [descriptor],
+  );
+  const currentPlace = activeSection ?? defaultCurrentPlace;
+  const defaultLocationSignature = useMemo(
+    () => buildLocationSignature(defaultCurrentPlace),
+    [defaultCurrentPlace],
+  );
+  const resumeTarget = useMemo(
+    () => buildResumeTarget(basePath, descriptor, persistedReaderState),
+    [basePath, descriptor, persistedReaderState],
+  );
+  const currentLocationSignature = useMemo(
+    () => buildLocationSignature(currentPlace),
+    [currentPlace],
+  );
+  const currentSavedPlaceId = useMemo(
+    () => (currentPlace ? buildSavedPlaceId(currentPlace) : null),
+    [currentPlace],
+  );
+  const persistedViewPreferences = useMemo(
+    () => (isRecord(persistedReaderState?.view_preferences) ? persistedReaderState.view_preferences : {}),
+    [persistedReaderState],
+  );
+  const isAtSavedPlace = Boolean(
+    resumeTarget?.anchorId
+      && currentPlace?.anchorId
+      && resumeTarget.anchorId === currentPlace.anchorId,
+  );
+  useTrackHtmlActiveSection(descriptor, setActiveSection);
+  useResumeAnchorScroll(
+    descriptor.content?.mime_type,
+    readerStateHydrated,
+    resumeTarget?.anchorId,
+  );
+  usePersistReaderProgress({
+    contentItemId: descriptor.content_item_id,
+    currentLocationSignature,
+    currentPlace,
+    defaultLocationSignature,
+    descriptor,
+    persistedReaderState,
+    persistedViewPreferences,
+    readerStateHydrated,
+    savedPlaces,
+    setPersistedReaderState,
+    setSavedPlaces,
+  });
 
   function handleDeleteCopy() {
     setDeleteError(null);
@@ -429,6 +968,51 @@ export function ReaderView(
         );
       }
     });
+  }
+
+  function captureSelectionLabel() {
+    pendingSelectionLabelRef.current = readSelectionLabelFromElement(readerBodyRef.current);
+  }
+
+  function handleSaveMarkedPlace() {
+    if (!currentPlace) {
+      return;
+    }
+
+    const selectionLabel = pendingSelectionLabelRef.current
+      ?? readSelectionLabelFromElement(readerBodyRef.current);
+    pendingSelectionLabelRef.current = null;
+
+    const nextSavedPlaces = sanitizeSavedPlaces([
+      ...savedPlaces,
+      buildSavedPlaceFromSelection(currentPlace, selectionLabel),
+    ]);
+    const previousSavedPlaces = savedPlaces;
+    const payload = buildReaderStatePayload(
+      descriptor,
+      currentPlace,
+      nextSavedPlaces,
+      persistedViewPreferences,
+    );
+
+    setIsSavingPlace(true);
+    setSavedPlaces(nextSavedPlaces);
+
+    void saveReaderState(descriptor.content_item_id, payload)
+      .then((state) => {
+        setPersistedReaderState(state);
+        setSavedPlaces(parseSavedPlaces(state.view_preferences));
+      })
+      .catch((error) => {
+        setSavedPlaces(previousSavedPlaces);
+
+        if (error instanceof AuthRequiredError) {
+          redirectToLogin(error.returnTo);
+        }
+      })
+      .finally(() => {
+        setIsSavingPlace(false);
+      });
   }
 
   const personalCopy = copyRemoved ? null : descriptor.personal_copy;
@@ -457,30 +1041,10 @@ export function ReaderView(
 
       <div className="reader-content-layout">
         <div className="stack reader-main-column">
-          {resumeTarget ? (
-            <section className="reader-resume-banner reader-toolbar-panel">
-              <div className="stack reader-toolbar-copy compact-gap">
-                <span className="kicker">resume</span>
-                <h2 className="card-title">Вы остановились здесь</h2>
-                <p className="muted">
-                  {isAtSavedPlace
-                    ? 'Сейчас вы на последнем сохранённом месте чтения.'
-                    : resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.'}
-                </p>
-              </div>
-              {resumeTarget.href && !isAtSavedPlace ? (
-                <Button asChild variant="secondary">
-                  {resumeTarget.href.startsWith('#') ? (
-                    <a href={resumeTarget.href}>Перейти к месту</a>
-                  ) : (
-                    <Link href={resumeTarget.href}>Перейти к месту</Link>
-                  )}
-                </Button>
-              ) : (
-                <span className="reader-resume-label">{resumeTarget.label}</span>
-              )}
-            </section>
-          ) : null}
+          <ReaderResumeBanner
+            isAtSavedPlace={isAtSavedPlace}
+            resumeTarget={resumeTarget}
+          />
 
           <section className="reader-toolbar-panel reader-status-panel">
             <span className="kicker">current context</span>
@@ -495,102 +1059,40 @@ export function ReaderView(
             </div>
           </section>
 
-          {hasRenderableHtml ? (
-            <article
-              ref={readerBodyRef}
-              className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
-              dangerouslySetInnerHTML={{ __html: descriptor.content?.html ?? '' }}
-            />
-          ) : null}
-
-          {hasRenderableText ? (
-            <article
-              ref={readerBodyRef}
-              className="reader-document reader-document-plain reader-body stack compact-gap"
-            >
-              {plainTextParagraphs.map((paragraph, index) => (
-                <p
-                  key={`${paragraph}-${paragraph.length}`}
-                  id={`paragraph-${index}`}
-                >
-                  {paragraph}
-                </p>
-              ))}
-            </article>
-          ) : null}
-
-          {!hasRenderableHtml && !hasRenderableText ? (
-            <div className="panel stack compact-gap">
-              <h2 className="card-title">Материал пока недоступен</h2>
-              <p className="muted">
-                {descriptor.status_message ?? 'Открыть этот материал для чтения сейчас нельзя.'}
-              </p>
-            </div>
-          ) : null}
+          <ReaderContent
+            descriptor={descriptor}
+            hasRenderableHtml={hasRenderableHtml}
+            hasRenderableText={hasRenderableText}
+            plainTextParagraphs={plainTextParagraphs}
+            readerBodyRef={readerBodyRef}
+          />
         </div>
 
         <aside className="stack reader-sidebar">
-          {descriptor.chapters.length > 0 ? (
-            <section className="panel panel-content stack reader-sidebar-card">
-              <span className="kicker">navigation</span>
-              <h2 className="card-title">Разделы</h2>
-              <div className="reader-sidebar-list scrollable" aria-label="Навигация по разделам">
-                {descriptor.chapters.map((chapter) => {
-                  const isCurrent = currentPlace?.anchorId === chapter.id;
+          <ReaderChapterNavigation
+            chapters={descriptor.chapters}
+            currentPlace={currentPlace}
+            descriptor={descriptor}
+            onSelect={setActiveSection}
+          />
 
-                  return (
-                    <a
-                      key={chapter.id}
-                      href={`#${chapter.id}`}
-                      className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
-                      onClick={() => {
-                        setActiveSection({
-                          label: chapter.title,
-                          hint: getChapterHint(descriptor, chapter.id),
-                          anchorId: chapter.id,
-                        });
-                      }}
-                    >
-                      <strong>{chapter.title}</strong>
-                      <span className="muted">
-                        {getChapterHint(descriptor, chapter.id) ?? 'Открыть это место в тексте'}
-                      </span>
-                    </a>
-                  );
-                })}
-              </div>
-            </section>
-          ) : null}
+          <ReaderSavedPlacesCard
+            basePath={basePath}
+            currentPlace={currentPlace}
+            currentSavedPlaceId={currentSavedPlaceId}
+            isSavingPlace={isSavingPlace}
+            readerStateHydrated={readerStateHydrated}
+            savedPlaces={savedPlaces}
+            onCaptureSelection={captureSelectionLabel}
+            onSaveMarkedPlace={handleSaveMarkedPlace}
+          />
 
-          {personalCopy ? (
-            <div className="panel panel-content stack reader-sidebar-card reader-copy-card">
-              <span className="kicker">personal copy</span>
-              <h2 className="card-title">Личная копия</h2>
-              <p className="muted">
-                Копия готова для чтения и полнотекстового поиска в вашей личной библиотеке.
-              </p>
-              <div className="section-heading-meta">
-                <span>{personalCopy.char_count.toLocaleString('ru-RU')} знаков</span>
-                <span>{personalCopy.storage_scope}</span>
-              </div>
-              <div className="detail-actions">
-                <Button asChild variant="secondary">
-                  <Link href="/me/search">Искать по моей библиотеке</Link>
-                </Button>
-                {personalCopy.deletion_supported ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={handleDeleteCopy}
-                    disabled={isDeleting}
-                  >
-                    {isDeleting ? 'Удаляем…' : 'Удалить личную копию'}
-                  </Button>
-                ) : null}
-              </div>
-              {deleteError ? <p className="muted">{deleteError}</p> : null}
-            </div>
-          ) : null}
+          <ReaderPersonalCopyCard
+            deleteError={deleteError}
+            isDeleting={isDeleting}
+            personalCopy={personalCopy}
+            onDeleteCopy={handleDeleteCopy}
+          />
         </aside>
       </div>
     </section>
