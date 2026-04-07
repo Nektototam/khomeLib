@@ -1,6 +1,5 @@
 import { CatalogExplorerSidebar } from '@/components/catalog/catalog-explorer-sidebar';
 import { CatalogHero } from '@/components/catalog/catalog-hero';
-import { CatalogPreviewPane } from '@/components/catalog/catalog-preview-pane';
 import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
 
 type CatalogLoadingShellProps = {
@@ -16,7 +15,6 @@ export function CatalogLoadingShell({
   includeHero = true,
   includeExplorer = true,
 }: CatalogLoadingShellProps) {
-  const isPreviewSplit = currentParams.previewMode === 'split';
   const emptyFacets = {
     authors: [],
     series: [],
@@ -47,7 +45,7 @@ export function CatalogLoadingShell({
         {includeExplorer ? (
           <>
             <section
-              className={isPreviewSplit ? 'explorer-layout explorer-layout-with-preview' : 'explorer-layout'}
+              className="explorer-layout"
               aria-label="Каталог"
               aria-busy="true"
             >
@@ -80,12 +78,6 @@ export function CatalogLoadingShell({
                   </p>
                 </section>
               </section>
-
-              {isPreviewSplit ? (
-                <div className="explorer-preview-docked">
-                  <CatalogPreviewPane selectedItem={null} detail={null} textStatus={null} />
-                </div>
-              ) : null}
             </section>
 
             <nav className="panel panel-content pagination" aria-label="Пагинация каталога" aria-busy="true">

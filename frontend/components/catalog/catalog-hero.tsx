@@ -5,11 +5,8 @@ import { Input } from '@/components/ui/input';
 import {
   buildCatalogHref,
   getCatalogFilterResetChanges,
-  hasCatalogAuthorGroupingChoice,
-  getCatalogPreviewModeLabel,
   getCatalogViewModeLabel,
   getActiveCatalogFilters,
-  shouldUseAuthorBibliographyMode,
   type CatalogSearchParams,
 } from '@/lib/formatters/catalog-query';
 import { cn } from '@/lib/utils';
@@ -22,10 +19,6 @@ type CatalogHeroProps = {
 type CatalogResultsHeroProps = Readonly<CatalogHeroProps & {
   activeFilters: ReturnType<typeof getActiveCatalogFilters>;
   hasQuery: boolean;
-  isTableView: boolean;
-  isPreviewSplit: boolean;
-  hasAuthorGroupingChoice: boolean;
-  isAuthorBibliographyMode: boolean;
   totalLabel: string;
 }>;
 
@@ -44,9 +37,9 @@ function buildTotalLabel(total: number | undefined, hasQuery: boolean): string {
   return `${total} ${hasQuery ? 'записей в выдаче' : 'записей в библиотеке'}`;
 }
 
-function getResultsHeroTitle(params: CatalogSearchParams, hasQuery: boolean, isAuthorBibliographyMode: boolean): string {
-  if (isAuthorBibliographyMode) {
-    return `Произведения автора: ${params.author}`;
+function getResultsHeroTitle(params: CatalogSearchParams, hasQuery: boolean): string {
+  if (params.author.trim()) {
+    return `Результаты автора: ${params.author}`;
   }
 
   if (hasQuery) {
@@ -73,8 +66,6 @@ function getResultStateHiddenFields(params: CatalogSearchParams): Array<{ name: 
     { name: 'has_text', value: params.hasText || undefined },
     { name: 'metadata_quality', value: params.metadataQuality || undefined },
     { name: 'view', value: params.viewMode !== 'compact' ? params.viewMode : undefined },
-    { name: 'preview', value: params.previewMode !== 'off' ? params.previewMode : undefined },
-    { name: 'group', value: params.groupingMode !== 'auto' ? params.groupingMode : undefined },
   ];
 
   for (const field of optionalFields) {
@@ -91,57 +82,20 @@ function CatalogResultsHero({
   totalLabel,
   activeFilters,
   hasQuery,
-  isTableView,
-  isPreviewSplit,
-  hasAuthorGroupingChoice,
-  isAuthorBibliographyMode,
 }: CatalogResultsHeroProps) {
-  const title = getResultsHeroTitle(currentParams, hasQuery, isAuthorBibliographyMode);
+  const title = getResultsHeroTitle(currentParams, hasQuery);
   const hiddenFields = getResultStateHiddenFields(currentParams);
 
   const viewModeOptions = [
     {
-      label: 'Плотный список',
+      label: 'Компактный список',
       href: buildCatalogHref(currentParams, { viewMode: 'compact' }),
       isActive: currentParams.viewMode === 'compact',
     },
     {
-      label: 'Комфортный список',
+      label: 'Подробный список',
       href: buildCatalogHref(currentParams, { viewMode: 'comfortable' }),
       isActive: currentParams.viewMode === 'comfortable',
-    },
-    {
-      label: 'Таблица',
-      href: buildCatalogHref(currentParams, { viewMode: 'table' }),
-      isActive: isTableView,
-    },
-  ] as const;
-
-  const groupingModeOptions = hasAuthorGroupingChoice
-    ? [
-        {
-          label: 'Библиография автора',
-          href: buildCatalogHref(currentParams, { groupingMode: 'author' }),
-          isActive: isAuthorBibliographyMode,
-        },
-        {
-          label: 'Обычный список',
-          href: buildCatalogHref(currentParams, { groupingMode: 'list' }),
-          isActive: !isAuthorBibliographyMode,
-        },
-      ] as const
-    : null;
-
-  const previewModeOptions = [
-    {
-      label: 'Без панели',
-      href: buildCatalogHref(currentParams, { previewMode: 'off', selected: null }),
-      isActive: !isPreviewSplit,
-    },
-    {
-      label: 'Панель справа',
-      href: buildCatalogHref(currentParams, { previewMode: 'split' }),
-      isActive: isPreviewSplit,
     },
   ] as const;
 
@@ -160,7 +114,7 @@ function CatalogResultsHero({
           <span>по названию, авторам и серии</span>
           <span>{activeFilters.length > 0 ? `${activeFilters.length} уточнений` : 'без уточнений'}</span>
           <span>{getCatalogViewModeLabel(currentParams.viewMode)}</span>
-          <span>{getCatalogPreviewModeLabel(currentParams.previewMode)}</span>
+          <span>группировка по языкам и сериям</span>
         </div>
       </div>
 
@@ -199,43 +153,9 @@ function CatalogResultsHero({
             ))}
           </div>
         </div>
-        {groupingModeOptions ? (
-          <div className="catalog-workspace-control-group">
-            <span className="detail-fact-label">Для автора</span>
-            <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
-              {groupingModeOptions.map((option) => (
-                <Button
-                  key={option.label}
-                  asChild
-                  size="sm"
-                  variant={option.isActive ? 'default' : 'secondary'}
-                  className={cn('catalog-toolbar-button', option.isActive && 'catalog-toolbar-button-active')}
-                >
-                  <Link prefetch={false} href={option.href} aria-current={option.isActive ? 'page' : undefined}>
-                    {option.label}
-                  </Link>
-                </Button>
-              ))}
-            </div>
-          </div>
-        ) : null}
         <div className="catalog-workspace-control-group">
-          <span className="detail-fact-label">Быстрый просмотр</span>
-          <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
-            {previewModeOptions.map((option) => (
-              <Button
-                key={option.label}
-                asChild
-                size="sm"
-                variant={option.isActive ? 'default' : 'secondary'}
-                className={cn('catalog-toolbar-button', option.isActive && 'catalog-toolbar-button-active')}
-              >
-                <Link prefetch={false} href={option.href} aria-current={option.isActive ? 'page' : undefined}>
-                  {option.label}
-                </Link>
-              </Button>
-            ))}
-          </div>
+          <span className="detail-fact-label">Группировка</span>
+          <p className="catalog-workspace-control-note">Во всех режимах выдача собрана по языкам и сериям, без отдельной preview-колонки.</p>
         </div>
       </div>
 
@@ -321,10 +241,6 @@ export function CatalogHero({ currentParams, total }: Readonly<CatalogHeroProps>
   const hasQuery = currentParams.q.length > 0;
   const activeFilters = getActiveCatalogFilters(currentParams);
   const isResultsState = hasQuery || activeFilters.length > 0;
-  const isTableView = currentParams.viewMode === 'table';
-  const isPreviewSplit = currentParams.previewMode === 'split';
-  const hasAuthorGroupingChoice = hasCatalogAuthorGroupingChoice(currentParams);
-  const isAuthorBibliographyMode = shouldUseAuthorBibliographyMode(currentParams);
   const totalLabel = buildTotalLabel(total, hasQuery);
 
   if (isResultsState) {
@@ -334,10 +250,6 @@ export function CatalogHero({ currentParams, total }: Readonly<CatalogHeroProps>
         total={total}
         activeFilters={activeFilters}
         hasQuery={hasQuery}
-        isTableView={isTableView}
-        isPreviewSplit={isPreviewSplit}
-        hasAuthorGroupingChoice={hasAuthorGroupingChoice}
-        isAuthorBibliographyMode={isAuthorBibliographyMode}
         totalLabel={totalLabel}
       />
     );

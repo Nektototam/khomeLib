@@ -1,4 +1,4 @@
-import { Suspense, use, type ReactNode } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
 
 import { CatalogExplorerSidebar } from '@/components/catalog/catalog-explorer-sidebar';
@@ -6,35 +6,22 @@ import { CatalogHero } from '@/components/catalog/catalog-hero';
 import { CatalogList } from '@/components/catalog/catalog-list';
 import { CatalogLoadingShell } from '@/components/catalog/catalog-loading-shell';
 import { CatalogPagination } from '@/components/catalog/catalog-pagination';
-import { CatalogPreviewPane } from '@/components/catalog/catalog-preview-pane';
 import { SemanticSearchResults } from '@/components/catalog/semantic-search-results';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { InfoTip } from '@/components/ui/info-tip';
-import {
-  getContentItemDetail,
-  getContentItemTextStatus,
-  listContentItems,
-} from '@/lib/api/content-items';
+import { listContentItems } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
 import {
   buildCatalogHref,
-  hasCatalogAuthorGroupingChoice,
-  getCatalogPreviewModeLabel,
   getCatalogViewModeLabel,
   type CatalogSearchParams,
   type CatalogActiveFilter,
   getActiveCatalogFilters,
   normalizeCatalogSearchParams,
-  shouldUseAuthorBibliographyMode,
 } from '@/lib/formatters/catalog-query';
-import type {
-  ContentItemCardDto,
-  ContentItemDetailDto,
-  PaginatedContentItemsResponse,
-  TextStatusDto,
-} from '@/lib/types/content-items';
+import type { PaginatedContentItemsResponse } from '@/lib/types/content-items';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,26 +34,6 @@ type CatalogExplorerSectionProps = {
   activeFilters: CatalogActiveFilter[];
   hasActiveConstraints: boolean;
   response: PaginatedContentItemsResponse;
-  prefetchedPreviewPromise?: Promise<{
-    detail: ContentItemDetailDto | null;
-    textStatus: TextStatusDto | null;
-    previewErrorMessage: string | null;
-  }> | null;
-};
-
-type CatalogPreviewSectionProps = {
-  selectedItem: ContentItemCardDto | null;
-  previewPromise: Promise<{
-    detail: ContentItemDetailDto | null;
-    textStatus: TextStatusDto | null;
-    previewErrorMessage: string | null;
-  }> | null;
-};
-
-type CatalogPreviewSectionData = {
-  detail: ContentItemDetailDto | null;
-  textStatus: TextStatusDto | null;
-  previewErrorMessage: string | null;
 };
 
 type CatalogExplorerContentProps = {
@@ -74,13 +41,21 @@ type CatalogExplorerContentProps = {
   activeFilters: CatalogActiveFilter[];
   hasActiveConstraints: boolean;
   response: PaginatedContentItemsResponse;
-  previewNode: ReactNode | null;
 };
 
 type CatalogResultsDescriptor = {
   title: string;
   summary: string;
   seriesSummary: string | null;
+};
+
+const emptyCatalogFacets = {
+  authors: [],
+  series: [],
+  genres: [],
+  years: [],
+  languages: [],
+  formats: [],
 };
 
 async function loadCatalogListData(currentParams: CatalogSearchParams) {
@@ -93,126 +68,38 @@ async function loadCatalogListData(currentParams: CatalogSearchParams) {
     contentType: currentParams.contentType || undefined,
     language: currentParams.language || undefined,
     mediaFormat: currentParams.mediaFormat || undefined,
-    hasText:
-      currentParams.hasText === '' ? undefined : currentParams.hasText === 'true',
+    hasText: currentParams.hasText === '' ? undefined : currentParams.hasText === 'true',
     metadataQuality: currentParams.metadataQuality || undefined,
     limit: currentParams.limit,
     offset: currentParams.offset,
   });
 }
 
-async function loadPreviewSectionData(selectedItemId: string) {
-  let previewDetail: ContentItemDetailDto | null = null;
-  let previewTextStatus: TextStatusDto | null = null;
-  let previewErrorMessage: string | null = null;
-
-  const [detailResult, textStatusResult] = await Promise.allSettled([
-    getContentItemDetail(selectedItemId),
-    getContentItemTextStatus(selectedItemId),
-  ]);
-
-  if (detailResult.status === 'fulfilled') {
-    previewDetail = detailResult.value;
-  } else {
-    previewErrorMessage = 'Подробности временно недоступны; пока показываем основную информацию из выдачи.';
-  }
-
-  if (textStatusResult.status === 'fulfilled') {
-    previewTextStatus = textStatusResult.value;
-  }
-
-  return {
-    detail: previewDetail,
-    textStatus: previewTextStatus,
-    previewErrorMessage,
-  };
-}
-
-function getExplorerLayoutClass(isPreviewSplit: boolean): string {
-  return isPreviewSplit ? 'explorer-layout explorer-layout-with-preview' : 'explorer-layout';
-}
-
 function buildResultsDescriptor(
   currentParams: CatalogSearchParams,
   response: PaginatedContentItemsResponse,
 ): CatalogResultsDescriptor {
-  const isAuthorBibliographyMode = shouldUseAuthorBibliographyMode(currentParams);
-  const authorSeriesCount = new Set(
+  const languageCount = new Set(
+    response.items.map((item) => item.language?.trim().toLowerCase() || 'unknown'),
+  ).size;
+  const seriesCount = new Set(
     response.items.map((item) => item.series_name?.trim()).filter((value): value is string => Boolean(value)),
   ).size;
-  const authorStandaloneCount = response.items.filter((item) => !item.series_name?.trim()).length;
+  const standaloneCount = response.items.filter((item) => !item.series_name?.trim()).length;
 
-  if (currentParams.viewMode === 'table') {
-    return {
-      title: currentParams.q ? 'Результаты каталога' : 'Каталог библиотеки',
-      summary: 'Табличный режим помогает быстро сравнивать записи по названию, авторам, данным об издании и статусу.',
-      seriesSummary: null,
-    };
-  }
-
-  if (isAuthorBibliographyMode) {
-    return {
-      title: `Произведения автора: ${currentParams.author}`,
-      summary: 'Список сгруппирован как рабочая библиография автора: сначала серии, затем отдельные книги и документы без цикла.',
-      seriesSummary:
-        `${authorSeriesCount > 0 ? `${authorSeriesCount} серий` : 'без серий'}${authorStandaloneCount > 0 ? ` · ${authorStandaloneCount} вне серий` : ''}`,
-    };
-  }
-
-  if (hasCatalogAuthorGroupingChoice(currentParams)) {
+  if (currentParams.author.trim()) {
     return {
       title: `Результаты автора: ${currentParams.author}`,
-      summary: 'Показываем обычный список без группировки по сериям: удобно, когда хочется просматривать все найденные книги автора подряд.',
-      seriesSummary: null,
+      summary: 'Выдача в обоих режимах собрана по языкам и сериям; название книги сразу открывает карточку.',
+      seriesSummary: `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`,
     };
   }
 
   return {
     title: currentParams.q ? 'Результаты каталога' : 'Каталог библиотеки',
-    summary: currentParams.q
-      ? 'Сначала сузьте выдачу, затем сравните записи и при необходимости откройте быстрый просмотр.'
-      : 'Здесь удобно фильтровать, сравнивать результаты и переходить к карточке нужной книги.',
-    seriesSummary: null,
+    summary: 'Компактный и подробный режимы используют одну и ту же обязательную группировку по языкам и сериям.',
+    seriesSummary: `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`,
   };
-}
-
-function buildPreviewPromise(
-  isPreviewSplit: boolean,
-  selectedListItem: ContentItemCardDto | null,
-  prefetchedPreviewPromise?: Promise<CatalogPreviewSectionData> | null,
-): Promise<CatalogPreviewSectionData> | null {
-  if (prefetchedPreviewPromise) {
-    return prefetchedPreviewPromise;
-  }
-
-  if (!isPreviewSplit) {
-    return null;
-  }
-
-  if (selectedListItem) {
-    return loadPreviewSectionData(selectedListItem.id);
-  }
-
-  return Promise.resolve({
-    detail: null,
-    textStatus: null,
-    previewErrorMessage: null,
-  });
-}
-
-async function buildTestPreviewData(
-  previewMode: CatalogSearchParams['previewMode'],
-  selectedListItem: ContentItemCardDto | null,
-): Promise<CatalogPreviewSectionData | null> {
-  if (previewMode !== 'split') {
-    return null;
-  }
-
-  if (!selectedListItem) {
-    return { detail: null, textStatus: null, previewErrorMessage: null };
-  }
-
-  return loadPreviewSectionData(selectedListItem.id);
 }
 
 function CatalogSemanticSection({ currentParams }: Readonly<{ currentParams: CatalogSearchParams }>) {
@@ -223,64 +110,16 @@ function CatalogSemanticSection({ currentParams }: Readonly<{ currentParams: Cat
   return <SemanticSearchResults query={currentParams.q} />;
 }
 
-function CatalogPreviewContent({
-  currentParams,
-  selectedItem,
-  previewData,
-}: Readonly<{
-  currentParams: CatalogSearchParams;
-  selectedItem: ContentItemCardDto | null;
-  previewData: CatalogPreviewSectionData | null;
-}>) {
-  if (!selectedItem || previewData === null) {
-    return (
-      <CatalogPreviewPane
-        selectedItem={null}
-        detail={null}
-        textStatus={null}
-        closeHref={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
-      />
-    );
-  }
-
-  return (
-    <CatalogPreviewPane
-      selectedItem={selectedItem}
-      detail={previewData.detail}
-      textStatus={previewData.textStatus}
-      previewErrorMessage={previewData.previewErrorMessage}
-      closeHref={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
-    />
-  );
-}
-
-function CatalogPreviewSection({ currentParams, selectedItem, previewPromise }: Readonly<CatalogPreviewSectionProps & { currentParams: CatalogSearchParams }>) {
-  if (previewPromise === null) {
-    return <CatalogPreviewContent currentParams={currentParams} selectedItem={null} previewData={null} />;
-  }
-
-  const previewData = use(previewPromise);
-
-  return <CatalogPreviewContent currentParams={currentParams} selectedItem={selectedItem} previewData={previewData} />;
-}
-
 function CatalogExplorerContent({
   currentParams,
   activeFilters,
   hasActiveConstraints,
   response,
-  previewNode,
 }: Readonly<CatalogExplorerContentProps>) {
-  const isPreviewSplit = currentParams.previewMode === 'split';
-  const layoutClassName = getExplorerLayoutClass(isPreviewSplit);
-
   if (response.total === 0) {
     return (
-      <section className={layoutClassName} aria-label="Каталог">
-        <CatalogExplorerSidebar
-          currentParams={currentParams}
-          facets={response.facets}
-        />
+      <section className="explorer-layout" aria-label="Каталог">
+        <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
 
         <EmptyState
           title={hasActiveConstraints ? 'Ничего не найдено' : 'Каталог пока пуст'}
@@ -303,18 +142,20 @@ function CatalogExplorerContent({
 
   if (currentParams.offset >= response.total && currentParams.offset > 0) {
     return (
-      <section className={layoutClassName} aria-label="Каталог">
-        <CatalogExplorerSidebar
-          currentParams={currentParams}
-          facets={response.facets}
-        />
+      <section className="explorer-layout" aria-label="Каталог">
+        <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
 
         <EmptyState
           title="Страница больше недоступна"
           description="Вероятно, поисковый запрос или размер выдачи изменились. Вернитесь на первую страницу."
           action={
             <Button asChild>
-              <Link prefetch={false} href={buildCatalogHref(currentParams, { offset: 0, selected: null })}>На первую страницу</Link>
+              <Link
+                prefetch={false}
+                href={buildCatalogHref(currentParams, { offset: 0, previewMode: 'off', selected: null })}
+              >
+                На первую страницу
+              </Link>
             </Button>
           }
         />
@@ -322,18 +163,12 @@ function CatalogExplorerContent({
     );
   }
 
-  const selectedListItem =
-    response.items.find((item) => item.id === currentParams.selected) ?? null;
   const resultsDescriptor = buildResultsDescriptor(currentParams, response);
-  const previewDockedNode = isPreviewSplit ? <div className="explorer-preview-docked">{previewNode}</div> : null;
 
   return (
     <>
-      <section className={layoutClassName} aria-label="Каталог">
-        <CatalogExplorerSidebar
-          currentParams={currentParams}
-          facets={response.facets}
-        />
+      <section className="explorer-layout" aria-label="Каталог">
+        <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
 
         <section className="panel panel-content explorer-results explorer-results-panel">
           <div className="explorer-results-header">
@@ -356,17 +191,11 @@ function CatalogExplorerContent({
                 <span className="explorer-results-meta-item">{resultsDescriptor.seriesSummary}</span>
               ) : null}
               <span className="explorer-results-meta-item">{getCatalogViewModeLabel(currentParams.viewMode)}</span>
-              <span className="explorer-results-meta-item">{getCatalogPreviewModeLabel(currentParams.previewMode)}</span>
             </div>
           </div>
-          <CatalogList
-            items={response.items}
-            currentParams={currentParams}
-            selectedItemId={selectedListItem?.id ?? null}
-          />
-        </section>
 
-        {previewDockedNode}
+          <CatalogList items={response.items} currentParams={currentParams} />
+        </section>
       </section>
 
       <CatalogPagination
@@ -384,42 +213,13 @@ function CatalogExplorerSection({
   activeFilters,
   hasActiveConstraints,
   response,
-  prefetchedPreviewPromise,
 }: Readonly<CatalogExplorerSectionProps>) {
-  const isPreviewSplit = currentParams.previewMode === 'split';
-  const selectedListItem =
-    response.items.find((item) => item.id === currentParams.selected) ?? null;
-  const previewPromise = buildPreviewPromise(isPreviewSplit, selectedListItem, prefetchedPreviewPromise);
-  const previewFallbackMessage = selectedListItem
-    ? 'Загружаем подробный preview выбранной записи…'
-    : null;
-  const previewNode = isPreviewSplit ? (
-    <Suspense
-      fallback={
-        <CatalogPreviewPane
-          selectedItem={selectedListItem}
-          detail={null}
-          textStatus={null}
-          previewErrorMessage={previewFallbackMessage}
-          closeHref={buildCatalogHref(currentParams, { previewMode: 'off', selected: null })}
-        />
-      }
-    >
-      <CatalogPreviewSection
-        currentParams={currentParams}
-        selectedItem={selectedListItem}
-        previewPromise={previewPromise}
-      />
-    </Suspense>
-  ) : null;
-
   return (
     <CatalogExplorerContent
       currentParams={currentParams}
       activeFilters={activeFilters}
       hasActiveConstraints={hasActiveConstraints}
       response={response}
-      previewNode={previewNode}
     />
   );
 }
@@ -428,39 +228,34 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
   const currentParams = normalizeCatalogSearchParams((await searchParams) ?? {});
   const activeFilters = getActiveCatalogFilters(currentParams);
   const hasActiveConstraints = Boolean(currentParams.q) || activeFilters.length > 0;
-  const listPromise = loadCatalogListData(currentParams);
-  const isTestEnv = process.env.NODE_ENV === 'test';
+  const hasAuthorFilter = currentParams.author.trim().length > 0;
 
-  try {
-    const listData = await listPromise;
+  if (!hasAuthorFilter) {
+    return (
+      <div className="stack">
+        <CatalogHero currentParams={currentParams} />
 
-    if (isTestEnv) {
-      const selectedListItem =
-        listData.items.find((item) => item.id === currentParams.selected) ?? null;
-      const previewData = await buildTestPreviewData(currentParams.previewMode, selectedListItem);
+        <section className="explorer-layout" aria-label="Каталог">
+          <CatalogExplorerSidebar currentParams={currentParams} facets={emptyCatalogFacets} />
 
-      return (
-        <div className="stack">
-          <CatalogHero currentParams={currentParams} total={listData.total} />
-
-          {currentParams.q ? <CatalogSemanticSection currentParams={currentParams} /> : null}
-
-          <CatalogExplorerContent
-            currentParams={currentParams}
-            activeFilters={activeFilters}
-            hasActiveConstraints={hasActiveConstraints}
-            response={listData}
-            previewNode={
-              <CatalogPreviewContent
-                currentParams={currentParams}
-                selectedItem={selectedListItem}
-                previewData={previewData}
-              />
+          <EmptyState
+            title="Сначала выберите автора"
+            description="Без фильтра по автору список каталога не показывается. После выбора автора можно дополнительно уточнить серию, жанр, язык и другие параметры."
+            action={
+              hasActiveConstraints ? (
+                <Button asChild variant="secondary">
+                  <Link prefetch={false} href="/catalog">Сбросить поиск</Link>
+                </Button>
+              ) : undefined
             }
           />
-        </div>
-      );
-    }
+        </section>
+      </div>
+    );
+  }
+
+  try {
+    const listData = await loadCatalogListData(currentParams);
 
     return (
       <div className="stack">

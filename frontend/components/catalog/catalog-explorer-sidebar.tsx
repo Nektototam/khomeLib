@@ -42,6 +42,7 @@ export function CatalogExplorerSidebar({
       author: normalizedAuthorFilterValue,
       series: normalizedSeriesFilterValue,
       offset: 0,
+      previewMode: 'off',
       selected: null,
     }),
     [currentParams, normalizedAuthorFilterValue, normalizedSeriesFilterValue],
@@ -90,7 +91,7 @@ export function CatalogExplorerSidebar({
   ]);
 
   const activeFilters = getActiveCatalogFilters(currentParams);
-  const hasAppliedMainSelection = Boolean(currentParams.q) || activeFilters.length > 0;
+  const hasAppliedMainSelection = Boolean(currentParams.author.trim());
   const authorSummary = facets.authors;
   const seriesSummary = facets.series;
   const genreSummary = facets.genres;
@@ -128,7 +129,7 @@ export function CatalogExplorerSidebar({
         <div className="inline-with-info">
           <h2 className="card-title explorer-section-title">Сузить выдачу</h2>
           <InfoTip
-            content="Сначала выберите автора или серию, а затем сузьте уже найденное по жанру, году, языку и формату."
+            content="Сначала выберите автора. После этого можно дополнительно сузить уже найденное по серии, жанру, году, языку и формату."
             label="Подробнее о фильтрах каталога"
           />
         </div>
@@ -158,7 +159,7 @@ export function CatalogExplorerSidebar({
         <div className="inline-with-info">
           <span className="detail-fact-label">Сначала выберите</span>
           <InfoTip
-            content="Автор и серия применяются автоматически после короткой паузы. Жанр, год, язык и формат работают ниже как уточнения по уже выбранной выдаче."
+            content="Автор обязателен и применяется автоматически после короткой паузы. Серию можно указать дополнительно; жанр, год, язык и формат работают ниже как уточнения по уже выбранной авторской выдаче."
             label="Подробнее об основном выборе"
           />
         </div>
@@ -167,9 +168,6 @@ export function CatalogExplorerSidebar({
           <input type="hidden" name="limit" value={currentParams.limit} />
           {currentParams.viewMode === 'compact' ? null : (
             <input type="hidden" name="view" value={currentParams.viewMode} />
-          )}
-          {currentParams.previewMode === 'off' ? null : (
-            <input type="hidden" name="preview" value={currentParams.previewMode} />
           )}
 
           <label className="form-field">

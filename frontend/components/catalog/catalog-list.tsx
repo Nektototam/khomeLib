@@ -1,63 +1,80 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 
 import type { ContentItemCardDto } from '@/lib/types/content-items';
 
-import { buttonVariants } from '@/components/ui/button';
-import { InfoTip } from '@/components/ui/info-tip';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { buildCatalogExplainMatch } from '@/lib/formatters/catalog-explain';
-import {
-  buildCatalogHref,
-  shouldUseAuthorBibliographyMode,
-  type CatalogSearchParams,
-} from '@/lib/formatters/catalog-query';
-import { getCatalogCardReadiness } from '@/lib/formatters/catalog-readiness';
+import { Button } from '@/components/ui/button';
+import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
 import { cn } from '@/lib/utils';
 
 type CatalogListProps = {
   items: ContentItemCardDto[];
   currentParams: CatalogSearchParams;
-  selectedItemId: string | null;
 };
 
-type CatalogBibliographyGroup = {
+type CatalogSeriesGroup = {
   key: string;
   title: string;
-  description: string;
   items: ContentItemCardDto[];
   isSeries: boolean;
   hasNumberedItems: boolean;
 };
 
-const contentTypeLabelMap = {
-  book: 'Книга',
-  document: 'Документ',
-} satisfies Record<ContentItemCardDto['content_type'], string>;
+type CatalogLanguageGroup = {
+  key: string;
+  title: string;
+  itemsCount: number;
+  seriesGroups: CatalogSeriesGroup[];
+};
 
-const AUTHOR_BIBLIOGRAPHY_STORAGE_KEY_PREFIX = 'khome.catalog.author-bibliography';
+const languageLabelMap: Record<string, string> = {
+  ru: 'Русский',
+  en: 'English',
+  uk: 'Українська',
+  be: 'Беларуская',
+  de: 'Deutsch',
+  fr: 'Français',
+  es: 'Español',
+};
 
-function formatFileSizeKilobytes(fileSizeBytes: number | null | undefined): string | null {
+const genreLabelMap: Record<string, string> = {
+  philosophy: 'Философия',
+  essay: 'Эссе',
+  fiction: 'Художественная литература',
+  nonfiction: 'Нон-фикшн',
+  fantasy: 'Фэнтези',
+  science: 'Наука',
+  history: 'История',
+  biography: 'Биография',
+  memoir: 'Мемуары',
+  detective: 'Детектив',
+  thriller: 'Триллер',
+  poetry: 'Поэзия',
+  sf: 'Научная фантастика',
+};
+
+function formatFileSize(fileSizeBytes: number | null | undefined): string | null {
   if (typeof fileSizeBytes !== 'number' || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
     return null;
+  }
+
+  if (fileSizeBytes >= 1024 * 1024) {
+    return `${(fileSizeBytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, '')} МБ`;
   }
 
   return `${Math.max(1, Math.round(fileSizeBytes / 1024))} КБ`;
 }
 
-function buildBibliography(item: ContentItemCardDto): string[] {
-  const details = [
-    item.language ? item.language.toUpperCase() : null,
-    item.publication_year ? String(item.publication_year) : null,
-    item.primary_file?.media_format ?? null,
-    item.original_title ? `ориг. ${item.original_title}` : null,
-    typeof item.page_count === 'number' && Number.isFinite(item.page_count) ? `${item.page_count} стр.` : null,
-    formatFileSizeKilobytes(item.file_size_bytes),
-  ];
+function humanizeLooseValue(value: string): string {
+  const normalized = value.trim();
+  if (!normalized) {
+    return '';
+  }
 
-  return details.filter((value): value is string => Boolean(value));
+  const lowerCased = normalized.toLowerCase().replace(/[_-]+/g, ' ');
+  return lowerCased.charAt(0).toUpperCase() + lowerCased.slice(1);
 }
 
 function getPrimaryAuthors(item: ContentItemCardDto): string[] {
@@ -83,18 +100,6 @@ function getTranslatorLine(item: ContentItemCardDto): string | null {
   return `пер. ${translators.join(', ')}`;
 }
 
-function buildSeriesLabel(item: ContentItemCardDto): string | null {
-  if (!item.series_name) {
-    return null;
-  }
-
-  if (typeof item.series_position === 'number' && Number.isFinite(item.series_position)) {
-    return `#${item.series_position} · ${item.series_name}`;
-  }
-
-  return item.series_name;
-}
-
 function formatSeriesPosition(position: number | null | undefined): string | null {
   if (typeof position !== 'number' || !Number.isFinite(position)) {
     return null;
@@ -103,7 +108,7 @@ function formatSeriesPosition(position: number | null | undefined): string | nul
   return Number.isInteger(position) ? String(position) : position.toFixed(1).replace(/\.0$/, '');
 }
 
-function sortBibliographyItems(items: ContentItemCardDto[]): ContentItemCardDto[] {
+function sortItems(items: ContentItemCardDto[]): ContentItemCardDto[] {
   return [...items].sort((left, right) => {
     const leftPosition = typeof left.series_position === 'number' ? left.series_position : Number.POSITIVE_INFINITY;
     const rightPosition = typeof right.series_position === 'number' ? right.series_position : Number.POSITIVE_INFINITY;
@@ -123,7 +128,56 @@ function sortBibliographyItems(items: ContentItemCardDto[]): ContentItemCardDto[
   });
 }
 
-function buildAuthorBibliographyGroups(items: ContentItemCardDto[]): CatalogBibliographyGroup[] {
+function getLanguageGroupTitle(language: string | null): string {
+  if (!language?.trim()) {
+    return 'Язык не указан';
+  }
+
+  return languageLabelMap[language.trim().toLowerCase()] ?? humanizeLooseValue(language);
+}
+
+function getGenreLabel(item: ContentItemCardDto): string | null {
+  if (!item.genres || item.genres.length === 0) {
+    return null;
+  }
+
+  return item.genres
+    .slice(0, 2)
+    .map((genre) => genreLabelMap[genre.trim().toLowerCase()] ?? humanizeLooseValue(genre))
+    .join(', ');
+}
+
+function formatItemCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${count} книга`;
+  }
+
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} книги`;
+  }
+
+  return `${count} книг`;
+}
+
+function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): number {
+  if (left.isSeries !== right.isSeries) {
+    return left.isSeries ? -1 : 1;
+  }
+
+  const leftFirstPosition = left.items[0]?.series_position ?? Number.POSITIVE_INFINITY;
+  const rightFirstPosition = right.items[0]?.series_position ?? Number.POSITIVE_INFINITY;
+
+  if (leftFirstPosition !== rightFirstPosition) {
+    return leftFirstPosition - rightFirstPosition;
+  }
+
+  return left.title.localeCompare(right.title, 'ru');
+}
+
+function buildSeriesGroups(items: ContentItemCardDto[]): CatalogSeriesGroup[] {
   const seriesMap = new Map<string, ContentItemCardDto[]>();
   const standaloneItems: ContentItemCardDto[] = [];
 
@@ -140,39 +194,20 @@ function buildAuthorBibliographyGroups(items: ContentItemCardDto[]): CatalogBibl
   }
 
   const seriesGroups = Array.from(seriesMap.entries())
-    .map(([seriesName, groupItems]) => {
-      const sortedItems = sortBibliographyItems(groupItems);
-      const group: CatalogBibliographyGroup = {
-        key: `series:${seriesName}`,
-        title: seriesName,
-        description:
-          sortedItems.some((item) => typeof item.series_position === 'number')
-            ? 'Книги внутри цикла показаны в порядке серии, чтобы проще выбрать, с чего читать.'
-            : 'Книги цикла собраны вместе, чтобы сравнивать их как единую библиографию автора.',
-        items: sortedItems,
-        isSeries: true,
-        hasNumberedItems: sortedItems.some((item) => typeof item.series_position === 'number'),
-      };
-
-      return group;
-    })
-    .sort((left, right) => {
-      const leftFirst = left.items[0]?.series_position ?? Number.POSITIVE_INFINITY;
-      const rightFirst = right.items[0]?.series_position ?? Number.POSITIVE_INFINITY;
-
-      if (leftFirst !== rightFirst) {
-        return leftFirst - rightFirst;
-      }
-
-      return left.title.localeCompare(right.title, 'ru');
-    });
+    .map(([seriesName, groupItems]) => ({
+      key: `series:${seriesName}`,
+      title: seriesName,
+      items: sortItems(groupItems),
+      isSeries: true,
+      hasNumberedItems: groupItems.some((item) => typeof item.series_position === 'number'),
+    }))
+    .sort(sortSeriesGroups);
 
   if (standaloneItems.length > 0) {
     seriesGroups.push({
       key: 'standalone',
       title: 'Вне серий',
-      description: 'Отдельные книги и документы автора без привязки к циклу.',
-      items: sortBibliographyItems(standaloneItems),
+      items: sortItems(standaloneItems),
       isSeries: false,
       hasNumberedItems: false,
     });
@@ -181,532 +216,170 @@ function buildAuthorBibliographyGroups(items: ContentItemCardDto[]): CatalogBibl
   return seriesGroups;
 }
 
-function shouldOpenBibliographyGroup(
-  group: CatalogBibliographyGroup,
-  index: number,
-  selectedItemId: string | null,
-): boolean {
-  if (!group.isSeries) {
-    return true;
+function buildLanguageGroups(items: ContentItemCardDto[]): CatalogLanguageGroup[] {
+  const languageMap = new Map<string, ContentItemCardDto[]>();
+
+  for (const item of items) {
+    const languageKey = item.language?.trim().toLowerCase() || 'unknown';
+    const existing = languageMap.get(languageKey) ?? [];
+    existing.push(item);
+    languageMap.set(languageKey, existing);
   }
 
-  if (selectedItemId && group.items.some((item) => item.id === selectedItemId)) {
-    return true;
-  }
+  return Array.from(languageMap.entries())
+    .map(([languageKey, languageItems]) => ({
+      key: `language:${languageKey}`,
+      title: getLanguageGroupTitle(languageItems[0]?.language ?? null),
+      itemsCount: languageItems.length,
+      seriesGroups: buildSeriesGroups(languageItems),
+    }))
+    .sort((left, right) => {
+      if (left.title === 'Язык не указан') {
+        return 1;
+      }
 
-  return index === 0;
-}
+      if (right.title === 'Язык не указан') {
+        return -1;
+      }
 
-function getAuthorBibliographyStorageKey(author: string): string {
-  return `${AUTHOR_BIBLIOGRAPHY_STORAGE_KEY_PREFIX}:${author.trim().toLowerCase()}`;
-}
-
-function getInitialExpandedSeriesKeys(
-  groups: CatalogBibliographyGroup[],
-  selectedItemId: string | null,
-): string[] {
-  return groups
-    .filter((group, index) => group.isSeries && shouldOpenBibliographyGroup(group, index, selectedItemId))
-    .map((group) => group.key);
-}
-
-function normalizeExpandedSeriesKeys(
-  keys: string[],
-  groups: CatalogBibliographyGroup[],
-): string[] {
-  const validKeys = new Set(groups.filter((group) => group.isSeries).map((group) => group.key));
-  return keys.filter((key) => validKeys.has(key));
-}
-
-function readStoredExpandedSeriesKeys(storageKey: string): string[] | null {
-  try {
-    const rawValue = globalThis.localStorage.getItem(storageKey);
-    if (!rawValue) {
-      return null;
-    }
-
-    const parsed = JSON.parse(rawValue);
-    if (!Array.isArray(parsed)) {
-      return null;
-    }
-
-    return parsed.filter((value): value is string => typeof value === 'string');
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredExpandedSeriesKeys(storageKey: string, keys: string[]): void {
-  try {
-    globalThis.localStorage.setItem(storageKey, JSON.stringify(keys));
-  } catch {
-    // ignore storage failures for non-critical UI state
-  }
-}
-
-function formatExpandedSeriesSummary(expandedCount: number, totalCount: number): string {
-  return `Раскрыто ${expandedCount} из ${totalCount} серий`;
-}
-
-export function CatalogList({ items, currentParams, selectedItemId }: Readonly<CatalogListProps>) {
-  const isComfortableView = currentParams.viewMode === 'comfortable';
-  const isTableView = currentParams.viewMode === 'table';
-  const isPreviewSplit = currentParams.previewMode === 'split';
-  const isAuthorBibliographyMode = shouldUseAuthorBibliographyMode(currentParams);
-  const bibliographyGroups = useMemo(() => buildAuthorBibliographyGroups(items), [items]);
-  const seriesGroups = useMemo(
-    () => bibliographyGroups.filter((group) => group.isSeries),
-    [bibliographyGroups],
-  );
-  const bibliographyStorageKey = useMemo(
-    () => getAuthorBibliographyStorageKey(currentParams.author),
-    [currentParams.author],
-  );
-  const initialExpandedSeriesKeys = useMemo(
-    () => getInitialExpandedSeriesKeys(bibliographyGroups, selectedItemId),
-    [bibliographyGroups, selectedItemId],
-  );
-  const [expandedSeriesKeys, setExpandedSeriesKeys] = useState<string[]>(initialExpandedSeriesKeys);
-  const expandedSeriesCount = seriesGroups.filter((group) => expandedSeriesKeys.includes(group.key)).length;
-  const areAllSeriesExpanded =
-    seriesGroups.length > 0 && seriesGroups.every((group) => expandedSeriesKeys.includes(group.key));
-
-  useEffect(() => {
-    if (!isAuthorBibliographyMode) {
-      return;
-    }
-
-    const storedKeys = readStoredExpandedSeriesKeys(bibliographyStorageKey);
-    if (storedKeys === null) {
-      setExpandedSeriesKeys(initialExpandedSeriesKeys);
-      return;
-    }
-
-    setExpandedSeriesKeys(normalizeExpandedSeriesKeys(storedKeys, bibliographyGroups));
-  }, [bibliographyGroups, bibliographyStorageKey, initialExpandedSeriesKeys, isAuthorBibliographyMode]);
-
-  function handleSeriesDisclosureToggle(groupKey: string, isOpen: boolean) {
-    setExpandedSeriesKeys((currentKeys) => {
-      const nextKeys = isOpen
-        ? Array.from(new Set([...currentKeys, groupKey]))
-        : currentKeys.filter((key) => key !== groupKey);
-      const normalizedKeys = normalizeExpandedSeriesKeys(nextKeys, bibliographyGroups);
-
-      writeStoredExpandedSeriesKeys(bibliographyStorageKey, normalizedKeys);
-      return normalizedKeys;
+      return left.title.localeCompare(right.title, 'ru');
     });
-  }
+}
 
-  function handleSetAllSeriesExpanded(isExpanded: boolean) {
-    const nextKeys = isExpanded ? seriesGroups.map((group) => group.key) : [];
-    const normalizedKeys = normalizeExpandedSeriesKeys(nextKeys, bibliographyGroups);
+function buildItemFacts(item: ContentItemCardDto, showAuthors: boolean): string[] {
+  const facts = [
+    showAuthors ? getPrimaryAuthors(item).join(', ') || 'Автор не указан' : null,
+    getGenreLabel(item),
+    item.publication_year ? String(item.publication_year) : null,
+    formatFileSize(item.file_size_bytes),
+    getTranslatorLine(item),
+  ];
 
-    writeStoredExpandedSeriesKeys(bibliographyStorageKey, normalizedKeys);
-    setExpandedSeriesKeys(normalizedKeys);
-  }
+  return facts.filter((fact): fact is string => Boolean(fact));
+}
 
-  if (isTableView) {
-    return (
-      <section className="catalog-list" aria-label="Список материалов каталога">
-        <Table className="catalog-table">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="catalog-table-main-cell">Название</TableHead>
-              <TableHead>Авторы</TableHead>
-              <TableHead>Издание</TableHead>
-              <TableHead>Серия</TableHead>
-              <TableHead>Совпадение</TableHead>
-              <TableHead>Статус</TableHead>
-              <TableHead className="catalog-table-action-head">Действия</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => {
-              const bibliography = buildBibliography(item);
-              const isActive = isPreviewSplit && item.id === selectedItemId;
-              const readiness = getCatalogCardReadiness(item);
-              const primaryAuthors = getPrimaryAuthors(item);
-              const seriesLabel = buildSeriesLabel(item);
-              const explainMatch = buildCatalogExplainMatch(item, currentParams.q);
-              const previewHref = buildCatalogHref(currentParams, {
-                previewMode: 'split',
-                selected: item.id,
-              });
+export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>) {
+  const isComfortableView = currentParams.viewMode === 'comfortable';
+  const showAuthors = currentParams.author.trim().length === 0;
+  const languageGroups = useMemo(() => buildLanguageGroups(items), [items]);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
-              return (
-                <TableRow
-                  key={item.id}
-                  className={cn('catalog-table-row', isActive && 'catalog-table-row-active')}
-                >
-                  <TableCell className="catalog-table-main-cell">
-                    <div className="catalog-table-main-copy">
-                      <div className="catalog-row-topline">
-                        <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-                      </div>
-                      <h3 className="catalog-row-title">
-                        <Link
-                          prefetch={false}
-                          href={previewHref}
-                          className={cn('catalog-row-select-link', isActive && 'catalog-row-select-link-active')}
-                        >
-                          {item.title}
-                        </Link>
-                      </h3>
-                      <p className="catalog-row-summary catalog-table-summary">
-                        {item.summary ?? 'Краткое описание ещё не подготовлено.'}
-                      </p>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="catalog-table-cell-stack">
-                      <strong>{primaryAuthors.length > 0 ? primaryAuthors.join(', ') : 'Автор не указан'}</strong>
-                      <span className="muted">качество: {item.metadata_quality}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <div className="catalog-table-cell-stack">
-                      <strong>{bibliography.length > 0 ? bibliography.join(' · ') : 'Метаданные уточняются'}</strong>
-                      <span className="muted">{item.has_cover ? 'есть обложка' : 'без обложки'}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <span>{seriesLabel ?? '—'}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="muted">{explainMatch ?? 'совпадение: по библиотечным полям'}</span>
-                  </TableCell>
-                  <TableCell>
-                    <div className="catalog-table-cell-stack">
-                      {readiness ? (
-                        <div className="inline-with-info">
-                          <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
-                            {readiness.label}
-                          </span>
-                          <InfoTip content={readiness.description} label={`Подробнее о статусе: ${readiness.label}`} />
-                        </div>
-                      ) : <span className="muted">—</span>}
-                    </div>
-                  </TableCell>
-                  <TableCell className="catalog-table-action-cell">
-                    <div className="catalog-table-actions">
-                      <Link
-                        prefetch={false}
-                        href={previewHref}
-                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                      >
-                        Открыть
-                      </Link>
-                      <Link
-                        prefetch={false}
-                        href={`/items/${item.id}`}
-                        className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                      >
-                        Карточка
-                      </Link>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </section>
-    );
-  }
+  function toggleItemSelection(itemId: string, checked: boolean) {
+    setSelectedIds((currentIds) => {
+      if (checked) {
+        return currentIds.includes(itemId) ? currentIds : [...currentIds, itemId];
+      }
 
-  if (isAuthorBibliographyMode) {
-    return (
-      <section className="catalog-list" aria-label="Авторская библиография каталога">
-        {seriesGroups.length > 0 ? (
-          <div className="catalog-bibliography-controls" role="toolbar" aria-label="Управление сериями автора">
-            <div className="stack compact-gap">
-              <div className="inline-with-info">
-                <p className="catalog-bibliography-controls-summary" aria-live="polite">
-                  {formatExpandedSeriesSummary(expandedSeriesCount, seriesGroups.length)}
-                </p>
-                <InfoTip
-                  content="Для длинной библиографии можно раскрыть все серии сразу или быстро свернуть их обратно."
-                  label="Подробнее об управлении сериями"
-                />
-              </div>
-            </div>
-            <div className="catalog-bibliography-controls-actions">
-              <button
-                type="button"
-                className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-bibliography-control-button')}
-                onClick={() => {
-                  handleSetAllSeriesExpanded(true);
-                }}
-                disabled={areAllSeriesExpanded}
-              >
-                Раскрыть все серии
-              </button>
-              <button
-                type="button"
-                className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-bibliography-control-button')}
-                onClick={() => {
-                  handleSetAllSeriesExpanded(false);
-                }}
-                disabled={expandedSeriesKeys.length === 0}
-              >
-                Свернуть все серии
-              </button>
-            </div>
-          </div>
-        ) : null}
-        <div className="catalog-group-list catalog-bibliography-list">
-          {bibliographyGroups.map((group, index) => {
-            const groupContent = (
-              <>
-                <header className="catalog-group-header catalog-bibliography-group-header">
-                  <div className="stack compact-gap">
-                    <div className="catalog-row-topline">
-                      <span className="kicker">{group.isSeries ? 'серия' : 'вне серий'}</span>
-                      {group.hasNumberedItems ? <span className="catalog-inline-pill">по порядку</span> : null}
-                    </div>
-                    <div className="inline-with-info">
-                      <h3 className="catalog-group-title">{group.title}</h3>
-                      <InfoTip content={group.description} label={`Подробнее о группе ${group.title}`} />
-                    </div>
-                  </div>
-                  <span className="catalog-group-count">{group.items.length} в выдаче</span>
-                </header>
-
-                <div className="catalog-bibliography-rows">
-                  {group.items.map((item) => {
-                    const bibliography = buildBibliography(item);
-                    const isActive = isPreviewSplit && item.id === selectedItemId;
-                    const readiness = getCatalogCardReadiness(item);
-                    const primaryAuthors = getPrimaryAuthors(item);
-                    const translatorLine = getTranslatorLine(item);
-                    const explainMatch = buildCatalogExplainMatch(item, currentParams.q);
-                    const previewHref = buildCatalogHref(currentParams, {
-                      previewMode: 'split',
-                      selected: item.id,
-                    });
-                    const sequenceLabel = group.isSeries ? formatSeriesPosition(item.series_position) : null;
-                    const bibliographicTail = [translatorLine, ...bibliography].filter(
-                      (value): value is string => Boolean(value),
-                    );
-
-                    return (
-                      <article
-                        key={item.id}
-                        className={cn(
-                          'catalog-bibliography-row',
-                          isComfortableView && 'catalog-bibliography-row-comfortable',
-                          isActive && 'catalog-bibliography-row-active',
-                        )}
-                      >
-                        <div className="catalog-bibliography-sequence" aria-hidden="true">
-                          <span>{sequenceLabel ?? '•'}</span>
-                        </div>
-
-                        <div className="catalog-bibliography-main">
-                          <div className="catalog-row-topline">
-                            <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-                            {item.primary_file?.media_format ? (
-                              <span className="catalog-inline-pill">{item.primary_file.media_format.toUpperCase()}</span>
-                            ) : null}
-                          </div>
-
-                          <div className="stack compact-gap">
-                            <h3 className="catalog-row-title catalog-bibliography-title">
-                              <Link
-                                prefetch={false}
-                                href={previewHref}
-                                className={cn(
-                                  'catalog-row-select-link',
-                                  isActive && 'catalog-row-select-link-active',
-                                )}
-                              >
-                                {item.title}
-                              </Link>
-                            </h3>
-
-                            <p className="catalog-bibliography-authors">
-                              {primaryAuthors.length > 0 ? primaryAuthors.join(', ') : 'Автор не указан'}
-                            </p>
-
-                            {bibliographicTail.length > 0 ? (
-                              <p className="catalog-bibliography-meta">{bibliographicTail.join(' · ')}</p>
-                            ) : null}
-
-                            {explainMatch ? (
-                              <p className="muted catalog-row-note catalog-row-match">{explainMatch}</p>
-                            ) : null}
-
-                            {isComfortableView ? (
-                              <p className="catalog-row-summary catalog-bibliography-summary">
-                                {item.summary ?? 'Краткое описание ещё не подготовлено.'}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
-
-                        <div className="catalog-bibliography-side">
-                          {readiness ? (
-                            <div className="inline-with-info inline-with-info-end">
-                              <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
-                                {readiness.label}
-                              </span>
-                              <InfoTip content={readiness.description} label={`Подробнее о статусе: ${readiness.label}`} />
-                            </div>
-                          ) : null}
-                          <div className="catalog-bibliography-actions">
-                            <Link
-                              prefetch={false}
-                              href={previewHref}
-                              className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                            >
-                              Открыть
-                            </Link>
-                            <Link
-                              prefetch={false}
-                              href={`/items/${item.id}/read`}
-                              className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                            >
-                              Читать
-                            </Link>
-                            <Link
-                              prefetch={false}
-                              href={`/items/${item.id}`}
-                              className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                            >
-                              Карточка
-                            </Link>
-                          </div>
-                        </div>
-                      </article>
-                    );
-                  })}
-                </div>
-              </>
-            );
-
-            if (!group.isSeries) {
-              return (
-                <section key={group.key} className="catalog-group catalog-bibliography-group">
-                  {groupContent}
-                </section>
-              );
-            }
-
-            return (
-              <details
-                key={group.key}
-                className="catalog-group catalog-bibliography-group catalog-bibliography-disclosure"
-                open={expandedSeriesKeys.includes(group.key)}
-                onToggle={(event) => {
-                  handleSeriesDisclosureToggle(group.key, event.currentTarget.open);
-                }}
-              >
-                <summary
-                  className="catalog-bibliography-summary-toggle"
-                  aria-label={`Переключить серию ${group.title}`}
-                >
-                  <div className="catalog-bibliography-summary-toggle-copy">
-                    <span className="catalog-bibliography-summary-toggle-icon" aria-hidden="true">▾</span>
-                    <span className="catalog-bibliography-summary-toggle-label">{group.title}</span>
-                  </div>
-                  <span className="catalog-bibliography-summary-toggle-meta">
-                    {group.items.length} · {group.hasNumberedItems ? 'есть порядок серии' : 'без явного порядка'}
-                  </span>
-                </summary>
-                {groupContent}
-              </details>
-            );
-          })}
-        </div>
-      </section>
-    );
+      return currentIds.filter((currentId) => currentId !== itemId);
+    });
   }
 
   return (
     <section className="catalog-list" aria-label="Список материалов каталога">
-      <div className={cn('catalog-compact-list', isComfortableView && 'catalog-compact-list-comfortable')}>
-        {items.map((item) => {
-          const bibliography = buildBibliography(item);
-          const isActive = isPreviewSplit && item.id === selectedItemId;
-          const readiness = getCatalogCardReadiness(item);
-          const primaryAuthors = getPrimaryAuthors(item);
-          const seriesLabel = buildSeriesLabel(item);
-          const genreLine = item.genres?.slice(0, 3).join(', ');
-          const keywordLine = item.keywords?.slice(0, 3).join(', ');
-          const explainMatch = buildCatalogExplainMatch(item, currentParams.q);
-          const previewHref = buildCatalogHref(currentParams, {
-            previewMode: 'split',
-            selected: item.id,
-          });
+      <div className="catalog-selection-toolbar" role="toolbar" aria-label="Выбор книг для групповых операций">
+        <span className="catalog-selection-toolbar-summary" aria-live="polite">
+          {selectedIds.length > 0 ? `Выбрано ${selectedIds.length}` : 'Отмечайте книги для групповых операций'}
+        </span>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={selectedIds.length === 0}
+          onClick={() => {
+            setSelectedIds([]);
+          }}
+        >
+          Снять выбор
+        </Button>
+      </div>
 
-          return (
-            <article
-              key={item.id}
-              className={cn(
-                'catalog-compact-item',
-                isComfortableView && 'catalog-compact-item-comfortable',
-                isActive && 'catalog-compact-item-active',
-              )}
-            >
-              <div className="catalog-compact-main">
+      <div className="catalog-group-list catalog-language-group-list">
+        {languageGroups.map((languageGroup) => (
+          <section key={languageGroup.key} className="catalog-group catalog-language-group">
+            <header className="catalog-group-header">
+              <div className="stack compact-gap">
                 <div className="catalog-row-topline">
-                  <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-                  {seriesLabel ? <span className="catalog-inline-pill">{seriesLabel}</span> : null}
+                  <span className="kicker">язык</span>
                 </div>
-                <div className="stack compact-gap">
-                  <h3 className="catalog-row-title">
-                    <Link
-                      prefetch={false}
-                      href={previewHref}
-                      className={cn('catalog-row-select-link', isActive && 'catalog-row-select-link-active')}
-                    >
-                      {item.title}
-                    </Link>
-                  </h3>
-                  <p className="catalog-compact-authors">
-                    {primaryAuthors.length > 0 ? primaryAuthors.join(', ') : 'Автор не указан'}
-                  </p>
-                  {explainMatch ? <p className="muted catalog-row-note catalog-row-match">{explainMatch}</p> : null}
-                  <p className="catalog-row-summary">
-                    {item.summary ?? 'Краткое описание ещё не подготовлено.'}
-                  </p>
-                  {genreLine ? <p className="muted catalog-row-note">Жанры: {genreLine}</p> : null}
-                  {keywordLine ? <p className="muted catalog-row-note">Ключевые слова: {keywordLine}</p> : null}
-                </div>
-                <div className="catalog-compact-meta">
-                  {bibliography.length > 0 ? (
-                    <span>{bibliography.join(' · ')}</span>
-                  ) : (
-                    <span>Метаданные ещё уточняются</span>
-                  )}
-                  <span>качество: {item.metadata_quality}</span>
-                  {item.has_cover ? <span>есть обложка</span> : <span>без обложки</span>}
-                </div>
+                <h3 className="catalog-group-title">{languageGroup.title}</h3>
               </div>
-              <div className="catalog-compact-side">
-                {readiness ? (
-                  <span className={`status-pill${readiness.tone === 'warn' ? ' warn' : ''}`}>
-                    {readiness.label}
-                  </span>
-                ) : null}
-                <Link
-                  prefetch={false}
-                  href={previewHref}
-                  className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                >
-                  Открыть
-                </Link>
-                <Link
-                  prefetch={false}
-                  href={`/items/${item.id}`}
-                  className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }), 'catalog-row-action')}
-                >
-                  Карточка
-                </Link>
-              </div>
-            </article>
-          );
-        })}
+              <span className="catalog-group-count">{formatItemCount(languageGroup.itemsCount)}</span>
+            </header>
+
+            <div className="catalog-series-group-list">
+              {languageGroup.seriesGroups.map((seriesGroup) => (
+                <section key={seriesGroup.key} className="catalog-series-group">
+                  <header className="catalog-series-header">
+                    <div className="stack compact-gap">
+                      <div className="catalog-row-topline">
+                        <span className="kicker">{seriesGroup.isSeries ? 'серия' : 'вне серий'}</span>
+                        {seriesGroup.hasNumberedItems ? <span className="catalog-inline-pill">по порядку</span> : null}
+                      </div>
+                      <h4 className="catalog-group-title">{seriesGroup.title}</h4>
+                    </div>
+                    <span className="catalog-group-count">{seriesGroup.items.length}</span>
+                  </header>
+
+                  <div className="catalog-book-list">
+                    {seriesGroup.items.map((item) => {
+                      const itemFacts = buildItemFacts(item, showAuthors);
+                      const sequenceLabel = seriesGroup.isSeries ? formatSeriesPosition(item.series_position) : null;
+                      const isSelected = selectedIds.includes(item.id);
+
+                      return (
+                        <article
+                          key={item.id}
+                          className={cn(
+                            'catalog-book-row',
+                            isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
+                            isSelected && 'catalog-book-row-selected',
+                          )}
+                        >
+                          <div className="catalog-book-checkbox-cell">
+                            <input
+                              type="checkbox"
+                              className="catalog-book-checkbox"
+                              aria-label={`Выбрать ${item.title}`}
+                              checked={isSelected}
+                              onChange={(event) => {
+                                toggleItemSelection(item.id, event.currentTarget.checked);
+                              }}
+                            />
+                          </div>
+
+                          {sequenceLabel ? (
+                            <div className="catalog-book-sequence" aria-label={`Номер в серии: ${sequenceLabel}`}>
+                              {sequenceLabel}
+                            </div>
+                          ) : null}
+
+                          <div className="catalog-book-main">
+                            <div className="catalog-book-inline">
+                              <Link prefetch={false} href={`/items/${item.id}`} className="catalog-book-link">
+                                {item.title}
+                              </Link>
+                              {itemFacts.map((fact) => (
+                                <span key={`${item.id}-${fact}`} className="catalog-book-meta-chip">
+                                  {fact}
+                                </span>
+                              ))}
+                            </div>
+
+                            {isComfortableView ? (
+                              <p className="catalog-book-summary">
+                                {item.summary ?? 'Краткое описание пока не добавлено.'}
+                              </p>
+                            ) : null}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
     </section>
   );

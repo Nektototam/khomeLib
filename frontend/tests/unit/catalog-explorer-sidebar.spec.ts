@@ -110,7 +110,7 @@ describe('catalog explorer sidebar', () => {
       vi.advanceTimersByTime(1);
     });
     expect(replaceMock).toHaveBeenCalledWith(
-      '/catalog?q=Stoic&author=Marcus+Example&genre=essay&language=ru&preview=split',
+      '/catalog?q=Stoic&author=Marcus+Example&genre=essay&language=ru',
     );
 
     rerender(

@@ -21,9 +21,9 @@ const metadataQualityLabelMap = {
 } satisfies Record<(typeof METADATA_QUALITY_VALUES)[number], string>;
 
 const viewModeLabelMap = {
-  compact: 'плотный список',
-  comfortable: 'комфортный список',
-  table: 'табличный режим',
+  compact: 'компактный список',
+  comfortable: 'подробный список',
+  table: 'подробный список',
 } as const;
 
 const previewModeLabelMap = {
@@ -132,7 +132,9 @@ export function normalizeCatalogSearchParams(
     pickFirst(raw.metadata_quality),
     METADATA_QUALITY_VALUES,
   );
-  const viewMode = (parseEnumValue(pickFirst(raw.view), VIEW_MODE_VALUES) || defaults.viewMode) as CatalogViewMode;
+  const parsedViewMode = parseEnumValue(pickFirst(raw.view), VIEW_MODE_VALUES);
+  const normalizedViewMode = parsedViewMode === 'table' ? 'comfortable' : parsedViewMode;
+  const viewMode = (normalizedViewMode || defaults.viewMode) as CatalogViewMode;
   const previewMode = (parseEnumValue(pickFirst(raw.preview), PREVIEW_MODE_VALUES) || defaults.previewMode) as CatalogPreviewMode;
   const groupingMode = (parseEnumValue(pickFirst(raw.group), GROUPING_MODE_VALUES) || defaults.groupingMode) as CatalogGroupingMode;
   const selected = pickFirst(raw.selected)?.trim() ?? defaults.selected;
