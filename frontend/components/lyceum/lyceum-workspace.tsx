@@ -5,6 +5,13 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { chatAboutContentItem } from '@/lib/api/ai';
 import { buildLyceumBookHref, type LyceumContext } from '@/lib/lyceum';
+import {
+  appendRecentLyceumTrailEntry,
+  buildLyceumTrailEntry,
+  isLyceumTrailEntrySaved,
+  saveLyceumTrailEntry,
+  type LyceumTrailEntry,
+} from '@/lib/lyceum-trail';
 import type { AiChatResponse } from '@/lib/types/ai';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -34,6 +41,35 @@ type WorkspaceViewModel = {
   sourceHref: string;
   sourceAction: string;
   bookHref: string;
+};
+
+type LyceumContextFactsProps = {
+  context: LyceumContext;
+  viewModel: WorkspaceViewModel;
+};
+
+type LyceumResponseSectionProps = {
+  currentTrailEntry: LyceumTrailEntry | null;
+  currentTrailSaved: boolean;
+  onSaveCurrentTrail: () => void;
+  response: AiChatResponse | null;
+  sourceSummary: LyceumSourceSummary[] | null;
+};
+
+type LyceumActiveWorkspaceProps = {
+  context: LyceumContext;
+  currentTrailEntry: LyceumTrailEntry | null;
+  currentTrailSaved: boolean;
+  errorMessage: string | null;
+  isSubmitting: boolean;
+  message: string;
+  onChangeMessage: (value: string) => void;
+  onClearResponse: () => void;
+  onSaveCurrentTrail: () => void;
+  onSubmit: (event: React.SyntheticEvent<HTMLFormElement>) => void;
+  response: AiChatResponse | null;
+  sourceSummary: LyceumSourceSummary[] | null;
+  viewModel: WorkspaceViewModel;
 };
 
 function getDefaultPrompt(context: LyceumContext): string {
@@ -202,45 +238,12 @@ function LyceumSources({ sourceSummary }: Readonly<{ sourceSummary: LyceumSource
   );
 }
 
-function LyceumActiveWorkspace({
+function LyceumContextFacts({
   context,
-  errorMessage,
-  isSubmitting,
-  message,
-  onChangeMessage,
-  onClearResponse,
-  onSubmit,
-  response,
-  sourceSummary,
   viewModel,
-}: Readonly<{
-  context: LyceumContext;
-  errorMessage: string | null;
-  isSubmitting: boolean;
-  message: string;
-  onChangeMessage: (value: string) => void;
-  onClearResponse: () => void;
-  onSubmit: (event: React.SyntheticEvent<HTMLFormElement>) => void;
-  response: AiChatResponse | null;
-  sourceSummary: LyceumSourceSummary[] | null;
-  viewModel: WorkspaceViewModel;
-}>) {
-  const canSubmit = Boolean(context.contentItemId) && message.trim().length > 0 && !isSubmitting;
-
+}: Readonly<LyceumContextFactsProps>) {
   return (
-    <section className="panel panel-content stack" aria-label="Активный режим Ликея">
-      <div className="section-heading">
-        <div className="stack compact-gap section-heading-copy">
-          <span className="kicker">{viewModel.topKicker}</span>
-          <h2 className="detail-title">{viewModel.title}</h2>
-          <p className="card-summary section-summary-text">{viewModel.summary}</p>
-        </div>
-        <div className="section-heading-meta">
-          <span>{viewModel.isPassage ? 'scope: фрагмент' : 'scope: книга'}</span>
-          {context.title ? <span>{context.title}</span> : null}
-        </div>
-      </div>
-
+    <>
       <div className="detail-fact-grid">
         <article className="detail-fact-card">
           <span className="detail-fact-label">Материал</span>
@@ -264,6 +267,78 @@ function LyceumActiveWorkspace({
           <blockquote className="card-summary lyceum-quote">«{context.fragment}»</blockquote>
         </article>
       ) : null}
+    </>
+  );
+}
+
+function LyceumResponseSection({
+  currentTrailEntry,
+  currentTrailSaved,
+  onSaveCurrentTrail,
+  response,
+  sourceSummary,
+}: Readonly<LyceumResponseSectionProps>) {
+  if (!response) {
+    return null;
+  }
+
+  return (
+    <div className="stack compact-gap">
+      <Alert variant="info">
+        <AlertTitle>Ответ Ликея</AlertTitle>
+        <AlertDescription>
+          <p className="whitespace-pre-wrap">{response.content}</p>
+        </AlertDescription>
+      </Alert>
+      {currentTrailEntry ? (
+        <div className="detail-actions">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={onSaveCurrentTrail}
+            disabled={currentTrailSaved}
+          >
+            {currentTrailSaved ? 'Сохранено в следе' : 'Сохранить в след'}
+          </Button>
+        </div>
+      ) : null}
+      <LyceumSources sourceSummary={sourceSummary} />
+    </div>
+  );
+}
+
+function LyceumActiveWorkspace({
+  context,
+  currentTrailEntry,
+  currentTrailSaved,
+  errorMessage,
+  isSubmitting,
+  message,
+  onChangeMessage,
+  onClearResponse,
+  onSaveCurrentTrail,
+  onSubmit,
+  response,
+  sourceSummary,
+  viewModel,
+}: Readonly<LyceumActiveWorkspaceProps>) {
+  const canSubmit = Boolean(context.contentItemId) && message.trim().length > 0 && !isSubmitting;
+
+  return (
+    <section className="panel panel-content stack" aria-label="Активный режим Ликея">
+      <div className="section-heading">
+        <div className="stack compact-gap section-heading-copy">
+          <span className="kicker">{viewModel.topKicker}</span>
+          <h2 className="detail-title">{viewModel.title}</h2>
+          <p className="card-summary section-summary-text">{viewModel.summary}</p>
+        </div>
+        <div className="section-heading-meta">
+          <span>{viewModel.isPassage ? 'scope: фрагмент' : 'scope: книга'}</span>
+          {context.title ? <span>{context.title}</span> : null}
+        </div>
+      </div>
+
+      <LyceumContextFacts context={context} viewModel={viewModel} />
 
       <form className="stack compact-gap" onSubmit={onSubmit}>
         <Textarea
@@ -306,17 +381,13 @@ function LyceumActiveWorkspace({
         </Alert>
       ) : null}
 
-      {response ? (
-        <div className="stack compact-gap">
-          <Alert variant="info">
-            <AlertTitle>Ответ Ликея</AlertTitle>
-            <AlertDescription>
-              <p className="whitespace-pre-wrap">{response.content}</p>
-            </AlertDescription>
-          </Alert>
-          <LyceumSources sourceSummary={sourceSummary} />
-        </div>
-      ) : null}
+      <LyceumResponseSection
+        currentTrailEntry={currentTrailEntry}
+        currentTrailSaved={currentTrailSaved}
+        onSaveCurrentTrail={onSaveCurrentTrail}
+        response={response}
+        sourceSummary={sourceSummary}
+      />
     </section>
   );
 }
@@ -325,6 +396,9 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
   const [message, setMessage] = useState(() => getDefaultPrompt(context));
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [response, setResponse] = useState<AiChatResponse | null>(null);
+  const [lastSubmittedQuestion, setLastSubmittedQuestion] = useState<string | null>(null);
+  const [currentTrailEntry, setCurrentTrailEntry] = useState<LyceumTrailEntry | null>(null);
+  const [currentTrailSaved, setCurrentTrailSaved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -332,6 +406,9 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
     setMessage(getDefaultPrompt(context));
     setSessionId(null);
     setResponse(null);
+    setLastSubmittedQuestion(null);
+    setCurrentTrailEntry(null);
+    setCurrentTrailSaved(false);
     setErrorMessage(null);
   }, [
     context.contentItemId,
@@ -345,9 +422,35 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
   const viewModel = useMemo(() => getWorkspaceViewModel(context), [context]);
   const sourceSummary = useMemo(() => getSourceSummary(response), [response]);
 
+  useEffect(() => {
+    if (!response || !lastSubmittedQuestion) {
+      setCurrentTrailEntry(null);
+      setCurrentTrailSaved(false);
+      return;
+    }
+
+    const nextTrailEntry = buildLyceumTrailEntry(context, lastSubmittedQuestion, response);
+    appendRecentLyceumTrailEntry(nextTrailEntry);
+    setCurrentTrailEntry(nextTrailEntry);
+    setCurrentTrailSaved(isLyceumTrailEntrySaved(nextTrailEntry.id));
+  }, [
+    context,
+    lastSubmittedQuestion,
+    response,
+  ]);
+
   function handleClearResponse() {
     setResponse(null);
     setErrorMessage(null);
+  }
+
+  function handleSaveCurrentTrail() {
+    if (!currentTrailEntry) {
+      return;
+    }
+
+    saveLyceumTrailEntry(currentTrailEntry);
+    setCurrentTrailSaved(true);
   }
 
   async function handleSubmit(event: React.SyntheticEvent<HTMLFormElement>) {
@@ -360,6 +463,7 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
 
     setIsSubmitting(true);
     setErrorMessage(null);
+    setLastSubmittedQuestion(trimmedMessage);
 
     const requestMessage = viewModel.isPassage
       ? buildPassageRequestMessage(context, trimmedMessage)
@@ -391,11 +495,14 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
   return (
     <LyceumActiveWorkspace
       context={context}
+      currentTrailEntry={currentTrailEntry}
+      currentTrailSaved={currentTrailSaved}
       errorMessage={errorMessage}
       isSubmitting={isSubmitting}
       message={message}
       onChangeMessage={setMessage}
       onClearResponse={handleClearResponse}
+      onSaveCurrentTrail={handleSaveCurrentTrail}
       onSubmit={handleSubmit}
       response={response}
       sourceSummary={sourceSummary}

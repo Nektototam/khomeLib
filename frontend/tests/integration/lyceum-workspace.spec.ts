@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LyceumWorkspace } from '@/components/lyceum/lyceum-workspace';
+import { LYCEUM_TRAIL_STORAGE_KEY } from '@/lib/lyceum-trail';
 import type { LyceumContext } from '@/lib/lyceum';
 
 const { chatAboutContentItem } = vi.hoisted(() => ({
@@ -20,6 +21,7 @@ function renderWorkspace(context: LyceumContext) {
 describe('lyceum workspace modes', () => {
   afterEach(() => {
     vi.clearAllMocks();
+    globalThis.localStorage.clear();
   });
 
   it('submits a book-scoped question to the content-item AI route', async () => {
@@ -84,5 +86,69 @@ describe('lyceum workspace modes', () => {
     expect(payload.message).toContain('Контекст места: Последний диалог');
     expect(payload.message).toContain('Фрагмент: «Счастье для всех, даром, и пусть никто не уйдёт обиженный.»');
     expect(screen.getByText('Фрагмент выражает предельную утопическую надежду героев.')).toBeInTheDocument();
+  });
+
+  it('stores recent answers and allows saving them into the intellectual trail', async () => {
+    chatAboutContentItem.mockResolvedValue({
+      session_id: 'session-3',
+      message_id: 'message-3',
+      content: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+      sources: [
+        {
+          content_item_id: 'item-1',
+          title: 'Roadside Picnic',
+          source_file_id: 'file-1',
+          semantic_score: 0.91,
+          reason: 'Основной текст книги',
+          snippet: 'Hope keeps colliding with the Zone.',
+          locator: {},
+        },
+      ],
+    });
+
+    renderWorkspace({
+      mode: 'book',
+      contentItemId: 'item-1',
+      title: 'Roadside Picnic',
+      fragment: null,
+      placeLabel: null,
+      placeHint: null,
+    });
+
+    fireEvent.change(screen.getByLabelText('Вопрос к Ликею о книге'), {
+      target: { value: 'В чём главный тезис книги?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Спросить о книге' }));
+
+    await screen.findByText('Книга показывает, как надежда деформируется Зоной и человеческими желаниями.');
+
+    await waitFor(() => {
+      const storedValue = globalThis.localStorage.getItem(LYCEUM_TRAIL_STORAGE_KEY);
+      expect(storedValue).not.toBeNull();
+      const parsed = JSON.parse(storedValue ?? '{}') as {
+        recent?: Array<{ question: string; answer: string }>;
+        saved?: unknown[];
+      };
+      expect(parsed.recent?.[0]).toMatchObject({
+        question: 'В чём главный тезис книги?',
+        answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+      });
+      expect(parsed.saved ?? []).toHaveLength(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить в след' }));
+
+    await waitFor(() => {
+      const storedValue = globalThis.localStorage.getItem(LYCEUM_TRAIL_STORAGE_KEY);
+      const parsed = JSON.parse(storedValue ?? '{}') as {
+        saved?: Array<{ question: string; answer: string }>;
+      };
+      expect(parsed.saved?.[0]).toMatchObject({
+        question: 'В чём главный тезис книги?',
+        answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+      });
+    });
+
+    expect(screen.getByRole('button', { name: 'Сохранено в следе' })).toBeDisabled();
   });
 });

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { LyceumTrailPanels } from '@/components/lyceum/lyceum-trail-panels';
 import { LyceumWorkspace } from '@/components/lyceum/lyceum-workspace';
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -245,37 +246,7 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
         </div>
       </section>
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">дальше</span>
-            <h2 className="detail-title">Место для будущего интеллектуального следа</h2>
-            <p className="card-summary section-summary-text">
-              Foundation slice сразу резервирует пространство под будущие разборы, сохранённые вопросы и study-artifacts,
-              чтобы Ликей ощущался как продуктовая линия, а не временная вкладка с одним полем ввода.
-            </p>
-          </div>
-        </div>
-
-        <div className="hub-entry-grid">
-          <article className="panel hub-entry-card stack">
-            <span className="kicker">placeholder</span>
-            <h3 className="hub-entry-title">Недавние разборы</h3>
-            <p className="card-summary">
-              Здесь появятся последние объяснения, book-level вопросы и возвращение к незавершённой интеллектуальной линии.
-            </p>
-          </article>
-
-          <article className="panel hub-entry-card stack">
-            <span className="kicker">placeholder</span>
-            <h3 className="hub-entry-title">Сохранённые следы</h3>
-            <p className="card-summary">
-              Здесь позже будут жить заметки о разборе фрагмента, авторские линии и другие study-artifacts,
-              которые не должны растворяться после одного ответа.
-            </p>
-          </article>
-        </div>
-      </section>
+      <LyceumTrailPanels />
     </div>
   );
 }
