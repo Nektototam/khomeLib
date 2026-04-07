@@ -1988,6 +1988,10 @@ textarea {
   gap: 14px;
 }
 
+.reader-status-panel {
+  align-content: start;
+}
+
 .reader-stat-grid {
   display: grid;
   gap: 12px;
@@ -2013,6 +2017,14 @@ textarea {
   gap: 16px;
   min-width: 0;
   align-content: start;
+}
+
+.reader-status-heading {
+  align-content: start;
+}
+
+.reader-context-meta {
+  align-self: start;
 }
 
 .reader-toolbar-panel {

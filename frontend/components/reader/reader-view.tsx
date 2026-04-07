@@ -1121,9 +1121,11 @@ export function ReaderView(
           />
 
           <section className="reader-toolbar-panel reader-status-panel">
-            <span className="kicker">current context</span>
-            <h2 className="card-title">Где вы сейчас</h2>
-            <div className="meta-list reader-meta-list">
+            <div className="stack compact-gap reader-status-heading">
+              <span className="kicker">current context</span>
+              <h2 className="card-title">Где вы сейчас</h2>
+            </div>
+            <div className="meta-list reader-meta-list reader-context-meta">
               <span>Прогресс {currentProgress}%</span>
               <span>{currentPlace?.label ?? 'Холодный старт'}</span>
               {currentPlace?.hint ? <span>{currentPlace.hint}</span> : null}
