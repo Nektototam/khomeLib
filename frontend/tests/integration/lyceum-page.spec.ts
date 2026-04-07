@@ -1,14 +1,30 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { LYCEUM_TRAIL_STORAGE_KEY } from '@/lib/lyceum-trail';
-
-const { getCurrentSessionUser } = vi.hoisted(() => ({
+const {
+  getCurrentSessionUser,
+  getLyceumTrail,
+  saveLyceumTrailEntry,
+  unsaveLyceumTrailEntry,
+} = vi.hoisted(() => ({
   getCurrentSessionUser: vi.fn(),
+  getLyceumTrail: vi.fn(),
+  saveLyceumTrailEntry: vi.fn(),
+  unsaveLyceumTrailEntry: vi.fn(),
 }));
 
 vi.mock('@/lib/server/session', () => ({
   getCurrentSessionUser,
+}));
+
+vi.mock('@/lib/server/personalization', () => ({
+  getLyceumTrail,
+}));
+
+vi.mock('@/lib/api/personalization', () => ({
+  getLyceumTrail: vi.fn(),
+  saveLyceumTrailEntry,
+  unsaveLyceumTrailEntry,
 }));
 
 import LyceumPage from '@/app/lyceum/page';
@@ -16,7 +32,6 @@ import LyceumPage from '@/app/lyceum/page';
 describe('lyceum foundation page', () => {
   afterEach(() => {
     vi.clearAllMocks();
-    globalThis.localStorage.clear();
   });
 
   it('renders the Likey shell, visible scope ladder, and clear boundaries', async () => {
@@ -45,6 +60,7 @@ describe('lyceum foundation page', () => {
       is_active: true,
       last_login_at: null,
     });
+    getLyceumTrail.mockResolvedValue({ recent: [], saved: [] });
 
     render(await LyceumPage({ searchParams: Promise.resolve({}) }));
 
@@ -71,71 +87,90 @@ describe('lyceum foundation page', () => {
     expect(screen.getByRole('button', { name: 'Разобрать фрагмент' })).toBeInTheDocument();
   });
 
-  it('renders recent and saved intellectual trail entries from local storage', async () => {
-    getCurrentSessionUser.mockResolvedValue(null);
-    globalThis.localStorage.setItem(LYCEUM_TRAIL_STORAGE_KEY, JSON.stringify({
+  it('renders and updates DB-backed intellectual trail entries for authenticated readers', async () => {
+    getCurrentSessionUser.mockResolvedValue({
+      id: 'user-1',
+      username: 'reader',
+      is_admin: false,
+      is_active: true,
+      last_login_at: null,
+    });
+    getLyceumTrail.mockResolvedValue({
       recent: [
         {
           id: 'message-recent',
           mode: 'passage',
-          contentItemId: 'item-1',
+          content_item_id: 'item-1',
           title: 'Roadside Picnic',
           fragment: 'Счастье для всех, даром, и пусть никто не уйдёт обиженный.',
-          placeLabel: 'Финал',
-          placeHint: 'Последний диалог',
+          place_label: 'Финал',
+          place_hint: 'Последний диалог',
           question: 'Что здесь происходит?',
           answer: 'Это кульминация надежды, почти невозможной внутри логики книги.',
-          sourceTitles: ['Roadside Picnic'],
-          createdAt: '2026-04-06T14:00:00Z',
-          sessionId: 'session-recent',
-          messageId: 'message-recent',
+          source_titles: ['Roadside Picnic'],
+          created_at: '2026-04-06T14:00:00Z',
+          source_session_id: 'session-recent',
+          source_message_id: 'message-recent',
+          saved_at: null,
         },
       ],
       saved: [
         {
           id: 'message-saved',
           mode: 'book',
-          contentItemId: 'item-2',
+          content_item_id: 'item-2',
           title: 'Monday Starts on Saturday',
           fragment: null,
-          placeLabel: null,
-          placeHint: null,
+          place_label: null,
+          place_hint: null,
           question: 'Какой у книги тон?',
           answer: 'Это сатирическая интеллектуальная игра с научным оптимизмом и бюрократическим абсурдом.',
-          sourceTitles: ['Monday Starts on Saturday'],
-          createdAt: '2026-04-06T15:00:00Z',
-          sessionId: 'session-saved',
-          messageId: 'message-saved',
+          source_titles: ['Monday Starts on Saturday'],
+          created_at: '2026-04-06T15:00:00Z',
+          source_session_id: 'session-saved',
+          source_message_id: 'message-saved',
+          saved_at: '2026-04-06T15:02:00Z',
         },
       ],
-    }));
+    });
+    saveLyceumTrailEntry.mockResolvedValue({
+      id: 'message-recent',
+      mode: 'passage',
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      fragment: 'Счастье для всех, даром, и пусть никто не уйдёт обиженный.',
+      place_label: 'Финал',
+      place_hint: 'Последний диалог',
+      question: 'Что здесь происходит?',
+      answer: 'Это кульминация надежды, почти невозможной внутри логики книги.',
+      source_titles: ['Roadside Picnic'],
+      created_at: '2026-04-06T14:00:00Z',
+      source_session_id: 'session-recent',
+      source_message_id: 'message-recent',
+      saved_at: '2026-04-06T14:05:00Z',
+    });
+    unsaveLyceumTrailEntry.mockResolvedValue(undefined);
 
     render(await LyceumPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole('heading', { name: 'Недавние разборы и сохранённые следы' })).toBeInTheDocument();
-    expect(await screen.findByText('Что здесь происходит?')).toBeInTheDocument();
+    expect(screen.getByText('Что здесь происходит?')).toBeInTheDocument();
     expect(screen.getByText('Какой у книги тон?')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить в след' }));
 
     await waitFor(() => {
-      const storedValue = globalThis.localStorage.getItem(LYCEUM_TRAIL_STORAGE_KEY);
-      const parsed = JSON.parse(storedValue ?? '{}') as {
-        saved?: Array<{ question: string }>;
-      };
-      expect(parsed.saved?.map((entry) => entry.question)).toContain('Что здесь происходит?');
+      expect(saveLyceumTrailEntry).toHaveBeenCalledWith('message-recent');
     });
 
     const savedQuestionCard = screen.getByText('Какой у книги тон?').closest('article');
-    expect(savedQuestionCard).not.toBeNull();
-    fireEvent.click(within(savedQuestionCard as HTMLElement).getByRole('button', { name: 'Удалить след' }));
+    if (!savedQuestionCard) {
+      throw new Error('Saved trail card was not rendered.');
+    }
+    fireEvent.click(within(savedQuestionCard).getByRole('button', { name: 'Удалить след' }));
 
     await waitFor(() => {
-      const storedValue = globalThis.localStorage.getItem(LYCEUM_TRAIL_STORAGE_KEY);
-      const parsed = JSON.parse(storedValue ?? '{}') as {
-        saved?: Array<{ question: string }>;
-      };
-      expect(parsed.saved?.map((entry) => entry.question)).not.toContain('Какой у книги тон?');
+      expect(unsaveLyceumTrailEntry).toHaveBeenCalledWith('message-saved');
     });
   });
 });

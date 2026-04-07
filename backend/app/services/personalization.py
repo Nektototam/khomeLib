@@ -12,13 +12,17 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.content_item import ContentItem
 from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
+from app.models.user_lyceum_trail_entry import UserLyceumTrailEntry
 from app.models.user_reader_state import UserReaderState
 from app.schemas.personalization import (
     AdminCapabilitiesDto,
+    LyceumTrailEntryDto,
+    LyceumTrailResponse,
     PersonalContextResponse,
     PersonalCopyDto,
     PersonalFullTextSearchRequest,
     PersonalFullTextSearchResponse,
+    RecordLyceumTrailEntryRequest,
     ReaderStateDto,
 )
 from app.services import auth as auth_service
@@ -29,6 +33,17 @@ from app.services import personal_search
 
 class ReaderStateTargetNotFoundError(Exception):
     pass
+
+
+class LyceumTrailTargetNotFoundError(Exception):
+    pass
+
+
+class LyceumTrailEntryNotFoundError(Exception):
+    pass
+
+
+CONTENT_ITEM_NOT_FOUND_ERROR = "Content item not found."
 
 
 def _now() -> datetime:
@@ -320,6 +335,176 @@ def get_reader_state(
     )
 
 
+def _normalize_source_titles(values: list[str]) -> list[str]:
+    unique_values: list[str] = []
+    seen: set[str] = set()
+    for value in values:
+        normalized = _as_non_empty_string(value)
+        if normalized is None or normalized in seen:
+            continue
+        unique_values.append(normalized)
+        seen.add(normalized)
+    return unique_values[:12]
+
+
+def _get_active_content_item(
+    db: Session,
+    content_item_id: UUID,
+) -> ContentItem | None:
+    return db.scalar(
+        select(ContentItem).where(
+            ContentItem.id == content_item_id,
+            ContentItem.is_deleted.is_(False),
+        )
+    )
+
+
+def to_lyceum_trail_entry_dto(model: UserLyceumTrailEntry) -> LyceumTrailEntryDto:
+    content_item_title = (
+        model.content_item.title
+        if model.content_item is not None
+        else None
+    )
+    return LyceumTrailEntryDto(
+        id=model.id,
+        mode=model.mode,
+        content_item_id=model.content_item_id,
+        title=model.title or content_item_title,
+        fragment=model.fragment,
+        place_label=model.place_label,
+        place_hint=model.place_hint,
+        question=model.question,
+        answer=model.answer,
+        source_titles=model.source_titles_json or [],
+        source_session_id=model.source_session_id,
+        source_message_id=model.source_message_id,
+        created_at=model.created_at,
+        saved_at=model.saved_at,
+    )
+
+
+def get_lyceum_trail(db: Session, user: UserAccount) -> LyceumTrailResponse:
+    recent_entries = list(
+        db.scalars(
+            select(UserLyceumTrailEntry)
+            .where(UserLyceumTrailEntry.user_id == user.id)
+            .options(selectinload(UserLyceumTrailEntry.content_item))
+            .order_by(UserLyceumTrailEntry.created_at.desc())
+            .limit(12)
+        )
+    )
+    saved_entries = list(
+        db.scalars(
+            select(UserLyceumTrailEntry)
+            .where(
+                UserLyceumTrailEntry.user_id == user.id,
+                UserLyceumTrailEntry.saved_at.is_not(None),
+            )
+            .options(selectinload(UserLyceumTrailEntry.content_item))
+            .order_by(
+                UserLyceumTrailEntry.saved_at.desc(),
+                UserLyceumTrailEntry.created_at.desc(),
+            )
+            .limit(24)
+        )
+    )
+    return LyceumTrailResponse(
+        recent=[to_lyceum_trail_entry_dto(entry) for entry in recent_entries],
+        saved=[to_lyceum_trail_entry_dto(entry) for entry in saved_entries],
+    )
+
+
+def record_lyceum_trail_entry(
+    db: Session,
+    *,
+    user: UserAccount,
+    payload: RecordLyceumTrailEntryRequest,
+) -> UserLyceumTrailEntry:
+    content_item = None
+    if payload.content_item_id is not None:
+        content_item = _get_active_content_item(db, payload.content_item_id)
+        if content_item is None:
+            raise LyceumTrailTargetNotFoundError(CONTENT_ITEM_NOT_FOUND_ERROR)
+
+    entry = db.scalar(
+        select(UserLyceumTrailEntry)
+        .where(
+            UserLyceumTrailEntry.user_id == user.id,
+            UserLyceumTrailEntry.source_message_id == payload.source_message_id,
+        )
+        .options(selectinload(UserLyceumTrailEntry.content_item))
+    )
+
+    source_titles = _normalize_source_titles(payload.source_titles)
+    if entry is None:
+        entry = UserLyceumTrailEntry(
+            user_id=user.id,
+            content_item_id=(
+                content_item.id if content_item is not None else None
+            ),
+            mode=payload.mode,
+            title=payload.title,
+            fragment=payload.fragment,
+            place_label=payload.place_label,
+            place_hint=payload.place_hint,
+            question=payload.question.strip(),
+            answer=payload.answer.strip(),
+            source_titles_json=source_titles,
+            source_session_id=payload.source_session_id,
+            source_message_id=payload.source_message_id,
+        )
+        db.add(entry)
+    else:
+        entry.content_item_id = (
+            content_item.id if content_item is not None else None
+        )
+        entry.mode = payload.mode
+        entry.title = payload.title
+        entry.fragment = payload.fragment
+        entry.place_label = payload.place_label
+        entry.place_hint = payload.place_hint
+        entry.question = payload.question.strip()
+        entry.answer = payload.answer.strip()
+        entry.source_titles_json = source_titles
+        entry.source_session_id = payload.source_session_id
+
+    db.commit()
+    db.refresh(entry)
+    return db.scalar(
+        select(UserLyceumTrailEntry)
+        .where(UserLyceumTrailEntry.id == entry.id)
+        .options(selectinload(UserLyceumTrailEntry.content_item))
+    ) or entry
+
+
+def set_lyceum_trail_entry_saved(
+    db: Session,
+    *,
+    user_id: UUID,
+    entry_id: UUID,
+    is_saved: bool,
+) -> UserLyceumTrailEntry:
+    entry = db.scalar(
+        select(UserLyceumTrailEntry)
+        .where(
+            UserLyceumTrailEntry.id == entry_id,
+            UserLyceumTrailEntry.user_id == user_id,
+        )
+        .options(selectinload(UserLyceumTrailEntry.content_item))
+    )
+    if entry is None:
+        raise LyceumTrailEntryNotFoundError("Lyceum trail entry not found.")
+
+    entry.saved_at = _now() if is_saved else None
+    db.commit()
+    db.refresh(entry)
+    return db.scalar(
+        select(UserLyceumTrailEntry)
+        .where(UserLyceumTrailEntry.id == entry.id)
+        .options(selectinload(UserLyceumTrailEntry.content_item))
+    ) or entry
+
+
 def save_reader_state(
     db: Session,
     *,
@@ -336,7 +521,7 @@ def save_reader_state(
         )
     )
     if content_item is None:
-        raise ReaderStateTargetNotFoundError("Content item not found.")
+        raise ReaderStateTargetNotFoundError(CONTENT_ITEM_NOT_FOUND_ERROR)
 
     state = get_reader_state(db, user.id, content_item_id)
     now = _now()

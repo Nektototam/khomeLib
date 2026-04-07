@@ -1,5 +1,6 @@
 import { fetchApiWithSession } from '@/lib/server/session';
 import type {
+  LyceumTrail,
   PersonalContext,
   PersonalCopy,
   PersonalFullTextSearchRequest,
@@ -10,6 +11,10 @@ import type {
 
 export async function getPersonalContext(): Promise<PersonalContext> {
   return fetchApiWithSession<PersonalContext>('/me/context');
+}
+
+export async function getLyceumTrail(): Promise<LyceumTrail> {
+  return fetchApiWithSession<LyceumTrail>('/me/lyceum-trail');
 }
 
 export async function getReaderState(contentItemId: string): Promise<ReaderState> {

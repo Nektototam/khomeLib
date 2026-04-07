@@ -1,15 +1,18 @@
 import { fetchAuthenticatedApi, fetchAuthenticatedApiByUrl } from '@/lib/api/client';
 import type {
+  LyceumTrail,
+  LyceumTrailEntry,
   PersonalContext,
   PersonalCopy,
   PersonalFullTextSearchRequest,
   PersonalFullTextSearchResponse,
+  RecordLyceumTrailEntryInput,
   ReaderState,
   SaveReaderStateInput,
 } from '@/lib/types/personalization';
 
 function isBrowserRuntime(): boolean {
-  return typeof window !== 'undefined';
+  return typeof globalThis.window !== 'undefined';
 }
 
 function getAuthProxyUrl(path: string): string {
@@ -18,12 +21,7 @@ function getAuthProxyUrl(path: string): string {
 
 async function fetchPersonalizationApi<T>(path: string, init?: RequestInit): Promise<T> {
   if (isBrowserRuntime()) {
-    return fetchAuthenticatedApiByUrl<T>(getAuthProxyUrl(path), {
-      ...init,
-      headers: {
-        ...(init?.headers ?? {}),
-      },
-    });
+    return fetchAuthenticatedApiByUrl<T>(getAuthProxyUrl(path), init);
   }
 
   return fetchAuthenticatedApi<T>(path, init);
@@ -31,6 +29,46 @@ async function fetchPersonalizationApi<T>(path: string, init?: RequestInit): Pro
 
 export async function getPersonalContext(): Promise<PersonalContext> {
   return fetchPersonalizationApi<PersonalContext>('/me/context');
+}
+
+export async function getLyceumTrail(): Promise<LyceumTrail> {
+  return fetchPersonalizationApi<LyceumTrail>('/me/lyceum-trail');
+}
+
+export async function recordLyceumTrailEntry(
+  payload: RecordLyceumTrailEntryInput,
+): Promise<LyceumTrailEntry> {
+  return fetchPersonalizationApi<LyceumTrailEntry>('/me/lyceum-trail/entries', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      mode: payload.mode,
+      content_item_id: payload.content_item_id ?? null,
+      title: payload.title ?? null,
+      fragment: payload.fragment ?? null,
+      place_label: payload.place_label ?? null,
+      place_hint: payload.place_hint ?? null,
+      question: payload.question,
+      answer: payload.answer,
+      source_titles: payload.source_titles ?? [],
+      source_session_id: payload.source_session_id ?? null,
+      source_message_id: payload.source_message_id,
+    }),
+  });
+}
+
+export async function saveLyceumTrailEntry(entryId: string): Promise<LyceumTrailEntry> {
+  return fetchPersonalizationApi<LyceumTrailEntry>(`/me/lyceum-trail/entries/${entryId}/saved`, {
+    method: 'PUT',
+  });
+}
+
+export async function unsaveLyceumTrailEntry(entryId: string): Promise<void> {
+  return fetchPersonalizationApi<void>(`/me/lyceum-trail/entries/${entryId}/saved`, {
+    method: 'DELETE',
+  });
 }
 
 export async function getReaderState(contentItemId: string): Promise<ReaderState> {

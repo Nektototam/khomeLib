@@ -8,10 +8,13 @@ from app.core.auth import get_current_user
 from app.db import get_db
 from app.models.user_account import UserAccount
 from app.schemas.personalization import (
+    LyceumTrailEntryDto,
+    LyceumTrailResponse,
     PersonalContextResponse,
     PersonalCopyDto,
     PersonalFullTextSearchRequest,
     PersonalFullTextSearchResponse,
+    RecordLyceumTrailEntryRequest,
     ReaderStateDto,
     SaveReaderStateRequest,
 )
@@ -28,6 +31,67 @@ def get_personal_context(
     db: DbSession = None,
 ) -> PersonalContextResponse:
     return personalization_service.get_personal_context(db, current_user)
+
+
+@router.get("/lyceum-trail", response_model=LyceumTrailResponse)
+def get_lyceum_trail(
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> LyceumTrailResponse:
+    return personalization_service.get_lyceum_trail(db, current_user)
+
+
+@router.post("/lyceum-trail/entries", response_model=LyceumTrailEntryDto)
+def post_lyceum_trail_entry(
+    payload: RecordLyceumTrailEntryRequest,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> LyceumTrailEntryDto:
+    try:
+        entry = personalization_service.record_lyceum_trail_entry(
+            db,
+            user=current_user,
+            payload=payload,
+        )
+    except personalization_service.LyceumTrailTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return personalization_service.to_lyceum_trail_entry_dto(entry)
+
+
+@router.put("/lyceum-trail/entries/{entry_id}/saved", response_model=LyceumTrailEntryDto)
+def save_lyceum_trail_entry(
+    entry_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> LyceumTrailEntryDto:
+    try:
+        entry = personalization_service.set_lyceum_trail_entry_saved(
+            db,
+            user_id=current_user.id,
+            entry_id=entry_id,
+            is_saved=True,
+        )
+    except personalization_service.LyceumTrailEntryNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return personalization_service.to_lyceum_trail_entry_dto(entry)
+
+
+@router.delete("/lyceum-trail/entries/{entry_id}/saved", status_code=status.HTTP_204_NO_CONTENT)
+def unsave_lyceum_trail_entry(
+    entry_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> Response:
+    try:
+        personalization_service.set_lyceum_trail_entry_saved(
+            db,
+            user_id=current_user.id,
+            entry_id=entry_id,
+            is_saved=False,
+        )
+    except personalization_service.LyceumTrailEntryNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/content-items/{content_item_id}/reader-state", response_model=ReaderStateDto)

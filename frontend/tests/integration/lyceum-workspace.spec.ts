@@ -3,25 +3,30 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LyceumWorkspace } from '@/components/lyceum/lyceum-workspace';
-import { LYCEUM_TRAIL_STORAGE_KEY } from '@/lib/lyceum-trail';
 import type { LyceumContext } from '@/lib/lyceum';
 
-const { chatAboutContentItem } = vi.hoisted(() => ({
+const { chatAboutContentItem, recordLyceumTrailEntry, saveLyceumTrailEntry } = vi.hoisted(() => ({
   chatAboutContentItem: vi.fn(),
+  recordLyceumTrailEntry: vi.fn(),
+  saveLyceumTrailEntry: vi.fn(),
 }));
 
 vi.mock('@/lib/api/ai', () => ({
   chatAboutContentItem,
 }));
 
-function renderWorkspace(context: LyceumContext) {
-  render(createElement(LyceumWorkspace, { context }));
+vi.mock('@/lib/api/personalization', () => ({
+  recordLyceumTrailEntry,
+  saveLyceumTrailEntry,
+}));
+
+function renderWorkspace(context: LyceumContext, isAuthenticated = false) {
+  render(createElement(LyceumWorkspace, { context, isAuthenticated }));
 }
 
 describe('lyceum workspace modes', () => {
   afterEach(() => {
     vi.clearAllMocks();
-    globalThis.localStorage.clear();
   });
 
   it('submits a book-scoped question to the content-item AI route', async () => {
@@ -88,7 +93,7 @@ describe('lyceum workspace modes', () => {
     expect(screen.getByText('Фрагмент выражает предельную утопическую надежду героев.')).toBeInTheDocument();
   });
 
-  it('stores recent answers and allows saving them into the intellectual trail', async () => {
+  it('records answers in the DB-backed trail and allows saving them', async () => {
     chatAboutContentItem.mockResolvedValue({
       session_id: 'session-3',
       message_id: 'message-3',
@@ -105,6 +110,38 @@ describe('lyceum workspace modes', () => {
         },
       ],
     });
+    recordLyceumTrailEntry.mockResolvedValue({
+      id: 'trail-1',
+      mode: 'book',
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      fragment: null,
+      place_label: null,
+      place_hint: null,
+      question: 'В чём главный тезис книги?',
+      answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+      source_titles: ['Roadside Picnic'],
+      source_session_id: 'session-3',
+      source_message_id: 'message-3',
+      created_at: '2026-04-07T10:00:00Z',
+      saved_at: null,
+    });
+    saveLyceumTrailEntry.mockResolvedValue({
+      id: 'trail-1',
+      mode: 'book',
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      fragment: null,
+      place_label: null,
+      place_hint: null,
+      question: 'В чём главный тезис книги?',
+      answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+      source_titles: ['Roadside Picnic'],
+      source_session_id: 'session-3',
+      source_message_id: 'message-3',
+      created_at: '2026-04-07T10:00:00Z',
+      saved_at: '2026-04-07T10:05:00Z',
+    });
 
     renderWorkspace({
       mode: 'book',
@@ -113,7 +150,7 @@ describe('lyceum workspace modes', () => {
       fragment: null,
       placeLabel: null,
       placeHint: null,
-    });
+    }, true);
 
     fireEvent.change(screen.getByLabelText('Вопрос к Ликею о книге'), {
       target: { value: 'В чём главный тезис книги?' },
@@ -123,30 +160,19 @@ describe('lyceum workspace modes', () => {
     await screen.findByText('Книга показывает, как надежда деформируется Зоной и человеческими желаниями.');
 
     await waitFor(() => {
-      const storedValue = globalThis.localStorage.getItem(LYCEUM_TRAIL_STORAGE_KEY);
-      expect(storedValue).not.toBeNull();
-      const parsed = JSON.parse(storedValue ?? '{}') as {
-        recent?: Array<{ question: string; answer: string }>;
-        saved?: unknown[];
-      };
-      expect(parsed.recent?.[0]).toMatchObject({
+      expect(recordLyceumTrailEntry).toHaveBeenCalledWith(expect.objectContaining({
+        mode: 'book',
+        content_item_id: 'item-1',
         question: 'В чём главный тезис книги?',
         answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
-      });
-      expect(parsed.saved ?? []).toHaveLength(0);
+        source_message_id: 'message-3',
+      }));
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить в след' }));
 
     await waitFor(() => {
-      const storedValue = globalThis.localStorage.getItem(LYCEUM_TRAIL_STORAGE_KEY);
-      const parsed = JSON.parse(storedValue ?? '{}') as {
-        saved?: Array<{ question: string; answer: string }>;
-      };
-      expect(parsed.saved?.[0]).toMatchObject({
-        question: 'В чём главный тезис книги?',
-        answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
-      });
+      expect(saveLyceumTrailEntry).toHaveBeenCalledWith('trail-1');
     });
 
     expect(screen.getByRole('button', { name: 'Сохранено в следе' })).toBeDisabled();

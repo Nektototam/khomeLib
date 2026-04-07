@@ -5,7 +5,9 @@ import { LyceumWorkspace } from '@/components/lyceum/lyceum-workspace';
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
 import { parseLyceumContext } from '@/lib/lyceum';
+import { getLyceumTrail } from '@/lib/server/personalization';
 import { getCurrentSessionUser } from '@/lib/server/session';
+import type { LyceumTrail } from '@/lib/types/personalization';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,6 +84,15 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
       return null;
     }
   })();
+  const initialLyceumTrail: LyceumTrail | null = currentUser
+    ? await (async () => {
+      try {
+        return await getLyceumTrail();
+      } catch {
+        return null;
+      }
+    })()
+    : null;
 
   const personalContextHref = currentUser ? '/me/search' : '/login';
   const personalContextAction = currentUser ? 'Открыть личный поиск' : 'Войти и открыть личный поиск';
@@ -134,7 +145,7 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
         </div>
       </section>
 
-      <LyceumWorkspace context={lyceumContext} />
+      <LyceumWorkspace context={lyceumContext} isAuthenticated={Boolean(currentUser)} />
 
       <section className="panel panel-content stack">
         <div className="section-heading">
@@ -246,7 +257,10 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
         </div>
       </section>
 
-      <LyceumTrailPanels />
+      <LyceumTrailPanels
+        initialTrail={initialLyceumTrail}
+        isAuthenticated={Boolean(currentUser)}
+      />
     </div>
   );
 }

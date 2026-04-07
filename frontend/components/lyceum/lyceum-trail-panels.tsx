@@ -3,18 +3,25 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
+import { buildLoginHref } from '@/lib/api/client';
+import {
+  getLyceumTrail,
+  saveLyceumTrailEntry,
+  unsaveLyceumTrailEntry,
+} from '@/lib/api/personalization';
 import {
   buildLyceumTrailHref,
   formatLyceumTrailMode,
   LYCEUM_TRAIL_UPDATED_EVENT,
-  readLyceumTrailSnapshot,
-  removeSavedLyceumTrailEntry,
-  saveLyceumTrailEntry,
-  type LyceumTrailEntry,
-  type LyceumTrailSnapshot,
 } from '@/lib/lyceum-trail';
+import type { LyceumTrail, LyceumTrailEntry } from '@/lib/types/personalization';
 
 import { Button } from '@/components/ui/button';
+
+type LyceumTrailPanelsProps = {
+  initialTrail: LyceumTrail | null;
+  isAuthenticated: boolean;
+};
 
 function formatTrailTimestamp(value: string): string {
   return new Date(value).toLocaleString('ru-RU', {
@@ -32,11 +39,11 @@ function truncateText(value: string, limit: number): string {
 }
 
 function getEntrySubtitle(entry: LyceumTrailEntry): string {
-  if (entry.placeLabel && entry.placeHint) {
-    return `${entry.placeLabel} · ${entry.placeHint}`;
+  if (entry.place_label && entry.place_hint) {
+    return `${entry.place_label} · ${entry.place_hint}`;
   }
 
-  return entry.placeLabel ?? entry.placeHint ?? `scope: ${formatLyceumTrailMode(entry.mode)}`;
+  return entry.place_label ?? entry.place_hint ?? `scope: ${formatLyceumTrailMode(entry.mode)}`;
 }
 
 function TrailEntryCard({
@@ -61,8 +68,8 @@ function TrailEntryCard({
         <blockquote className="card-summary lyceum-quote">«{truncateText(entry.fragment, 180)}»</blockquote>
       ) : null}
       <div className="meta-list">
-        <span>{formatTrailTimestamp(entry.createdAt)}</span>
-        <span>{entry.sourceTitles.length > 0 ? `источников: ${entry.sourceTitles.length}` : 'без отдельных источников'}</span>
+        <span>{formatTrailTimestamp(entry.created_at)}</span>
+        <span>{entry.source_titles.length > 0 ? `источников: ${entry.source_titles.length}` : 'без отдельных источников'}</span>
         {isSaved ? <span>сохранено</span> : <span>recent</span>}
       </div>
       <div className="hub-entry-actions">
@@ -133,31 +140,92 @@ function TrailColumn({
   );
 }
 
-export function LyceumTrailPanels() {
-  const [snapshot, setSnapshot] = useState<LyceumTrailSnapshot>(() => readLyceumTrailSnapshot());
+function applySavedEntry(snapshot: LyceumTrail, savedEntry: LyceumTrailEntry): LyceumTrail {
+  const recent = snapshot.recent.some((entry) => entry.id === savedEntry.id)
+    ? snapshot.recent.map((entry) => (entry.id === savedEntry.id ? savedEntry : entry))
+    : snapshot.recent;
+  const saved = [savedEntry, ...snapshot.saved.filter((entry) => entry.id !== savedEntry.id)];
+
+  return { recent, saved };
+}
+
+function removeSavedEntry(snapshot: LyceumTrail, entryId: string): LyceumTrail {
+  return {
+    recent: snapshot.recent.map((entry) => (
+      entry.id === entryId ? { ...entry, saved_at: null } : entry
+    )),
+    saved: snapshot.saved.filter((entry) => entry.id !== entryId),
+  };
+}
+
+export function LyceumTrailPanels({ initialTrail, isAuthenticated }: Readonly<LyceumTrailPanelsProps>) {
+  const [snapshot, setSnapshot] = useState<LyceumTrail>(initialTrail ?? { recent: [], saved: [] });
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    function refreshSnapshot() {
-      setSnapshot(readLyceumTrailSnapshot());
+    if (!isAuthenticated) {
+      return undefined;
     }
 
-    refreshSnapshot();
+    function refreshSnapshot() {
+      void getLyceumTrail()
+        .then((trail) => {
+          setSnapshot(trail);
+          setErrorMessage(null);
+        })
+        .catch((error) => {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : 'Не удалось обновить интеллектуальный след из персонального хранилища.',
+          );
+        });
+    }
+
+    if (initialTrail === null) {
+      refreshSnapshot();
+    }
+
     globalThis.window.addEventListener(LYCEUM_TRAIL_UPDATED_EVENT, refreshSnapshot);
     return () => {
       globalThis.window.removeEventListener(LYCEUM_TRAIL_UPDATED_EVENT, refreshSnapshot);
     };
-  }, []);
+  }, [initialTrail, isAuthenticated]);
 
   const savedIds = useMemo(() => new Set(snapshot.saved.map((entry) => entry.id)), [snapshot.saved]);
 
-  function handleSave(entry: LyceumTrailEntry) {
-    const nextSnapshot = saveLyceumTrailEntry(entry);
-    setSnapshot(nextSnapshot);
+  async function handleSave(entry: LyceumTrailEntry) {
+    const savedEntry = await saveLyceumTrailEntry(entry.id);
+    setSnapshot((currentSnapshot) => applySavedEntry(currentSnapshot, savedEntry));
+    setErrorMessage(null);
   }
 
-  function handleRemove(entryId: string) {
-    const nextSnapshot = removeSavedLyceumTrailEntry(entryId);
-    setSnapshot(nextSnapshot);
+  async function handleRemove(entryId: string) {
+    await unsaveLyceumTrailEntry(entryId);
+    setSnapshot((currentSnapshot) => removeSavedEntry(currentSnapshot, entryId));
+    setErrorMessage(null);
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <section className="panel panel-content stack" aria-label="Интеллектуальный след Ликея">
+        <div className="section-heading">
+          <div className="stack compact-gap section-heading-copy">
+            <span className="kicker">intellectual trail</span>
+            <h2 className="detail-title">Интеллектуальный след живёт в личной БД-сессии</h2>
+            <p className="card-summary section-summary-text">
+              Для гостей Ликей всё ещё отвечает, но недавние разборы и сохранённые следы теперь хранятся не в браузере, а в вашем персональном пространстве.
+            </p>
+          </div>
+        </div>
+
+        <div className="hub-entry-actions">
+          <Button asChild variant="secondary">
+            <Link href={buildLoginHref('/lyceum')}>Войти и включить интеллектуальный след</Link>
+          </Button>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -172,6 +240,8 @@ export function LyceumTrailPanels() {
           </p>
         </div>
       </div>
+
+      {errorMessage ? <p className="muted">{errorMessage}</p> : null}
 
       <div className="stack">
         <TrailColumn

@@ -79,3 +79,41 @@ export type SaveReaderStateInput = {
   progress_percent: number;
   view_preferences?: Record<string, unknown>;
 };
+
+export type LyceumTrailMode = 'book' | 'passage';
+
+export type LyceumTrailEntry = {
+  id: string;
+  mode: LyceumTrailMode;
+  content_item_id: string | null;
+  title: string | null;
+  fragment: string | null;
+  place_label: string | null;
+  place_hint: string | null;
+  question: string;
+  answer: string;
+  source_titles: string[];
+  source_session_id: string | null;
+  source_message_id: string;
+  created_at: string;
+  saved_at: string | null;
+};
+
+export type LyceumTrail = {
+  recent: LyceumTrailEntry[];
+  saved: LyceumTrailEntry[];
+};
+
+export type RecordLyceumTrailEntryInput = {
+  mode: LyceumTrailMode;
+  content_item_id?: string | null;
+  title?: string | null;
+  fragment?: string | null;
+  place_label?: string | null;
+  place_hint?: string | null;
+  question: string;
+  answer: string;
+  source_titles?: string[];
+  source_session_id?: string | null;
+  source_message_id: string;
+};

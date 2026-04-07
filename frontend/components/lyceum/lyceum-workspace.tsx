@@ -4,15 +4,18 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
 import { chatAboutContentItem } from '@/lib/api/ai';
+import { AuthRequiredError, buildLoginHref, redirectToLogin } from '@/lib/api/client';
+import {
+  recordLyceumTrailEntry,
+  saveLyceumTrailEntry,
+} from '@/lib/api/personalization';
 import { buildLyceumBookHref, type LyceumContext } from '@/lib/lyceum';
 import {
-  appendRecentLyceumTrailEntry,
-  buildLyceumTrailEntry,
-  isLyceumTrailEntrySaved,
-  saveLyceumTrailEntry,
-  type LyceumTrailEntry,
+  buildLyceumTrailRecordInput,
+  notifyLyceumTrailUpdated,
 } from '@/lib/lyceum-trail';
 import type { AiChatResponse } from '@/lib/types/ai';
+import type { LyceumTrailEntry } from '@/lib/types/personalization';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -20,6 +23,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 type LyceumWorkspaceProps = {
   context: LyceumContext;
+  isAuthenticated: boolean;
 };
 
 type LyceumSourceSummary = {
@@ -49,19 +53,22 @@ type LyceumContextFactsProps = {
 };
 
 type LyceumResponseSectionProps = {
+  isAuthenticated: boolean;
   currentTrailEntry: LyceumTrailEntry | null;
-  currentTrailSaved: boolean;
+  isSavingTrail: boolean;
   onSaveCurrentTrail: () => void;
   response: AiChatResponse | null;
   sourceSummary: LyceumSourceSummary[] | null;
+  trailErrorMessage: string | null;
 };
 
 type LyceumActiveWorkspaceProps = {
   context: LyceumContext;
+  isAuthenticated: boolean;
   currentTrailEntry: LyceumTrailEntry | null;
-  currentTrailSaved: boolean;
   errorMessage: string | null;
   isSubmitting: boolean;
+  isSavingTrail: boolean;
   message: string;
   onChangeMessage: (value: string) => void;
   onClearResponse: () => void;
@@ -69,6 +76,7 @@ type LyceumActiveWorkspaceProps = {
   onSubmit: (event: React.SyntheticEvent<HTMLFormElement>) => void;
   response: AiChatResponse | null;
   sourceSummary: LyceumSourceSummary[] | null;
+  trailErrorMessage: string | null;
   viewModel: WorkspaceViewModel;
 };
 
@@ -272,15 +280,26 @@ function LyceumContextFacts({
 }
 
 function LyceumResponseSection({
+  isAuthenticated,
   currentTrailEntry,
-  currentTrailSaved,
+  isSavingTrail,
   onSaveCurrentTrail,
   response,
   sourceSummary,
+  trailErrorMessage,
 }: Readonly<LyceumResponseSectionProps>) {
   if (!response) {
     return null;
   }
+
+  const isSaved = Boolean(currentTrailEntry?.saved_at);
+  let saveButtonLabel = 'Сохранить в след';
+  if (isSaved) {
+    saveButtonLabel = 'Сохранено в следе';
+  } else if (isSavingTrail) {
+    saveButtonLabel = 'Сохраняем след…';
+  }
+  const showLoginPrompt = isAuthenticated === false;
 
   return (
     <div className="stack compact-gap">
@@ -290,18 +309,36 @@ function LyceumResponseSection({
           <p className="whitespace-pre-wrap">{response.content}</p>
         </AlertDescription>
       </Alert>
-      {currentTrailEntry ? (
+
+      {trailErrorMessage ? (
+        <Alert variant="destructive">
+          <AlertTitle>След не сохранился</AlertTitle>
+          <AlertDescription>{trailErrorMessage}</AlertDescription>
+        </Alert>
+      ) : null}
+
+      {isAuthenticated && currentTrailEntry ? (
         <div className="detail-actions">
           <Button
             type="button"
             variant="secondary"
             onClick={onSaveCurrentTrail}
-            disabled={currentTrailSaved}
+            disabled={isSaved || isSavingTrail}
           >
-            {currentTrailSaved ? 'Сохранено в следе' : 'Сохранить в след'}
+            {saveButtonLabel}
           </Button>
         </div>
       ) : null}
+
+      {showLoginPrompt ? (
+        <div className="detail-actions">
+          <span className="muted">Чтобы ответы Ликея сохранялись в БД и возвращались в интеллектуальный след, нужна авторизация.</span>
+          <Button asChild variant="secondary">
+            <Link href={buildLoginHref('/lyceum')}>Войти и включить след</Link>
+          </Button>
+        </div>
+      ) : null}
+
       <LyceumSources sourceSummary={sourceSummary} />
     </div>
   );
@@ -309,10 +346,11 @@ function LyceumResponseSection({
 
 function LyceumActiveWorkspace({
   context,
+  isAuthenticated,
   currentTrailEntry,
-  currentTrailSaved,
   errorMessage,
   isSubmitting,
+  isSavingTrail,
   message,
   onChangeMessage,
   onClearResponse,
@@ -320,6 +358,7 @@ function LyceumActiveWorkspace({
   onSubmit,
   response,
   sourceSummary,
+  trailErrorMessage,
   viewModel,
 }: Readonly<LyceumActiveWorkspaceProps>) {
   const canSubmit = Boolean(context.contentItemId) && message.trim().length > 0 && !isSubmitting;
@@ -382,25 +421,28 @@ function LyceumActiveWorkspace({
       ) : null}
 
       <LyceumResponseSection
+        isAuthenticated={isAuthenticated}
         currentTrailEntry={currentTrailEntry}
-        currentTrailSaved={currentTrailSaved}
+        isSavingTrail={isSavingTrail}
         onSaveCurrentTrail={onSaveCurrentTrail}
         response={response}
         sourceSummary={sourceSummary}
+        trailErrorMessage={trailErrorMessage}
       />
     </section>
   );
 }
 
-export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
+export function LyceumWorkspace({ context, isAuthenticated }: Readonly<LyceumWorkspaceProps>) {
   const [message, setMessage] = useState(() => getDefaultPrompt(context));
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [response, setResponse] = useState<AiChatResponse | null>(null);
   const [lastSubmittedQuestion, setLastSubmittedQuestion] = useState<string | null>(null);
   const [currentTrailEntry, setCurrentTrailEntry] = useState<LyceumTrailEntry | null>(null);
-  const [currentTrailSaved, setCurrentTrailSaved] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingTrail, setIsSavingTrail] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [trailErrorMessage, setTrailErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setMessage(getDefaultPrompt(context));
@@ -408,8 +450,9 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
     setResponse(null);
     setLastSubmittedQuestion(null);
     setCurrentTrailEntry(null);
-    setCurrentTrailSaved(false);
+    setIsSavingTrail(false);
     setErrorMessage(null);
+    setTrailErrorMessage(null);
   }, [
     context.contentItemId,
     context.fragment,
@@ -425,16 +468,54 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
   useEffect(() => {
     if (!response || !lastSubmittedQuestion) {
       setCurrentTrailEntry(null);
-      setCurrentTrailSaved(false);
+      setTrailErrorMessage(null);
       return;
     }
 
-    const nextTrailEntry = buildLyceumTrailEntry(context, lastSubmittedQuestion, response);
-    appendRecentLyceumTrailEntry(nextTrailEntry);
-    setCurrentTrailEntry(nextTrailEntry);
-    setCurrentTrailSaved(isLyceumTrailEntrySaved(nextTrailEntry.id));
+    if (!isAuthenticated) {
+      setCurrentTrailEntry(null);
+      setTrailErrorMessage(null);
+      return;
+    }
+
+    let cancelled = false;
+    setTrailErrorMessage(null);
+
+    recordLyceumTrailEntry(
+      buildLyceumTrailRecordInput(context, lastSubmittedQuestion, response),
+    )
+      .then((entry) => {
+        if (cancelled) {
+          return;
+        }
+
+        setCurrentTrailEntry(entry);
+        notifyLyceumTrailUpdated();
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+
+        if (error instanceof AuthRequiredError) {
+          redirectToLogin(error.returnTo);
+          return;
+        }
+
+        setCurrentTrailEntry(null);
+        setTrailErrorMessage(
+          error instanceof Error
+            ? error.message
+            : 'Не удалось записать интеллектуальный след в персональное хранилище.',
+        );
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [
     context,
+    isAuthenticated,
     lastSubmittedQuestion,
     response,
   ]);
@@ -442,15 +523,35 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
   function handleClearResponse() {
     setResponse(null);
     setErrorMessage(null);
+    setTrailErrorMessage(null);
   }
 
-  function handleSaveCurrentTrail() {
-    if (!currentTrailEntry) {
+  async function handleSaveCurrentTrail() {
+    if (!currentTrailEntry || isSavingTrail) {
       return;
     }
 
-    saveLyceumTrailEntry(currentTrailEntry);
-    setCurrentTrailSaved(true);
+    setIsSavingTrail(true);
+    setTrailErrorMessage(null);
+
+    try {
+      const savedEntry = await saveLyceumTrailEntry(currentTrailEntry.id);
+      setCurrentTrailEntry(savedEntry);
+      notifyLyceumTrailUpdated();
+    } catch (error) {
+      if (error instanceof AuthRequiredError) {
+        redirectToLogin(error.returnTo);
+        return;
+      }
+
+      setTrailErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Не удалось отметить интеллектуальный след как сохранённый.',
+      );
+    } finally {
+      setIsSavingTrail(false);
+    }
   }
 
   async function handleSubmit(event: React.SyntheticEvent<HTMLFormElement>) {
@@ -495,10 +596,11 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
   return (
     <LyceumActiveWorkspace
       context={context}
+      isAuthenticated={isAuthenticated}
       currentTrailEntry={currentTrailEntry}
-      currentTrailSaved={currentTrailSaved}
       errorMessage={errorMessage}
       isSubmitting={isSubmitting}
+      isSavingTrail={isSavingTrail}
       message={message}
       onChangeMessage={setMessage}
       onClearResponse={handleClearResponse}
@@ -506,6 +608,7 @@ export function LyceumWorkspace({ context }: Readonly<LyceumWorkspaceProps>) {
       onSubmit={handleSubmit}
       response={response}
       sourceSummary={sourceSummary}
+      trailErrorMessage={trailErrorMessage}
       viewModel={viewModel}
     />
   );

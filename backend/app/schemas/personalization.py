@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -76,3 +76,42 @@ class PersonalContextResponse(BaseModel):
     continue_reading: list[ReaderStateDto] = Field(default_factory=list)
     recently_opened: list[ReaderStateDto] = Field(default_factory=list)
     admin_capabilities: AdminCapabilitiesDto | None = None
+
+
+LyceumTrailMode = Literal["book", "passage"]
+
+
+class LyceumTrailEntryDto(BaseModel):
+    id: UUID
+    mode: LyceumTrailMode
+    content_item_id: UUID | None = None
+    title: str | None = None
+    fragment: str | None = None
+    place_label: str | None = None
+    place_hint: str | None = None
+    question: str
+    answer: str
+    source_titles: list[str] = Field(default_factory=list)
+    source_session_id: str | None = None
+    source_message_id: str
+    created_at: datetime
+    saved_at: datetime | None = None
+
+
+class LyceumTrailResponse(BaseModel):
+    recent: list[LyceumTrailEntryDto] = Field(default_factory=list)
+    saved: list[LyceumTrailEntryDto] = Field(default_factory=list)
+
+
+class RecordLyceumTrailEntryRequest(BaseModel):
+    mode: LyceumTrailMode
+    content_item_id: UUID | None = None
+    title: str | None = Field(default=None, max_length=500)
+    fragment: str | None = Field(default=None, max_length=4000)
+    place_label: str | None = Field(default=None, max_length=500)
+    place_hint: str | None = Field(default=None, max_length=500)
+    question: str = Field(min_length=1, max_length=4000)
+    answer: str = Field(min_length=1, max_length=20000)
+    source_titles: list[str] = Field(default_factory=list)
+    source_session_id: str | None = Field(default=None, max_length=255)
+    source_message_id: str = Field(min_length=1, max_length=255)

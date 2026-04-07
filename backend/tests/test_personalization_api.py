@@ -409,3 +409,121 @@ def test_opened_book_appears_in_personal_context_via_personal_copy(client, db_se
     assert payload["continue_reading"][0]["content_item_id"] == str(item.id)
     assert payload["continue_reading"][0]["content_item_title"] == "Roadside Picnic"
     assert payload["recently_opened"][0]["content_item_id"] == str(item.id)
+
+
+def test_lyceum_trail_entry_is_persisted_and_can_be_saved(
+    client,
+    db_session: Session,
+) -> None:
+    item = _create_content_item(db_session)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "owner", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+    create_response = client.post(
+        "/api/v1/me/lyceum-trail/entries",
+        json={
+            "mode": "passage",
+            "content_item_id": str(item.id),
+            "title": "Roadside Picnic",
+            "fragment": "Счастье для всех, даром.",
+            "place_label": "Финал",
+            "place_hint": "Последний диалог",
+            "question": "Что значит этот фрагмент?",
+            "answer": "Это предел надежды внутри мира книги.",
+            "source_titles": ["Roadside Picnic"],
+            "source_session_id": "session-1",
+            "source_message_id": "message-1",
+        },
+    )
+    assert create_response.status_code == 200
+    entry_payload = create_response.json()
+    assert entry_payload["mode"] == "passage"
+    assert entry_payload["saved_at"] is None
+
+    trail_response = client.get("/api/v1/me/lyceum-trail")
+    assert trail_response.status_code == 200
+    trail_payload = trail_response.json()
+    assert trail_payload["recent"][0]["source_message_id"] == "message-1"
+    assert trail_payload["saved"] == []
+
+    save_response = client.put(
+        f"/api/v1/me/lyceum-trail/entries/{entry_payload['id']}/saved"
+    )
+    assert save_response.status_code == 200
+    assert save_response.json()["saved_at"] is not None
+
+    saved_trail_response = client.get("/api/v1/me/lyceum-trail")
+    assert saved_trail_response.status_code == 200
+    saved_payload = saved_trail_response.json()
+    assert saved_payload["recent"][0]["id"] == entry_payload["id"]
+    assert saved_payload["saved"][0]["id"] == entry_payload["id"]
+
+    unsave_response = client.delete(
+        f"/api/v1/me/lyceum-trail/entries/{entry_payload['id']}/saved"
+    )
+    assert unsave_response.status_code == 204
+
+    final_trail_response = client.get("/api/v1/me/lyceum-trail")
+    assert final_trail_response.status_code == 200
+    final_payload = final_trail_response.json()
+    assert final_payload["saved"] == []
+
+
+def test_lyceum_trail_upserts_by_source_message_id(
+    client,
+    db_session: Session,
+) -> None:
+    item = _create_content_item(db_session)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "owner", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+    first_response = client.post(
+        "/api/v1/me/lyceum-trail/entries",
+        json={
+            "mode": "book",
+            "content_item_id": str(item.id),
+            "title": "Roadside Picnic",
+            "question": "О чём книга?",
+            "answer": "О зоне и людях рядом с ней.",
+            "source_titles": ["Roadside Picnic"],
+            "source_session_id": "session-1",
+            "source_message_id": "message-1",
+        },
+    )
+    assert first_response.status_code == 200
+    first_payload = first_response.json()
+
+    second_response = client.post(
+        "/api/v1/me/lyceum-trail/entries",
+        json={
+            "mode": "book",
+            "content_item_id": str(item.id),
+            "title": "Roadside Picnic",
+            "question": "О чём книга?",
+            "answer": "О зоне, надежде и цене человеческих желаний.",
+            "source_titles": ["Roadside Picnic", "Roadside Picnic"],
+            "source_session_id": "session-1",
+            "source_message_id": "message-1",
+        },
+    )
+    assert second_response.status_code == 200
+    second_payload = second_response.json()
+
+    assert second_payload["id"] == first_payload["id"]
+    assert (
+        second_payload["answer"]
+        == "О зоне, надежде и цене человеческих желаний."
+    )
+    assert second_payload["source_titles"] == ["Roadside Picnic"]
+
+    trail_response = client.get("/api/v1/me/lyceum-trail")
+    assert trail_response.status_code == 200
+    trail_payload = trail_response.json()
+    assert len(trail_payload["recent"]) == 1
+    assert trail_payload["recent"][0]["id"] == first_payload["id"]
