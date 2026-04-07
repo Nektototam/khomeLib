@@ -5,6 +5,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
 import { listContentItems } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
+import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
 import { buildCatalogHref } from '@/lib/formatters/catalog-query';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
@@ -188,7 +189,7 @@ export default async function HomePage() {
             </div>
 
             <div className="hero-meta-list">
-              <span>{typeof totalRecords === 'number' ? `${totalRecords} записей в библиотеке` : 'Каталог готов'}</span>
+              <span>{typeof totalRecords === 'number' ? formatStorageUnitCount(totalRecords, 'library') : 'Каталог готов'}</span>
               <span>Каталог и личный поиск теперь разведены по разным режимам</span>
             </div>
           </div>
@@ -207,7 +208,7 @@ export default async function HomePage() {
             </p>
           </div>
           <div className="section-heading-meta">
-            <span>{typeof totalRecords === 'number' ? `${totalRecords} записей` : 'локальный индекс'}</span>
+            <span>{typeof totalRecords === 'number' ? formatStorageUnitCount(totalRecords) : 'локальный индекс'}</span>
             <span>общий каталог</span>
             <span>личный поиск и чтение</span>
             <span>ликей и понимание</span>
@@ -277,7 +278,7 @@ export default async function HomePage() {
             <h2 className="detail-title">Каталог теперь живёт отдельно</h2>
             <p className="card-summary section-summary-text">
               Каталог больше не смешан со стартовым экраном: там можно фильтровать, сравнивать результаты
-              и открывать боковую панель, когда нужно посмотреть запись подробнее.
+              и открывать боковую панель, когда нужно посмотреть материал подробнее.
             </p>
           </div>
           <div className="section-heading-meta">

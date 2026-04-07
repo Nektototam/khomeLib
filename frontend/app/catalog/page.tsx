@@ -13,6 +13,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { InfoTip } from '@/components/ui/info-tip';
 import { listContentItems } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
+import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
 import {
   buildCatalogHref,
   getCatalogViewModeLabel,
@@ -86,19 +87,20 @@ function buildResultsDescriptor(
     response.items.map((item) => item.series_name?.trim()).filter((value): value is string => Boolean(value)),
   ).size;
   const standaloneCount = response.items.filter((item) => !item.series_name?.trim()).length;
+  const groupingSummary = `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`;
 
   if (currentParams.author.trim()) {
     return {
       title: `Результаты автора: ${currentParams.author}`,
       summary: 'Выдача в обоих режимах собрана по языкам и сериям; название книги сразу открывает карточку.',
-      seriesSummary: `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`,
+      seriesSummary: groupingSummary,
     };
   }
 
   return {
     title: currentParams.q ? 'Результаты каталога' : 'Каталог библиотеки',
     summary: 'Компактный и подробный режимы используют одну и ту же обязательную группировку по языкам и сериям.',
-    seriesSummary: `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`,
+    seriesSummary: groupingSummary,
   };
 }
 
@@ -180,7 +182,7 @@ function CatalogExplorerContent({
             <h2 className="explorer-results-title">{resultsDescriptor.title}</h2>
 
             <div className="explorer-results-meta" aria-label="Сводка текущей выдачи каталога">
-              <span className="explorer-results-meta-item">{response.total} записей</span>
+              <span className="explorer-results-meta-item">{formatStorageUnitCount(response.total)}</span>
               <span className="explorer-results-meta-item">
                 {currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}
               </span>

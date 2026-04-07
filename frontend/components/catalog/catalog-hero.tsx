@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
 import {
   buildCatalogHref,
   getCatalogFilterResetChanges,
@@ -34,7 +35,7 @@ function buildTotalLabel(total: number | undefined, hasQuery: boolean): string {
     return 'Каталог готов';
   }
 
-  return `${total} ${hasQuery ? 'записей в выдаче' : 'записей в библиотеке'}`;
+  return formatStorageUnitCount(total, hasQuery ? 'results' : 'library');
 }
 
 function getResultsHeroTitle(params: CatalogSearchParams, hasQuery: boolean): string {

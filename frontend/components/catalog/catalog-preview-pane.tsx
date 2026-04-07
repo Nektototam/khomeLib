@@ -8,6 +8,7 @@ import type {
 
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
+import { getContentTypeNoun } from '@/lib/formatters/count-phrases';
 import {
   formatTextReadinessDetails,
   getCatalogPreviewReadiness,
@@ -46,7 +47,8 @@ function getPreviewCopy(detail: ContentItemDetailDto | null, fallback: ContentIt
     return fallback.summary;
   }
 
-  return 'Запись уже есть в каталоге, но подробного описания для неё пока немного.';
+  const contentType = detail?.content_type ?? fallback?.content_type ?? 'book';
+  return `${getContentTypeNoun(contentType, { capitalized: true })} уже в каталоге, но подробного описания пока немного.`;
 }
 
 
@@ -67,7 +69,7 @@ export function CatalogPreviewPane({
   textStatus,
   previewErrorMessage,
   closeHref,
-}: CatalogPreviewPaneProps) {
+}: Readonly<CatalogPreviewPaneProps>) {
   if (!selectedItem) {
     return (
       <aside className="panel panel-content explorer-preview stack">
@@ -79,9 +81,9 @@ export function CatalogPreviewPane({
             </Button>
           ) : null}
         </div>
-        <h2 className="card-title explorer-section-title">Выберите запись для быстрого просмотра</h2>
+        <h2 className="card-title explorer-section-title">Выберите материал для быстрого просмотра</h2>
         <p className="card-summary">
-          Список остаётся в центре внимания, а справа показывается только выбранная запись
+          Список остаётся в центре внимания, а справа показывается только выбранный материал
           и основные действия по ней.
         </p>
       </aside>
@@ -108,7 +110,7 @@ export function CatalogPreviewPane({
         <div className="inline-with-info">
           <h2 className="card-title explorer-section-title">Быстрый просмотр</h2>
           <InfoTip
-            content="Здесь можно быстро проверить запись, не уходя со страницы результатов."
+            content="Здесь можно быстро проверить материал, не уходя со страницы результатов."
             label="Подробнее о быстром просмотре"
           />
         </div>

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ContentItemAiPanel } from '@/components/catalog/content-item-ai-panel';
 import { Button } from '@/components/ui/button';
 import { ContentItemLibraryCheckbox } from '@/components/catalog/content-item-library-checkbox';
+import { getContentTypeNoun } from '@/lib/formatters/count-phrases';
 import { buildLyceumBookHref } from '@/lib/lyceum';
 
 type ContentItemDetailProps = {
@@ -49,7 +50,7 @@ function getNarrativeSections(item: ContentItemDetailDto): Array<{ heading: stri
   if (sections.length === 0) {
     sections.push({
       heading: 'Описание',
-      body: 'Подробные метаданные для этого материала пока не подготовлены, но запись уже доступна в каталоге.',
+      body: 'Подробные метаданные для этого материала пока не подготовлены, но карточка в каталоге уже доступна.',
     });
   }
 
@@ -107,6 +108,7 @@ export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Reado
   const technicalDetails = getTechnicalDetails(item);
   const seriesPositionSuffix = typeof item.series_position === 'number' ? ` · #${item.series_position}` : '';
   const seriesLabel = item.series_name ? `${item.series_name}${seriesPositionSuffix}` : 'Не указана';
+  const contentTypeNoun = getContentTypeNoun(item.content_type, { capitalized: true });
 
   return (
     <section className="panel panel-content detail-layout detail-hero">
@@ -120,7 +122,7 @@ export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Reado
         <p className="detail-summary-lead">
           {item.summary
             ? item.summary
-            : 'Запись уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.'}
+            : `${contentTypeNoun} уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.`}
         </p>
 
         <div className="detail-actions">

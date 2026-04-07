@@ -88,7 +88,7 @@ describe('admin scan jobs flow', () => {
 
     expect(screen.getByRole('heading', { name: 'Корпус и persistent ingest' })).toBeInTheDocument();
     expect(
-      screen.getByText('Записей в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.'),
+      screen.getByText('Единиц хранения в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/11\s*146/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Прогресс по видимым job' })).toBeInTheDocument();
@@ -97,7 +97,7 @@ describe('admin scan jobs flow', () => {
     expect(screen.getByText('Live scan jobs')).toBeInTheDocument();
     expect(screen.getAllByText('Main NAS Library')).toHaveLength(2);
     expect(screen.getByText('файлы 12 · карточки 4 · тексты 3')).toBeInTheDocument();
-    expect(screen.getByText('Страница 1 из 2 · всего 2 записей')).toBeInTheDocument();
+    expect(screen.getByText('Страница 1 из 2 · всего 2 задания')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Дальше' })).toHaveAttribute(
       'href',
       '/admin/scan-jobs?status=completed&storage_root_id=root-1&offset=1&limit=1',

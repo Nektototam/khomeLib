@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { buttonVariants } from '@/components/ui/button';
+import { formatCountWithNoun } from '@/lib/formatters/count-phrases';
 import { cn } from '@/lib/utils';
 
 type QueryValue = string | string[] | undefined;
@@ -12,6 +13,7 @@ type AdminPaginationProps = {
   pathname: string;
   currentParams: Record<string, QueryValue>;
   label: string;
+  itemNounForms?: readonly [one: string, few: string, many: string];
 };
 
 function getSingleValue(value: QueryValue): string | undefined {
@@ -51,6 +53,7 @@ export function AdminPagination({
   pathname,
   currentParams,
   label,
+  itemNounForms = ['элемент', 'элемента', 'элементов'],
 }: AdminPaginationProps) {
   const currentPage = Math.floor(offset / limit) + 1;
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -66,7 +69,7 @@ export function AdminPagination({
   return (
     <nav className="panel panel-content pagination" aria-label={label}>
       <span className="pagination-status">
-        Страница {currentPage} из {totalPages} · всего {total} записей
+        Страница {currentPage} из {totalPages} · всего {formatCountWithNoun(total, itemNounForms)}
       </span>
       <div className="search-form">
         {hasPreviousPage ? (

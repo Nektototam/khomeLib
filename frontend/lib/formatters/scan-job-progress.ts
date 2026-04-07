@@ -28,12 +28,12 @@ const PRIMARY_METRICS = [
 const OUTCOME_METRICS = [
   {
     key: 'contentFilesCreated',
-    label: 'Новых файловых записей',
+    label: 'Новых файлов добавлено',
     shortLabel: 'new',
   },
   {
     key: 'contentFilesUpdated',
-    label: 'Файловых записей обновлено',
+    label: 'Файлов обновлено',
     shortLabel: 'updated',
   },
   {

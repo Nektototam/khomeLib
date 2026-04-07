@@ -13,7 +13,7 @@ export function getCatalogCardReadiness(item: ContentItemCardDto): CatalogReadin
     ? null
     : {
         label: 'Чтение пока недоступно',
-        description: 'Запись уже есть в каталоге, но текст для чтения ещё не появился.',
+        description: 'Карточка уже есть в каталоге, но текст для чтения ещё не появился.',
         tone: 'warn',
       };
 }
@@ -36,7 +36,7 @@ export function getCatalogPreviewReadiness(
       default:
         return {
           label: 'Чтение пока недоступно',
-          description: 'В библиотеке уже есть запись, но открыть материал для чтения пока нельзя.',
+          description: 'Материал уже есть в библиотеке, но открыть его для чтения пока нельзя.',
           tone: 'warn',
         };
     }

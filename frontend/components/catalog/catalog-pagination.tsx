@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { buttonVariants } from '@/components/ui/button';
+import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
 import { cn } from '@/lib/utils';
 import {
   buildCatalogHref,
@@ -31,7 +32,7 @@ export function CatalogPagination({
   return (
     <nav className="panel panel-content pagination" aria-label="Пагинация каталога">
       <span className="pagination-status">
-        Страница {currentPage} из {totalPages} · всего {total} записей
+        Страница {currentPage} из {totalPages} · всего {formatStorageUnitCount(total)}
       </span>
       <div className="search-form">
         {hasPreviousPage ? (

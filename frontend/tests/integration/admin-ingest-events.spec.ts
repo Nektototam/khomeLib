@@ -44,7 +44,7 @@ describe('admin ingest events flow', () => {
     expect(screen.getByRole('heading', { name: 'История ingest events' })).toBeInTheDocument();
     expect(screen.getByText('parse')).toBeInTheDocument();
     expect(screen.getByText(/bad zip member/)).toBeInTheDocument();
-    expect(screen.getByText('Страница 1 из 2 · всего 2 записей')).toBeInTheDocument();
+    expect(screen.getByText('Страница 1 из 2 · всего 2 события')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Дальше' })).toHaveAttribute(
       'href',
       '/admin/ingest-events?status=error&content_file_id=file-1&offset=1&limit=1',

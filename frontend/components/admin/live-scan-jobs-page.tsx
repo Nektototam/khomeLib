@@ -82,7 +82,7 @@ export function LiveScanJobsPage({
   cancelRequested,
   resumed,
   currentParams,
-}: LiveScanJobsPageProps) {
+}: Readonly<LiveScanJobsPageProps>) {
   const [isLiveEnabled, setIsLiveEnabled] = useState(
     status === 'running' || status === 'queued' || status === undefined,
   );
@@ -170,7 +170,7 @@ export function LiveScanJobsPage({
         <NoticeBanner
           tone="success"
           title="Scan job удалён из истории"
-          description="Запись больше не показывается в общем списке, но связанные ingest-результаты сохранены."
+          description="Задание больше не показывается в общем списке, но связанные ingest-результаты сохранены."
         />
       ) : null}
       {bulkDeleted ? (
@@ -225,7 +225,7 @@ export function LiveScanJobsPage({
           <article className="admin-stat-card">
             <span className="kicker">catalog</span>
             <strong className="admin-stat-value">{formatScanMetricValue(catalogSummary.entriesTotal)}</strong>
-            <p className="card-summary">Записей в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.</p>
+            <p className="card-summary">Единиц хранения в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.</p>
           </article>
           <article className="admin-stat-card">
             <span className="kicker">books</span>
@@ -301,6 +301,7 @@ export function LiveScanJobsPage({
         pathname="/admin/scan-jobs"
         currentParams={currentParams}
         label="Пагинация scan jobs"
+        itemNounForms={['задание', 'задания', 'заданий']}
       />
     </div>
   );

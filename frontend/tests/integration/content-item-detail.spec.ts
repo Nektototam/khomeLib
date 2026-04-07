@@ -179,7 +179,7 @@ describe('content item detail smoke flow', () => {
     );
 
     expect(
-      screen.getByText('Запись уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.'),
+      screen.getByText('Книга уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.'),
     ).toBeInTheDocument();
     expect(screen.getByText('скачивание появится позже')).toBeInTheDocument();
     expect(screen.getByText('Скачивание появится позже')).toBeInTheDocument();

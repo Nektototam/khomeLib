@@ -38,7 +38,7 @@ describe('home hub', () => {
     expect(
       screen.getByRole('heading', { name: 'Домашняя библиотека без бесконечной ленты' }),
     ).toBeInTheDocument();
-    expect(screen.getByText('4686 записей в библиотеке')).toBeInTheDocument();
+    expect(screen.getByText(/4\D686 единиц хранения в библиотеке/)).toBeInTheDocument();
     expect(screen.getByText('Главная помогает выбрать, что делать дальше: открыть общий каталог, искать по своей библиотеке или вернуться к своим книгам.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Открыть общий каталог' })).toHaveAttribute('href', '/catalog');
     expect(screen.getByRole('link', { name: 'Открыть Ликей' })).toHaveAttribute('href', '/lyceum');

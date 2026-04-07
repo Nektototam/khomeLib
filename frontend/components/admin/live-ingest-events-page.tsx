@@ -125,6 +125,7 @@ export function LiveIngestEventsPage({
         pathname="/admin/ingest-events"
         currentParams={currentParams}
         label="Пагинация ingest events"
+        itemNounForms={['событие', 'события', 'событий']}
       />
     </div>
   );
