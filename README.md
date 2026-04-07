@@ -31,7 +31,7 @@
 
 1. **Персонализированная библиотека с базовой аутентификацией**  
    Все пользователи входят в систему под личным аккаунтом, а админ отличается только ролью. Настройки, scan/ingestion и операторские действия доступны только админу.
-   Общий каталог остаётся metadata-only, а полнотекстовый поиск работает только в личной библиотеке пользователя.
+   Общий каталог остаётся metadata-only, author-first и показывает results workspace только после выбора автора, а полнотекстовый поиск работает только в личной библиотеке пользователя.
 2. **Полноценная читалка как личное рабочее пространство**  
    В приоритете прогресс чтения, история, заметки, выделения, закладки, статистика и другой личный контекст вокруг книги.
 3. **"Школа Аристотеля" как первый AI-слой поверх чтения**  
@@ -128,7 +128,7 @@
 
 ## Статус
 
-Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` извлекает richer metadata и сохраняет metadata-only текстовый слой в `content_texts`, общий каталог ищет только по metadata projection, а reader materializes user-scoped personal copies и personal full-text search вне основной БД.
+Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` извлекает richer metadata и сохраняет metadata-only текстовый слой в `content_texts`, общий каталог ищет только по metadata projection и использует author-gated grouped list UX, а reader materializes user-scoped personal copies и personal full-text search вне основной БД.
 
 ## Локальный запуск: контейнеры + локальный код
 

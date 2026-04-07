@@ -73,17 +73,20 @@ def list_scan_jobs(
     storage_root_id: UUID | None = None,
     db: DbSession = None,
 ) -> PaginatedResponse[ScanJobDto]:
+    jobs, total = admin_service.list_scan_jobs(
+        db,
+        status=job_status,
+        storage_root_id=storage_root_id,
+        limit=limit,
+        offset=offset,
+    )
     items = [
         admin_service.to_dto(item)
-        for item in admin_service.list_scan_jobs(
-            db,
-            status=job_status,
-            storage_root_id=storage_root_id,
-        )
+        for item in jobs
     ]
     return PaginatedResponse[ScanJobDto](
-        items=items[offset : offset + limit],
-        total=len(items),
+        items=items,
+        total=total,
         limit=limit,
         offset=offset,
     )
@@ -189,17 +192,20 @@ def list_ingest_events(
     event_status: str | None = Query(default=None, alias="status"),
     db: DbSession = None,
 ) -> PaginatedResponse[IngestEventDto]:
+    events, total = admin_service.list_ingest_events(
+        db,
+        content_file_id=content_file_id,
+        status=event_status,
+        limit=limit,
+        offset=offset,
+    )
     items = [
         admin_service.to_ingest_event_dto(item)
-        for item in admin_service.list_ingest_events(
-            db,
-            content_file_id=content_file_id,
-            status=event_status,
-        )
+        for item in events
     ]
     return PaginatedResponse[IngestEventDto](
-        items=items[offset : offset + limit],
-        total=len(items),
+        items=items,
+        total=total,
         limit=limit,
         offset=offset,
     )

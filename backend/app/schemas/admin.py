@@ -65,5 +65,5 @@ class IngestEventDto(BaseModel):
     content_file_id: UUID
     event_type: str
     status: str
-    payload_json: dict[str, int | str | bool | None] = Field(default_factory=dict)
+    payload_json: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime

@@ -68,7 +68,9 @@
 
 ### Этап 3 — catalog
 - перевести каталог, карточки материалов и detail pages на новый visual baseline;
-- перевести results state от постоянного `3-column explorer` к search workspace with optional preview;
+- закрепить author-first workspace: без выбора автора список не показывается, а results state строится вокруг author + optional series;
+- перевести results state от старого explorer-layout к двухколоночной схеме `filters + grouped results` без preview-панели;
+- закрепить обязательную группировку результатов по языкам и сериям в обоих list modes;
 - закрепить scope messaging: общий каталог ищет только по metadata и не делает скрытый semantic/full-text fallback;
 - отделить editorial/public UX от operator UX.
 

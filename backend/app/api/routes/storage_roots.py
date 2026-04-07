@@ -24,13 +24,18 @@ def get_storage_roots(
     offset: int = 0,
     db: DbSession = None,
 ) -> PaginatedResponse[StorageRootDto]:
-    items = [
+    items, total = storage_roots_service.list_storage_roots(
+        db,
+        limit=limit,
+        offset=offset,
+    )
+    dto_items = [
         storage_roots_service.to_dto(item)
-        for item in storage_roots_service.list_storage_roots(db)
+        for item in items
     ]
     return PaginatedResponse[StorageRootDto](
-        items=items[offset : offset + limit],
-        total=len(items),
+        items=dto_items,
+        total=total,
         limit=limit,
         offset=offset,
     )

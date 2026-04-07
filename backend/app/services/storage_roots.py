@@ -24,9 +24,20 @@ def to_dto(model: StorageRoot) -> StorageRootDto:
     return StorageRootDto.model_validate(model, from_attributes=True)
 
 
-def list_storage_roots(db: Session) -> list[StorageRoot]:
-    stmt = select(StorageRoot).order_by(StorageRoot.priority.asc(), StorageRoot.name.asc())
-    return list(db.scalars(stmt))
+def list_storage_roots(
+    db: Session,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+) -> tuple[list[StorageRoot], int]:
+    total = int(db.scalar(select(func.count(StorageRoot.id))) or 0)
+    stmt = (
+        select(StorageRoot)
+        .order_by(StorageRoot.priority.asc(), StorageRoot.name.asc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt)), total
 
 
 def get_storage_root(db: Session, storage_root_id: UUID) -> StorageRoot | None:

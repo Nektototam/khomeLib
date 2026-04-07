@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -798,21 +798,28 @@ def list_scan_jobs(
     *,
     status: str | None = None,
     storage_root_id: UUID | None = None,
-) -> list[ScanJob]:
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[ScanJob], int]:
     reconcile_pending_scan_job_controls(db)
     reconcile_scan_job_health(db)
     reconcile_queued_scan_job_duplicates(db)
     reconcile_orphaned_queued_scan_jobs(db)
+    filters = [ScanJob.archived_at.is_(None)]
+    if status is not None:
+        filters.append(ScanJob.status == status)
+    if storage_root_id is not None:
+        filters.append(ScanJob.storage_root_id == storage_root_id)
+
+    total = int(db.scalar(select(func.count(ScanJob.id)).where(*filters)) or 0)
     stmt: Select[tuple[ScanJob]] = (
         select(ScanJob)
-        .where(ScanJob.archived_at.is_(None))
+        .where(*filters)
         .order_by(ScanJob.started_at.desc())
+        .offset(offset)
+        .limit(limit)
     )
-    if status is not None:
-        stmt = stmt.where(ScanJob.status == status)
-    if storage_root_id is not None:
-        stmt = stmt.where(ScanJob.storage_root_id == storage_root_id)
-    return list(db.scalars(stmt))
+    return list(db.scalars(stmt)), total
 
 
 
@@ -1042,10 +1049,21 @@ def list_ingest_events(
     *,
     content_file_id: UUID | None = None,
     status: str | None = None,
-) -> list[IngestEvent]:
-    stmt: Select[tuple[IngestEvent]] = select(IngestEvent).order_by(IngestEvent.created_at.desc())
+    limit: int = 20,
+    offset: int = 0,
+) -> tuple[list[IngestEvent], int]:
+    filters: list[Any] = []
     if content_file_id is not None:
-        stmt = stmt.where(IngestEvent.content_file_id == content_file_id)
+        filters.append(IngestEvent.content_file_id == content_file_id)
     if status is not None:
-        stmt = stmt.where(IngestEvent.status == status)
-    return list(db.scalars(stmt))
+        filters.append(IngestEvent.status == status)
+
+    total = int(db.scalar(select(func.count(IngestEvent.id)).where(*filters)) or 0)
+    stmt: Select[tuple[IngestEvent]] = (
+        select(IngestEvent)
+        .where(*filters)
+        .order_by(IngestEvent.created_at.desc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(db.scalars(stmt)), total

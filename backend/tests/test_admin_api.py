@@ -891,6 +891,35 @@ def test_list_scan_jobs_with_filters(client, db_session: Session) -> None:
     assert payload["items"][0]["status"] == "queued"
 
 
+def test_list_scan_jobs_applies_limit_and_offset_in_database_query(
+    client,
+    db_session: Session,
+) -> None:
+    now = datetime.now(UTC)
+    older_job = ScanJob(
+        status="completed",
+        mode="incremental",
+        started_at=now - timedelta(minutes=2),
+    )
+    newer_job = ScanJob(
+        status="error",
+        mode="incremental",
+        started_at=now - timedelta(minutes=1),
+    )
+    db_session.add_all([older_job, newer_job])
+    db_session.commit()
+
+    response = client.get("/api/v1/admin/scan-jobs?limit=1&offset=1")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    assert payload["limit"] == 1
+    assert payload["offset"] == 1
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["id"] == str(older_job.id)
+
+
 def test_get_scan_job_detail(client, db_session: Session) -> None:
     job = ScanJob(status="running", mode="incremental")
     db_session.add(job)
@@ -1267,3 +1296,60 @@ def test_list_ingest_events_with_filters(client, db_session: Session) -> None:
     assert payload["total"] == 1
     assert payload["items"][0]["event_type"] == "extract_text"
     assert payload["items"][0]["payload_json"]["pages"] == 10
+
+
+def test_list_ingest_events_applies_limit_and_offset_in_database_query(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Paginated Events Root",
+        source_type="documents",
+        root_path=r"D:\PaginatedDocs",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    content_item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="document",
+        title="Paginated Notes",
+    )
+    db_session.add(content_item)
+    db_session.flush()
+    content_file = ContentFile(
+        content_item_id=content_item.id,
+        storage_root_id=storage_root.id,
+        relative_path="notes/paginated.pdf",
+        file_name="paginated.pdf",
+    )
+    db_session.add(content_file)
+    db_session.flush()
+
+    now = datetime.now(UTC)
+    older_event = IngestEvent(
+        content_file_id=content_file.id,
+        event_type="discover",
+        status="completed",
+        payload_json={"meta": {"source": "older"}},
+        created_at=now - timedelta(minutes=2),
+    )
+    newer_event = IngestEvent(
+        content_file_id=content_file.id,
+        event_type="metadata_extract",
+        status="completed",
+        payload_json={"meta": {"source": "newer"}},
+        created_at=now - timedelta(minutes=1),
+    )
+    db_session.add_all([older_event, newer_event])
+    db_session.commit()
+
+    response = client.get("/api/v1/admin/ingest-events?limit=1&offset=1")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    assert payload["limit"] == 1
+    assert payload["offset"] == 1
+    assert len(payload["items"]) == 1
+    assert payload["items"][0]["id"] == str(older_event.id)
+    assert payload["items"][0]["payload_json"]["meta"]["source"] == "older"
