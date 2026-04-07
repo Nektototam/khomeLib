@@ -29,6 +29,7 @@ describe('app nav', () => {
 
     render(<AppNav currentUser={null} />);
 
+    expect(screen.getByRole('link', { name: 'Ликей' })).toHaveAttribute('href', '/lyceum');
     expect(screen.getByRole('link', { name: 'Аноним' })).toHaveAttribute('href', '/login');
     expect(screen.queryByRole('link', { name: 'Войти' })).not.toBeInTheDocument();
 
@@ -85,5 +86,13 @@ describe('app nav', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Открыть меню аккаунта' }));
 
     expect(screen.getByRole('link', { name: 'Операторская консоль' })).toHaveAttribute('href', '/admin/storage-roots');
+  });
+
+  it('marks the Lyceum section as active on the dedicated route', () => {
+    usePathnameMock.mockReturnValue('/lyceum');
+
+    render(<AppNav currentUser={null} />);
+
+    expect(screen.getByRole('link', { name: 'Ликей' })).toHaveAttribute('aria-current', 'page');
   });
 });

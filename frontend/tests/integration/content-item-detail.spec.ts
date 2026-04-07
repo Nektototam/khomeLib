@@ -122,6 +122,8 @@ describe('content item detail smoke flow', () => {
     expect(screen.getByText('roadside-picnic.fb2')).toBeInTheDocument();
     expect(screen.getByText('можно скачать')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'В личной библиотеке' })).toBeChecked();
+    expect(screen.getByRole('heading', { name: 'Спросить о материале' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Спросить Ликея' })).toBeInTheDocument();
     expect(screen.queryByText('Чтение и личная библиотека')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Скачать' })).toHaveAttribute(
       'href',

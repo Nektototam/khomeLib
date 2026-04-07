@@ -59,6 +59,13 @@ const discoveryRoutes = [
     ),
     action: 'Открыть рабочий режим',
   },
+  {
+    title: 'Ликей',
+    description:
+      'Когда нужно не просто найти книгу, а понять трудное место, удержать нить книги и увидеть будущую линию работы с автором.',
+    href: '/lyceum',
+    action: 'Открыть Ликей',
+  },
 ];
 
 export default async function HomePage() {
@@ -195,13 +202,15 @@ export default async function HomePage() {
             <h2 className="detail-title">Три нормальных способа войти в большой корпус</h2>
             <p className="card-summary section-summary-text">
               Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться каталогом.
-              Поэтому отсюда можно перейти в общий каталог, личный поиск и рабочий режим каталога.
+              Поэтому отсюда можно перейти в общий каталог, личный поиск, рабочий режим каталога и в Ликей
+              как слой понимания текста.
             </p>
           </div>
           <div className="section-heading-meta">
             <span>{typeof totalRecords === 'number' ? `${totalRecords} записей` : 'локальный индекс'}</span>
             <span>общий каталог</span>
             <span>личный поиск и чтение</span>
+            <span>ликей и понимание</span>
           </div>
         </div>
 

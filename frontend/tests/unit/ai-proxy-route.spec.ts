@@ -1,0 +1,76 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+
+vi.mock('@/lib/api/client', () => ({
+  getApiBaseUrl: () => 'http://127.0.0.1:8010/api/v1',
+}));
+
+vi.mock('@/lib/server/logger', () => ({
+  logServerError: vi.fn(),
+  logServerWarn: vi.fn(),
+}));
+
+import { POST } from '@/app/api/internal/ai-proxy/[...path]/route';
+
+describe('internal AI proxy route', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('proxies content-item AI chat requests through the same-origin route', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          session_id: 'session-1',
+          message_id: 'message-1',
+          role: 'assistant',
+          content: 'Ликей готов к разговору.',
+          sources: [],
+        }),
+        {
+          status: 200,
+          headers: {
+            'content-type': 'application/json',
+          },
+        },
+      ),
+    );
+
+    const request = new NextRequest(
+      'http://localhost:3000/api/internal/ai-proxy/ai/chat/content-items/item-1',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          message: 'Сформулируй главный тезис.',
+          session_id: 'session-1',
+        }),
+      },
+    );
+
+    const response = await POST(request, {
+      params: Promise.resolve({ path: ['ai', 'chat', 'content-items', 'item-1'] }),
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://127.0.0.1:8010/api/v1/ai/chat/content-items/item-1',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({
+          message: 'Сформулируй главный тезис.',
+          session_id: 'session-1',
+        }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      session_id: 'session-1',
+      message_id: 'message-1',
+      role: 'assistant',
+      content: 'Ликей готов к разговору.',
+      sources: [],
+    });
+  });
+});

@@ -24,13 +24,18 @@ const publicNavItems: NavItem[] = [
     label: 'Каталог',
     isActive: (pathname) => pathname === '/catalog' || pathname.startsWith('/items/'),
   },
+  {
+    href: '/lyceum',
+    label: 'Ликей',
+    isActive: (pathname) => pathname === '/lyceum' || pathname.startsWith('/lyceum/'),
+  },
 ];
 
 type AppNavProps = {
   currentUser: UserSummary | null;
 };
 
-export function AppNav({ currentUser }: AppNavProps) {
+export function AppNav({ currentUser }: Readonly<AppNavProps>) {
   const pathname = usePathname();
   const navItems = currentUser
     ? [

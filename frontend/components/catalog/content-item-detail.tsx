@@ -2,6 +2,7 @@ import type { ContentItemDetailDto } from '@/lib/types/content-items';
 import type { PersonalCopy } from '@/lib/types/personalization';
 import Link from 'next/link';
 
+import { ContentItemAiPanel } from '@/components/catalog/content-item-ai-panel';
 import { Button } from '@/components/ui/button';
 import { ContentItemLibraryCheckbox } from '@/components/catalog/content-item-library-checkbox';
 
@@ -97,12 +98,14 @@ function formatFilesCount(count: number): string {
   return `${count} файлов`;
 }
 
-export function ContentItemDetail({ item, personalCopy, isAuthenticated }: ContentItemDetailProps) {
+export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Readonly<ContentItemDetailProps>) {
   const contributorLine = getContributorLine(item);
   const narrativeSections = getNarrativeSections(item);
   const searchScopeLabel = searchScopeLabelMap[item.search_scope] ?? item.search_scope;
   const identifierLine = item.identifiers?.map((identifier) => `${identifier.scheme}: ${identifier.value}`).join(' · ');
   const technicalDetails = getTechnicalDetails(item);
+  const seriesPositionSuffix = typeof item.series_position === 'number' ? ` · #${item.series_position}` : '';
+  const seriesLabel = item.series_name ? `${item.series_name}${seriesPositionSuffix}` : 'Не указана';
 
   return (
     <section className="panel panel-content detail-layout detail-hero">
@@ -162,11 +165,7 @@ export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Conte
           </article>
           <article className="detail-fact-card">
             <span className="detail-fact-label">Серия</span>
-            <strong>
-              {item.series_name
-                ? `${item.series_name}${typeof item.series_position === 'number' ? ` · #${item.series_position}` : ''}`
-                : 'Не указана'}
-            </strong>
+            <strong>{seriesLabel}</strong>
           </article>
           <article className="detail-fact-card">
             <span className="detail-fact-label">Издатель / язык источника</span>
@@ -203,6 +202,8 @@ export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Conte
             — после добавления книги в личную библиотеку.
           </p>
         </section>
+
+        <ContentItemAiPanel contentItemId={item.id} title={item.title} />
       </div>
     </section>
   );

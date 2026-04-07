@@ -68,16 +68,25 @@ async function proxyRequest(
 
   const upstreamUrl = `${getApiBaseUrl()}/${normalizedPath}${request.nextUrl.search}`;
   const requestBody = method === 'GET' ? undefined : await request.text();
+  const requestHeaders = new Headers({
+    Accept: 'application/json',
+  });
+
+  const contentType = request.headers.get('content-type');
+  if (contentType) {
+    requestHeaders.set('Content-Type', contentType);
+  }
+
+  const cookie = request.headers.get('cookie');
+  if (cookie) {
+    requestHeaders.set('Cookie', cookie);
+  }
 
   try {
     const response = await fetch(upstreamUrl, {
       method,
       cache: 'no-store',
-      headers: {
-        Accept: 'application/json',
-        ...(request.headers.get('content-type') ? { 'Content-Type': request.headers.get('content-type') as string } : {}),
-        ...(request.headers.get('cookie') ? { Cookie: request.headers.get('cookie') as string } : {}),
-      },
+      headers: requestHeaders,
       body: requestBody,
     });
 
