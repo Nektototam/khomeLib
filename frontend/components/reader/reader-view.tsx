@@ -27,6 +27,10 @@ import type {
   ReaderResumeTarget,
   ReaderSavedPlace,
 } from '@/lib/types/reader';
+import {
+  buildLyceumBookHref,
+  buildLyceumPassageHref,
+} from '@/lib/lyceum';
 
 import { Button } from '@/components/ui/button';
 
@@ -63,6 +67,13 @@ type ReaderPersonalCopyCardProps = {
 type ReaderResumeBannerProps = {
   isAtSavedPlace: boolean;
   resumeTarget: ReaderResumeTarget | null;
+};
+
+type ReaderLyceumCardProps = {
+  bookHref: string;
+  helperMessage: string | null;
+  isSubmitting: boolean;
+  onExplainSelection: () => void;
 };
 
 type ReaderContentProps = {
@@ -215,7 +226,10 @@ function isNodeWithinElement(node: Node | null, element: HTMLElement | null): bo
   return candidate instanceof Node ? element.contains(candidate) : false;
 }
 
-function readSelectionLabelFromElement(element: HTMLElement | null): string | null {
+function readSelectionTextFromElement(
+  element: HTMLElement | null,
+  maxLength = 72,
+): string | null {
   if (!element || typeof globalThis.getSelection !== 'function') {
     return null;
   }
@@ -225,7 +239,7 @@ function readSelectionLabelFromElement(element: HTMLElement | null): string | nu
     return null;
   }
 
-  const selectionText = normalizeReaderLabel(selection.toString(), 72);
+  const selectionText = normalizeReaderLabel(selection.toString(), maxLength);
   if (!selectionText) {
     return null;
   }
@@ -240,6 +254,10 @@ function readSelectionLabelFromElement(element: HTMLElement | null): string | nu
   }
 
   return selectionText;
+}
+
+function readSelectionLabelFromElement(element: HTMLElement | null): string | null {
+  return readSelectionTextFromElement(element, 72);
 }
 
 function buildLocationSignature(currentPlace: ReaderCurrentPlace | null): string | null {
@@ -880,6 +898,37 @@ function ReaderPersonalCopyCard({
   );
 }
 
+function ReaderLyceumCard({
+  bookHref,
+  helperMessage,
+  isSubmitting,
+  onExplainSelection,
+}: Readonly<ReaderLyceumCardProps>) {
+  return (
+    <section className="panel panel-content stack reader-sidebar-card">
+      <span className="kicker">Ликей</span>
+      <h2 className="card-title">Разобрать книгу или фрагмент</h2>
+      <p className="muted">
+        Книга уходит в book mode, а выделенное место — в passage mode. Так разговор не теряет нужный масштаб.
+      </p>
+      <div className="detail-actions">
+        <Button asChild variant="secondary">
+          <Link href={bookHref}>Спросить о книге в Ликее</Link>
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={isSubmitting}
+          onClick={onExplainSelection}
+        >
+          Объяснить выделение в Ликее
+        </Button>
+      </div>
+      {helperMessage ? <p className="muted reader-selection-hint">{helperMessage}</p> : null}
+    </section>
+  );
+}
+
 export function ReaderView(
   { descriptor, basePath }: Readonly<ReaderViewProps>,
 ) {
@@ -888,6 +937,7 @@ export function ReaderView(
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyRemoved, setCopyRemoved] = useState(false);
   const [isSavingPlace, setIsSavingPlace] = useState(false);
+  const [lyceumMessage, setLyceumMessage] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
     getDefaultCurrentPlace(descriptor),
   );
@@ -925,6 +975,13 @@ export function ReaderView(
   const currentSavedPlaceId = useMemo(
     () => (currentPlace ? buildSavedPlaceId(currentPlace) : null),
     [currentPlace],
+  );
+  const lyceumBookHref = useMemo(
+    () => buildLyceumBookHref({
+      contentItemId: descriptor.content_item_id,
+      title: descriptor.title,
+    }),
+    [descriptor.content_item_id, descriptor.title],
   );
   const persistedViewPreferences = useMemo(
     () => (isRecord(persistedReaderState?.view_preferences) ? persistedReaderState.view_preferences : {}),
@@ -972,6 +1029,23 @@ export function ReaderView(
 
   function captureSelectionLabel() {
     pendingSelectionLabelRef.current = readSelectionLabelFromElement(readerBodyRef.current);
+  }
+
+  function handleExplainSelectionInLyceum() {
+    const fragment = readSelectionTextFromElement(readerBodyRef.current, 280);
+    if (!fragment) {
+      setLyceumMessage('Сначала выделите фрагмент в тексте, а потом отправьте его в Ликей.');
+      return;
+    }
+
+    setLyceumMessage(null);
+    router.push(buildLyceumPassageHref({
+      contentItemId: descriptor.content_item_id,
+      title: descriptor.title,
+      fragment,
+      placeLabel: currentPlace?.label,
+      placeHint: currentPlace?.hint,
+    }));
   }
 
   function handleSaveMarkedPlace() {
@@ -1085,6 +1159,13 @@ export function ReaderView(
             savedPlaces={savedPlaces}
             onCaptureSelection={captureSelectionLabel}
             onSaveMarkedPlace={handleSaveMarkedPlace}
+          />
+
+          <ReaderLyceumCard
+            bookHref={lyceumBookHref}
+            helperMessage={lyceumMessage}
+            isSubmitting={isSavingPlace}
+            onExplainSelection={handleExplainSelectionInLyceum}
           />
 
           <ReaderPersonalCopyCard

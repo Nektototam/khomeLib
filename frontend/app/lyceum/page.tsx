@@ -1,7 +1,9 @@
 import Link from 'next/link';
 
+import { LyceumWorkspace } from '@/components/lyceum/lyceum-workspace';
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
+import { parseLyceumContext } from '@/lib/lyceum';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
 export const dynamic = 'force-dynamic';
@@ -37,15 +39,15 @@ const lyceumModes = [
   {
     title: 'Объяснить сложный фрагмент',
     summary:
-      'Passage mode появится следующим slice: Ликей будет объяснять конкретный фрагмент, не теряя связь с исходным текстом.',
-    status: 'скоро',
+      'Passage mode теперь стартует из reader: выделите трудное место в тексте и отправьте его в Ликей вместе с контекстом книги.',
+    status: 'beta',
     href: '/catalog',
-    action: 'Сначала выбрать книгу',
+    action: 'Открыть книгу для чтения',
   },
   {
     title: 'Спросить о книге',
     summary:
-      'Book mode уже можно попробовать через карточку материала: выберите книгу в каталоге и задайте вопрос Ликею прямо на detail page.',
+      'Book mode работает через карточку материала и страницу Ликея: вопрос остаётся в масштабе одной книги и не расползается на весь архив.',
     status: 'beta',
     href: '/catalog',
     action: 'Открыть каталог книг',
@@ -66,7 +68,12 @@ const lyceumBoundaries = [
   'Это не каталог и не общий whole-library чат: поиск помогает найти, чтение помогает читать, Ликей помогает понимать.',
 ];
 
-export default async function LyceumPage() {
+type LyceumPageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+export default async function LyceumPage({ searchParams }: Readonly<LyceumPageProps>) {
+  const lyceumContext = parseLyceumContext((await searchParams) ?? {});
   const currentUser = await (async () => {
     try {
       return await getCurrentSessionUser();
@@ -126,6 +133,8 @@ export default async function LyceumPage() {
         </div>
       </section>
 
+      <LyceumWorkspace context={lyceumContext} />
+
       <section className="panel panel-content stack">
         <div className="section-heading">
           <div className="stack compact-gap section-heading-copy">
@@ -167,13 +176,13 @@ export default async function LyceumPage() {
             <span className="kicker">быстрые входы</span>
             <h2 className="detail-title">С чего начать разговор с Ликеем</h2>
             <p className="card-summary section-summary-text">
-              Foundation page не притворяется, что все режимы уже готовы. Она честно показывает, что доступно сейчас,
-              и куда идти дальше, если нужен фрагмент, книга или автор.
+              Ликей уже работает в режимах книги и фрагмента. Эта страница остаётся картой входов:
+              откуда лучше зайти, чтобы не потерять нужный масштаб разговора.
             </p>
           </div>
           <div className="section-heading-meta">
-            <span>book mode уже можно потрогать</span>
-            <span>passage и author — следующие slices</span>
+            <span>book и passage уже активны</span>
+            <span>author — следующий большой slice</span>
           </div>
         </div>
 

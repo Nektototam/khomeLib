@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ContentItemAiPanel } from '@/components/catalog/content-item-ai-panel';
 import { Button } from '@/components/ui/button';
 import { ContentItemLibraryCheckbox } from '@/components/catalog/content-item-library-checkbox';
+import { buildLyceumBookHref } from '@/lib/lyceum';
 
 type ContentItemDetailProps = {
   item: ContentItemDetailDto;
@@ -125,6 +126,11 @@ export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Reado
         <div className="detail-actions">
           <Button asChild>
             <Link href={`/items/${item.id}/read`}>Читать</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href={buildLyceumBookHref({ contentItemId: item.id, title: item.title })}>
+              Открыть книгу в Ликее
+            </Link>
           </Button>
           <Button asChild variant="secondary">
             <Link href="#files">К файлам</Link>

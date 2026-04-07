@@ -19,10 +19,11 @@ describe('lyceum foundation page', () => {
   it('renders the Likey shell, visible scope ladder, and clear boundaries', async () => {
     getCurrentSessionUser.mockResolvedValue(null);
 
-    render(await LyceumPage());
+    render(await LyceumPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getByRole('heading', { name: 'Ликей' })).toBeInTheDocument();
     expect(screen.getByText('Каталог помогает найти. Reader помогает читать. Ликей помогает понимать: разбирать трудное место, удерживать нить книги и собирать линию автора внутри доступного корпуса.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Выберите точку входа' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Видимая лестница scope/i })).toBeInTheDocument();
     expect(screen.getByText('Фрагмент')).toBeInTheDocument();
     expect(screen.getByText('Книга')).toBeInTheDocument();
@@ -42,8 +43,28 @@ describe('lyceum foundation page', () => {
       last_login_at: null,
     });
 
-    render(await LyceumPage());
+    render(await LyceumPage({ searchParams: Promise.resolve({}) }));
 
     expect(screen.getAllByRole('link', { name: 'Открыть личный поиск' }).length).toBeGreaterThan(0);
+  });
+
+  it('renders active passage context when opened from reader selection', async () => {
+    getCurrentSessionUser.mockResolvedValue(null);
+
+    render(await LyceumPage({
+      searchParams: Promise.resolve({
+        mode: 'passage',
+        contentItemId: 'item-1',
+        title: 'Roadside Picnic',
+        fragment: 'Счастье для всех, даром, и пусть никто не уйдёт обиженный.',
+        placeLabel: 'Финал',
+        placeHint: 'Последний диалог',
+      }),
+    }));
+
+    expect(screen.getByRole('heading', { name: 'Разбор фрагмента' })).toBeInTheDocument();
+    expect(screen.getAllByText('Roadside Picnic').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Счастье для всех, даром/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Разобрать фрагмент' })).toBeInTheDocument();
   });
 });

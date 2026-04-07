@@ -2353,6 +2353,13 @@ textarea {
   margin: 0;
 }
 
+.lyceum-quote {
+  margin: 0;
+  padding-left: 18px;
+  border-left: 3px solid rgba(47, 111, 94, 0.22);
+  color: var(--foreground);
+}
+
 .reader-saved-place-row {
   display: grid;
   grid-template-columns: 1fr;

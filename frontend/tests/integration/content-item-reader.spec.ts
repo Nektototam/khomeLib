@@ -119,6 +119,11 @@ describe('content item reader smoke flow', () => {
     expect(screen.getByText('reader')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Chapter 1/i })).toHaveLength(1);
     expect(screen.getByRole('article')).toHaveTextContent('The road to the zone was quiet.');
+    expect(screen.getByRole('link', { name: 'Спросить о книге в Ликее' })).toHaveAttribute(
+      'href',
+      '/lyceum?mode=book&contentItemId=item-1&title=Roadside+Picnic',
+    );
+    expect(screen.getByRole('button', { name: 'Объяснить выделение в Ликее' })).toBeInTheDocument();
     expect(saveReaderState).not.toHaveBeenCalled();
   });
 
