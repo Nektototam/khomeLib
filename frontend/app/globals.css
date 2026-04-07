@@ -2006,12 +2006,13 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(260px, 0.65fr);
   gap: 20px;
-  align-items: stretch;
+  align-items: start;
 }
 
 .reader-main-column {
   gap: 16px;
   min-width: 0;
+  align-content: start;
 }
 
 .reader-toolbar-panel {
