@@ -172,7 +172,7 @@ Request body:
 - при желании может сразу запустить initial scan.
 
 ### `GET /api/v1/storage-roots/{storageRootId}`
-Возвращает одну запись источника.
+Возвращает один источник.
 
 ### `PATCH /api/v1/storage-roots/{storageRootId}`
 Обновляет параметры источника.
@@ -313,7 +313,7 @@ Response shape:
 - жанры, keywords, identifiers и richer bibliographic metadata;
 - список файлов;
 - статус текстовой индексации;
-- рекомендуемые похожие материалы.
+- рекомендуемые похожие книги и документы.
 
 ### `GET /api/v1/content-items/{contentItemId}/files`
 Список физических файлов для конкретного объекта.
@@ -396,7 +396,7 @@ AI/runtime-сценариев.
 Ответ должен содержать:
 - результаты;
 - `semanticScore`;
-- краткое объяснение, почему запись попала в выдачу.
+- краткое объяснение, почему элемент каталога попал в выдачу.
 
 Пример ответа MVP:
 
@@ -619,7 +619,7 @@ Endpoint используется только для derived export files и н
 ## 6. Reading Progress and Bookmarks API
 
 ### `GET /api/v1/me/reading-progress`
-Возвращает список последних открытых материалов.
+Возвращает список последних открытых книг и документов.
 
 ### `PUT /api/v1/me/reading-progress/{contentItemId}`
 Сохраняет прогресс чтения.
@@ -698,7 +698,7 @@ Response:
   "sessionId": "uuid",
   "messageId": "uuid",
   "role": "assistant",
-  "content": "В вашей библиотеке есть несколько подходящих материалов...",
+  "content": "В вашей библиотеке есть несколько подходящих книг и документов...",
   "sources": [
     {
       "contentItemId": "uuid",

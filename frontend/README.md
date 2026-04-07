@@ -4,12 +4,12 @@
 
 ## Что сейчас реализуется
 
-- анонимный и authenticated каталог материалов;
+- анонимный и authenticated каталог книг и документов;
 - metadata-only поиск по общему каталогу;
 - отдельный маршрут `/me/search` для личного полнотекстового поиска;
 - маршрут `/me` с personal reading context и resume CTA для активных книг;
 - обычная пагинация списка;
-- detail page записи;
+- detail page карточки книги или документа;
 - download-ссылки на связанные файлы и compact chooser совместимых export-форматов;
 - индикатор text readiness и личной доступности для reader / AI.
 - continuity-friendly reader: persisted resume без cold-start reset и компактный current-context блок прямо на reader surface.
@@ -18,7 +18,7 @@
 - `/catalog` ищет только по metadata и не делает скрытый semantic/full-text fallback;
 - results workspace каталога открывается только после выбора автора; без `author` список не рендерится и не запрашивается;
 - compact и detailed режимы каталога всегда группируют выдачу по языкам и сериям и не используют отдельную preview-колонку;
-- название записи в каталоге ведёт в detail page, а рядом с каждой книгой есть checkbox для будущих групповых операций;
+- название карточки в каталоге ведёт в detail page, а рядом с каждой книгой есть checkbox для будущих групповых операций;
 - `/me/search` ищет только внутри личных копий текущего пользователя;
 - catalog list и detail pages явно подсказывают handoff из общего каталога в личную библиотеку.
 
@@ -37,7 +37,7 @@
 
 ### Download/export UX
 
-Карточка материала теперь сначала сохраняет original download как мгновенный fallback, а затем поверх него подгружает compact format chooser для поддерживаемых converted offers.
+Карточка книги или документа теперь сначала сохраняет original download как мгновенный fallback, а затем поверх него подгружает compact format chooser для поддерживаемых converted offers.
 
 Текущий MVP-поток:
 
