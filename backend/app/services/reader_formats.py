@@ -3,10 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from html import escape
 from pathlib import Path
-from typing import Iterable
 
 from app.models.content_file import ContentFile
-from app.services.ingestion import ARCHIVE_MEMBER_DELIMITER, DiscoveredFile, parse_fb2_tree
+from app.services.ingestion import (
+    DiscoveredFile,
+    parse_fb2_tree,
+    resolve_content_file_archive_reference,
+)
 
 
 @dataclass(slots=True)
@@ -60,17 +63,9 @@ def _to_discovered_file(content_file: ContentFile) -> DiscoveredFile | None:
     if not source_path.exists():
         return None
 
-    raw_metadata = content_file.raw_metadata_json or {}
-    archive_relative_path = raw_metadata.get("archivePath")
-    archive_member_path = raw_metadata.get("archiveMemberPath")
-    if (
-        (not isinstance(archive_relative_path, str) or not archive_relative_path)
-        or (not isinstance(archive_member_path, str) or not archive_member_path)
-    ) and ARCHIVE_MEMBER_DELIMITER in content_file.relative_path:
-        archive_relative_path, archive_member_path = content_file.relative_path.split(
-            ARCHIVE_MEMBER_DELIMITER,
-            maxsplit=1,
-        )
+    archive_relative_path, archive_member_path = resolve_content_file_archive_reference(
+        content_file
+    )
 
     stem_source = archive_member_path if isinstance(archive_member_path, str) else content_file.file_name
     return DiscoveredFile(

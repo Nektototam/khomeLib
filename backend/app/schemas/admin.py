@@ -40,6 +40,7 @@ class ScanJobDto(BaseModel):
     mode: ScanMode = "incremental"
     status: JobStatus
     started_at: datetime
+    heartbeat_at: datetime | None = None
     finished_at: datetime | None = None
     stats: dict[str, Any] = Field(default_factory=dict)
     requested_action: LifecycleControlAction | None = None

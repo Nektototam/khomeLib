@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from sqlalchemy.orm import Session
 
@@ -9,6 +10,7 @@ from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import ScanQueuePayload
+from app.services import ingestion as ingestion_service
 from app.services import scan_queue, scan_worker
 
 
@@ -113,7 +115,7 @@ def test_scan_runner_discovers_files_and_creates_events(
     assert stored_job.status == "completed"
     assert stored_job.stats["filesDiscovered"] == 2
     assert stored_job.stats["contentFilesCreated"] == 2
-    assert stored_job.stats["ingestEventsCreated"] == 6
+    assert stored_job.stats["ingestEventsCreated"] == 2
 
     content_files = db_session.query(ContentFile).order_by(ContentFile.file_name.asc()).all()
     assert len(content_files) == 2
@@ -123,12 +125,10 @@ def test_scan_runner_discovers_files_and_creates_events(
     assert content_files[1].media_format == "pdf"
 
     ingest_events = db_session.query(IngestEvent).order_by(IngestEvent.created_at.asc()).all()
-    assert len(ingest_events) == 6
-    assert ingest_events[0].event_type == "discover"
+    assert len(ingest_events) == 2
+    assert ingest_events[0].event_type == "ingest_file"
     assert {event.event_type for event in ingest_events} == {
-        "discover",
-        "metadata_extract",
-        "text_extract",
+        "ingest_file",
     }
 
     content_items = db_session.query(ContentItem).order_by(ContentItem.title.asc()).all()
@@ -262,15 +262,252 @@ def test_incremental_scan_reprocesses_changed_existing_files(
     assert second_job.stats["filesDiscovered"] == 1
     assert second_job.stats["contentFilesSkipped"] == 0
     assert second_job.stats["contentFilesUpdated"] == 1
-    assert second_job.stats["ingestEventsCreated"] == 3
+    assert second_job.stats["ingestEventsCreated"] == 1
 
     db_session.expire_all()
     updated_content_file = db_session.query(ContentFile).one()
     updated_content_item = db_session.query(ContentItem).one()
-    assert db_session.query(IngestEvent).count() == 6
+    assert db_session.query(IngestEvent).count() == 2
     assert updated_content_file.indexed_at != first_indexed_at
     assert updated_content_file.content_signature != first_signature
     assert updated_content_item.title == "Beta"
+
+
+def test_incremental_scan_fast_skips_unchanged_archive_members(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "incremental-archive-library"
+    root_dir.mkdir()
+    archive_path = root_dir / "f.fb2-001-042.zip"
+    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "flibusta/alpha.fb2",
+            "<?xml version='1.0' encoding='utf-8'?>"
+            "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+            "</title-info></description><body><section><p>Alpha text</p>"
+            "</section></body></FictionBook>",
+        )
+
+    storage_root = StorageRoot(
+        name="Incremental Archive Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    first_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert first_response.status_code == 202
+    first_job = process_single_queued_scan(db_session)
+    assert first_job.status == "completed"
+
+    initial_ingest_events = db_session.query(IngestEvent).count()
+
+    class UnexpectedArchiveOpen(RuntimeError):
+        pass
+
+    def fail_on_zip_open(*args, **kwargs):
+        raise UnexpectedArchiveOpen("unchanged archive should not be reopened")
+
+    monkeypatch.setattr(ingestion_service.zipfile, "ZipFile", fail_on_zip_open)
+
+    second_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert second_response.status_code == 202
+    second_job = process_single_queued_scan(db_session)
+    assert second_job.status == "completed"
+    assert second_job.stats["filesDiscovered"] == 1
+    assert second_job.stats["contentFilesSkipped"] == 1
+    assert second_job.stats["contentFilesCreated"] == 0
+    assert second_job.stats["contentFilesUpdated"] == 0
+    assert second_job.stats["ingestEventsCreated"] == 0
+    assert second_job.stats["archivesFastSkipped"] == 1
+
+    assert db_session.query(IngestEvent).count() == initial_ingest_events
+
+
+def test_scan_runner_opens_fb2_archive_member_only_once_for_ingest(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "single-open-archive-library"
+    root_dir.mkdir()
+    archive_path = root_dir / "f.fb2-001-001.zip"
+    with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "alpha.fb2",
+            "<?xml version='1.0' encoding='utf-8'?>"
+            "<FictionBook><description><title-info><book-title>Alpha</book-title>"
+            "</title-info></description><body><section><p>Alpha text</p>"
+            "</section></body></FictionBook>",
+        )
+
+    storage_root = StorageRoot(
+        name="Single Open Archive Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    real_zip_file = ingestion_service.zipfile.ZipFile
+    open_count = 0
+
+    def counting_zip_file(*args, **kwargs):
+        nonlocal open_count
+        open_count += 1
+        return real_zip_file(*args, **kwargs)
+
+    monkeypatch.setattr(ingestion_service.zipfile, "ZipFile", counting_zip_file)
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert response.status_code == 202
+
+    stored_job = process_single_queued_scan(db_session)
+    assert stored_job.status == "completed"
+    assert stored_job.stats["filesDiscovered"] == 1
+    assert stored_job.stats["contentFilesCreated"] == 1
+    assert open_count == 1
+
+
+def test_scan_runner_batches_progress_persistence_for_new_files(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "batched-progress-library"
+    root_dir.mkdir()
+    for index in range(120):
+        (root_dir / f"book-{index:02d}.fb2").write_text(
+            "<?xml version='1.0' encoding='utf-8'?>"
+            f"<FictionBook><description><title-info><book-title>Book {index}</book-title>"
+            "</title-info></description><body><section><p>Alpha text</p>"
+            "</section></body></FictionBook>",
+            encoding="utf-8",
+        )
+
+    storage_root = StorageRoot(
+        name="Batched Progress Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    real_persist = ingestion_service.persist_scan_job_progress
+    persist_calls = 0
+
+    def counting_persist(*args, **kwargs):
+        nonlocal persist_calls
+        persist_calls += 1
+        return real_persist(*args, **kwargs)
+
+    monkeypatch.setattr(
+        ingestion_service,
+        "persist_scan_job_progress",
+        counting_persist,
+    )
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert response.status_code == 202
+
+    stored_job = process_single_queued_scan(db_session)
+    assert stored_job.status == "completed"
+    assert stored_job.stats["filesDiscovered"] == 120
+    assert stored_job.stats["contentFilesCreated"] == 120
+    assert persist_calls <= 5
+
+
+def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "batched-fast-skip-library"
+    root_dir.mkdir()
+    for index in range(8):
+        archive_path = root_dir / f"f.fb2-{index:03d}.zip"
+        with ZipFile(archive_path, "w", compression=ZIP_DEFLATED) as archive:
+            archive.writestr(
+                f"books/book-{index:03d}.fb2",
+                "<?xml version='1.0' encoding='utf-8'?>"
+                f"<FictionBook><description><title-info><book-title>Book {index}</book-title>"
+                "</title-info></description><body><section><p>Alpha text</p>"
+                "</section></body></FictionBook>",
+            )
+
+    storage_root = StorageRoot(
+        name="Batched Fast Skip Library",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    first_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert first_response.status_code == 202
+    first_job = process_single_queued_scan(db_session)
+    assert first_job.status == "completed"
+
+    real_persist = ingestion_service.persist_scan_job_progress
+    persist_calls = 0
+
+    def counting_persist(*args, **kwargs):
+        nonlocal persist_calls
+        persist_calls += 1
+        return real_persist(*args, **kwargs)
+
+    monkeypatch.setattr(
+        ingestion_service,
+        "persist_scan_job_progress",
+        counting_persist,
+    )
+
+    second_response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
+    )
+    assert second_response.status_code == 202
+
+    stored_job = process_single_queued_scan(db_session)
+    assert stored_job.status == "completed"
+    assert stored_job.stats["filesDiscovered"] == 8
+    assert stored_job.stats["contentFilesSkipped"] == 8
+    assert stored_job.stats["archivesFastSkipped"] == 8
+    assert persist_calls <= 4
 
 
 def test_incremental_scan_marks_missing_files_and_hides_item(
@@ -476,7 +713,7 @@ def test_scan_runner_respects_max_files_limit(
     assert stored_job.status == "completed"
     assert stored_job.stats["filesDiscovered"] == 1
     assert stored_job.stats["contentFilesCreated"] == 1
-    assert stored_job.stats["ingestEventsCreated"] == 3
+    assert stored_job.stats["ingestEventsCreated"] == 1
     assert stored_job.stats["scanLimitReached"] == 1
     assert stored_job.stats["maxFiles"] == 1
 
@@ -733,6 +970,45 @@ def test_list_scan_jobs_reconciles_stale_running_job_before_rendering(
     assert stale_job.status == "error"
 
 
+def test_list_scan_jobs_keeps_recent_heartbeat_running_job_active(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="Heartbeat Visible Library",
+        source_type="nas",
+        root_path=r"\\nas\heartbeat-visible-books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    heartbeat_job = ScanJob(
+        storage_root_id=storage_root.id,
+        status="running",
+        mode="incremental",
+        started_at=datetime.now(UTC) - timedelta(minutes=30),
+        heartbeat_at=datetime.now(UTC) - timedelta(seconds=10),
+        stats={"lastProgressAtTs": int((datetime.now(UTC) - timedelta(minutes=20)).timestamp())},
+        request_payload_json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(heartbeat_job)
+    db_session.commit()
+
+    response = client.get("/api/v1/admin/scan-jobs")
+
+    assert response.status_code == 200
+    payload = response.json()
+    listed_job = next(item for item in payload["items"] if item["id"] == str(heartbeat_job.id))
+    assert listed_job["status"] == "running"
+    assert listed_job["heartbeat_at"] is not None
+
+    db_session.refresh(heartbeat_job)
+    assert heartbeat_job.status == "running"
+
+
 def test_list_scan_jobs_suppresses_overlapping_queued_duplicates(
     client,
     db_session: Session,
@@ -984,6 +1260,36 @@ def test_pause_stale_running_scan_job_acknowledges_immediately(client, db_sessio
     assert job.status == "paused"
     assert job.checkpoint_json is not None
     assert job.stats["forcedPauseAcknowledged"] == 1
+
+
+def test_pause_running_scan_job_with_recent_heartbeat_stays_pending(
+    client,
+    db_session: Session,
+) -> None:
+    job = ScanJob(
+        status="running",
+        mode="incremental",
+        heartbeat_at=datetime.now(UTC) - timedelta(seconds=5),
+        stats={"lastProgressAtTs": int((datetime.now(UTC) - timedelta(minutes=2)).timestamp())},
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["status"] == "running"
+    assert payload["requested_action"] == "pause"
+
+    db_session.refresh(job)
+    assert job.status == "running"
+    assert job.control_request_json is not None
 
 
 def test_cancel_stale_running_scan_job_acknowledges_immediately(

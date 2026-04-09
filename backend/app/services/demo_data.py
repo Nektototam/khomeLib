@@ -126,6 +126,7 @@ def enqueue_scan(storage_root_id: UUID | None = None) -> ScanJobDto:
         job_type="scan",
         status="queued",
         started_at=datetime.now(UTC),
+        heartbeat_at=None,
         stats={},
     )
 

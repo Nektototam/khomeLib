@@ -3,6 +3,8 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
 
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
@@ -12,39 +14,57 @@ from app.services import scan_worker
 
 def test_run_worker_loop_continues_after_idle_until_job_processed(monkeypatch) -> None:
     events = iter([None, SimpleNamespace(id="job-1")])
+    calls: list[tuple[bool, int | None]] = []
 
     def fake_process_next_scan_job(*, block: bool = True, timeout=None):
+        calls.append((block, timeout))
         return next(events)
 
     monkeypatch.setattr(scan_worker, "process_next_scan_job", fake_process_next_scan_job)
+    monkeypatch.setattr(scan_worker, "reconcile_worker_health_on_idle", lambda: None)
 
     processed_jobs = scan_worker.run_worker_loop(max_jobs=1, poll_timeout=1)
 
     assert processed_jobs == 1
+    assert calls == [(True, 1), (True, 1)]
 
 
 def test_run_worker_loop_can_exit_on_idle_when_requested(monkeypatch) -> None:
+    calls: list[tuple[bool, int | None]] = []
+
     monkeypatch.setattr(
         scan_worker,
         "process_next_scan_job",
-        lambda **kwargs: None,
+        lambda **kwargs: calls.append((kwargs["block"], kwargs.get("timeout"))) or None,
     )
+    monkeypatch.setattr(scan_worker, "reconcile_worker_health_on_idle", lambda: None)
 
     processed_jobs = scan_worker.run_worker_loop(exit_on_idle=True, poll_timeout=1)
 
     assert processed_jobs == 0
+    assert calls == [(True, 1)]
 
 
 def test_run_worker_loop_once_still_exits_without_job(monkeypatch) -> None:
+    calls: list[tuple[bool, int | None]] = []
+
     monkeypatch.setattr(
         scan_worker,
         "process_next_scan_job",
-        lambda **kwargs: None,
+        lambda **kwargs: calls.append((kwargs["block"], kwargs.get("timeout"))) or None,
+    )
+    reconcile_calls = {"count": 0}
+    monkeypatch.setattr(
+        scan_worker,
+        "reconcile_worker_health_on_idle",
+        lambda: reconcile_calls.__setitem__("count", reconcile_calls["count"] + 1),
     )
 
     processed_jobs = scan_worker.run_worker_loop(once=True, poll_timeout=1)
 
     assert processed_jobs == 0
+    assert calls == [(False, 1)]
+    assert reconcile_calls["count"] == 0
 
 
 def test_run_worker_loop_stays_idle_without_scan_jobs(monkeypatch) -> None:
@@ -55,11 +75,82 @@ def test_run_worker_loop_stays_idle_without_scan_jobs(monkeypatch) -> None:
         return None
 
     monkeypatch.setattr(scan_worker, "process_next_scan_job", fake_process_next_scan_job)
+    reconcile_calls = {"count": 0}
+    monkeypatch.setattr(
+        scan_worker,
+        "reconcile_worker_health_on_idle",
+        lambda: reconcile_calls.__setitem__("count", reconcile_calls["count"] + 1),
+    )
 
     processed_jobs = scan_worker.run_worker_loop(once=True, poll_timeout=1)
 
     assert processed_jobs == 0
     assert calls["count"] == 1
+    assert reconcile_calls["count"] == 0
+
+
+def test_run_worker_loop_reconciles_health_after_idle_blocking_poll(monkeypatch) -> None:
+    events = iter([None, SimpleNamespace(id="job-1")])
+    reconcile_calls = {"count": 0}
+
+    monkeypatch.setattr(
+        scan_worker,
+        "process_next_scan_job",
+        lambda **kwargs: next(events),
+    )
+    monkeypatch.setattr(
+        scan_worker,
+        "reconcile_worker_health_on_idle",
+        lambda: reconcile_calls.__setitem__("count", reconcile_calls["count"] + 1),
+    )
+
+    processed_jobs = scan_worker.run_worker_loop(max_jobs=1, poll_timeout=1)
+
+    assert processed_jobs == 1
+    assert reconcile_calls["count"] == 1
+
+
+def test_configure_scan_statement_timeout_sets_postgres_session_value(monkeypatch) -> None:
+    statements: list[tuple[str, dict[str, str]]] = []
+
+    class FakeBind:
+        dialect = SimpleNamespace(name="postgresql")
+
+    class FakeSession:
+        def get_bind(self):
+            return FakeBind()
+
+        def execute(self, statement, params=None):
+            statements.append((str(statement), params or {}))
+
+    monkeypatch.setattr(
+        scan_worker,
+        "get_settings",
+        lambda: SimpleNamespace(scan_database_statement_timeout_ms=30000),
+    )
+
+    scan_worker.configure_scan_statement_timeout(FakeSession())
+
+    assert statements == [
+        (
+            "SELECT set_config('statement_timeout', :timeout_ms, false)",
+            {"timeout_ms": "30000"},
+        )
+    ]
+
+
+def test_configure_scan_statement_timeout_skips_non_postgres_sessions() -> None:
+    class FakeBind:
+        dialect = SimpleNamespace(name="sqlite")
+
+    class FakeSession:
+        def get_bind(self):
+            return FakeBind()
+
+        def execute(self, statement, params=None):
+            raise AssertionError("execute should not be called for sqlite")
+
+    scan_worker.configure_scan_statement_timeout(FakeSession())
 
 
 def test_process_scan_payload_prefers_persisted_request_payload(db_session, monkeypatch) -> None:
@@ -100,6 +191,64 @@ def test_process_scan_payload_prefers_persisted_request_payload(db_session, monk
     assert captured["payload"].mode == "full"
     assert captured["payload"].max_files == 2
     assert captured["payload"].max_archive_members_per_archive == 3
+
+
+def test_process_scan_payload_reapplies_timeout_before_scan_run(
+    db_session,
+    monkeypatch,
+) -> None:
+    job = ScanJob(
+        status="queued",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    events: list[str] = []
+
+    monkeypatch.setattr(
+        scan_worker,
+        "configure_scan_statement_timeout",
+        lambda db: events.append("configure"),
+    )
+    monkeypatch.setattr(scan_worker.admin_service, "resolve_scan_roots", lambda db, ids: [])
+    monkeypatch.setattr(
+        scan_worker.admin_service,
+        "reconcile_scan_job_health",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        scan_worker.admin_service,
+        "suppress_overlapping_queued_scan_jobs",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        scan_worker.admin_service,
+        "ensure_no_overlapping_active_scan_jobs",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        scan_worker.ingestion,
+        "run_basic_scan",
+        lambda db, scan_job, storage_roots, *, payload=None: events.append("run") or scan_job,
+    )
+
+    payload = ScanQueuePayload(
+        job_id=job.id,
+        storage_root_ids=[],
+        mode="incremental",
+    )
+
+    result = scan_worker.process_scan_payload(db_session, payload)
+
+    assert result.id == job.id
+    assert events[-2:] == ["configure", "run"]
+    assert events.count("configure") >= 2
 
 
 def test_process_scan_payload_marks_worker_exception_reason(db_session, monkeypatch) -> None:

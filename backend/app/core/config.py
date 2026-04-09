@@ -27,6 +27,11 @@ class Settings(BaseSettings):
         alias="KHOMELIB_DATABASE_STATEMENT_TIMEOUT_MS",
         gt=0,
     )
+    scan_database_statement_timeout_ms: int = Field(
+        default=30000,
+        alias="KHOMELIB_SCAN_DATABASE_STATEMENT_TIMEOUT_MS",
+        gt=0,
+    )
     redis_url: str = Field(default="redis://localhost:6379/0", alias="KHOMELIB_REDIS_URL")
     redis_socket_connect_timeout_seconds: float = Field(
         default=1.0,

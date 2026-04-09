@@ -54,6 +54,8 @@ class ContentFile(Base):
         nullable=False,
     )
     relative_path: Mapped[str] = mapped_column(Text, nullable=False)
+    archive_relative_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    archive_member_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     absolute_path_cache: Mapped[str | None] = mapped_column(Text, nullable=True)
     file_name: Mapped[str] = mapped_column(Text, nullable=False)
     extension: Mapped[str | None] = mapped_column(Text, nullable=True)

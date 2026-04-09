@@ -160,7 +160,7 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 - `admin` получил реальный список `ingest_events` для наблюдаемости ingestion pipeline;
 - `admin/scan` теперь ставит `scan_job` в Redis-backed очередь и исполняется через background worker, сохраняя тот же admin-facing API;
 - `admin/scan` теперь также извлекает базовые metadata из `fb2`, `epub`, `pdf` и `txt` на stdlib-based MVP-уровне;
-- `admin/scan` теперь извлекает базовый текст из `fb2`, `epub`, `pdf` и `txt`, сохраняет только metadata в `content_texts` без канонического raw text в БД и пишет `text_extract` ingest events;
+- `admin/scan` теперь извлекает базовый текст из `fb2`, `epub`, `pdf` и `txt`, сохраняет только metadata в `content_texts` без канонического raw text в БД и пишет summary `ingest_file` ingest events;
 - `scan_jobs.stats` теперь обновляются инкрементально по мере фоновой обработки;
 - `content-items/{id}/text-status` теперь описывает reader readiness, `char_count`, `extraction_method` и runtime storage strategy без обещания, что raw text лежит в БД;
 - `content-items/{id}/read` теперь требует пользовательскую сессию, materializes retained personal copy в `user_content_artifacts` + файловую личную область и поддерживает freshness-состояния `absent|ready|stale|error`;

@@ -1,6 +1,7 @@
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from app.services import ingestion
 from app.models import ContentFile, ContentItem, IngestEvent, ScanJob, StorageRoot
 
 FB2_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
@@ -154,11 +155,12 @@ def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
 
     metadata_event = (
         db_session.query(IngestEvent)
-        .filter(IngestEvent.event_type == "metadata_extract")
+      .filter(IngestEvent.event_type == "ingest_file")
         .one()
     )
     assert metadata_event.status == "completed"
-    assert metadata_event.payload_json["title"] == "Stoicism Manual"
+    assert metadata_event.payload_json["metadata"]["title"] == "Stoicism Manual"
+    assert metadata_event.payload_json["metadata"]["extracted"] is True
 
 
 def test_scan_runner_extracts_fb2_metadata_from_zip_archive(
@@ -188,9 +190,108 @@ def test_scan_runner_extracts_fb2_metadata_from_zip_archive(
 
     content_file = db_session.query(ContentFile).one()
     assert content_file.relative_path == "f.fb2-001-042.zip::flibusta/roadside-picnic.fb2"
+    assert content_file.archive_relative_path == "f.fb2-001-042.zip"
+    assert content_file.archive_member_path == "flibusta/roadside-picnic.fb2"
     assert content_file.file_name == "roadside-picnic.fb2"
     assert content_file.media_format == "fb2"
     assert content_file.is_available is False
     assert content_file.raw_metadata_json["archiveBacked"] is True
     assert content_file.raw_metadata_json["archivePath"] == "f.fb2-001-042.zip"
     assert content_file.raw_metadata_json["archiveMemberPath"] == "flibusta/roadside-picnic.fb2"
+
+
+def test_scan_runner_truncates_oversized_fb2_annotation_metadata(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
+    repeated_paragraph = " ".join(["Очень длинная аннотация"] * 400)
+    huge_annotation = "".join(
+        f"<p>{repeated_paragraph}</p>" for _ in range(6)
+    )
+    fb2_payload = f"""<?xml version='1.0' encoding='utf-8'?>
+<FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
+  <description>
+    <title-info>
+      <book-title>Очень длинная книга</book-title>
+      <annotation>{huge_annotation}</annotation>
+      <lang>ru</lang>
+    </title-info>
+  </description>
+</FictionBook>
+"""
+    root_dir = tmp_path / "huge-fb2-library"
+    root_dir.mkdir()
+    (root_dir / "huge-summary.fb2").write_text(fb2_payload, encoding="utf-8")
+    storage_root = StorageRoot(name="Huge FB2 Root", source_type="nas", root_path=str(root_dir))
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)]},
+    )
+    assert response.status_code == 202
+
+    process_single_queued_scan()
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Очень длинная книга"
+    assert item.summary is not None
+    assert len(item.summary) <= ingestion.METADATA_SUMMARY_MAX_CHARS
+    assert item.summary.endswith("…")
+    assert item.searchable_metadata_text is not None
+    assert (
+        len(item.searchable_metadata_text)
+        <= ingestion.SEARCHABLE_METADATA_TEXT_MAX_CHARS
+    )
+    assert "Очень длинная книга" in item.searchable_metadata_text
+
+
+def test_scan_runner_handles_empty_fb2_sequence_name(
+  client,
+  db_session,
+  tmp_path,
+  fake_scan_queue,
+  process_single_queued_scan,
+) -> None:
+    fb2_payload = """<?xml version='1.0' encoding='utf-8'?>
+<FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
+  <description>
+    <title-info>
+      <book-title>Пустая серия</book-title>
+      <annotation><p>Проверка на пустое имя серии.</p></annotation>
+      <sequence name='' number='1'/>
+      <lang>ru</lang>
+    </title-info>
+  </description>
+</FictionBook>
+"""
+    root_dir = tmp_path / "empty-sequence-library"
+    root_dir.mkdir()
+    (root_dir / "empty-sequence.fb2").write_text(fb2_payload, encoding="utf-8")
+    storage_root = StorageRoot(
+        name="Empty Sequence Root",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)]},
+    )
+    assert response.status_code == 202
+
+    process_single_queued_scan()
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Пустая серия"
+    assert item.summary == "Проверка на пустое имя серии."
+    assert item.searchable_metadata_text is not None
+    assert "Пустая серия" in item.searchable_metadata_text

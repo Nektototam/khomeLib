@@ -210,6 +210,20 @@ def _get_last_progress_timestamp(scan_job: ScanJob) -> int | None:
     return _read_positive_int(scan_job.stats.get("lastProgressAtTs"))
 
 
+def _get_last_heartbeat_timestamp(scan_job: ScanJob) -> int | None:
+    heartbeat_at = scan_job.heartbeat_at
+    if not isinstance(heartbeat_at, datetime):
+        return None
+    return int(_coerce_utc_datetime(heartbeat_at).timestamp())
+
+
+def _get_last_liveness_timestamp(scan_job: ScanJob) -> int | None:
+    heartbeat_ts = _get_last_heartbeat_timestamp(scan_job)
+    if heartbeat_ts is not None:
+        return heartbeat_ts
+    return _get_last_progress_timestamp(scan_job)
+
+
 def _coerce_utc_datetime(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
@@ -217,9 +231,9 @@ def _coerce_utc_datetime(value: datetime) -> datetime:
 
 
 def _get_scan_job_age_seconds(scan_job: ScanJob, *, now: datetime) -> int:
-    last_progress_ts = _get_last_progress_timestamp(scan_job)
-    if last_progress_ts is not None:
-        return max(0, int(now.timestamp()) - last_progress_ts)
+    last_liveness_ts = _get_last_liveness_timestamp(scan_job)
+    if last_liveness_ts is not None:
+        return max(0, int(now.timestamp()) - last_liveness_ts)
 
     started_at = scan_job.started_at
     comparison_now = now.replace(tzinfo=None) if started_at.tzinfo is None else now
@@ -285,6 +299,7 @@ def _force_acknowledge_scan_job_control(
     forced_stats = dict(scan_job.stats or {})
     forced_stats["lastProgressAtTs"] = int(evaluation_time.timestamp())
     forced_stats = _increment_stat(forced_stats, "forcedControlRecovery")
+    scan_job.heartbeat_at = evaluation_time
 
     if action == "cancel":
         forced_stats = _increment_stat(forced_stats, "cancelAcknowledged")
@@ -316,14 +331,14 @@ def _should_force_acknowledge_scan_job_control(
         return False
 
     settings = get_settings()
-    last_progress_ts = _get_last_progress_timestamp(scan_job)
+    last_liveness_ts = _get_last_liveness_timestamp(scan_job)
     requested_at_utc = _coerce_utc_datetime(requested_at) if requested_at is not None else None
     idle_age_seconds = _get_scan_job_age_seconds(scan_job, now=now)
 
     if requested_at_utc is not None:
         idle_reference_ts = int(requested_at_utc.timestamp())
-        if last_progress_ts is not None:
-            idle_reference_ts = max(idle_reference_ts, last_progress_ts)
+        if last_liveness_ts is not None:
+            idle_reference_ts = max(idle_reference_ts, last_liveness_ts)
         idle_age_seconds = max(0, int(now.timestamp()) - idle_reference_ts)
 
     return idle_age_seconds >= settings.scan_job_control_ack_grace_seconds
@@ -381,9 +396,10 @@ def is_scan_job_stale(scan_job: ScanJob, *, now: datetime | None = None) -> bool
     settings = get_settings()
     evaluation_time = now or datetime.now(UTC)
     age_seconds = _get_scan_job_age_seconds(scan_job, now=evaluation_time)
+    last_heartbeat_ts = _get_last_heartbeat_timestamp(scan_job)
     last_progress_ts = _get_last_progress_timestamp(scan_job)
 
-    if last_progress_ts is None:
+    if last_heartbeat_ts is None and last_progress_ts is None:
         return age_seconds >= settings.scan_job_initial_progress_grace_seconds
     return age_seconds >= settings.scan_job_stale_after_seconds
 
@@ -399,6 +415,7 @@ def mark_scan_job_stale(
 
     evaluation_time = now or datetime.now(UTC)
     age_seconds = _get_scan_job_age_seconds(scan_job, now=evaluation_time)
+    last_heartbeat_ts = _get_last_heartbeat_timestamp(scan_job)
     last_progress_ts = _get_last_progress_timestamp(scan_job)
     stale_stats = _increment_stat(scan_job.stats or {}, "errors")
     stale_stats = _increment_stat(stale_stats, "staleDetected")
@@ -407,7 +424,7 @@ def mark_scan_job_stale(
     message = (
         "Worker did not persist the first checkpoint within the initial grace window."
     )
-    if last_progress_ts is None:
+    if last_heartbeat_ts is None and last_progress_ts is None:
         stale_stats["staleBeforeFirstCheckpoint"] = 1
     else:
         stale_stats["staleHeartbeatExpired"] = 1
@@ -425,6 +442,7 @@ def mark_scan_job_stale(
 
     scan_job.status = "error"
     scan_job.finished_at = evaluation_time
+    scan_job.heartbeat_at = evaluation_time
     scan_job.control_request_json = None
     scan_job.stats = stale_stats
     logger.warning(
@@ -689,6 +707,7 @@ def to_dto(model: ScanJob) -> ScanJobDto:
         mode=model.mode,
         status=model.status,
         started_at=model.started_at,
+        heartbeat_at=model.heartbeat_at,
         finished_at=model.finished_at,
         stats=model.stats or {},
         requested_action=requested_action,
@@ -713,6 +732,7 @@ def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
         storage_root_id=requested_root_ids[0] if len(requested_root_ids) == 1 else None,
         mode=payload.mode,
         status="queued",
+        heartbeat_at=None,
         stats=initial_stats,
         request_payload_json=payload.model_dump(mode="json"),
     )
@@ -972,6 +992,7 @@ def resume_scan_job(db: Session, job_id: UUID) -> ScanJob:
         raise ScanQueueUnavailableError() from exc
 
     scan_job.status = "queued"
+    scan_job.heartbeat_at = None
     scan_job.finished_at = None
     scan_job.control_request_json = None
     scan_job.stats = _increment_stat(scan_job.stats or {}, "resumeCount")

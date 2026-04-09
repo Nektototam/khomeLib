@@ -111,11 +111,12 @@ def test_scan_runner_extracts_fb2_text_metadata(
 
     text_event = (
         db_session.query(IngestEvent)
-        .filter(IngestEvent.event_type == "text_extract")
+      .filter(IngestEvent.event_type == "ingest_file")
         .one()
     )
     assert text_event.status == "completed"
-    assert text_event.payload_json["char_count"] == content_text.char_count
+    assert text_event.payload_json["text"]["char_count"] == content_text.char_count
+    assert text_event.payload_json["text"]["extracted"] is True
 
 
 def test_content_item_text_status_uses_runtime_reader_readiness(

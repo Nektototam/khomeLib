@@ -7,7 +7,8 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.db import SessionLocal
+from app.db import SessionLocal, set_session_statement_timeout
+from app.core.config import get_settings
 from app.models.scan_job import ScanJob
 from app.schemas.admin import ScanQueuePayload
 from app.services import admin as admin_service
@@ -62,7 +63,16 @@ class ScanWorkerJobNotFoundError(Exception):
     """Raised when a queued scan job is missing from the database."""
 
 
+def configure_scan_statement_timeout(db: Session) -> None:
+    settings = get_settings()
+    set_session_statement_timeout(
+        db,
+        settings.scan_database_statement_timeout_ms,
+    )
+
+
 def process_scan_payload(db: Session, payload: ScanQueuePayload) -> ScanJob:
+    configure_scan_statement_timeout(db)
     scan_job = db.get(ScanJob, payload.job_id)
     if scan_job is None:
         logger.warning("Dequeued payload for missing scan job %s", payload.job_id)
@@ -105,6 +115,7 @@ def process_scan_payload(db: Session, payload: ScanQueuePayload) -> ScanJob:
         target_root_ids=target_root_ids,
         exclude_job_id=scan_job.id,
     )
+    configure_scan_statement_timeout(db)
 
     try:
         result = ingestion.run_basic_scan(db, scan_job, storage_roots, payload=request)
@@ -184,6 +195,16 @@ def process_next_scan_job(*, block: bool = True, timeout: int | None = None) -> 
         db.close()
 
 
+def reconcile_worker_health_on_idle() -> None:
+    db = SessionLocal()
+    try:
+        admin_service.reconcile_pending_scan_job_controls(db)
+        admin_service.reconcile_scan_job_health(db)
+        admin_service.reconcile_orphaned_queued_scan_jobs(db)
+    finally:
+        db.close()
+
+
 def run_worker_loop(
     *,
     once: bool = False,
@@ -199,10 +220,14 @@ def run_worker_loop(
         poll_timeout,
         exit_on_idle,
     )
+    should_block_for_work = not once
 
     while True:
         try:
-            job = process_next_scan_job(block=False, timeout=poll_timeout)
+            job = process_next_scan_job(
+                block=should_block_for_work,
+                timeout=poll_timeout,
+            )
         except ScanWorkerJobNotFoundError:
             processed_jobs += 1
             if once or (max_jobs is not None and processed_jobs >= max_jobs):
@@ -216,6 +241,8 @@ def run_worker_loop(
             continue
 
         if job is None:
+            if should_block_for_work:
+                reconcile_worker_health_on_idle()
             if once or exit_on_idle:
                 logger.info(
                     "Worker exiting after idle poll (processed_jobs=%s)",

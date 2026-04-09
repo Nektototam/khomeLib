@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.config import get_settings
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
+from app.services.ingestion import resolve_content_file_archive_reference
 
 ARCHIVE_MEMBER_DELIMITER = "::"
 DOWNLOAD_CHUNK_SIZE = 64 * 1024
@@ -63,31 +64,9 @@ def resolve_download_path(content_file: ContentFile) -> Path | None:
 def _resolve_archive_member_reference(
     content_file: ContentFile,
 ) -> tuple[Path, str] | None:
-    raw_metadata = (
-        content_file.raw_metadata_json
-        if isinstance(content_file.raw_metadata_json, dict)
-        else {}
+    archive_relative_path, archive_member_path = resolve_content_file_archive_reference(
+        content_file
     )
-    archive_relative_path = raw_metadata.get("archivePath")
-    archive_member_path = raw_metadata.get("archiveMemberPath")
-
-    if not isinstance(archive_relative_path, str) or not archive_relative_path:
-        if ARCHIVE_MEMBER_DELIMITER in content_file.relative_path:
-            archive_relative_path, _ = content_file.relative_path.split(
-                ARCHIVE_MEMBER_DELIMITER,
-                maxsplit=1,
-            )
-        else:
-            archive_relative_path = None
-
-    if not isinstance(archive_member_path, str) or not archive_member_path:
-        if ARCHIVE_MEMBER_DELIMITER in content_file.relative_path:
-            _, archive_member_path = content_file.relative_path.split(
-                ARCHIVE_MEMBER_DELIMITER,
-                maxsplit=1,
-            )
-        else:
-            archive_member_path = None
 
     if archive_relative_path is None or archive_member_path is None:
         return None

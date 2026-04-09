@@ -63,6 +63,7 @@ class ScanJob(Base):
     started_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     stats: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     request_payload_json: Mapped[dict[str, Any]] = mapped_column(

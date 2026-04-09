@@ -1,7 +1,7 @@
 from collections.abc import Generator
 from typing import Any
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -36,6 +36,17 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, futu
 
 class Base(DeclarativeBase):
     pass
+
+
+def set_session_statement_timeout(db: Session, timeout_ms: int) -> None:
+    bind = db.get_bind()
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+
+    db.execute(
+        text("SELECT set_config('statement_timeout', :timeout_ms, false)"),
+        {"timeout_ms": str(timeout_ms)},
+    )
 
 
 def get_db() -> Generator[Session, None, None]:
