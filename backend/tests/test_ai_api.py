@@ -5,9 +5,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from app import main as main_module
 from app.core.config import get_settings
 from app.main import app
-from app import main as main_module
 from app.models.content_item import ContentItem
 from app.services import ai as ai_service
 from app.services import semantic as semantic_service
@@ -15,6 +15,20 @@ from app.services import semantic as semantic_service
 
 def _raise_ai_provider_error(**_) -> str:
     raise ai_service.AiChatProviderError("offline")
+
+
+class _FakeJsonResponse:
+    def __init__(self, payload: dict[str, object]) -> None:
+        self._payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
+    def read(self) -> bytes:
+        return json.dumps(self._payload).encode("utf-8")
 
 
 def test_library_chat_returns_filtered_catalog_sources(
@@ -186,6 +200,87 @@ def test_library_chat_falls_back_when_ollama_provider_fails(
         get_settings.cache_clear()
 
 
+def test_library_chat_uses_openrouter_provider_when_configured(
+    monkeypatch,
+    client,
+    db_session: Session,
+) -> None:
+    db_session.add(
+        ContentItem(
+            content_type="book",
+            title="Roadside Picnic",
+            language="ru",
+            summary="Роман о зоне и артефактах.",
+            has_text=True,
+        )
+    )
+    db_session.commit()
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openrouter")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "google/gemini-3-flash-preview")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(
+        ai_service,
+        "_chat_with_openrouter",
+        lambda **_: "Gemini через OpenRouter подготовил grounded-ответ.",
+    )
+    get_settings.cache_clear()
+
+    try:
+        response = client.post(
+            "/api/v1/ai/chat/library",
+            json={
+                "message": "что почитать про зону и артефакты?",
+                "filters": {"contentType": ["book"]},
+            },
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["content"] == "Gemini через OpenRouter подготовил grounded-ответ."
+        assert len(payload["sources"]) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_library_chat_falls_back_when_openrouter_provider_fails(
+    monkeypatch,
+    client,
+    db_session: Session,
+) -> None:
+    db_session.add(
+        ContentItem(
+            content_type="book",
+            title="Стоицизм",
+            language="ru",
+            summary="Книга о стоицизме",
+            has_text=False,
+        )
+    )
+    db_session.commit()
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openrouter")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "google/gemini-3-flash-preview")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setattr(
+        ai_service,
+        "_chat_with_openrouter",
+        _raise_ai_provider_error,
+    )
+    get_settings.cache_clear()
+
+    try:
+        response = client.post(
+            "/api/v1/ai/chat/library",
+            json={"message": "стоицизм", "filters": {"contentType": ["book"]}},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert "По запросу «стоицизм»" in payload["content"]
+        assert len(payload["sources"]) == 1
+    finally:
+        get_settings.cache_clear()
+
+
 def test_chat_content_item_uses_ollama_provider_when_configured(
     monkeypatch,
     client,
@@ -293,6 +388,69 @@ def test_warmup_ollama_chat_model_uses_configured_timeout(monkeypatch) -> None:
             "model": "qwen3.5:4b",
             "stream": False,
             "keep_alive": -1,
+        }
+    finally:
+        get_settings.cache_clear()
+
+
+def test_chat_with_openrouter_uses_reasoning_and_headers(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def _fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["headers"] = dict(request.header_items())
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+        return _FakeJsonResponse(
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "Ликей отвечает через OpenRouter.",
+                        }
+                    }
+                ]
+            }
+        )
+
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_URL", "https://khome.example")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_NAME", "khomeLib")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "google/gemini-3-flash-preview")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.15")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "777")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_EFFORT", "low")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS", "512")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "44")
+    monkeypatch.setattr(ai_service, "urlopen", _fake_urlopen)
+    get_settings.cache_clear()
+
+    try:
+        content = ai_service._chat_with_openrouter(
+            system_prompt="system",
+            user_prompt="user",
+        )
+        assert content == "Ликей отвечает через OpenRouter."
+        assert captured["url"] == "https://openrouter.ai/api/v1/chat/completions"
+        assert captured["timeout"] == 44
+        assert captured["headers"]["Authorization"] == "Bearer test-key"
+        assert captured["headers"]["Http-referer"] == "https://khome.example"
+        assert captured["headers"]["X-openrouter-title"] == "khomeLib"
+        assert captured["payload"] == {
+            "model": "google/gemini-3-flash-preview",
+            "messages": [
+                {"role": "system", "content": "system"},
+                {"role": "user", "content": "user"},
+            ],
+            "temperature": 0.15,
+            "max_tokens": 777,
+            "reasoning": {
+                "enabled": True,
+                "exclude": True,
+                "effort": "low",
+                "max_tokens": 512,
+            },
         }
     finally:
         get_settings.cache_clear()

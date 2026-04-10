@@ -46,13 +46,25 @@ class FakeRedis:
 def isolate_settings(monkeypatch) -> Generator[None, None, None]:
     monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "template")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.2")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "900")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_EFFORT", "low")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS", "0")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "15")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "15m")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_ENABLED", "false")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_URL", "")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_NAME", "")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER", "local-hash")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "local-hash-v2")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_PROVIDER", "none")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MODEL", "cohere/rerank-4-fast")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS", "20")
     get_settings.cache_clear()
     try:
         yield
@@ -117,6 +129,7 @@ def process_single_queued_scan(db_session: Session):
         return scan_worker.process_scan_payload(db_session, payload)
 
     return _process_single_queued_scan
+
 
 
 

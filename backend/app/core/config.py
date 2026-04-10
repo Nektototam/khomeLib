@@ -103,13 +103,56 @@ class Settings(BaseSettings):
     ollama_base_url: str = Field(
         default="http://localhost:11434", alias="KHOMELIB_OLLAMA_BASE_URL"
     )
-    ai_chat_provider: Literal["template", "ollama"] = Field(
+    openrouter_base_url: str = Field(
+        default="https://openrouter.ai/api/v1",
+        alias="KHOMELIB_OPENROUTER_BASE_URL",
+    )
+    openrouter_api_key: str = Field(
+        default="",
+        alias="KHOMELIB_OPENROUTER_API_KEY",
+    )
+    openrouter_site_url: str = Field(
+        default="",
+        alias="KHOMELIB_OPENROUTER_SITE_URL",
+    )
+    openrouter_site_name: str = Field(
+        default="",
+        alias="KHOMELIB_OPENROUTER_SITE_NAME",
+    )
+    ai_chat_provider: Literal["template", "ollama", "openrouter"] = Field(
         default="template",
         alias="KHOMELIB_AI_CHAT_PROVIDER",
     )
     ai_chat_model: str = Field(
         default="qwen3.5:4b",
         alias="KHOMELIB_AI_CHAT_MODEL",
+    )
+    ai_chat_temperature: float = Field(
+        default=0.2,
+        alias="KHOMELIB_AI_CHAT_TEMPERATURE",
+        ge=0.0,
+        le=2.0,
+    )
+    ai_chat_max_output_tokens: int = Field(
+        default=900,
+        alias="KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS",
+        ge=1,
+    )
+    ai_chat_reasoning_effort: Literal[
+        "none",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+    ] = Field(
+        default="low",
+        alias="KHOMELIB_AI_CHAT_REASONING_EFFORT",
+    )
+    ai_chat_reasoning_max_tokens: int = Field(
+        default=0,
+        alias="KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS",
+        ge=0,
     )
     ai_chat_timeout_seconds: int = Field(
         default=120,
@@ -128,6 +171,24 @@ class Settings(BaseSettings):
         default=180,
         alias="KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS",
         ge=1,
+    )
+    semantic_rerank_provider: Literal["none", "openrouter"] = Field(
+        default="none",
+        alias="KHOMELIB_SEMANTIC_RERANK_PROVIDER",
+    )
+    semantic_rerank_model: str = Field(
+        default="cohere/rerank-4-fast",
+        alias="KHOMELIB_SEMANTIC_RERANK_MODEL",
+    )
+    semantic_rerank_timeout_seconds: int = Field(
+        default=15,
+        alias="KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS",
+        ge=1,
+    )
+    semantic_rerank_max_documents: int = Field(
+        default=20,
+        alias="KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS",
+        ge=2,
     )
     session_cookie_name: str = Field(
         default="khomelib_session",

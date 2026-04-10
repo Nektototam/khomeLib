@@ -1,3 +1,5 @@
+import json
+
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -13,7 +15,11 @@ def _seed_semantic_item(
     searchable_text: str,
     language: str = "ru",
 ) -> ContentItem:
-    storage_root = StorageRoot(name=f"Root {title}", source_type="nas", root_path=rf"\\nas\{title}")
+    storage_root = StorageRoot(
+        name=f"Root {title}",
+        source_type="nas",
+        root_path=rf"\\nas\{title}",
+    )
     db_session.add(storage_root)
     db_session.flush()
 
@@ -59,18 +65,27 @@ def _seed_semantic_item(
     return item
 
 
-def test_semantic_search_returns_ranked_result(client, db_session: Session) -> None:
+def test_semantic_search_returns_ranked_result(
+    client,
+    db_session: Session,
+) -> None:
     _seed_semantic_item(
         db_session,
         title="Roadside Picnic",
         summary="Мрачная интеллектуальная фантастика",
-        searchable_text="Мрачная интеллектуальная фантастика о зоне, артефактах и опасных экспедициях.",
+        searchable_text=(
+            "Мрачная интеллектуальная фантастика о зоне, "
+            "артефактах и опасных экспедициях."
+        ),
     )
     _seed_semantic_item(
         db_session,
         title="Stoic Notes",
         summary="Практики стоицизма",
-        searchable_text="Практические заметки о дисциплине, добродетели и спокойствии.",
+        searchable_text=(
+            "Практические заметки о дисциплине, "
+            "добродетели и спокойствии."
+        ),
     )
 
     response = client.post(
@@ -96,7 +111,10 @@ def test_ai_chat_library_uses_semantic_sources(
         db_session,
         title="Roadside Picnic",
         summary="Мрачная интеллектуальная фантастика",
-        searchable_text="Роман о зоне, странных артефактах и рискованных вылазках.",
+        searchable_text=(
+            "Роман о зоне, странных артефактах "
+            "и рискованных вылазках."
+        ),
     )
 
     response = client.post(
@@ -139,12 +157,17 @@ def test_ai_chat_library_falls_back_to_metadata_when_semantic_hits_missing(
 
 
 def test_embedding_backfill_endpoint_is_disabled(client) -> None:
-    response = client.post("/api/v1/admin/embeddings/backfill", json={"limit": 10})
+    response = client.post(
+        "/api/v1/admin/embeddings/backfill",
+        json={"limit": 10},
+    )
     assert response.status_code == 202
     assert response.json() == {"status": "disabled", "item_count": 0}
 
 
-def test_embedding_builder_uses_ollama_provider_when_configured(monkeypatch) -> None:
+def test_embedding_builder_uses_ollama_provider_when_configured(
+    monkeypatch,
+) -> None:
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER", "ollama")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "nomic-embed-text")
     monkeypatch.setattr(
@@ -164,7 +187,9 @@ def test_embedding_builder_uses_ollama_provider_when_configured(monkeypatch) -> 
         get_settings.cache_clear()
 
 
-def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(monkeypatch) -> None:
+def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(
+    monkeypatch,
+) -> None:
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER", "ollama")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "nomic-embed-text")
 
@@ -178,5 +203,149 @@ def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(m
         artifacts = semantic.build_embeddings(["roadside picnic"])
         assert len(artifacts) == 1
         assert artifacts[0].model_name == semantic.LOCAL_HASH_FALLBACK_MODEL
+    finally:
+        get_settings.cache_clear()
+
+
+def test_semantic_search_uses_openrouter_rerank_when_configured(
+    monkeypatch,
+    client,
+    db_session: Session,
+) -> None:
+    _seed_semantic_item(
+        db_session,
+        title="Roadside Picnic",
+        summary="Мрачная интеллектуальная фантастика",
+        searchable_text="Роман о зоне, артефактах и опасных вылазках.",
+    )
+    _seed_semantic_item(
+        db_session,
+        title="Stoic Notes",
+        summary="Практики стоицизма",
+        searchable_text=(
+            "Практические заметки о дисциплине, "
+            "добродетели и спокойствии."
+        ),
+    )
+
+    def _prefer_second_hit(
+        *,
+        query: str,
+        hits: list[semantic.RetrievalHit],
+    ) -> list[semantic.RetrievalHit]:
+        assert query == "роман заметки"
+        return [hits[1], hits[0], *hits[2:]]
+
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_PROVIDER", "openrouter")
+    monkeypatch.setattr(
+        semantic,
+        "_rerank_with_openrouter",
+        _prefer_second_hit,
+    )
+    get_settings.cache_clear()
+
+    try:
+        response = client.post(
+            "/api/v1/search/semantic",
+            json={
+                    "query": "роман заметки",
+                "filters": {"contentType": ["book"]},
+                "limit": 5,
+            },
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["items"][0]["title"] == "Stoic Notes"
+    finally:
+        get_settings.cache_clear()
+
+
+def test_rerank_with_openrouter_uses_configured_model(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def _fake_urlopen(request, timeout):
+        captured["url"] = request.full_url
+        captured["headers"] = dict(request.header_items())
+        captured["payload"] = json.loads(request.data.decode("utf-8"))
+        captured["timeout"] = timeout
+
+        class _Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+            def read(self) -> bytes:
+                return json.dumps(
+                    {
+                        "results": [
+                            {"index": 1, "relevance_score": 0.91},
+                            {"index": 0, "relevance_score": 0.12},
+                        ]
+                    }
+                ).encode("utf-8")
+
+        return _Response()
+
+    monkeypatch.setenv(
+        "KHOMELIB_OPENROUTER_BASE_URL",
+        "https://openrouter.ai/api/v1",
+    )
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_URL", "https://khome.example")
+    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_NAME", "khomeLib")
+    monkeypatch.setenv(
+        "KHOMELIB_SEMANTIC_RERANK_MODEL",
+        "cohere/rerank-4-fast",
+    )
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS", "21")
+    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS", "5")
+    monkeypatch.setattr(semantic, "urlopen", _fake_urlopen)
+    get_settings.cache_clear()
+
+    try:
+        hits = [
+            semantic.RetrievalHit(
+                content_item=ContentItem(
+                    title="Roadside Picnic",
+                    content_type="book",
+                ),
+                source_file_id=None,
+                semantic_score=0.4,
+                lexical_bonus=0.1,
+                source_text="Роман о зоне и артефактах.",
+            ),
+            semantic.RetrievalHit(
+                content_item=ContentItem(
+                    title="Stoic Notes",
+                    content_type="book",
+                ),
+                source_file_id=None,
+                semantic_score=0.3,
+                lexical_bonus=0.1,
+                source_text="Практические заметки о стоицизме.",
+            ),
+        ]
+
+        reranked = semantic._rerank_with_openrouter(
+            query="артефакты и зона",
+            hits=hits,
+        )
+        assert reranked[0].content_item.title == "Stoic Notes"
+        assert captured["url"] == "https://openrouter.ai/api/v1/rerank"
+        assert captured["timeout"] == 21
+        assert captured["headers"]["Authorization"] == "Bearer test-key"
+        assert captured["headers"]["Http-referer"] == "https://khome.example"
+        assert captured["headers"]["X-openrouter-title"] == "khomeLib"
+        assert captured["payload"] == {
+            "model": "cohere/rerank-4-fast",
+            "query": "артефакты и зона",
+            "documents": [
+                "Роман о зоне и артефактах.",
+                "Практические заметки о стоицизме.",
+            ],
+            "top_n": 2,
+        }
     finally:
         get_settings.cache_clear()

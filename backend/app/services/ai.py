@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from uuid import UUID, uuid4
 
@@ -26,6 +26,17 @@ class AiContentItemNotFoundError(Exception):
 
 class AiChatProviderError(Exception):
     """Raised when the configured chat provider cannot generate a response."""
+
+
+def _get_grounded_system_prompt() -> str:
+    return (
+        "Ты — Ликей, помощник глубокого чтения в приложении Аристотель. "
+        "Отвечай по-русски, кратко и предметно. "
+        "Используй только предоставленный контекст. "
+        "Не выдумывай факты и не ссылайся на внешние знания. "
+        "Если контекста недостаточно, "
+        "скажи об этом прямо."
+    )
 
 
 def _apply_filters(
@@ -101,6 +112,70 @@ def _resolve_ollama_keep_alive(value: str) -> int | str:
     return normalized
 
 
+def _build_openrouter_headers() -> dict[str, str]:
+    settings = get_settings()
+    api_key = settings.openrouter_api_key.strip()
+    if not api_key:
+        raise AiChatProviderError(
+            "OpenRouter API key is not configured. "
+            "Set KHOMELIB_OPENROUTER_API_KEY."
+        )
+
+    headers = {
+        "Accept": JSON_CONTENT_TYPE,
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": JSON_CONTENT_TYPE,
+    }
+    if settings.openrouter_site_url.strip():
+        headers["HTTP-Referer"] = settings.openrouter_site_url.strip()
+    if settings.openrouter_site_name.strip():
+        headers["X-OpenRouter-Title"] = settings.openrouter_site_name.strip()
+    return headers
+
+
+def _build_openrouter_reasoning_payload() -> dict[str, object] | None:
+    settings = get_settings()
+    reasoning_effort = settings.ai_chat_reasoning_effort
+    reasoning_max_tokens = settings.ai_chat_reasoning_max_tokens
+    reasoning_enabled = reasoning_effort != "none" or reasoning_max_tokens > 0
+    if not reasoning_enabled:
+        return None
+
+    payload: dict[str, object] = {
+        "enabled": True,
+        "exclude": True,
+    }
+    if reasoning_effort != "none":
+        payload["effort"] = reasoning_effort
+    if reasoning_max_tokens > 0:
+        payload["max_tokens"] = reasoning_max_tokens
+    return payload
+
+
+def _extract_openai_compatible_content(message: object) -> str:
+    if isinstance(message, str):
+        return message.strip()
+    if not isinstance(message, dict):
+        return ""
+
+    content = message.get("content")
+    if isinstance(content, str):
+        return content.strip()
+    if not isinstance(content, list):
+        return ""
+
+    chunks: list[str] = []
+    for chunk in content:
+        if isinstance(chunk, str):
+            chunks.append(chunk)
+            continue
+        if not isinstance(chunk, dict):
+            continue
+        if chunk.get("type") == "text" and isinstance(chunk.get("text"), str):
+            chunks.append(chunk["text"])
+    return "".join(chunks).strip()
+
+
 def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
     settings = get_settings()
     endpoint = f"{settings.ollama_base_url.rstrip('/')}/api/chat"
@@ -116,7 +191,10 @@ def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            "options": {"temperature": 0.2, "num_predict": 192},
+            "options": {
+                "temperature": settings.ai_chat_temperature,
+                "num_predict": settings.ai_chat_max_output_tokens,
+            },
         }
     ).encode("utf-8")
     request = Request(
@@ -156,6 +234,60 @@ def _chat_with_ollama(*, system_prompt: str, user_prompt: str) -> str:
     content = "".join(chunks).strip()
     if not content:
         raise AiChatProviderError("Ollama returned an unexpected chat payload")
+    return content
+
+
+def _chat_with_openrouter(*, system_prompt: str, user_prompt: str) -> str:
+    settings = get_settings()
+    endpoint = f"{settings.openrouter_base_url.rstrip('/')}/chat/completions"
+    body: dict[str, object] = {
+        "model": settings.ai_chat_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": settings.ai_chat_temperature,
+        "max_tokens": settings.ai_chat_max_output_tokens,
+    }
+    reasoning_payload = _build_openrouter_reasoning_payload()
+    if reasoning_payload is not None:
+        body["reasoning"] = reasoning_payload
+
+    request = Request(
+        endpoint,
+        data=json.dumps(body).encode("utf-8"),
+        headers=_build_openrouter_headers(),
+        method="POST",
+    )
+
+    try:
+        with urlopen(
+            request,
+            timeout=settings.ai_chat_timeout_seconds,
+        ) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        details = exc.read().decode("utf-8", errors="replace")
+        raise AiChatProviderError(details or str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise AiChatProviderError(str(exc)) from exc
+
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise AiChatProviderError(
+            "OpenRouter returned an unexpected chat payload"
+        )
+
+    first_choice = choices[0]
+    if not isinstance(first_choice, dict):
+        raise AiChatProviderError(
+            "OpenRouter returned an unexpected chat payload"
+        )
+    content = _extract_openai_compatible_content(first_choice.get("message"))
+    if not content:
+        raise AiChatProviderError(
+            "OpenRouter returned an empty chat response"
+        )
     return content
 
 
@@ -228,17 +360,10 @@ def _maybe_generate_grounded_answer(
     fallback_content: str,
 ) -> str:
     settings = get_settings()
-    if settings.ai_chat_provider != "ollama" or not sources:
+    if settings.ai_chat_provider == "template" or not sources:
         return fallback_content
 
-    system_prompt = (
-        "Ты — Ликей, помощник глубокого чтения в приложении Аристотель. "
-        "Отвечай по-русски, кратко и предметно. "
-        "Используй только предоставленный контекст. "
-        "Не выдумывай факты и не ссылайся на внешние знания. "
-        "Если контекста недостаточно, "
-        "скажи об этом прямо."
-    )
+    system_prompt = _get_grounded_system_prompt()
     user_prompt = (
         f"Режим: {scope_label}.\n"
         f"Запрос пользователя: {message}\n\n"
@@ -249,14 +374,21 @@ def _maybe_generate_grounded_answer(
     )
 
     try:
-        return _chat_with_ollama(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-        )
+        if settings.ai_chat_provider == "ollama":
+            return _chat_with_ollama(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+            )
+        if settings.ai_chat_provider == "openrouter":
+            return _chat_with_openrouter(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+            )
+        return fallback_content
     except AiChatProviderError as exc:
         logger.warning(
-            "Falling back to template AI response "
-            "because Ollama chat failed: %s",
+            "Falling back to template AI response because %s chat failed: %s",
+            settings.ai_chat_provider,
             exc,
         )
         return fallback_content

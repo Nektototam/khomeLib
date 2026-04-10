@@ -6,7 +6,7 @@ import math
 import re
 import zlib
 from dataclasses import dataclass
-from urllib.error import HTTPError, URLError
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from app.schemas.search import (
 logger = logging.getLogger(__name__)
 TOKEN_PATTERN = re.compile(r"\w+")
 LOCAL_HASH_FALLBACK_MODEL = "local-hash-v2"
+JSON_CONTENT_TYPE = "application/json"
 
 
 @dataclass(slots=True)
@@ -43,6 +44,10 @@ class EmbeddingArtifact:
 
 class SemanticEmbeddingProviderError(Exception):
     """Raised when the configured embedding provider cannot build vectors."""
+
+
+class SemanticRerankProviderError(Exception):
+    """Raised when the configured rerank provider cannot reorder results."""
 
 
 def should_use_native_pgvector(db: Session) -> bool:
@@ -119,19 +124,27 @@ def _embed_with_ollama(texts: list[str]) -> list[list[float]]:
     request = Request(
         endpoint,
         data=payload,
-        headers={"Accept": "application/json", "Content-Type": "application/json"},
+        headers={
+            "Accept": JSON_CONTENT_TYPE,
+            "Content-Type": JSON_CONTENT_TYPE,
+        },
         method="POST",
     )
 
     try:
-        with urlopen(request, timeout=settings.semantic_embedding_timeout_seconds) as response:
+        with urlopen(
+            request,
+            timeout=settings.semantic_embedding_timeout_seconds,
+        ) as response:
             body = json.loads(response.read().decode("utf-8"))
-    except (HTTPError, URLError, OSError, TimeoutError, ValueError) as exc:
+    except (OSError, ValueError) as exc:
         raise SemanticEmbeddingProviderError(str(exc)) from exc
 
     embeddings = body.get("embeddings")
     if not isinstance(embeddings, list) or len(embeddings) != len(texts):
-        raise SemanticEmbeddingProviderError("Ollama returned an unexpected embeddings payload")
+        raise SemanticEmbeddingProviderError(
+            "Ollama returned an unexpected embeddings payload"
+        )
 
     normalized_embeddings: list[list[float]] = []
     for embedding in embeddings:
@@ -139,6 +152,27 @@ def _embed_with_ollama(texts: list[str]) -> list[list[float]]:
             raise SemanticEmbeddingProviderError("Ollama returned a malformed embedding vector")
         normalized_embeddings.append(normalize_vector([float(value) for value in embedding]))
     return normalized_embeddings
+
+
+def _build_openrouter_headers() -> dict[str, str]:
+    settings = get_settings()
+    api_key = settings.openrouter_api_key.strip()
+    if not api_key:
+        raise SemanticRerankProviderError(
+            "OpenRouter API key is not configured. "
+            "Set KHOMELIB_OPENROUTER_API_KEY."
+        )
+
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    if settings.openrouter_site_url.strip():
+        headers["HTTP-Referer"] = settings.openrouter_site_url.strip()
+    if settings.openrouter_site_name.strip():
+        headers["X-OpenRouter-Title"] = settings.openrouter_site_name.strip()
+    return headers
 
 
 def build_embeddings(texts: list[str]) -> list[EmbeddingArtifact]:
@@ -166,6 +200,101 @@ def build_embeddings(texts: list[str]) -> list[EmbeddingArtifact]:
         )
         for text in texts
     ]
+
+
+def _rerank_with_openrouter(
+    *,
+    query: str,
+    hits: list[RetrievalHit],
+) -> list[RetrievalHit]:
+    settings = get_settings()
+    if not hits:
+        return []
+
+    top_window_size = min(settings.semantic_rerank_max_documents, len(hits))
+    top_window = hits[:top_window_size]
+    request = Request(
+        f"{settings.openrouter_base_url.rstrip('/')}/rerank",
+        data=json.dumps(
+            {
+                "model": settings.semantic_rerank_model,
+                "query": query,
+                "documents": [
+                    truncate_snippet(hit.source_text, limit=1200)
+                    for hit in top_window
+                ],
+                "top_n": top_window_size,
+            }
+        ).encode("utf-8"),
+        headers=_build_openrouter_headers(),
+        method="POST",
+    )
+
+    try:
+        with urlopen(
+            request,
+            timeout=settings.semantic_rerank_timeout_seconds,
+        ) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        details = exc.read().decode("utf-8", errors="replace")
+        raise SemanticRerankProviderError(details or str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise SemanticRerankProviderError(str(exc)) from exc
+
+    results = payload.get("results")
+    if not isinstance(results, list):
+        raise SemanticRerankProviderError(
+            "OpenRouter returned an unexpected rerank payload"
+        )
+
+    reranked_window = _collect_reranked_hits(top_window, results)
+    return reranked_window + hits[top_window_size:]
+
+
+def _collect_reranked_hits(
+    top_window: list[RetrievalHit],
+    results: list[object],
+) -> list[RetrievalHit]:
+    reranked_window: list[RetrievalHit] = []
+    seen_indexes: set[int] = set()
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        index = result.get("index")
+        if not isinstance(index, int):
+            continue
+        if index < 0 or index >= len(top_window) or index in seen_indexes:
+            continue
+        relevance_score = float(result.get("relevance_score", 0.0))
+        hit = top_window[index]
+        hit.semantic_score += relevance_score
+        reranked_window.append(hit)
+        seen_indexes.add(index)
+
+    for index, hit in enumerate(top_window):
+        if index not in seen_indexes:
+            reranked_window.append(hit)
+    return reranked_window
+
+
+def _maybe_rerank_hits(
+    *,
+    query: str,
+    hits: list[RetrievalHit],
+) -> list[RetrievalHit]:
+    settings = get_settings()
+    if settings.semantic_rerank_provider != "openrouter" or len(hits) < 2:
+        return hits
+
+    try:
+        return _rerank_with_openrouter(query=query, hits=hits)
+    except SemanticRerankProviderError as exc:
+        logger.warning(
+            "Falling back to local retrieval ranking because OpenRouter rerank failed: %s",
+            exc,
+        )
+        return hits
 
 
 def cosine_similarity(left: list[float], right: list[float]) -> float:
@@ -201,7 +330,7 @@ def calculate_lexical_bonus(query: str, content_item: ContentItem, source_text: 
 
     if normalized_query and normalized_query in normalized_title:
         bonus += 0.45
-    elif title_overlap == 1.0:
+    elif title_overlap >= 0.999999:
         bonus += 0.2
 
     return bonus
@@ -283,6 +412,7 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
         )
 
     hits.sort(key=lambda hit: hit.semantic_score, reverse=True)
+    hits = _maybe_rerank_hits(query=payload.query, hits=hits)
     unique_hits: list[RetrievalHit] = []
     seen_items: set[UUID] = set()
     for hit in hits:

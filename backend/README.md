@@ -70,6 +70,41 @@ Backend и worker теперь пишут rotating logs в файловую си
 - `KHOMELIB_SESSION_SECURE` — выставлять ли cookie-флаг `Secure`
 - `KHOMELIB_SESSION_SAMESITE` — значение `SameSite` для cookie (`lax` по умолчанию)
 
+## Cloud AI через OpenRouter
+
+Ollama больше не является единственным runtime-путём для grounded AI-ответов. Backend теперь умеет использовать OpenRouter-совместимый cloud chat provider и optional rerank для retrieval.
+
+Новые runtime-переменные окружения:
+
+- `KHOMELIB_AI_CHAT_PROVIDER` — `template | ollama | openrouter`
+- `KHOMELIB_AI_CHAT_MODEL` — например `google/gemini-3-flash-preview`
+- `KHOMELIB_AI_CHAT_TEMPERATURE` — температура user-facing chat generation
+- `KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS` — верхняя граница длины ответа
+- `KHOMELIB_AI_CHAT_REASONING_EFFORT` — `none|minimal|low|medium|high|xhigh`
+- `KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS` — soft budget reasoning tokens для OpenRouter reasoning-enabled моделей
+- `KHOMELIB_OPENROUTER_BASE_URL` — base URL OpenRouter-compatible API (`https://openrouter.ai/api/v1` по умолчанию)
+- `KHOMELIB_OPENROUTER_API_KEY` — ключ доступа к OpenRouter
+- `KHOMELIB_OPENROUTER_SITE_URL` — optional `HTTP-Referer` header для app attribution
+- `KHOMELIB_OPENROUTER_SITE_NAME` — optional `X-OpenRouter-Title` header для app attribution
+
+Рекомендуемый стартовый профиль для проекта:
+
+- `KHOMELIB_AI_CHAT_PROVIDER=openrouter`
+- `KHOMELIB_AI_CHAT_MODEL=google/gemini-3-flash-preview`
+- `KHOMELIB_AI_CHAT_REASONING_EFFORT=low`
+
+Для улучшения retrieval перед grounded answer можно отдельно включить rerank:
+
+- `KHOMELIB_SEMANTIC_RERANK_PROVIDER` — `none | openrouter`
+- `KHOMELIB_SEMANTIC_RERANK_MODEL` — по умолчанию `cohere/rerank-4-fast`
+- `KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS` — timeout rerank-запроса
+- `KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS` — размер окна кандидатов для rerank
+
+Рекомендуемый старт для RAG:
+
+- `KHOMELIB_SEMANTIC_RERANK_PROVIDER=openrouter`
+- `KHOMELIB_SEMANTIC_RERANK_MODEL=cohere/rerank-4-fast`
+
 ## Download export conversion
 
 Backend теперь умеет поверх original download path публиковать conversion-aware export offers для поддерживаемых text-first форматов.
