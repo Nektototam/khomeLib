@@ -2344,8 +2344,9 @@ textarea {
 
 .reader-selection-popover {
   position: fixed;
-  left: 50%;
-  bottom: 24px;
+  left: var(--reader-selection-popover-left, 50%);
+  top: var(--reader-selection-popover-top, auto);
+  bottom: var(--reader-selection-popover-bottom, 24px);
   margin: 0;
   max-width: none;
   max-height: none;
@@ -2360,7 +2361,18 @@ textarea {
   box-shadow: 0 18px 42px rgba(35, 31, 32, 0.16);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
-  transform: translateX(-50%);
+  transform: translate(-50%, 0);
+}
+
+.reader-selection-popover[data-placement='above'] {
+  transform: translate(-50%, -100%);
+}
+
+.reader-selection-popover[data-placement='floating'] {
+  top: auto;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 0);
 }
 
 .reader-selection-popover-copy {
@@ -2378,6 +2390,13 @@ textarea {
 .reader-selection-helper-copy {
   margin: 0;
   line-height: 1.5;
+}
+
+.reader-selection-feedback {
+  margin: 0;
+  color: var(--accent-strong);
+  font-size: 0.88rem;
+  line-height: 1.45;
 }
 
 .reader-selection-actions {
@@ -2632,8 +2651,19 @@ textarea {
   .reader-selection-popover {
     width: min(100vw - 16px, 360px);
     left: 50%;
+    top: auto;
     right: auto;
     bottom: 16px;
+    transform: translate(-50%, 0);
+  }
+
+  .reader-selection-popover[data-placement='above'],
+  .reader-selection-popover[data-placement='below'],
+  .reader-selection-popover[data-placement='floating'] {
+    top: auto;
+    left: 50%;
+    bottom: 16px;
+    transform: translate(-50%, 0);
   }
 
   .reader-selection-actions {

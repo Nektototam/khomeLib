@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -87,27 +88,37 @@ type ReaderContentProps = {
 type ReaderSelectionSnapshot = {
   label: string;
   fragment: string;
+  fullText: string;
+  position: {
+    top: number;
+    left: number;
+    placement: 'above' | 'below';
+  } | null;
 };
 
 type ReaderSelectionPopoverProps = {
+  copyFeedback: string | null;
   currentPlace: ReaderCurrentPlace | null;
   isSavingPlace: boolean;
   readerStateHydrated: boolean;
   selection: ReaderSelectionSnapshot;
   onCaptureSelection: () => void;
   onClose: () => void;
+  onCopySelection: () => void;
   onExplainSelection: () => void;
   onSaveMarkedPlace: () => void;
 };
 
 type ReaderReadingSurfaceProps = ReaderContentProps & {
   currentPlace: ReaderCurrentPlace | null;
+  copyFeedback: string | null;
   isSavingPlace: boolean;
   readerStateHydrated: boolean;
   selectionPopover: ReaderSelectionSnapshot | null;
   zenMode?: boolean;
   onCaptureSelection: () => void;
   onCloseSelectionPopover: () => void;
+  onCopySelection: () => void;
   onExplainSelection: () => void;
   onSaveMarkedPlace: () => void;
 };
@@ -258,6 +269,19 @@ function isNodeWithinElement(node: Node | null, element: HTMLElement | null): bo
   return candidate instanceof Node ? element.contains(candidate) : false;
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+async function copyTextToClipboard(text: string): Promise<void> {
+  if (typeof globalThis.navigator?.clipboard?.writeText === 'function') {
+    await globalThis.navigator.clipboard.writeText(text);
+    return;
+  }
+
+  throw new Error('Clipboard is unavailable.');
+}
+
 function readSelectionSnapshotFromElement(
   element: HTMLElement | null,
 ): ReaderSelectionSnapshot | null {
@@ -284,6 +308,33 @@ function readSelectionSnapshotFromElement(
     return null;
   }
 
+  let position: ReaderSelectionSnapshot['position'] = null;
+  if (
+    globalThis.window !== undefined
+    && typeof range.getBoundingClientRect === 'function'
+  ) {
+    const rect = range.getBoundingClientRect();
+    const hasRect = [rect.top, rect.left, rect.bottom, rect.right, rect.width, rect.height].some(
+      (value) => Number.isFinite(value) && value !== 0,
+    );
+
+    if (hasRect) {
+      const padding = 16;
+      const prefersAbove = rect.top > 180;
+      position = {
+        top: prefersAbove
+          ? clamp(rect.top - 10, padding, globalThis.window.innerHeight - padding)
+          : clamp(rect.bottom + 10, padding, globalThis.window.innerHeight - padding),
+        left: clamp(
+          rect.left + (rect.width / 2),
+          padding,
+          globalThis.window.innerWidth - padding,
+        ),
+        placement: prefersAbove ? 'above' : 'below',
+      };
+    }
+  }
+
   const label = shortenReaderText(normalizedText, 72);
   const fragment = shortenReaderText(normalizedText, 280);
   if (!label || !fragment) {
@@ -293,6 +344,8 @@ function readSelectionSnapshotFromElement(
   return {
     label,
     fragment,
+    fullText: normalizedText,
+    position,
   };
 }
 
@@ -796,20 +849,42 @@ function ReaderContent({
 }
 
 function ReaderSelectionPopover({
+  copyFeedback,
   currentPlace,
   isSavingPlace,
   readerStateHydrated,
   selection,
   onCaptureSelection,
   onClose,
+  onCopySelection,
   onExplainSelection,
   onSaveMarkedPlace,
 }: Readonly<ReaderSelectionPopoverProps>) {
   const canSaveSelection = Boolean(currentPlace) && readerStateHydrated;
+  const popoverRef = useRef<HTMLDialogElement | null>(null);
+
+  useLayoutEffect(() => {
+    const element = popoverRef.current;
+    if (!element) {
+      return;
+    }
+
+    if (!selection.position) {
+      element.style.removeProperty('--reader-selection-popover-top');
+      element.style.removeProperty('--reader-selection-popover-left');
+      element.dataset.placement = 'floating';
+      return;
+    }
+
+    element.style.setProperty('--reader-selection-popover-top', `${selection.position.top}px`);
+    element.style.setProperty('--reader-selection-popover-left', `${selection.position.left}px`);
+    element.dataset.placement = selection.position.placement;
+  }, [selection.position]);
 
   return (
     <dialog
       open
+      ref={popoverRef}
       className="reader-selection-popover"
       aria-label="Действия для выделения"
     >
@@ -821,6 +896,7 @@ function ReaderSelectionPopover({
             ? `Можно сохранить пометку у места «${currentPlace.label}» или сразу разобрать фрагмент в Ликее.`
             : 'Можно сохранить пометку или сразу разобрать фрагмент в Ликее.'}
         </p>
+        {copyFeedback ? <p className="reader-selection-feedback">{copyFeedback}</p> : null}
       </div>
       <div className="reader-selection-actions">
         <Button
@@ -839,6 +915,22 @@ function ReaderSelectionPopover({
           onClick={onSaveMarkedPlace}
         >
           {isSavingPlace ? 'Сохраняем…' : 'Сохранить пометку'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onCopySelection}
+        >
+          Копировать цитату
         </Button>
         <Button
           type="button"
@@ -871,6 +963,7 @@ function ReaderSelectionPopover({
 
 function ReaderReadingSurface({
   currentPlace,
+  copyFeedback,
   descriptor,
   hasRenderableHtml,
   hasRenderableText,
@@ -882,6 +975,7 @@ function ReaderReadingSurface({
   zenMode = false,
   onCaptureSelection,
   onCloseSelectionPopover,
+  onCopySelection,
   onExplainSelection,
   onSaveMarkedPlace,
 }: Readonly<ReaderReadingSurfaceProps>) {
@@ -896,12 +990,14 @@ function ReaderReadingSurface({
       />
       {selectionPopover ? (
         <ReaderSelectionPopover
+          copyFeedback={copyFeedback}
           currentPlace={currentPlace}
           isSavingPlace={isSavingPlace}
           readerStateHydrated={readerStateHydrated}
           selection={selectionPopover}
           onCaptureSelection={onCaptureSelection}
           onClose={onCloseSelectionPopover}
+          onCopySelection={onCopySelection}
           onExplainSelection={onExplainSelection}
           onSaveMarkedPlace={onSaveMarkedPlace}
         />
@@ -1097,6 +1193,7 @@ export function ReaderView(
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyRemoved, setCopyRemoved] = useState(false);
   const [isSavingPlace, setIsSavingPlace] = useState(false);
+  const [selectionFeedback, setSelectionFeedback] = useState<string | null>(null);
   const [lyceumMessage, setLyceumMessage] = useState<string | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<ReaderSelectionSnapshot | null>(null);
   const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
@@ -1179,7 +1276,9 @@ export function ReaderView(
     }
 
     const handleSelectionChange = () => {
-      setSelectionPopover(readSelectionSnapshotFromElement(readerBodyRef.current));
+      const nextSelection = readSelectionSnapshotFromElement(readerBodyRef.current);
+      setSelectionPopover(nextSelection);
+      setSelectionFeedback(null);
     };
 
     document.addEventListener('selectionchange', handleSelectionChange);
@@ -1203,6 +1302,35 @@ export function ReaderView(
       document.body.style.overflow = previousOverflow;
     };
   }, [isZenMode]);
+
+  useEffect(() => {
+    if (!selectionPopover) {
+      return;
+    }
+
+    const clearSelectionUi = () => {
+      dismissSelectionPopover(true);
+    };
+
+    const readerBodyElement = readerBodyRef.current;
+    globalThis.addEventListener('scroll', clearSelectionUi, true);
+    globalThis.addEventListener('resize', clearSelectionUi);
+    readerBodyElement?.addEventListener('scroll', clearSelectionUi);
+
+    return () => {
+      globalThis.removeEventListener('scroll', clearSelectionUi, true);
+      globalThis.removeEventListener('resize', clearSelectionUi);
+      readerBodyElement?.removeEventListener('scroll', clearSelectionUi);
+    };
+  }, [selectionPopover]);
+
+  useEffect(() => {
+    if (!selectionPopover) {
+      return;
+    }
+
+    setSelectionFeedback(null);
+  }, [currentLocationSignature, selectionPopover]);
 
   useEffect(() => {
     if (!isZenMode || globalThis.window === undefined) {
@@ -1242,6 +1370,7 @@ export function ReaderView(
   function dismissSelectionPopover(clearSelection = false) {
     pendingSelectionRef.current = null;
     setSelectionPopover(null);
+    setSelectionFeedback(null);
 
     if (clearSelection) {
       clearBrowserSelection();
@@ -1274,6 +1403,22 @@ export function ReaderView(
       placeLabel: currentPlace?.label,
       placeHint: currentPlace?.hint,
     }));
+  }
+
+  function handleCopySelection() {
+    const selection = readPendingSelection();
+    if (!selection) {
+      setSelectionFeedback('Сначала выделите фрагмент, который хотите скопировать.');
+      return;
+    }
+
+    void copyTextToClipboard(selection.fullText)
+      .then(() => {
+        setSelectionFeedback('Цитата скопирована.');
+      })
+      .catch(() => {
+        setSelectionFeedback('Не удалось скопировать цитату.');
+      });
   }
 
   function handleSaveMarkedPlace() {
@@ -1346,6 +1491,7 @@ export function ReaderView(
         <div className="reader-zen-stage">
           <ReaderReadingSurface
             currentPlace={currentPlace}
+            copyFeedback={selectionFeedback}
             descriptor={descriptor}
             hasRenderableHtml={hasRenderableHtml}
             hasRenderableText={hasRenderableText}
@@ -1359,6 +1505,7 @@ export function ReaderView(
             onCloseSelectionPopover={() => {
               dismissSelectionPopover(true);
             }}
+            onCopySelection={handleCopySelection}
             onExplainSelection={handleExplainSelectionInLyceum}
             onSaveMarkedPlace={handleSaveMarkedPlace}
           />
@@ -1419,6 +1566,7 @@ export function ReaderView(
 
           <ReaderReadingSurface
             currentPlace={currentPlace}
+            copyFeedback={selectionFeedback}
             descriptor={descriptor}
             hasRenderableHtml={hasRenderableHtml}
             hasRenderableText={hasRenderableText}
@@ -1431,6 +1579,7 @@ export function ReaderView(
             onCloseSelectionPopover={() => {
               dismissSelectionPopover(true);
             }}
+            onCopySelection={handleCopySelection}
             onExplainSelection={handleExplainSelectionInLyceum}
             onSaveMarkedPlace={handleSaveMarkedPlace}
           />
