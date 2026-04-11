@@ -2409,6 +2409,8 @@ textarea {
 .reader-zen-overlay {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
   margin: 0;
   max-width: none;
   max-height: none;
@@ -2416,42 +2418,86 @@ textarea {
   z-index: 180;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  gap: 18px;
-  padding: clamp(16px, 3vw, 28px);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
   background:
-    radial-gradient(circle at top, rgba(255, 248, 240, 0.96), rgba(247, 243, 238, 0.98) 55%),
-    rgba(247, 243, 238, 0.98);
+    radial-gradient(circle at top, rgba(255, 248, 240, 0.98), rgba(247, 243, 238, 1) 52%),
+    rgba(247, 243, 238, 1);
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
 }
 
 .reader-zen-topbar {
   display: flex;
-  justify-content: flex-end;
+  justify-content: center;
   align-items: center;
+  padding: 18px clamp(20px, 4vw, 40px) 8px;
+  background: linear-gradient(180deg, rgba(247, 243, 238, 0.94), rgba(247, 243, 238, 0.68), rgba(247, 243, 238, 0));
+  pointer-events: none;
+}
+
+.reader-zen-topbar [data-slot='button'] {
+  pointer-events: auto;
+  min-height: 40px;
+  padding-inline: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border-color: rgba(35, 31, 32, 0.08);
 }
 
 .reader-zen-stage {
   min-height: 0;
   display: grid;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 clamp(20px, 5vw, 48px) clamp(48px, 8vh, 88px);
 }
 
 .reader-reading-surface-zen {
   min-height: 0;
   display: grid;
+  width: 100%;
+  justify-items: center;
 }
 
 .reader-reading-surface-zen .reader-body {
-  width: min(82ch, 100%);
+  width: min(78ch, 100%);
   margin: 0 auto;
-  padding: clamp(20px, 4vw, 52px);
-  font-size: clamp(1.08rem, 1.05rem + 0.18vw, 1.2rem);
-  line-height: 2;
-  box-shadow: 0 20px 48px rgba(35, 31, 32, 0.08);
+  padding: 14px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: clamp(1.1rem, 1.04rem + 0.24vw, 1.26rem);
+  line-height: 2.04;
+  box-shadow: none;
 }
 
 .reader-reading-surface-zen .reader-scroll-frame {
-  max-height: calc(100vh - 132px);
+  max-height: none;
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+.reader-reading-surface-zen .reader-rich-content {
+  gap: 22px;
+}
+
+.reader-reading-surface-zen .reader-rich-content > * {
+  max-width: none;
+}
+
+.reader-reading-surface-zen .reader-rich-content h2 {
+  margin-top: 28px;
+  font-size: clamp(1.52rem, 1.44rem + 0.22vw, 1.72rem);
+}
+
+.reader-reading-surface-zen .reader-rich-content h3 {
+  font-size: clamp(1.18rem, 1.12rem + 0.12vw, 1.28rem);
+}
+
+.reader-reading-surface-zen .reader-body p,
+.reader-reading-surface-zen .reader-rich-content blockquote {
+  max-width: none;
 }
 
 .lyceum-quote {
@@ -2672,20 +2718,28 @@ textarea {
   }
 
   .reader-zen-overlay {
-    padding: 12px;
+    width: 100vw;
+    height: 100vh;
   }
 
   .reader-zen-topbar {
-    justify-content: stretch;
+    justify-content: center;
+    padding: 14px 12px 6px;
   }
 
   .reader-zen-topbar [data-slot='button'] {
-    width: 100%;
+    width: auto;
+    max-width: 100%;
   }
 
   .reader-reading-surface-zen .reader-body {
     width: 100%;
     max-width: none;
+  }
+
+  .reader-zen-stage {
+    padding-inline: 18px;
+    padding-bottom: 44px;
   }
 
   .reader-saved-place-row {
