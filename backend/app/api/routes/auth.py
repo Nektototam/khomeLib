@@ -25,7 +25,7 @@ CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
 def register(
     payload: RegisterRequest,
     response: Response,
-    db: DbSession = None,
+    db: DbSession,
 ) -> AuthSessionResponse:
     try:
         user, session_token = auth_service.register_user(db, payload.username, payload.password)
@@ -40,7 +40,7 @@ def register(
 def login(
     payload: LoginRequest,
     response: Response,
-    db: DbSession = None,
+    db: DbSession,
 ) -> AuthSessionResponse:
     try:
         user, session_token = auth_service.login_user(db, payload.username, payload.password)
@@ -54,7 +54,7 @@ def login(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 def logout(
     request: Request,
-    db: DbSession = None,
+    db: DbSession,
 ) -> Response:
     session_token = get_session_cookie_value(request)
     if session_token:
@@ -66,7 +66,7 @@ def logout(
 
 
 @router.get("/me", response_model=UserSummary)
-def get_me(request: Request, db: DbSession = None) -> UserSummary | JSONResponse:
+def get_me(request: Request, db: DbSession) -> UserSummary | JSONResponse:
     session_token = get_session_cookie_value(request)
     if not session_token:
         raise HTTPException(

@@ -22,7 +22,7 @@ def opds_root(request: Request) -> Response:
 
 
 @router.get("/navigation/recent", name="opds_recent")
-def opds_recent(request: Request, db: DbSession = None) -> Response:
+def opds_recent(request: Request, db: DbSession) -> Response:
     items = opds_service.list_recent_items(db)
     return Response(
         content=opds_service.render_recent_feed(request, items),
@@ -65,8 +65,8 @@ def opds_navigation_series(request: Request) -> Response:
 @router.get("/search", name="opds_search")
 def opds_search(
     request: Request,
+    db: DbSession,
     q: str = Query(default="", min_length=0),
-    db: DbSession = None,
 ) -> Response:
     items = opds_service.search_items(db, q)
     return Response(
@@ -79,7 +79,7 @@ def opds_search(
 def opds_acquisition(
     content_item_id: UUID,
     request: Request,
-    db: DbSession = None,
+    db: DbSession,
 ) -> RedirectResponse:
     item = opds_service.get_content_item_for_opds(db, content_item_id)
     if item is None:

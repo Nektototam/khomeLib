@@ -37,8 +37,13 @@
 
 ```text
 specs/016-backend-service-decomposition/
-├── plan.md
 ├── spec.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/
+│   └── transaction-policy.md
 └── tasks.md
 ```
 

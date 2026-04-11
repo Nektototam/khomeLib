@@ -1,7 +1,7 @@
 # Tasks: Backend Runtime Hardening, Readiness, and Observability
 
 **Input**: Design documents from `/specs/017-backend-runtime-hardening/`  
-**Prerequisites**: `plan.md`, `spec.md`
+**Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `quickstart.md`, `contracts/`
 
 **Tests**: This slice requires regression coverage for health endpoints, representative logging/correlation behavior, and runtime hardening assumptions for admin/worker paths.
 
@@ -105,6 +105,8 @@
 
 - [ ] T019 [P] Run the final backend validation suite and capture runtime-hardening outcomes in `specs/017-backend-runtime-hardening/plan.md`
 - [ ] T020 [P] Summarize adopted readiness/correlation/auth policy in the final docs and handoff notes
+- [ ] T021 [P] Verify correlation-aware logging excludes request bodies, content excerpts, secrets, and other non-whitelisted payloads in the representative scope
+- [ ] T022 [P] Verify this slice introduces no mandatory external telemetry or tracing dependency for the baseline runtime
 
 ---
 

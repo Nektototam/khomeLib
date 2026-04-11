@@ -37,8 +37,14 @@
 
 ```text
 specs/017-backend-runtime-hardening/
-├── plan.md
 ├── spec.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/
+│   ├── health-readiness-contract.md
+│   └── logging-correlation-policy.md
 └── tasks.md
 ```
 

@@ -1,7 +1,7 @@
 # Tasks: Backend Baseline Stabilization and API Contract Hardening
 
 **Input**: Design documents from `/specs/015-backend-baseline-api-hardening/`  
-**Prerequisites**: `plan.md`, `spec.md`
+**Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `quickstart.md`, `contracts/`
 
 **Tests**: This slice explicitly requires backend validation coverage for versioning baseline, pagination validation, structured error responses, and route dependency cleanup safety.
 
@@ -105,6 +105,7 @@
 
 - [ ] T019 [P] Record final validation commands and slice outcomes in `specs/015-backend-baseline-api-hardening/plan.md` and `backend/README.md`
 - [ ] T020 Run the final backend validation suite and capture the outcome for handoff
+- [ ] T021 [P] Verify this slice adds no new Alembic migration, DB schema change, or domain-behavior rewrite beyond the documented API-contract cleanup
 
 ---
 

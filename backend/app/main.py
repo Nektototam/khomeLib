@@ -3,14 +3,17 @@ import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import http_exception_handler
+from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from app.api.router import api_router
 from app.api.routes.opds import router as opds_router
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.version import get_product_version
-from app.schemas.common import HealthResponse
+from app.schemas.common import ErrorDetails, ErrorResponse, HealthResponse
 from app.services import ai as ai_service
 
 settings = get_settings()
@@ -42,6 +45,27 @@ app = FastAPI(
 )
 app.include_router(api_router, prefix=settings.api_prefix)
 app.include_router(opds_router, prefix="/opds/v1", tags=["opds"])
+
+
+@app.exception_handler(HTTPException)
+async def structured_http_exception_handler(
+    request: Request,
+    exc: HTTPException,
+) -> JSONResponse:
+    if isinstance(exc.detail, dict):
+        try:
+            error_details = ErrorDetails.model_validate(exc.detail)
+        except ValidationError:
+            return await http_exception_handler(request, exc)
+
+        payload = ErrorResponse(error=error_details)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content=payload.model_dump(mode="json"),
+            headers=exc.headers,
+        )
+
+    return await http_exception_handler(request, exc)
 
 
 @app.get("/", tags=["root"])

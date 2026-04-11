@@ -25,7 +25,7 @@ DEFAULT_BINARY_MEDIA_TYPE = "application/octet-stream"
 @router.get("/{content_file_id}/download")
 def download_content_file(
     content_file_id: UUID,
-    db: DbSession = None,
+    db: DbSession,
 ) -> Response:
     content_file = content_files_service.get_content_file(db, content_file_id)
     if content_file is None:
@@ -67,7 +67,7 @@ def download_content_file(
 @router.get("/{content_file_id}/downloads")
 def list_download_offers(
     content_file_id: UUID,
-    db: DbSession = None,
+    db: DbSession,
 ) -> DownloadOfferListResponse:
     content_file = content_files_service.get_content_file(db, content_file_id)
     if content_file is None:
@@ -82,7 +82,7 @@ def list_download_offers(
 def prepare_content_file_export(
     content_file_id: UUID,
     payload: PrepareExportRequest,
-    db: DbSession = None,
+    db: DbSession,
 ) -> PrepareExportResponse:
     content_file = content_files_service.get_content_file(db, content_file_id)
     if content_file is None:
@@ -105,7 +105,7 @@ def prepare_content_file_export(
 @exports_router.get("/content-file-exports/{export_id}/download")
 def download_content_file_export(
     export_id: UUID,
-    db: DbSession = None,
+    db: DbSession,
 ) -> Response:
     artifact = content_exports_service.get_export_artifact(db, export_id)
     if artifact is None:

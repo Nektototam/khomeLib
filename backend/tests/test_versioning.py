@@ -272,4 +272,4 @@ def test_render_version_report_contains_sync_and_validation_sections(version_rep
 
 def test_get_product_version_reads_default_manifest_after_cache_reset() -> None:
     reset_product_version_cache()
-    assert get_product_version() == "0.1.0"
+    assert get_product_version() == load_version_manifest().product_version

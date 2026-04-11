@@ -146,6 +146,14 @@ def test_list_content_items_supports_simple_search_and_pagination(
     assert second_payload["facets"]["authors"] == []
 
 
+def test_list_content_items_rejects_limit_above_bound(client) -> None:
+    response = client.get("/api/v1/content-items", params={"limit": 101})
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["detail"][0]["loc"][-1] == "limit"
+
+
 def test_postgres_text_search_clause_matches_searchable_metadata_fts_index_expression() -> None:
     fake_session = SimpleNamespace(
         get_bind=lambda: SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
@@ -891,17 +899,32 @@ def test_missing_content_item_returns_404(client) -> None:
     missing_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
     response = client.get(f"/api/v1/content-items/{missing_id}")
     assert response.status_code == 404
+    assert response.json() == {
+        "error": {
+            "code": "content_item_not_found",
+            "message": "Content item not found.",
+            "details": {"content_item_id": missing_id},
+        }
+    }
 
 
 def test_list_content_items_returns_503_when_catalog_query_times_out(client, monkeypatch) -> None:
     def raise_timeout(*args, **kwargs):
         raise content_items_service.CatalogQueryTimeoutError()
 
-    monkeypatch.setattr(content_items_route.content_items_service, "list_content_items", raise_timeout)
+    monkeypatch.setattr(
+        content_items_route.content_items_service,
+        "list_content_items",
+        raise_timeout,
+    )
 
     response = client.get("/api/v1/content-items", params={"author": "Ниц"})
 
     assert response.status_code == 503
     assert response.json() == {
-        "detail": "Каталог не успел обработать запрос. Сузьте выборку и повторите попытку.",
+        "error": {
+            "code": "catalog_query_timeout",
+            "message": "Каталог не успел обработать запрос. Сузьте выборку и повторите попытку.",
+            "details": {"scope": "content-items"},
+        },
     }

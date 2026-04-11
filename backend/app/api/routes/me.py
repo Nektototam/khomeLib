@@ -14,8 +14,8 @@ from app.schemas.personalization import (
     PersonalCopyDto,
     PersonalFullTextSearchRequest,
     PersonalFullTextSearchResponse,
-    RecordLyceumTrailEntryRequest,
     ReaderStateDto,
+    RecordLyceumTrailEntryRequest,
     SaveReaderStateRequest,
 )
 from app.services import personalization as personalization_service
@@ -28,7 +28,7 @@ CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
 @router.get("/context", response_model=PersonalContextResponse)
 def get_personal_context(
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> PersonalContextResponse:
     return personalization_service.get_personal_context(db, current_user)
 
@@ -36,7 +36,7 @@ def get_personal_context(
 @router.get("/lyceum-trail", response_model=LyceumTrailResponse)
 def get_lyceum_trail(
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> LyceumTrailResponse:
     return personalization_service.get_lyceum_trail(db, current_user)
 
@@ -45,7 +45,7 @@ def get_lyceum_trail(
 def post_lyceum_trail_entry(
     payload: RecordLyceumTrailEntryRequest,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> LyceumTrailEntryDto:
     try:
         entry = personalization_service.record_lyceum_trail_entry(
@@ -62,7 +62,7 @@ def post_lyceum_trail_entry(
 def save_lyceum_trail_entry(
     entry_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> LyceumTrailEntryDto:
     try:
         entry = personalization_service.set_lyceum_trail_entry_saved(
@@ -80,7 +80,7 @@ def save_lyceum_trail_entry(
 def unsave_lyceum_trail_entry(
     entry_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> Response:
     try:
         personalization_service.set_lyceum_trail_entry_saved(
@@ -98,7 +98,7 @@ def unsave_lyceum_trail_entry(
 def get_reader_state(
     content_item_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> ReaderStateDto:
     state = personalization_service.get_reader_state(db, current_user.id, content_item_id)
     if state is None:
@@ -111,7 +111,7 @@ def put_reader_state(
     content_item_id: UUID,
     payload: SaveReaderStateRequest,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> ReaderStateDto:
     try:
         state = personalization_service.save_reader_state(
@@ -131,7 +131,7 @@ def put_reader_state(
 def get_personal_copy(
     content_item_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> PersonalCopyDto:
     artifact = personalization_service.get_personal_copy(
         db,
@@ -147,7 +147,7 @@ def get_personal_copy(
 def add_personal_copy(
     content_item_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> PersonalCopyDto:
     try:
         return personalization_service.materialize_personal_copy(
@@ -159,11 +159,14 @@ def add_personal_copy(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
-@router.delete("/content-items/{content_item_id}/personal-copy", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/content-items/{content_item_id}/personal-copy",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
 def delete_personal_copy(
     content_item_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> Response:
     personalization_service.delete_personal_copy(
         db,
@@ -177,7 +180,7 @@ def delete_personal_copy(
 def search_personal_full_text(
     payload: PersonalFullTextSearchRequest,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> PersonalFullTextSearchResponse:
     return personalization_service.search_personal_full_text(
         db,

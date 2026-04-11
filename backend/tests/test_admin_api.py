@@ -1196,6 +1196,14 @@ def test_list_scan_jobs_applies_limit_and_offset_in_database_query(
     assert payload["items"][0]["id"] == str(older_job.id)
 
 
+def test_list_scan_jobs_rejects_limit_above_bound(client) -> None:
+    response = client.get("/api/v1/admin/scan-jobs?limit=101")
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["detail"][0]["loc"][-1] == "limit"
+
+
 def test_get_scan_job_detail(client, db_session: Session) -> None:
     job = ScanJob(status="running", mode="incremental")
     db_session.add(job)
@@ -1212,6 +1220,13 @@ def test_get_scan_job_detail(client, db_session: Session) -> None:
 def test_get_missing_scan_job_returns_404(client) -> None:
     response = client.get("/api/v1/admin/scan-jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
     assert response.status_code == 404
+    assert response.json() == {
+        "error": {
+            "code": "scan_job_not_found",
+            "message": "Scan job not found.",
+            "details": {"job_id": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"},
+        }
+    }
 
 def test_pause_running_scan_job_registers_pending_action(client, db_session: Session) -> None:
     job = ScanJob(
@@ -1659,3 +1674,11 @@ def test_list_ingest_events_applies_limit_and_offset_in_database_query(
     assert len(payload["items"]) == 1
     assert payload["items"][0]["id"] == str(older_event.id)
     assert payload["items"][0]["payload_json"]["meta"]["source"] == "older"
+
+
+def test_list_ingest_events_rejects_limit_above_bound(client) -> None:
+    response = client.get("/api/v1/admin/ingest-events?limit=101")
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["detail"][0]["loc"][-1] == "limit"

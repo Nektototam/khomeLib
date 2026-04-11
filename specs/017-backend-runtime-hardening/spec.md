@@ -92,9 +92,9 @@
 
 - **SC-001**: Liveness и readiness endpoints имеют различающуюся operational семантику и покрыты backend tests.
 - **SC-002**: Representative backend request flow и representative scan-job flow можно трассировать по согласованному correlation signal в логах.
-- **SC-003**: Runtime documentation объясняет operator actions для degraded readiness и admin auth policy без необходимости читать исходный код.
-- **SC-004**: Representative admin/runtime surfaces используют bounded contracts и не оставляют очевидных unbounded operational footguns.
-- **SC-005**: Slice усиливает observability и hardening без внедрения новой внешней observability платформы или отхода от local-first deployment model.
+- **SC-003**: Runtime documentation содержит отдельные инструкции для healthy readiness, degraded DB/Redis readiness, admin auth fallback policy, и representative worker diagnostics smoke.
+- **SC-004**: Representative admin/runtime surfaces в согласованном initial scope используют документированные bounds и имеют regression coverage на эти ограничения.
+- **SC-005**: Slice не вводит обязательную внешнюю observability/tracing платформу и не требует cloud-only runtime configuration для базового local-first deployment.
 
 ## Assumptions
 
