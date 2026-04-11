@@ -508,6 +508,11 @@ textarea {
   gap: 0;
 }
 
+.catalog-work-group {
+  display: grid;
+  gap: 10px;
+}
+
 .catalog-book-row {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
@@ -545,6 +550,19 @@ textarea {
   height: 16px;
   margin: 0;
   accent-color: var(--accent);
+}
+
+.catalog-book-group-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: rgba(47, 111, 94, 0.12);
+  color: var(--accent-strong);
+  font-size: 0.84rem;
+  font-weight: 700;
 }
 
 .catalog-book-sequence {
@@ -605,6 +623,41 @@ textarea {
   max-width: 72ch;
   color: var(--muted);
   line-height: 1.55;
+}
+
+.catalog-book-variant-helper {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.catalog-book-variant-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(47, 111, 94, 0.16);
+  background: rgba(221, 237, 232, 0.44);
+  color: var(--accent-strong);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.catalog-book-variant-toggle:hover,
+.catalog-book-variant-toggle:focus-visible {
+  border-color: rgba(47, 111, 94, 0.3);
+  background: rgba(221, 237, 232, 0.68);
+}
+
+.catalog-book-variant-list {
+  display: grid;
+  gap: 0;
+  margin-left: 18px;
+  padding-left: 14px;
+  border-left: 2px solid rgba(47, 111, 94, 0.12);
 }
 
 .catalog-row-main {

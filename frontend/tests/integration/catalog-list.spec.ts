@@ -179,11 +179,127 @@ describe('catalog list smoke flow', () => {
 
     await renderCatalogPage({ author: 'Quiet Author' });
 
-    const checkbox = screen.getByRole('checkbox', { name: 'Выбрать Checked Book' });
+    const checkbox = screen.getByRole('checkbox', { name: 'Выбрать вариант «Checked Book»' });
     fireEvent.click(checkbox);
     expect(screen.getByText('Выбрано 1')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Снять выбор' }));
     expect(screen.getByText('Отмечайте книги для групповых операций')).toBeInTheDocument();
+  });
+
+  it('groups similar works under the most common title and expands variants on demand', async () => {
+    listContentItems.mockResolvedValue({
+      items: [
+        {
+          id: 'item-1',
+          content_type: 'book',
+          title: 'Roadside Picnic',
+          original_title: 'Пикник на обочине',
+          search_scope: 'catalog-metadata',
+          language: 'en',
+          publication_year: 1977,
+          summary: 'Английский перевод классического романа.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [
+            { person_id: 'person-1', display_name: 'Arkady Strugatsky', role: 'author' },
+            { person_id: 'person-2', display_name: 'Boris Strugatsky', role: 'author' },
+            { person_id: 'person-3', display_name: 'Antonina Bouis', role: 'translator' },
+          ],
+          genres: ['sf'],
+          keywords: ['zone'],
+          series_name: null,
+          series_position: null,
+          file_size_bytes: 512000,
+          primary_file: {
+            id: 'file-1',
+            media_format: 'epub',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+        {
+          id: 'item-2',
+          content_type: 'book',
+          title: 'Roadside Picnic',
+          original_title: 'Пикник на обочине',
+          search_scope: 'catalog-metadata',
+          language: 'en',
+          publication_year: 2012,
+          summary: 'Более позднее электронное издание того же произведения.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'verified',
+          contributors: [
+            { person_id: 'person-1', display_name: 'Arkady Strugatsky', role: 'author' },
+            { person_id: 'person-2', display_name: 'Boris Strugatsky', role: 'author' },
+            { person_id: 'person-4', display_name: 'Olena Bormashenko', role: 'translator' },
+          ],
+          genres: ['sf'],
+          keywords: ['stalker'],
+          series_name: null,
+          series_position: null,
+          file_size_bytes: 768000,
+          primary_file: {
+            id: 'file-2',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+        {
+          id: 'item-3',
+          content_type: 'book',
+          title: 'Picnic by the Roadside',
+          original_title: 'Пикник на обочине',
+          search_scope: 'catalog-metadata',
+          language: 'en',
+          publication_year: 1991,
+          summary: 'Альтернативное англоязычное название того же текста.',
+          has_text: true,
+          has_cover: false,
+          metadata_quality: 'normalized',
+          contributors: [
+            { person_id: 'person-1', display_name: 'Arkady Strugatsky', role: 'author' },
+            { person_id: 'person-2', display_name: 'Boris Strugatsky', role: 'author' },
+            { person_id: 'person-5', display_name: 'Some Translator', role: 'translator' },
+          ],
+          genres: ['sf'],
+          keywords: ['zone'],
+          series_name: null,
+          series_position: null,
+          file_size_bytes: 256000,
+          primary_file: {
+            id: 'file-3',
+            media_format: 'fb2',
+            storage_root_id: 'root-1',
+          },
+          cover_url: null,
+        },
+      ],
+      total: 3,
+      limit: 20,
+      offset: 0,
+      facets: buildFacets(),
+    });
+
+    await renderCatalogPage({ author: 'Strugatsky' });
+
+    expect(screen.getByRole('link', { name: 'Roadside Picnic' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Picnic by the Roadside' })).not.toBeInTheDocument();
+
+    const toggleButton = screen.getByRole('button', { name: 'Похожие: 3 варианта' });
+    expect(toggleButton).toBeInTheDocument();
+    expect(screen.getByText('3 варианта')).toBeInTheDocument();
+
+    fireEvent.click(toggleButton);
+
+    expect(await screen.findByRole('link', { name: 'Picnic by the Roadside' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Выбрать вариант «Picnic by the Roadside»')).toBeInTheDocument();
+    expect(screen.getByText('пер. Antonina Bouis')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('Выбрать вариант «Picnic by the Roadside»'));
+    expect(screen.getByText('Выбрано 1')).toBeInTheDocument();
   });
 });

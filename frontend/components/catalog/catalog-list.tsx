@@ -17,7 +17,8 @@ type CatalogListProps = {
 type CatalogSeriesGroup = {
   key: string;
   title: string;
-  items: ContentItemCardDto[];
+  workGroups: CatalogWorkGroup[];
+  itemsCount: number;
   isSeries: boolean;
   hasNumberedItems: boolean;
 };
@@ -27,6 +28,13 @@ type CatalogLanguageGroup = {
   title: string;
   itemsCount: number;
   seriesGroups: CatalogSeriesGroup[];
+};
+
+type CatalogWorkGroup = {
+  key: string;
+  canonicalTitle: string;
+  representativeItem: ContentItemCardDto;
+  items: ContentItemCardDto[];
 };
 
 const languageLabelMap: Record<string, string> = {
@@ -100,6 +108,32 @@ function getTranslatorLine(item: ContentItemCardDto): string | null {
   return `пер. ${translators.join(', ')}`;
 }
 
+function normalizeTitleForGrouping(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const normalized = value
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[«»“”„‟"'`´]+/g, ' ')
+    .replace(/[()\[\]{}:;!?.,/\\|]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return normalized || null;
+}
+
+function getNormalizedIdentifierKeys(item: ContentItemCardDto): string[] {
+  return (item.identifiers ?? [])
+    .map((identifier) => {
+      const scheme = identifier.scheme.trim().toLowerCase();
+      const value = identifier.value.trim().toLowerCase();
+      return scheme && value ? `${scheme}:${value}` : null;
+    })
+    .filter((value): value is string => Boolean(value));
+}
+
 function formatSeriesPosition(position: number | null | undefined): string | null {
   if (typeof position !== 'number' || !Number.isFinite(position)) {
     return null;
@@ -162,19 +196,169 @@ function formatItemCount(count: number): string {
   return `${count} книг`;
 }
 
+function formatVariantCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${count} вариант`;
+  }
+
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} варианта`;
+  }
+
+  return `${count} вариантов`;
+}
+
+function formatWorkYearSummary(items: ContentItemCardDto[]): string | null {
+  const years = Array.from(
+    new Set(
+      items
+        .map((item) => item.publication_year)
+        .filter((value): value is number => typeof value === 'number' && Number.isFinite(value)),
+    ),
+  ).sort((left, right) => left - right);
+
+  if (years.length === 0) {
+    return null;
+  }
+
+  if (years.length === 1) {
+    return String(years[0]);
+  }
+
+  return `${years[0]}–${years[years.length - 1]}`;
+}
+
+function formatTranslatorSummary(items: ContentItemCardDto[]): string | null {
+  const translators = Array.from(new Set(items.flatMap((item) => getContributorsByRole(item, 'translator'))));
+  if (translators.length === 0) {
+    return null;
+  }
+
+  if (translators.length === 1) {
+    return `пер. ${translators[0]}`;
+  }
+
+  return `${translators.length} перевода`;
+}
+
 function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): number {
   if (left.isSeries !== right.isSeries) {
     return left.isSeries ? -1 : 1;
   }
 
-  const leftFirstPosition = left.items[0]?.series_position ?? Number.POSITIVE_INFINITY;
-  const rightFirstPosition = right.items[0]?.series_position ?? Number.POSITIVE_INFINITY;
+  const leftFirstPosition = left.workGroups[0]?.representativeItem.series_position ?? Number.POSITIVE_INFINITY;
+  const rightFirstPosition = right.workGroups[0]?.representativeItem.series_position ?? Number.POSITIVE_INFINITY;
 
   if (leftFirstPosition !== rightFirstPosition) {
     return leftFirstPosition - rightFirstPosition;
   }
 
   return left.title.localeCompare(right.title, 'ru');
+}
+
+function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
+  const sortedItems = sortItems(items);
+  const repeatedOriginalTitleKeys = new Set<string>();
+  const repeatedIdentifierKeys = new Set<string>();
+  const repeatedTitleKeys = new Set<string>();
+
+  const originalTitleCounts = new Map<string, number>();
+  const identifierCounts = new Map<string, number>();
+  const titleCounts = new Map<string, number>();
+
+  for (const item of sortedItems) {
+    const originalTitleKey = normalizeTitleForGrouping(item.original_title ?? null);
+    if (originalTitleKey) {
+      originalTitleCounts.set(originalTitleKey, (originalTitleCounts.get(originalTitleKey) ?? 0) + 1);
+    }
+
+    for (const identifierKey of getNormalizedIdentifierKeys(item)) {
+      identifierCounts.set(identifierKey, (identifierCounts.get(identifierKey) ?? 0) + 1);
+    }
+
+    const titleKey = normalizeTitleForGrouping(item.title);
+    if (titleKey) {
+      titleCounts.set(titleKey, (titleCounts.get(titleKey) ?? 0) + 1);
+    }
+  }
+
+  for (const [key, count] of originalTitleCounts.entries()) {
+    if (count > 1) {
+      repeatedOriginalTitleKeys.add(key);
+    }
+  }
+
+  for (const [key, count] of identifierCounts.entries()) {
+    if (count > 1) {
+      repeatedIdentifierKeys.add(key);
+    }
+  }
+
+  for (const [key, count] of titleCounts.entries()) {
+    if (count > 1) {
+      repeatedTitleKeys.add(key);
+    }
+  }
+
+  const groupedItems = new Map<string, ContentItemCardDto[]>();
+  const firstIndexes = new Map<string, number>();
+
+  sortedItems.forEach((item, index) => {
+    const originalTitleKey = normalizeTitleForGrouping(item.original_title ?? null);
+    const identifierKey = getNormalizedIdentifierKeys(item).find((key) => repeatedIdentifierKeys.has(key)) ?? null;
+    const titleKey = normalizeTitleForGrouping(item.title);
+    const workGroupKey = originalTitleKey && repeatedOriginalTitleKeys.has(originalTitleKey)
+      ? `original:${originalTitleKey}`
+      : identifierKey
+        ? `identifier:${identifierKey}`
+        : titleKey && repeatedTitleKeys.has(titleKey)
+          ? `title:${titleKey}`
+          : `item:${item.id}`;
+
+    const existing = groupedItems.get(workGroupKey) ?? [];
+    existing.push(item);
+    groupedItems.set(workGroupKey, existing);
+
+    if (!firstIndexes.has(workGroupKey)) {
+      firstIndexes.set(workGroupKey, index);
+    }
+  });
+
+  return Array.from(groupedItems.entries())
+    .map(([key, groupItems]) => {
+      const titleFrequency = new Map<string, number>();
+
+      for (const item of groupItems) {
+        const currentCount = titleFrequency.get(item.title) ?? 0;
+        titleFrequency.set(item.title, currentCount + 1);
+      }
+
+      const canonicalTitle = [...titleFrequency.entries()]
+        .sort((left, right) => {
+          if (right[1] !== left[1]) {
+            return right[1] - left[1];
+          }
+
+          const leftIndex = groupItems.findIndex((item) => item.title === left[0]);
+          const rightIndex = groupItems.findIndex((item) => item.title === right[0]);
+          return leftIndex - rightIndex;
+        })[0]?.[0] ?? groupItems[0]?.title ?? 'Без названия';
+
+      const representativeItem = groupItems.find((item) => item.title === canonicalTitle) ?? groupItems[0];
+
+      return {
+        key,
+        canonicalTitle,
+        representativeItem,
+        items: groupItems,
+        firstIndex: firstIndexes.get(key) ?? Number.POSITIVE_INFINITY,
+      };
+    })
+    .sort((left, right) => left.firstIndex - right.firstIndex)
+    .map(({ firstIndex: _firstIndex, ...workGroup }) => workGroup);
 }
 
 function buildSeriesGroups(items: ContentItemCardDto[]): CatalogSeriesGroup[] {
@@ -197,7 +381,8 @@ function buildSeriesGroups(items: ContentItemCardDto[]): CatalogSeriesGroup[] {
     .map(([seriesName, groupItems]) => ({
       key: `series:${seriesName}`,
       title: seriesName,
-      items: sortItems(groupItems),
+      workGroups: buildWorkGroups(groupItems),
+      itemsCount: groupItems.length,
       isSeries: true,
       hasNumberedItems: groupItems.some((item) => typeof item.series_position === 'number'),
     }))
@@ -207,7 +392,8 @@ function buildSeriesGroups(items: ContentItemCardDto[]): CatalogSeriesGroup[] {
     seriesGroups.push({
       key: 'standalone',
       title: 'Вне серий',
-      items: sortItems(standaloneItems),
+      workGroups: buildWorkGroups(standaloneItems),
+      itemsCount: standaloneItems.length,
       isSeries: false,
       hasNumberedItems: false,
     });
@@ -258,11 +444,90 @@ function buildItemFacts(item: ContentItemCardDto, showAuthors: boolean): string[
   return facts.filter((fact): fact is string => Boolean(fact));
 }
 
+function buildWorkGroupFacts(workGroup: CatalogWorkGroup, showAuthors: boolean): string[] {
+  const representativeItem = workGroup.representativeItem;
+  const facts = [
+    showAuthors ? getPrimaryAuthors(representativeItem).join(', ') || 'Автор не указан' : null,
+    getGenreLabel(representativeItem),
+    formatWorkYearSummary(workGroup.items),
+    formatTranslatorSummary(workGroup.items),
+    formatVariantCount(workGroup.items.length),
+  ];
+
+  return facts.filter((fact): fact is string => Boolean(fact));
+}
+
+function CatalogItemRow({
+  item,
+  showAuthors,
+  isComfortableView,
+  isSelected,
+  onToggleSelection,
+  sequenceLabel,
+}: Readonly<{
+  item: ContentItemCardDto;
+  showAuthors: boolean;
+  isComfortableView: boolean;
+  isSelected: boolean;
+  onToggleSelection: (itemId: string, checked: boolean) => void;
+  sequenceLabel?: string | null;
+}>) {
+  const itemFacts = buildItemFacts(item, showAuthors);
+
+  return (
+    <article
+      className={cn(
+        'catalog-book-row',
+        isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
+        isSelected && 'catalog-book-row-selected',
+      )}
+    >
+      <div className="catalog-book-checkbox-cell">
+        <input
+          type="checkbox"
+          className="catalog-book-checkbox"
+          aria-label={`Выбрать вариант «${item.title}»`}
+          checked={isSelected}
+          onChange={(event) => {
+            onToggleSelection(item.id, event.currentTarget.checked);
+          }}
+        />
+      </div>
+
+      {sequenceLabel ? (
+        <div className="catalog-book-sequence" aria-label={`Номер в серии: ${sequenceLabel}`}>
+          {sequenceLabel}
+        </div>
+      ) : null}
+
+      <div className="catalog-book-main">
+        <div className="catalog-book-inline">
+          <Link prefetch={false} href={`/items/${item.id}`} className="catalog-book-link">
+            {item.title}
+          </Link>
+          {itemFacts.map((fact) => (
+            <span key={`${item.id}-${fact}`} className="catalog-book-meta-chip">
+              {fact}
+            </span>
+          ))}
+        </div>
+
+        {isComfortableView ? (
+          <p className="catalog-book-summary">
+            {item.summary ?? 'Краткое описание пока не добавлено.'}
+          </p>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
 export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>) {
   const isComfortableView = currentParams.viewMode === 'comfortable';
   const showAuthors = currentParams.author.trim().length === 0;
   const languageGroups = useMemo(() => buildLanguageGroups(items), [items]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [expandedWorkGroupKeys, setExpandedWorkGroupKeys] = useState<string[]>([]);
 
   function toggleItemSelection(itemId: string, checked: boolean) {
     setSelectedIds((currentIds) => {
@@ -272,6 +537,14 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
 
       return currentIds.filter((currentId) => currentId !== itemId);
     });
+  }
+
+  function toggleWorkGroup(workGroupKey: string) {
+    setExpandedWorkGroupKeys((currentKeys) => (
+      currentKeys.includes(workGroupKey)
+        ? currentKeys.filter((key) => key !== workGroupKey)
+        : [...currentKeys, workGroupKey]
+    ));
   }
 
   return (
@@ -317,61 +590,105 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                       </div>
                       <h4 className="catalog-group-title">{seriesGroup.title}</h4>
                     </div>
-                    <span className="catalog-group-count">{seriesGroup.items.length}</span>
+                    <span className="catalog-group-count">{seriesGroup.itemsCount}</span>
                   </header>
 
                   <div className="catalog-book-list">
-                    {seriesGroup.items.map((item) => {
-                      const itemFacts = buildItemFacts(item, showAuthors);
-                      const sequenceLabel = seriesGroup.isSeries ? formatSeriesPosition(item.series_position) : null;
-                      const isSelected = selectedIds.includes(item.id);
+                    {seriesGroup.workGroups.map((workGroup) => {
+                      const representativeItem = workGroup.representativeItem;
+                      const workGroupFacts = buildWorkGroupFacts(workGroup, showAuthors);
+                      const sequenceLabel = seriesGroup.isSeries
+                        ? formatSeriesPosition(representativeItem.series_position)
+                        : null;
+                      const isExpanded = expandedWorkGroupKeys.includes(workGroup.key);
+
+                      if (workGroup.items.length === 1) {
+                        return (
+                          <CatalogItemRow
+                            key={representativeItem.id}
+                            item={representativeItem}
+                            showAuthors={showAuthors}
+                            isComfortableView={isComfortableView}
+                            isSelected={selectedIds.includes(representativeItem.id)}
+                            onToggleSelection={toggleItemSelection}
+                            sequenceLabel={sequenceLabel}
+                          />
+                        );
+                      }
 
                       return (
-                        <article
-                          key={item.id}
-                          className={cn(
-                            'catalog-book-row',
-                            isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
-                            isSelected && 'catalog-book-row-selected',
-                          )}
-                        >
-                          <div className="catalog-book-checkbox-cell">
-                            <input
-                              type="checkbox"
-                              className="catalog-book-checkbox"
-                              aria-label={`Выбрать ${item.title}`}
-                              checked={isSelected}
-                              onChange={(event) => {
-                                toggleItemSelection(item.id, event.currentTarget.checked);
-                              }}
-                            />
-                          </div>
-
-                          {sequenceLabel ? (
-                            <div className="catalog-book-sequence" aria-label={`Номер в серии: ${sequenceLabel}`}>
-                              {sequenceLabel}
+                        <section key={workGroup.key} className="catalog-work-group">
+                          <article
+                            className={cn(
+                              'catalog-book-row',
+                              'catalog-book-row-grouped',
+                              isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
+                            )}
+                          >
+                            <div className="catalog-book-checkbox-cell">
+                              <span className="catalog-book-group-marker" aria-hidden="true">≈</span>
                             </div>
-                          ) : null}
 
-                          <div className="catalog-book-main">
-                            <div className="catalog-book-inline">
-                              <Link prefetch={false} href={`/items/${item.id}`} className="catalog-book-link">
-                                {item.title}
-                              </Link>
-                              {itemFacts.map((fact) => (
-                                <span key={`${item.id}-${fact}`} className="catalog-book-meta-chip">
-                                  {fact}
-                                </span>
+                            {sequenceLabel ? (
+                              <div className="catalog-book-sequence" aria-label={`Номер в серии: ${sequenceLabel}`}>
+                                {sequenceLabel}
+                              </div>
+                            ) : null}
+
+                            <div className="catalog-book-main">
+                              <div className="catalog-book-inline">
+                                <Link
+                                  prefetch={false}
+                                  href={`/items/${representativeItem.id}`}
+                                  className="catalog-book-link"
+                                >
+                                  {workGroup.canonicalTitle}
+                                </Link>
+                                {workGroupFacts.map((fact) => (
+                                  <span key={`${workGroup.key}-${fact}`} className="catalog-book-meta-chip">
+                                    {fact}
+                                  </span>
+                                ))}
+                                <button
+                                  type="button"
+                                  className="catalog-book-variant-toggle"
+                                  aria-expanded={isExpanded}
+                                  onClick={() => {
+                                    toggleWorkGroup(workGroup.key);
+                                  }}
+                                >
+                                  {isExpanded ? 'Скрыть похожие' : `Похожие: ${formatVariantCount(workGroup.items.length)}`}
+                                </button>
+                              </div>
+
+                              {isComfortableView ? (
+                                <>
+                                  <p className="catalog-book-summary">
+                                    {representativeItem.summary ?? 'Краткое описание пока не добавлено.'}
+                                  </p>
+                                  <p className="catalog-book-variant-helper">
+                                    Раскройте список, чтобы выбрать конкретный перевод, размер файла или другой вариант этого произведения.
+                                  </p>
+                                </>
+                              ) : null}
+                            </div>
+                          </article>
+
+                          {isExpanded ? (
+                            <div className="catalog-book-variant-list">
+                              {workGroup.items.map((variantItem) => (
+                                <CatalogItemRow
+                                  key={variantItem.id}
+                                  item={variantItem}
+                                  showAuthors={showAuthors}
+                                  isComfortableView={isComfortableView}
+                                  isSelected={selectedIds.includes(variantItem.id)}
+                                  onToggleSelection={toggleItemSelection}
+                                />
                               ))}
                             </div>
-
-                            {isComfortableView ? (
-                              <p className="catalog-book-summary">
-                                {item.summary ?? 'Краткое описание пока не добавлено.'}
-                              </p>
-                            ) : null}
-                          </div>
-                        </article>
+                          ) : null}
+                        </section>
                       );
                     })}
                   </div>
