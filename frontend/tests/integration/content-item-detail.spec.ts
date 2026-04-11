@@ -176,6 +176,44 @@ describe('content item detail smoke flow', () => {
       'href',
       '/items/item-1/read?catalog=%2Fcatalog%3Fauthor%3DArkady%2BStrugatsky%26series%3DNoon%26view%3Dcomfortable',
     );
+    expect(screen.queryByLabelText('Контекст возврата в каталог недоступен')).not.toBeInTheDocument();
+  });
+
+  it('explains fallback when catalog context is missing', async () => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+    getCurrentSessionUser.mockResolvedValue(null);
+    getPersonalCopy.mockResolvedValue(null);
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Roadside Picnic',
+      search_scope: 'catalog-metadata',
+      summary: 'Тихая и тревожная классика научной фантастики.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [],
+      genres: [],
+      keywords: [],
+      file_size_bytes: null,
+      page_count: null,
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemFiles.mockResolvedValue([]);
+
+    render(
+      await ContentItemPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    expect(screen.getByRole('link', { name: '← К каталогу' })).toHaveAttribute('href', '/catalog');
+    expect(screen.getByLabelText('Контекст возврата в каталог недоступен')).toHaveAttribute(
+      'title',
+      'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.',
+    );
   });
 
   it('shows friendly waiting state for files without download yet', async () => {

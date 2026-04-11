@@ -53,3 +53,28 @@ export function getCatalogReturnHrefFromSearchParams(
 ): string | null {
   return normalizeCatalogReturnHref(pickFirst(searchParams?.[CATALOG_RETURN_QUERY_PARAM]));
 }
+
+export function getCatalogReturnHrefFromViewPreferences(
+  viewPreferences?: Record<string, unknown> | null,
+): string | null {
+  const rawValue = typeof viewPreferences?.catalog_return_href === 'string'
+    ? viewPreferences.catalog_return_href
+    : null;
+  return normalizeCatalogReturnHref(rawValue);
+}
+
+export function buildContentItemResumeHref(
+  contentItemId: string,
+  anchorId?: string | null,
+  catalogReturnHref?: string | null,
+): string {
+  const href = buildContentItemReaderHref(contentItemId, catalogReturnHref);
+  const normalizedAnchorId = anchorId?.trim();
+  if (!normalizedAnchorId) {
+    return href;
+  }
+
+  const parsedUrl = new URL(href, INTERNAL_ORIGIN);
+  parsedUrl.hash = normalizedAnchorId;
+  return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
+}
