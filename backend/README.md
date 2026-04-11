@@ -132,10 +132,16 @@ Container-ready режим не требует обязательного Calibr
 ### Запуск тестов
 
 - `uv run pytest`
+- `./.venv/Scripts/python.exe -m pytest tests`
 
 ### Запуск линтера
 
-- `uv run ruff check .`
+- slice `015` validated scope:
+	- `./.venv/Scripts/python.exe -m ruff check app/api/routes/admin.py app/api/routes/content_items.py app/api/routes/storage_roots.py app/api/routes/auth.py app/api/routes/content_files.py app/api/routes/me.py app/api/routes/opds.py app/api/routes/search.py app/main.py app/schemas/common.py tests/test_versioning.py tests/test_admin_api.py tests/test_content_items_api.py tests/test_storage_roots_api.py`
+- full repository snapshot:
+	- `uv run ruff check .`
+
+Полный `ruff check .` пока поднимает исторический хвост в несвязанных `app/models/**`, `app/services/**` и части `tests/**`; для baseline hardening slice важно, что agreed API/versioning scope above проходит чисто и задокументированно.
 
 ## Version workflow и runtime metadata
 
@@ -172,7 +178,7 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 
 - `uv sync --dev` успешно создаёт окружение;
 - используется `Python 3.13`;
-- `uv run pytest` проходит успешно для smoke-тестов backend skeleton.
+- `./.venv/Scripts/python.exe -m pytest tests` проходит успешно для полного backend test suite (`177 passed, 1 skipped`).
 
 ## Что добавлено для БД
 
@@ -216,7 +222,8 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 ## Что уже проверено дополнительно
 
 - `uv run pytest` проходит после добавления ORM/Alembic слоя;
-- `uv run ruff check .` проходит без замечаний.
+- `./.venv/Scripts/python.exe -m ruff check app/api/routes/admin.py app/api/routes/content_items.py app/api/routes/storage_roots.py app/api/routes/auth.py app/api/routes/content_files.py app/api/routes/me.py app/api/routes/opds.py app/api/routes/search.py app/main.py app/schemas/common.py tests/test_versioning.py tests/test_admin_api.py tests/test_content_items_api.py tests/test_storage_roots_api.py` проходит без замечаний для agreed scope baseline/API-hardening slice;
+- `uv run ruff check .` пока остаётся follow-up cleanup из-за исторических style issues вне scope `015`.
 - `task version:show` и `task version:check` проходят из корня репозитория и валидируют backend runtime metadata как часть release surface.
 
 ## Ограничения текущего skeleton

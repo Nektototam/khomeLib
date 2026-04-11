@@ -1,7 +1,7 @@
 # Tasks: Backend Service Decomposition and Transaction Boundary Cleanup
 
 **Input**: Design documents from `/specs/016-backend-service-decomposition/`  
-**Prerequisites**: `plan.md`, `spec.md`
+**Prerequisites**: `plan.md`, `spec.md`, `research.md`, `data-model.md`, `quickstart.md`, `contracts/`
 
 **Tests**: This slice requires regression coverage for scan jobs, worker lifecycle, ingestion behavior, and representative transaction/rollback semantics.
 
@@ -108,6 +108,7 @@
 
 - [ ] T022 [P] Clean compatibility imports and organize module exports in `backend/app/services/__init__.py`, `backend/app/services/scan_jobs/__init__.py`, and `backend/app/services/ingestion/__init__.py`
 - [ ] T023 [P] Run the full backend validation suite and record structural-refactor outcomes in `specs/016-backend-service-decomposition/plan.md`
+- [ ] T024 [P] Verify this slice introduces no new queue, runtime framework, or storage model beyond the documented module split and transaction-policy cleanup
 
 ---
 

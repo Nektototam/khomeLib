@@ -37,8 +37,14 @@
 
 ```text
 specs/015-backend-baseline-api-hardening/
-├── plan.md
 ├── spec.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/
+│   ├── api-error-envelope.md
+│   └── pagination-contract.md
 └── tasks.md
 ```
 

@@ -90,10 +90,10 @@
 
 ### Measurable Outcomes
 
-- **SC-001**: `backend/app/services/admin.py` и `backend/app/services/ingestion.py` перестают быть основными монолитными точками концентрации логики; ключевые обязанности вынесены в подмодули.
+- **SC-001**: `backend/app/services/admin.py` и `backend/app/services/ingestion.py` сведены к thin compatibility/coordinator layers, а ключевые обязанности вынесены в named submodules, перечисленные в плане.
 - **SC-002**: Existing backend tests для scan jobs, worker и ingestion проходят без изменения публичного API-контракта.
 - **SC-003**: Не менее трёх representative service use-cases имеют явно читаемую transaction policy или helper-based boundary.
-- **SC-004**: Внутренняя навигация по scan-job и ingestion logic становится быстрее и очевиднее: query, reconciliation, lifecycle и archive/discovery/progress responsibilities читаются как отдельные зоны кода.
+- **SC-004**: Query, reconciliation, lifecycle, archive, discovery, progress, and upsert responsibilities существуют как отдельные named modules, соответствующие структуре из `plan.md`.
 - **SC-005**: После рефакторинга не появляется новый runtime framework или новая очередь; эволюция остаётся incremental.
 
 ## Assumptions

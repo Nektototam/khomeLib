@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -6,7 +6,6 @@ from sqlalchemy.orm import Session
 
 from app.core.auth import verify_admin_credentials
 from app.db import get_db
-from app.schemas.admin_users import UpdateAdminUserRequest, UserListResponse
 from app.schemas.admin import (
     ArchiveTerminalScanJobsRequest,
     ArchiveTerminalScanJobsResponse,
@@ -17,14 +16,38 @@ from app.schemas.admin import (
     ScanJobDto,
     ScanRequest,
 )
-from app.schemas.common import PaginatedResponse
+from app.schemas.admin_users import UpdateAdminUserRequest, UserListResponse
 from app.schemas.auth import UserSummary
+from app.schemas.common import (
+    PaginatedResponse,
+    PaginationParams,
+    build_error_detail,
+    build_pagination_dependency,
+)
 from app.services import admin as admin_service
 from app.services import auth as auth_service
 from app.services import users as users_service
 
 router = APIRouter(dependencies=[Depends(verify_admin_credentials)])
 DbSession = Annotated[Session, Depends(get_db)]
+DefaultPagination = Annotated[PaginationParams, Depends(build_pagination_dependency())]
+UsersPagination = Annotated[
+    PaginationParams,
+    Depends(build_pagination_dependency(default_limit=100)),
+]
+
+
+def _raise_api_error(
+    *,
+    status_code: int,
+    code: str,
+    message: str,
+    details: dict[str, object] | None = None,
+) -> NoReturn:
+    raise HTTPException(
+        status_code=status_code,
+        detail=build_error_detail(code, message, details=details),
+    )
 
 
 def _raise_scan_job_conflict(exc: admin_service.ScanJobConflictError) -> None:
@@ -67,18 +90,17 @@ def backfill_embeddings(
 
 @router.get("/scan-jobs", response_model=PaginatedResponse[ScanJobDto])
 def list_scan_jobs(
-    limit: int = 20,
-    offset: int = 0,
+    db: DbSession,
+    pagination: DefaultPagination,
     job_status: str | None = Query(default=None, alias="status"),
     storage_root_id: UUID | None = None,
-    db: DbSession = None,
 ) -> PaginatedResponse[ScanJobDto]:
     jobs, total = admin_service.list_scan_jobs(
         db,
         status=job_status,
         storage_root_id=storage_root_id,
-        limit=limit,
-        offset=offset,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
     items = [
         admin_service.to_dto(item)
@@ -87,8 +109,8 @@ def list_scan_jobs(
     return PaginatedResponse[ScanJobDto](
         items=items,
         total=total,
-        limit=limit,
-        offset=offset,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
 
 
@@ -98,7 +120,7 @@ def list_scan_jobs(
 )
 def archive_terminal_scan_jobs(
     payload: ArchiveTerminalScanJobsRequest,
-    db: DbSession = None,
+    db: DbSession,
 ) -> ArchiveTerminalScanJobsResponse:
     try:
         archived_count = admin_service.archive_terminal_scan_jobs(
@@ -112,19 +134,21 @@ def archive_terminal_scan_jobs(
 
 
 @router.get("/scan-jobs/{job_id}", response_model=ScanJobDto)
-def get_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
+def get_scan_job(job_id: UUID, db: DbSession) -> ScanJobDto:
     try:
         job = admin_service.get_scan_job(db, job_id)
-    except admin_service.ScanJobNotFoundError as exc:
-        raise HTTPException(
+    except admin_service.ScanJobNotFoundError:
+        _raise_api_error(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Scan job not found.",
-        ) from exc
+            code="scan_job_not_found",
+            message="Scan job not found.",
+            details={"job_id": str(job_id)},
+        )
     return admin_service.to_dto(job)
 
 
 @router.post("/scan-jobs/{job_id}/cancel", response_model=ScanJobDto)
-def cancel_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
+def cancel_scan_job(job_id: UUID, db: DbSession) -> ScanJobDto:
     try:
         job = admin_service.request_cancel_scan_job(db, job_id)
     except admin_service.ScanJobNotFoundError as exc:
@@ -138,7 +162,7 @@ def cancel_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
 
 
 @router.post("/scan-jobs/{job_id}/pause", response_model=ScanJobDto)
-def pause_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
+def pause_scan_job(job_id: UUID, db: DbSession) -> ScanJobDto:
     try:
         job = admin_service.request_pause_scan_job(db, job_id)
     except admin_service.ScanJobNotFoundError as exc:
@@ -152,7 +176,7 @@ def pause_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
 
 
 @router.post("/scan-jobs/{job_id}/resume", response_model=ScanJobDto)
-def resume_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
+def resume_scan_job(job_id: UUID, db: DbSession) -> ScanJobDto:
     try:
         job = admin_service.resume_scan_job(db, job_id)
     except admin_service.ScanJobNotFoundError as exc:
@@ -171,7 +195,7 @@ def resume_scan_job(job_id: UUID, db: DbSession = None) -> ScanJobDto:
 
 
 @router.delete("/scan-jobs/{job_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_scan_job(job_id: UUID, db: DbSession = None) -> Response:
+def delete_scan_job(job_id: UUID, db: DbSession) -> Response:
     try:
         admin_service.archive_scan_job(db, job_id)
     except admin_service.ScanJobNotFoundError as exc:
@@ -186,18 +210,17 @@ def delete_scan_job(job_id: UUID, db: DbSession = None) -> Response:
 
 @router.get("/ingest-events", response_model=PaginatedResponse[IngestEventDto])
 def list_ingest_events(
-    limit: int = 20,
-    offset: int = 0,
+    db: DbSession,
+    pagination: DefaultPagination,
     content_file_id: UUID | None = None,
     event_status: str | None = Query(default=None, alias="status"),
-    db: DbSession = None,
 ) -> PaginatedResponse[IngestEventDto]:
     events, total = admin_service.list_ingest_events(
         db,
         content_file_id=content_file_id,
         status=event_status,
-        limit=limit,
-        offset=offset,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
     items = [
         admin_service.to_ingest_event_dto(item)
@@ -206,23 +229,26 @@ def list_ingest_events(
     return PaginatedResponse[IngestEventDto](
         items=items,
         total=total,
-        limit=limit,
-        offset=offset,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
 
 
 @router.get("/users", response_model=UserListResponse)
 def list_users(
-    limit: int = 100,
-    offset: int = 0,
-    db: DbSession = None,
+    db: DbSession,
+    pagination: UsersPagination,
 ) -> UserListResponse:
-    items, total = users_service.list_users(db, limit=limit, offset=offset)
+    items, total = users_service.list_users(
+        db,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
     return UserListResponse(
         items=[auth_service.to_user_summary(item) for item in items],
         total=total,
-        limit=limit,
-        offset=offset,
+        limit=pagination.limit,
+        offset=pagination.offset,
     )
 
 
@@ -230,7 +256,7 @@ def list_users(
 def update_user(
     user_id: UUID,
     payload: UpdateAdminUserRequest,
-    db: DbSession = None,
+    db: DbSession,
 ) -> UserSummary:
     try:
         user = users_service.update_user(

@@ -14,6 +14,6 @@ DbSession = Annotated[Session, Depends(get_db)]
 @router.post("/semantic", response_model=SemanticSearchResponse)
 def semantic_search(
     payload: SemanticSearchRequest,
-    db: DbSession = None,
+    db: DbSession,
 ) -> SemanticSearchResponse:
     return semantic_service.semantic_search(db, payload)

@@ -28,6 +28,14 @@ def test_create_and_list_storage_root(client) -> None:
     assert payload["items"][0]["id"] == created["id"]
 
 
+def test_list_storage_roots_rejects_limit_above_bound(client) -> None:
+    response = client.get("/api/v1/storage-roots?limit=101")
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["detail"][0]["loc"][-1] == "limit"
+
+
 def test_update_storage_root(client) -> None:
     create_response = client.post(
         "/api/v1/storage-roots",
@@ -90,3 +98,25 @@ def test_duplicate_storage_root_path_returns_conflict(client) -> None:
     assert client.post("/api/v1/storage-roots", json=payload).status_code == 201
     duplicate_response = client.post("/api/v1/storage-roots", json=payload)
     assert duplicate_response.status_code == 409
+    assert duplicate_response.json() == {
+        "error": {
+            "code": "storage_root_conflict",
+            "message": "Storage root with this path already exists.",
+            "details": {"root_path": r"\\nas\books"},
+        }
+    }
+
+
+def test_missing_storage_root_returns_structured_404(client) -> None:
+    missing_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+
+    response = client.get(f"/api/v1/storage-roots/{missing_id}")
+
+    assert response.status_code == 404
+    assert response.json() == {
+        "error": {
+            "code": "storage_root_not_found",
+            "message": "Storage root not found.",
+            "details": {"storage_root_id": missing_id},
+        }
+    }
