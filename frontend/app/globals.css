@@ -2422,27 +2422,45 @@ textarea {
   padding: 0;
   overflow: hidden;
   background:
-    radial-gradient(circle at top, rgba(255, 248, 240, 0.98), rgba(247, 243, 238, 1) 52%),
-    rgba(247, 243, 238, 1);
+    radial-gradient(circle at top, rgba(255, 250, 245, 0.98), rgba(247, 243, 238, 1) 42%),
+    linear-gradient(180deg, rgba(248, 244, 239, 1), rgba(244, 239, 233, 1));
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
 }
 
-.reader-zen-topbar {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 18px clamp(20px, 4vw, 40px) 8px;
-  background: linear-gradient(180deg, rgba(247, 243, 238, 0.94), rgba(247, 243, 238, 0.68), rgba(247, 243, 238, 0));
+.reader-zen-overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   pointer-events: none;
+  background:
+    radial-gradient(circle at center, rgba(255, 255, 255, 0) 0%, rgba(35, 31, 32, 0.04) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0));
+}
+
+.reader-zen-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: 18px clamp(20px, 4vw, 40px) 0;
+  background: linear-gradient(180deg, rgba(247, 243, 238, 0.82), rgba(247, 243, 238, 0.42), rgba(247, 243, 238, 0));
 }
 
 .reader-zen-topbar [data-slot='button'] {
-  pointer-events: auto;
-  min-height: 40px;
-  padding-inline: 18px;
-  background: rgba(255, 255, 255, 0.72);
+  min-height: 38px;
+  padding-inline: 16px;
+}
+
+.reader-zen-exit-button {
+  background: rgba(255, 255, 255, 0.58);
   border-color: rgba(35, 31, 32, 0.08);
+  box-shadow: 0 8px 24px rgba(35, 31, 32, 0.04);
+  color: rgba(41, 37, 38, 0.92);
 }
 
 .reader-zen-stage {
@@ -2450,7 +2468,9 @@ textarea {
   display: grid;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 0 clamp(20px, 5vw, 48px) clamp(48px, 8vh, 88px);
+  width: min(100%, 1120px);
+  margin: 0 auto;
+  padding: 8px clamp(20px, 5vw, 56px) clamp(56px, 10vh, 104px);
 }
 
 .reader-reading-surface-zen {
@@ -2461,15 +2481,19 @@ textarea {
 }
 
 .reader-reading-surface-zen .reader-body {
-  width: min(78ch, 100%);
+  width: min(74ch, 100%);
   margin: 0 auto;
-  padding: 14px 0 0;
+  padding: 22px 0 0;
   border: 0;
   border-radius: 0;
   background: transparent;
-  font-size: clamp(1.1rem, 1.04rem + 0.24vw, 1.26rem);
-  line-height: 2.04;
+  color: rgba(35, 31, 32, 0.96);
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  font-size: clamp(1.12rem, 1.04rem + 0.28vw, 1.3rem);
+  line-height: 2.08;
+  letter-spacing: 0.002em;
   box-shadow: none;
+  text-rendering: optimizeLegibility;
 }
 
 .reader-reading-surface-zen .reader-scroll-frame {
@@ -2479,7 +2503,7 @@ textarea {
 }
 
 .reader-reading-surface-zen .reader-rich-content {
-  gap: 22px;
+  gap: 24px;
 }
 
 .reader-reading-surface-zen .reader-rich-content > * {
@@ -2487,17 +2511,24 @@ textarea {
 }
 
 .reader-reading-surface-zen .reader-rich-content h2 {
-  margin-top: 28px;
-  font-size: clamp(1.52rem, 1.44rem + 0.22vw, 1.72rem);
+  margin-top: 34px;
+  font-size: clamp(1.58rem, 1.48rem + 0.26vw, 1.82rem);
+  letter-spacing: 0.01em;
 }
 
 .reader-reading-surface-zen .reader-rich-content h3 {
-  font-size: clamp(1.18rem, 1.12rem + 0.12vw, 1.28rem);
+  font-size: clamp(1.2rem, 1.12rem + 0.14vw, 1.32rem);
 }
 
 .reader-reading-surface-zen .reader-body p,
 .reader-reading-surface-zen .reader-rich-content blockquote {
   max-width: none;
+}
+
+.reader-reading-surface-zen .reader-rich-content blockquote {
+  padding-left: 22px;
+  border-left-color: rgba(47, 111, 94, 0.16);
+  color: rgba(64, 58, 56, 0.9);
 }
 
 .lyceum-quote {
@@ -2723,7 +2754,7 @@ textarea {
   }
 
   .reader-zen-topbar {
-    justify-content: center;
+    justify-content: flex-end;
     padding: 14px 12px 6px;
   }
 
@@ -2740,6 +2771,10 @@ textarea {
   .reader-zen-stage {
     padding-inline: 18px;
     padding-bottom: 44px;
+  }
+
+  .reader-zen-exit-button {
+    margin-left: auto;
   }
 
   .reader-saved-place-row {

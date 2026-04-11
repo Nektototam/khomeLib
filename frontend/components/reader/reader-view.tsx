@@ -1480,6 +1480,8 @@ export function ReaderView(
           <Button
             type="button"
             variant="secondary"
+            size="sm"
+            className="reader-zen-exit-button"
             onClick={() => {
               dismissSelectionPopover(true);
               setIsZenMode(false);
