@@ -35,6 +35,8 @@ import {
 
 import { Button } from '@/components/ui/button';
 
+type ZenFontScale = 'compact' | 'default' | 'relaxed';
+
 type ReaderViewProps = {
   descriptor: ReaderDescriptor;
   basePath: string;
@@ -112,9 +114,11 @@ type ReaderSelectionPopoverProps = {
 type ReaderReadingSurfaceProps = ReaderContentProps & {
   currentPlace: ReaderCurrentPlace | null;
   copyFeedback: string | null;
+  hideZenFrontMatter?: boolean;
   isSavingPlace: boolean;
   readerStateHydrated: boolean;
   selectionPopover: ReaderSelectionSnapshot | null;
+  zenFontScale?: ZenFontScale;
   zenMode?: boolean;
   onCaptureSelection: () => void;
   onCloseSelectionPopover: () => void;
@@ -271,6 +275,69 @@ function isNodeWithinElement(node: Node | null, element: HTMLElement | null): bo
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+function clearZenFrontMatterMarks(element: HTMLElement | null) {
+  element?.querySelectorAll<HTMLElement>('[data-zen-frontmatter="true"]').forEach((node) => {
+    node.hidden = false;
+    delete node.dataset.zenFrontmatter;
+  });
+}
+
+function syncZenFrontMatterVisibility(element: HTMLElement | null, isHidden: boolean) {
+  element?.querySelectorAll<HTMLElement>('[data-zen-frontmatter="true"]').forEach((node) => {
+    node.hidden = isHidden;
+  });
+}
+
+function markZenFrontMatter(element: HTMLElement | null): boolean {
+  if (!element) {
+    return false;
+  }
+
+  clearZenFrontMatterMarks(element);
+
+  const children = Array.from(element.children) as HTMLElement[];
+  let markedCount = 0;
+
+  for (const child of children) {
+    const tagName = child.tagName.toLowerCase();
+    const text = normalizeReaderText(child.textContent ?? '');
+    const paragraphTexts = Array.from(child.querySelectorAll('p'))
+      .map((node) => normalizeReaderText(node.textContent ?? ''))
+      .filter(Boolean);
+    const containsHeading = /^h[1-6]$/.test(tagName)
+      || child.querySelector('h1, h2, h3, h4, h5, h6') !== null;
+    const containsBlockquote = tagName === 'blockquote'
+      || child.querySelector('blockquote') !== null;
+    const hasLongParagraph = paragraphTexts.some((paragraph) => paragraph.length >= 160);
+    const hasManyParagraphs = paragraphTexts.length > 1;
+    const looksLikeLongSection = text.length >= 220 || hasLongParagraph || hasManyParagraphs;
+    const isShortParagraph = tagName === 'p' && text.length > 0 && text.length <= 140;
+    const isShortContainer = text.length > 0 && text.length <= 120 && paragraphTexts.length <= 1;
+    const looksLikeFrontMatter = containsHeading
+      || containsBlockquote
+      || isShortParagraph
+      || isShortContainer
+      || child.classList.contains('fb2-spacer');
+
+    if (tagName === 'section' && looksLikeLongSection) {
+      break;
+    }
+
+    if (!looksLikeFrontMatter) {
+      break;
+    }
+
+    child.dataset.zenFrontmatter = 'true';
+    markedCount += 1;
+
+    if (markedCount >= 6) {
+      break;
+    }
+  }
+
+  return markedCount > 0;
 }
 
 async function copyTextToClipboard(text: string): Promise<void> {
@@ -961,17 +1028,103 @@ function ReaderSelectionPopover({
   );
 }
 
+function ReaderZenToolbar({
+  fontScale,
+  hasFrontMatterToggle,
+  hideFrontMatter,
+  onExit,
+  onFontScaleChange,
+  onToggleFrontMatter,
+}: Readonly<{
+  fontScale: ZenFontScale;
+  hasFrontMatterToggle: boolean;
+  hideFrontMatter: boolean;
+  onExit: () => void;
+  onFontScaleChange: (value: ZenFontScale) => void;
+  onToggleFrontMatter: () => void;
+}>) {
+  return (
+    <div className="reader-zen-toolbar-shell">
+      <div className="reader-zen-toolbar-group" aria-label="Настройки zen-режима">
+        <span className="reader-zen-toolbar-label">Текст</span>
+        <fieldset className="reader-zen-scale-controls">
+          <legend className="reader-zen-scale-legend">Размер текста</legend>
+          <Button
+            type="button"
+            variant={fontScale === 'compact' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={fontScale === 'compact'}
+            onClick={() => {
+              onFontScaleChange('compact');
+            }}
+          >
+            A−
+          </Button>
+          <Button
+            type="button"
+            variant={fontScale === 'default' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={fontScale === 'default'}
+            onClick={() => {
+              onFontScaleChange('default');
+            }}
+          >
+            A
+          </Button>
+          <Button
+            type="button"
+            variant={fontScale === 'relaxed' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={fontScale === 'relaxed'}
+            onClick={() => {
+              onFontScaleChange('relaxed');
+            }}
+          >
+            A+
+          </Button>
+        </fieldset>
+        {hasFrontMatterToggle ? (
+          <Button
+            type="button"
+            variant={hideFrontMatter ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={hideFrontMatter}
+            onClick={onToggleFrontMatter}
+          >
+            {hideFrontMatter ? 'Показать титул' : 'Скрыть титул'}
+          </Button>
+        ) : null}
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="reader-zen-exit-button"
+        onClick={onExit}
+      >
+        Вернуться к обычному режиму
+      </Button>
+    </div>
+  );
+}
+
 function ReaderReadingSurface({
   currentPlace,
   copyFeedback,
   descriptor,
   hasRenderableHtml,
   hasRenderableText,
+  hideZenFrontMatter = false,
   isSavingPlace,
   plainTextParagraphs,
   readerBodyRef,
   readerStateHydrated,
   selectionPopover,
+  zenFontScale = 'default',
   zenMode = false,
   onCaptureSelection,
   onCloseSelectionPopover,
@@ -980,7 +1133,11 @@ function ReaderReadingSurface({
   onSaveMarkedPlace,
 }: Readonly<ReaderReadingSurfaceProps>) {
   return (
-    <div className={`reader-reading-surface${zenMode ? ' reader-reading-surface-zen' : ''}`}>
+    <div
+      className={`reader-reading-surface${zenMode ? ' reader-reading-surface-zen' : ''}`}
+      data-zen-font-scale={zenMode ? zenFontScale : undefined}
+      data-zen-frontmatter={zenMode && hideZenFrontMatter ? 'hidden' : 'visible'}
+    >
       <ReaderContent
         descriptor={descriptor}
         hasRenderableHtml={hasRenderableHtml}
@@ -1190,6 +1347,9 @@ export function ReaderView(
   const router = useRouter();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isZenMode, setIsZenMode] = useState(false);
+  const [zenFontScale, setZenFontScale] = useState<ZenFontScale>('default');
+  const [hideZenFrontMatter, setHideZenFrontMatter] = useState(false);
+  const [zenFrontMatterAvailable, setZenFrontMatterAvailable] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyRemoved, setCopyRemoved] = useState(false);
   const [isSavingPlace, setIsSavingPlace] = useState(false);
@@ -1213,6 +1373,8 @@ export function ReaderView(
     () => splitPlainText(descriptor.content?.text ?? ''),
     [descriptor.content?.text],
   );
+  const hasRenderableHtml = descriptor.content?.mime_type === 'text/html' && !!descriptor.content?.html;
+  const hasRenderableText = descriptor.content?.mime_type === 'text/plain' && plainTextParagraphs.length > 0;
   const defaultCurrentPlace = useMemo(
     () => getDefaultCurrentPlace(descriptor),
     [descriptor],
@@ -1302,6 +1464,27 @@ export function ReaderView(
       document.body.style.overflow = previousOverflow;
     };
   }, [isZenMode]);
+
+  useLayoutEffect(() => {
+    if (!isZenMode || !hasRenderableHtml) {
+      setZenFrontMatterAvailable(false);
+      setHideZenFrontMatter(false);
+      clearZenFrontMatterMarks(readerBodyRef.current);
+      return;
+    }
+
+    const hasFrontMatter = markZenFrontMatter(readerBodyRef.current);
+    syncZenFrontMatterVisibility(readerBodyRef.current, hasFrontMatter && hideZenFrontMatter);
+    setZenFrontMatterAvailable(hasFrontMatter);
+
+    if (!hasFrontMatter) {
+      setHideZenFrontMatter(false);
+    }
+
+    return () => {
+      clearZenFrontMatterMarks(readerBodyRef.current);
+    };
+  }, [descriptor.content?.html, hasRenderableHtml, hideZenFrontMatter, isZenMode]);
 
   useEffect(() => {
     if (!selectionPopover) {
@@ -1462,8 +1645,6 @@ export function ReaderView(
   }
 
   const personalCopy = copyRemoved ? null : descriptor.personal_copy;
-  const hasRenderableHtml = descriptor.content?.mime_type === 'text/html' && !!descriptor.content?.html;
-  const hasRenderableText = descriptor.content?.mime_type === 'text/plain' && plainTextParagraphs.length > 0;
   const currentProgress = Math.round(
     persistedReaderState?.progress_percent ?? computeProgressPercent(descriptor, currentPlace),
   );
@@ -1477,18 +1658,19 @@ export function ReaderView(
         aria-label="Дзен-режим чтения"
       >
         <div className="reader-zen-topbar">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            className="reader-zen-exit-button"
-            onClick={() => {
+          <ReaderZenToolbar
+            fontScale={zenFontScale}
+            hasFrontMatterToggle={zenFrontMatterAvailable}
+            hideFrontMatter={hideZenFrontMatter}
+            onExit={() => {
               dismissSelectionPopover(true);
               setIsZenMode(false);
             }}
-          >
-            Вернуться к обычному режиму
-          </Button>
+            onFontScaleChange={setZenFontScale}
+            onToggleFrontMatter={() => {
+              setHideZenFrontMatter((currentValue) => !currentValue);
+            }}
+          />
         </div>
         <div className="reader-zen-stage">
           <ReaderReadingSurface
@@ -1497,11 +1679,13 @@ export function ReaderView(
             descriptor={descriptor}
             hasRenderableHtml={hasRenderableHtml}
             hasRenderableText={hasRenderableText}
+            hideZenFrontMatter={hideZenFrontMatter}
             isSavingPlace={isSavingPlace}
             plainTextParagraphs={plainTextParagraphs}
             readerBodyRef={readerBodyRef}
             readerStateHydrated={readerStateHydrated}
             selectionPopover={selectionPopover}
+            zenFontScale={zenFontScale}
             zenMode
             onCaptureSelection={captureSelectionSnapshot}
             onCloseSelectionPopover={() => {

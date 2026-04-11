@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -299,6 +299,81 @@ describe('personalization flow', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Дзен-режим чтения' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Разделы' })).toBeInTheDocument();
+  });
+
+  it('offers zen controls for font size and frontmatter visibility', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+
+    const { container } = render(
+      createElement(ReaderView, {
+        descriptor: {
+          content_item_id: 'book-1',
+          title: 'Трудно быть богом',
+          reader_type: 'fb2-html',
+          reader_status: 'ready',
+          source_file_id: 'file-1',
+          source_format: 'fb2',
+          has_text: true,
+          content_text_id: 'text-1',
+          content: {
+            mime_type: 'text/html',
+            text: 'Аркадий и Борис Стругацкие Трудно быть богом Пролог Анка бросила рулевое весло и оглянулась. Солнце уже поднялось над лесом.',
+            html: '<p>Аркадий и Борис Стругацкие</p><h2>Трудно быть богом</h2><blockquote><p>«То были дни, когда я познал...»</p></blockquote><p>Анка бросила рулевое весло и оглянулась. Солнце уже поднялось над лесом, и всё было голубое, зелёное и золотое.</p>',
+            char_count: 160,
+            language: 'ru',
+            extraction_method: 'fb2-body',
+          },
+          chapters: [],
+          personal_copy: null,
+          status_message: null,
+        },
+        basePath: '/items/book-1/read',
+      }),
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    const zenSurface = container.querySelector('.reader-reading-surface-zen');
+    expect(zenSurface).not.toBeNull();
+    expect(zenSurface).toHaveAttribute('data-zen-font-scale', 'default');
+
+    const toolbar = within(zenDialog).getByLabelText('Настройки zen-режима');
+    expect(within(toolbar).getByRole('button', { name: 'A−' })).toBeInTheDocument();
+    expect(within(toolbar).getByRole('button', { name: 'A+' })).toBeInTheDocument();
+    expect(within(toolbar).getByRole('button', { name: 'Скрыть титул' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'A+' }));
+      await Promise.resolve();
+    });
+
+    expect(zenSurface).toHaveAttribute('data-zen-font-scale', 'relaxed');
+
+    expect(screen.getByText('Аркадий и Борис Стругацкие')).toBeVisible();
+
+    await act(async () => {
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'Скрыть титул' }));
+      await Promise.resolve();
+    });
+
+    expect(zenSurface).toHaveAttribute('data-zen-frontmatter', 'hidden');
+    expect(screen.getByText('Аркадий и Борис Стругацкие')).not.toBeVisible();
+
+    await act(async () => {
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'Показать титул' }));
+      await Promise.resolve();
+    });
+
+    expect(zenSurface).toHaveAttribute('data-zen-frontmatter', 'visible');
+    expect(screen.getByText('Аркадий и Борис Стругацкие')).toBeVisible();
   });
 
   it('saves selected text as a marked place and preserves it during later progress updates', async () => {
