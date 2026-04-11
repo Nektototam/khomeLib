@@ -1,6 +1,6 @@
 {
   "name": "khomelib-frontend",
-  "version": "0.1.0",
+  "version": "0.9.3",
   "private": true,
   "scripts": {
     "dev": "node ./scripts/run-next-with-logging.mjs dev",
