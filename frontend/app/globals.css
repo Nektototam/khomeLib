@@ -513,6 +513,46 @@ textarea {
   gap: 10px;
 }
 
+.catalog-edition-group-list {
+  display: grid;
+  gap: 12px;
+}
+
+.catalog-edition-group {
+  display: grid;
+  gap: 10px;
+  margin-left: 18px;
+  padding: 12px 0 0 14px;
+  border-left: 2px solid rgba(47, 111, 94, 0.1);
+}
+
+.catalog-edition-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.catalog-edition-heading {
+  min-width: 0;
+}
+
+.catalog-edition-title {
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.45;
+  color: var(--foreground);
+}
+
+.catalog-edition-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 .catalog-book-row {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr);
@@ -655,9 +695,6 @@ textarea {
 .catalog-book-variant-list {
   display: grid;
   gap: 0;
-  margin-left: 18px;
-  padding-left: 14px;
-  border-left: 2px solid rgba(47, 111, 94, 0.12);
 }
 
 .catalog-row-main {

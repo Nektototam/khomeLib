@@ -179,7 +179,7 @@ describe('catalog list smoke flow', () => {
 
     await renderCatalogPage({ author: 'Quiet Author' });
 
-    const checkbox = screen.getByRole('checkbox', { name: 'Выбрать вариант «Checked Book»' });
+    const checkbox = screen.getByRole('checkbox', { name: /Выбрать вариант «Checked Book»/i });
     fireEvent.click(checkbox);
     expect(screen.getByText('Выбрано 1')).toBeInTheDocument();
 
@@ -226,15 +226,15 @@ describe('catalog list smoke flow', () => {
           original_title: 'Пикник на обочине',
           search_scope: 'catalog-metadata',
           language: 'en',
-          publication_year: 2012,
-          summary: 'Более позднее электронное издание того же произведения.',
+          publication_year: 1977,
+          summary: 'Тот же перевод, но в другом файловом формате.',
           has_text: true,
           has_cover: false,
           metadata_quality: 'verified',
           contributors: [
             { person_id: 'person-1', display_name: 'Arkady Strugatsky', role: 'author' },
             { person_id: 'person-2', display_name: 'Boris Strugatsky', role: 'author' },
-            { person_id: 'person-4', display_name: 'Olena Bormashenko', role: 'translator' },
+            { person_id: 'person-3', display_name: 'Antonina Bouis', role: 'translator' },
           ],
           genres: ['sf'],
           keywords: ['stalker'],
@@ -263,7 +263,7 @@ describe('catalog list smoke flow', () => {
           contributors: [
             { person_id: 'person-1', display_name: 'Arkady Strugatsky', role: 'author' },
             { person_id: 'person-2', display_name: 'Boris Strugatsky', role: 'author' },
-            { person_id: 'person-5', display_name: 'Some Translator', role: 'translator' },
+            { person_id: 'person-5', display_name: 'Olena Bormashenko', role: 'translator' },
           ],
           genres: ['sf'],
           keywords: ['zone'],
@@ -289,17 +289,24 @@ describe('catalog list smoke flow', () => {
     expect(screen.getByRole('link', { name: 'Roadside Picnic' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Picnic by the Roadside' })).not.toBeInTheDocument();
 
-    const toggleButton = screen.getByRole('button', { name: 'Похожие: 3 варианта' });
+    const toggleButton = screen.getByRole('button', { name: '2 издания · 3 варианта' });
     expect(toggleButton).toBeInTheDocument();
     expect(screen.getByText('3 варианта')).toBeInTheDocument();
 
     fireEvent.click(toggleButton);
 
+    expect(await screen.findByRole('heading', { name: 'Издание 1977' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Издание 1991' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Подробнее об издании Издание 1977' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Подробнее об издании Издание 1991' })).toBeInTheDocument();
+    expect(screen.getByText('2 формата')).toBeInTheDocument();
+    expect(screen.getAllByText('1 пер.').length).toBeGreaterThan(0);
     expect(await screen.findByRole('link', { name: 'Picnic by the Roadside' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Выбрать вариант «Picnic by the Roadside»')).toBeInTheDocument();
-    expect(screen.getByText('пер. Antonina Bouis')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Выбрать вариант «Picnic by the Roadside»/)).toBeInTheDocument();
+    expect(screen.getAllByText('пер. Antonina Bouis').length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('link', { name: 'Roadside Picnic' }).length).toBeGreaterThanOrEqual(2);
 
-    fireEvent.click(screen.getByLabelText('Выбрать вариант «Picnic by the Roadside»'));
+    fireEvent.click(screen.getByLabelText(/Выбрать вариант «Picnic by the Roadside»/));
     expect(screen.getByText('Выбрано 1')).toBeInTheDocument();
   });
 });

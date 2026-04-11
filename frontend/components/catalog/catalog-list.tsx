@@ -6,6 +6,7 @@ import Link from 'next/link';
 import type { ContentItemCardDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
 import { cn } from '@/lib/utils';
 
@@ -34,7 +35,21 @@ type CatalogWorkGroup = {
   key: string;
   canonicalTitle: string;
   representativeItem: ContentItemCardDto;
+  editions: CatalogEditionGroup[];
   items: ContentItemCardDto[];
+};
+
+type CatalogEditionGroup = {
+  key: string;
+  title: string;
+  representativeItem: ContentItemCardDto;
+  items: ContentItemCardDto[];
+};
+
+type CatalogEditionFact = {
+  key: string;
+  label: string;
+  hint?: string;
 };
 
 const languageLabelMap: Record<string, string> = {
@@ -106,6 +121,15 @@ function getTranslatorLine(item: ContentItemCardDto): string | null {
   }
 
   return `пер. ${translators.join(', ')}`;
+}
+
+function getMediaFormatLabel(item: ContentItemCardDto): string | null {
+  const mediaFormat = item.primary_file?.media_format?.trim();
+  if (!mediaFormat) {
+    return null;
+  }
+
+  return mediaFormat.toUpperCase();
 }
 
 function normalizeTitleForGrouping(value: string | null | undefined): string | null {
@@ -211,6 +235,21 @@ function formatVariantCount(count: number): string {
   return `${count} вариантов`;
 }
 
+function formatEditionCount(count: number): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${count} издание`;
+  }
+
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} издания`;
+  }
+
+  return `${count} изданий`;
+}
+
 function formatWorkYearSummary(items: ContentItemCardDto[]): string | null {
   const years = Array.from(
     new Set(
@@ -244,6 +283,117 @@ function formatTranslatorSummary(items: ContentItemCardDto[]): string | null {
   return `${translators.length} перевода`;
 }
 
+function buildEditionLabel(item: ContentItemCardDto): string {
+  if (item.publication_year) {
+    return `Издание ${item.publication_year}`;
+  }
+
+  const languageLabel = getLanguageGroupTitle(item.language ?? null);
+  if (languageLabel !== 'Язык не указан') {
+    return `Издание · ${languageLabel}`;
+  }
+
+  return 'Издание';
+}
+
+function buildVariantSelectionLabel(item: ContentItemCardDto): string {
+  const labelParts = [
+    getMediaFormatLabel(item),
+    formatFileSize(item.file_size_bytes),
+    item.publication_year ? String(item.publication_year) : null,
+    getTranslatorLine(item),
+  ].filter((part): part is string => Boolean(part));
+
+  if (labelParts.length === 0) {
+    return `Выбрать вариант «${item.title}»`;
+  }
+
+  return `Выбрать вариант «${item.title}» (${labelParts.join(', ')})`;
+}
+
+function getUniqueStrings(values: Array<string | null | undefined>): string[] {
+  return Array.from(new Set(values.filter((value): value is string => Boolean(value?.trim()))));
+}
+
+function formatCompactCount(count: number, one: string, few: string, many: string): string {
+  const mod10 = count % 10;
+  const mod100 = count % 100;
+
+  if (mod10 === 1 && mod100 !== 11) {
+    return `${count} ${one}`;
+  }
+
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
+    return `${count} ${few}`;
+  }
+
+  return `${count} ${many}`;
+}
+
+function buildEditionFacts(editionGroup: CatalogEditionGroup): CatalogEditionFact[] {
+  const languageLabel = getLanguageGroupTitle(editionGroup.representativeItem.language ?? null);
+  const translators = getUniqueStrings(
+    editionGroup.items.flatMap((item) => getContributorsByRole(item, 'translator')),
+  );
+  const formats = getUniqueStrings(editionGroup.items.map((item) => getMediaFormatLabel(item)));
+
+  const facts: Array<CatalogEditionFact | null> = [
+    languageLabel !== 'Язык не указан'
+      ? {
+          key: 'language',
+          label: languageLabel,
+          hint: `Язык издания: ${languageLabel}`,
+        }
+      : null,
+    editionGroup.representativeItem.publication_year
+      ? {
+          key: 'year',
+          label: String(editionGroup.representativeItem.publication_year),
+          hint: `Год издания: ${editionGroup.representativeItem.publication_year}`,
+        }
+      : null,
+    translators.length > 0
+      ? {
+          key: 'translators',
+          label: formatCompactCount(translators.length, 'пер.', 'пер.', 'пер.'),
+          hint: `Перевод${translators.length > 1 ? 'ы' : ''}: ${translators.join(', ')}`,
+        }
+      : null,
+    formats.length === 1
+      ? {
+          key: 'format',
+          label: formats[0],
+          hint: `Формат файла: ${formats[0]}`,
+        }
+      : formats.length > 1
+        ? {
+            key: 'formats',
+            label: formatCompactCount(formats.length, 'формат', 'формата', 'форматов'),
+            hint: `Форматы файлов: ${formats.join(', ')}`,
+          }
+        : null,
+  ];
+
+  return facts.filter((fact): fact is CatalogEditionFact => Boolean(fact));
+}
+
+function buildEditionInfoContent(editionGroup: CatalogEditionGroup): string {
+  const languageLabel = getLanguageGroupTitle(editionGroup.representativeItem.language ?? null);
+  const year = editionGroup.representativeItem.publication_year;
+  const translators = getUniqueStrings(
+    editionGroup.items.flatMap((item) => getContributorsByRole(item, 'translator')),
+  );
+  const formats = getUniqueStrings(editionGroup.items.map((item) => getMediaFormatLabel(item)));
+
+  return [
+    languageLabel !== 'Язык не указан' ? `Язык: ${languageLabel}.` : null,
+    year ? `Год: ${year}.` : null,
+    translators.length > 0 ? `Перевод${translators.length > 1 ? 'ы' : ''}: ${translators.join(', ')}.` : null,
+    formats.length > 0 ? `Форматы: ${formats.join(', ')}.` : null,
+    `${formatVariantCount(editionGroup.items.length)} внутри этого издания.`,
+  ].filter((part): part is string => Boolean(part)).join(' ');
+}
+
 function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): number {
   if (left.isSeries !== right.isSeries) {
     return left.isSeries ? -1 : 1;
@@ -257,6 +407,64 @@ function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): 
   }
 
   return left.title.localeCompare(right.title, 'ru');
+}
+
+function buildEditionGroups(items: ContentItemCardDto[]): CatalogEditionGroup[] {
+  const sortedItems = sortItems(items);
+  const repeatedIdentifierKeys = new Set<string>();
+  const identifierCounts = new Map<string, number>();
+
+  for (const item of sortedItems) {
+    for (const identifierKey of getNormalizedIdentifierKeys(item)) {
+      identifierCounts.set(identifierKey, (identifierCounts.get(identifierKey) ?? 0) + 1);
+    }
+  }
+
+  for (const [key, count] of identifierCounts.entries()) {
+    if (count > 1) {
+      repeatedIdentifierKeys.add(key);
+    }
+  }
+
+  const groupedItems = new Map<string, ContentItemCardDto[]>();
+  const firstIndexes = new Map<string, number>();
+
+  sortedItems.forEach((item, index) => {
+    const repeatedIdentifierKey = getNormalizedIdentifierKeys(item).find((key) => repeatedIdentifierKeys.has(key)) ?? null;
+    const translatorsKey = getContributorsByRole(item, 'translator')
+      .map((value) => value.trim().toLowerCase())
+      .sort()
+      .join('|') || 'no-translator';
+    const editionKey = repeatedIdentifierKey
+      ? `identifier:${repeatedIdentifierKey}`
+      : [
+          item.language?.trim().toLowerCase() || 'unknown-language',
+          item.publication_year?.toString() || 'unknown-year',
+          translatorsKey,
+        ].join('::');
+
+    const existing = groupedItems.get(editionKey) ?? [];
+    existing.push(item);
+    groupedItems.set(editionKey, existing);
+
+    if (!firstIndexes.has(editionKey)) {
+      firstIndexes.set(editionKey, index);
+    }
+  });
+
+  return Array.from(groupedItems.entries())
+    .map(([key, groupItems]) => {
+      const representativeItem = groupItems[0];
+      return {
+        key,
+        title: buildEditionLabel(representativeItem),
+        representativeItem,
+        items: groupItems,
+        firstIndex: firstIndexes.get(key) ?? Number.POSITIVE_INFINITY,
+      };
+    })
+    .sort((left, right) => left.firstIndex - right.firstIndex)
+    .map(({ firstIndex: _firstIndex, ...edition }) => edition);
 }
 
 function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
@@ -353,6 +561,7 @@ function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
         key,
         canonicalTitle,
         representativeItem,
+        editions: buildEditionGroups(groupItems),
         items: groupItems,
         firstIndex: firstIndexes.get(key) ?? Number.POSITIVE_INFINITY,
       };
@@ -437,6 +646,7 @@ function buildItemFacts(item: ContentItemCardDto, showAuthors: boolean): string[
     showAuthors ? getPrimaryAuthors(item).join(', ') || 'Автор не указан' : null,
     getGenreLabel(item),
     item.publication_year ? String(item.publication_year) : null,
+    getMediaFormatLabel(item),
     formatFileSize(item.file_size_bytes),
     getTranslatorLine(item),
   ];
@@ -451,6 +661,7 @@ function buildWorkGroupFacts(workGroup: CatalogWorkGroup, showAuthors: boolean):
     getGenreLabel(representativeItem),
     formatWorkYearSummary(workGroup.items),
     formatTranslatorSummary(workGroup.items),
+    workGroup.editions.length > 1 ? formatEditionCount(workGroup.editions.length) : null,
     formatVariantCount(workGroup.items.length),
   ];
 
@@ -486,7 +697,7 @@ function CatalogItemRow({
         <input
           type="checkbox"
           className="catalog-book-checkbox"
-          aria-label={`Выбрать вариант «${item.title}»`}
+          aria-label={buildVariantSelectionLabel(item)}
           checked={isSelected}
           onChange={(event) => {
             onToggleSelection(item.id, event.currentTarget.checked);
@@ -657,7 +868,9 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                                     toggleWorkGroup(workGroup.key);
                                   }}
                                 >
-                                  {isExpanded ? 'Скрыть похожие' : `Похожие: ${formatVariantCount(workGroup.items.length)}`}
+                                  {isExpanded
+                                    ? 'Скрыть издания'
+                                    : `${formatEditionCount(workGroup.editions.length)} · ${formatVariantCount(workGroup.items.length)}`}
                                 </button>
                               </div>
 
@@ -667,7 +880,7 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                                     {representativeItem.summary ?? 'Краткое описание пока не добавлено.'}
                                   </p>
                                   <p className="catalog-book-variant-helper">
-                                    Раскройте список, чтобы выбрать конкретный перевод, размер файла или другой вариант этого произведения.
+                                    Раскройте список, чтобы выбрать нужное издание, а затем конкретный файл или формат.
                                   </p>
                                 </>
                               ) : null}
@@ -675,16 +888,45 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                           </article>
 
                           {isExpanded ? (
-                            <div className="catalog-book-variant-list">
-                              {workGroup.items.map((variantItem) => (
-                                <CatalogItemRow
-                                  key={variantItem.id}
-                                  item={variantItem}
-                                  showAuthors={showAuthors}
-                                  isComfortableView={isComfortableView}
-                                  isSelected={selectedIds.includes(variantItem.id)}
-                                  onToggleSelection={toggleItemSelection}
-                                />
+                            <div className="catalog-edition-group-list">
+                              {workGroup.editions.map((editionGroup) => (
+                                <section key={editionGroup.key} className="catalog-edition-group">
+                                  <header className="catalog-edition-header">
+                                    <div className="catalog-edition-heading inline-with-info">
+                                      <h5 className="catalog-edition-title">{editionGroup.title}</h5>
+                                      <InfoTip
+                                        label={`Подробнее об издании ${editionGroup.title}`}
+                                        content={buildEditionInfoContent(editionGroup)}
+                                      />
+                                    </div>
+
+                                    <div className="catalog-edition-meta">
+                                      {buildEditionFacts(editionGroup).map((fact) => (
+                                        <span
+                                          key={`${editionGroup.key}-${fact.key}`}
+                                          className="catalog-inline-pill"
+                                          title={fact.hint}
+                                        >
+                                          {fact.label}
+                                        </span>
+                                      ))}
+                                      <span className="catalog-group-count">{formatVariantCount(editionGroup.items.length)}</span>
+                                    </div>
+                                  </header>
+
+                                  <div className="catalog-book-variant-list">
+                                    {editionGroup.items.map((variantItem) => (
+                                      <CatalogItemRow
+                                        key={variantItem.id}
+                                        item={variantItem}
+                                        showAuthors={showAuthors}
+                                        isComfortableView={isComfortableView}
+                                        isSelected={selectedIds.includes(variantItem.id)}
+                                        onToggleSelection={toggleItemSelection}
+                                      />
+                                    ))}
+                                  </div>
+                                </section>
                               ))}
                             </div>
                           ) : null}
