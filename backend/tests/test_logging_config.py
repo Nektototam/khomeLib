@@ -140,6 +140,45 @@ def test_request_middleware_preserves_request_id_and_logs_context(client, monkey
     assert captured[-1] == {"request_id": "req-test-1", "job_id": "-"}
 
 
+def test_request_logging_excludes_query_and_body_payloads(client, db_session, monkeypatch) -> None:
+    captured_messages: list[str] = []
+    original_info = main_logger.info
+
+    def fake_info(message, *args, **kwargs):
+        if isinstance(message, str) and message.startswith("HTTP request completed"):
+            captured_messages.append(message % args if args else message)
+        return original_info(message, *args, **kwargs)
+
+    monkeypatch.setattr(main_logger, "info", fake_info)
+    storage_root = StorageRoot(
+        name="Privacy Root",
+        source_type="nas",
+        root_path=r"\\nas\privacy-root",
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+
+    live_response = client.get("/api/v1/health/live?token=super-secret-query")
+    assert live_response.status_code == 200
+
+    scan_response = client.post(
+        "/api/v1/admin/scan",
+        json={
+            "storage_root_ids": [str(storage_root.id)],
+            "mode": "incremental",
+            "max_files": 1,
+        },
+    )
+    assert scan_response.status_code == 202
+
+    rendered = "\n".join(captured_messages)
+    assert "path=/api/v1/health/live" in rendered
+    assert "path=/api/v1/admin/scan" in rendered
+    assert "super-secret-query" not in rendered
+    assert str(storage_root.id) not in rendered
+    assert '"max_files": 1' not in rendered
+
+
 def test_admin_enqueue_scan_job_logs_request_and_job_context(db_session, monkeypatch) -> None:
     storage_root = StorageRoot(
         name="Logging Root",

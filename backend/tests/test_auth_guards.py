@@ -1,6 +1,9 @@
+import base64
+
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db import get_db
 from app.main import app
 from app.services import auth as auth_service
@@ -14,6 +17,11 @@ def _build_client(db_session: Session) -> TestClient:
 
     app.dependency_overrides[get_db] = override_get_db
     return TestClient(app)
+
+
+def _basic_auth_headers(username: str, password: str) -> dict[str, str]:
+    token = base64.b64encode(f"{username}:{password}".encode("utf-8")).decode("ascii")
+    return {"Authorization": f"Basic {token}"}
 
 
 def test_auth_me_requires_session(client) -> None:
@@ -37,6 +45,46 @@ def test_admin_requires_auth_after_first_user_exists(db_session: Session) -> Non
         assert response.status_code == 401
 
     app.dependency_overrides.clear()
+
+
+def test_admin_basic_fallback_accepts_explicit_operator_password(
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("KHOMELIB_ADMIN_PASSWORD", "bootstrap-secret")
+    get_settings.cache_clear()
+    auth_service.register_user(db_session, "owner", PASSWORD)
+
+    with _build_client(db_session) as anonymous_client:
+        response = anonymous_client.get(
+            "/api/v1/admin/scan-jobs",
+            headers=_basic_auth_headers("admin", "bootstrap-secret"),
+        )
+        assert response.status_code == 200
+        assert response.json()["items"] == []
+
+    app.dependency_overrides.clear()
+    get_settings.cache_clear()
+
+
+def test_admin_basic_fallback_stays_disabled_without_configured_password(
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("KHOMELIB_ADMIN_PASSWORD", "")
+    get_settings.cache_clear()
+    auth_service.register_user(db_session, "owner", PASSWORD)
+
+    with _build_client(db_session) as anonymous_client:
+        response = anonymous_client.get(
+            "/api/v1/admin/scan-jobs",
+            headers=_basic_auth_headers("admin", "bootstrap-secret"),
+        )
+        assert response.status_code == 401
+        assert response.headers["www-authenticate"] == "Basic"
+
+    app.dependency_overrides.clear()
+    get_settings.cache_clear()
 
 
 def test_disabled_user_loses_access_to_authenticated_routes(db_session: Session) -> None:

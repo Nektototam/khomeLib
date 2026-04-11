@@ -207,7 +207,9 @@ class Settings(BaseSettings):
         default="lax",
         alias="KHOMELIB_SESSION_SAMESITE",
     )
-    # Admin HTTP Basic Auth. Set KHOMELIB_ADMIN_PASSWORD to enable; empty string disables auth.
+    # Admin HTTP Basic fallback. Set KHOMELIB_ADMIN_PASSWORD to enable Basic fallback
+    # for operator bootstrap/recovery flows; empty string disables the Basic fallback,
+    # but does not disable session-backed admin protection.
     admin_username: str = Field(default="admin", alias="KHOMELIB_ADMIN_USERNAME")
     admin_password: str = Field(default="", alias="KHOMELIB_ADMIN_PASSWORD")
     runtime_data_dir: Path = Field(

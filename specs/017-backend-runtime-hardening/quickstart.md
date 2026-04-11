@@ -15,6 +15,7 @@ Validate that runtime hardening improves operator visibility through meaningful 
 Run from `backend/`:
 
 - `./.venv/Scripts/python.exe -m pytest tests/test_health.py tests/test_logging_config.py tests/test_scan_worker.py -q`
+- `./.venv/Scripts/python.exe -m pytest tests/test_auth_guards.py tests/test_admin_users_api.py tests/test_admin_api.py -q`
 - final sweep: `./.venv/Scripts/python.exe -m pytest tests`
 
 ## Manual Smoke Flow

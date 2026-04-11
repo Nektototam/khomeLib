@@ -89,6 +89,21 @@ backend/
 - Extend representative worker/admin logging to preserve job context and correlate where possible with request-triggered flows.
 - Document auth fallback policy, readiness semantics, and degraded-runtime operator expectations in backend/runtime docs.
 
+## Implementation Outcomes
+
+- `backend/app/core/runtime_health.py` adds explicit DB/Redis probing and a shared readiness report surface.
+- `backend/app/api/routes/health.py` now keeps `/health/live` lightweight and returns degraded `503` readiness responses with machine-readable dependency checks from `/health/ready`.
+- `backend/app/core/logging.py` and `backend/app/main.py` now propagate `request_id` and `job_id` through a lightweight contextvars-based correlation model.
+- Representative admin/worker paths (`backend/app/services/admin.py`, `backend/app/services/scan_worker.py`) now reuse the same correlation context for operator triage.
+- Operator-facing runtime docs in `backend/README.md` and `infra/README.md` now describe readiness interpretation, admin auth fallback policy, and degraded-runtime diagnostics.
+
+## Validation Outcomes
+
+- Targeted runtime-hardening checks cover health semantics, correlation-aware logging, request-log privacy guards, worker/job correlation, admin auth fallback policy, and bounded admin-user pagination.
+- Full backend validation completed successfully via `./.venv/Scripts/python.exe -m pytest tests` with `184 passed, 1 skipped` at implementation time.
+- The slice introduces no mandatory external telemetry platform, tracing service, or cloud observability dependency for the baseline local-first runtime.
+- Representative request logging remains allowlist-based: method, path, status, duration, request/job identifiers, and selected operational IDs only.
+
 ## Implementation Notes
 
 1. **Keep liveness cheap**: never turn `/health/live` into a dependency fan-out endpoint.
