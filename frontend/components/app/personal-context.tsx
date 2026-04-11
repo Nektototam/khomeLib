@@ -1,6 +1,10 @@
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import {
+  buildContentItemResumeHref,
+  getCatalogReturnHrefFromViewPreferences,
+} from '@/lib/formatters/catalog-navigation';
 import type {
   PersonalContext,
   ReaderState,
@@ -24,10 +28,13 @@ function buildResumeHref(entry: ReaderState): string {
     typeof entry.current_locator.anchor_id === 'string'
       ? entry.current_locator.anchor_id.trim() || null
       : null;
+  const catalogReturnHref = getCatalogReturnHrefFromViewPreferences(entry.view_preferences);
 
-  return anchorId
-    ? `/items/${entry.content_item_id}/read#${anchorId}`
-    : `/items/${entry.content_item_id}/read`;
+  return buildContentItemResumeHref(
+    entry.content_item_id,
+    anchorId,
+    catalogReturnHref,
+  );
 }
 
 function getCurrentPlaceSummary(entry: ReaderState): string | null {

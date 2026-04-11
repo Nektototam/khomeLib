@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ReaderView } from '@/components/reader/reader-view';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
+import { InfoTip } from '@/components/ui/info-tip';
 import { ApiError } from '@/lib/api/client';
 import {
   buildContentItemHref,
@@ -17,6 +18,8 @@ type ContentItemReaderPageProps = {
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
+
+const missingCatalogContextHint = 'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.';
 
 export default async function ContentItemReaderPage({
   params,
@@ -37,9 +40,17 @@ export default async function ContentItemReaderPage({
           <Button asChild variant="secondary">
             <Link href={buildContentItemHref(id, catalogReturnHref)}>← К карточке</Link>
           </Button>
-          <Button asChild variant="secondary">
-            <Link href={catalogReturnHref ?? '/catalog'}>К каталогу</Link>
-          </Button>
+          <div className="inline-with-info">
+            <Button asChild variant="secondary">
+              <Link href={catalogReturnHref ?? '/catalog'}>К каталогу</Link>
+            </Button>
+            {catalogReturnHref ? null : (
+              <InfoTip
+                content={missingCatalogContextHint}
+                label="Контекст возврата в каталог недоступен"
+              />
+            )}
+          </div>
         </div>
         <ReaderView
           descriptor={descriptor}

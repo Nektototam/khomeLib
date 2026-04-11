@@ -16,6 +16,7 @@ import {
   ApiError,
   redirectToLogin,
 } from '@/lib/api/client';
+import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
 import {
   deletePersonalCopy,
   getReaderState,
@@ -611,6 +612,7 @@ function buildReaderStatePayload(
   currentPlace: ReaderCurrentPlace | null,
   savedPlaces: ReaderSavedPlace[],
   existingViewPreferences: Record<string, unknown>,
+  catalogReturnHref: string | null,
 ): {
   current_locator: Record<string, unknown>;
   progress_percent: number;
@@ -623,6 +625,7 @@ function buildReaderStatePayload(
       ...existingViewPreferences,
       reader_type: descriptor.reader_type,
       source_format: descriptor.source_format,
+      ...(catalogReturnHref ? { catalog_return_href: catalogReturnHref } : {}),
       saved_places: serializeSavedPlaces(savedPlaces),
     },
   };
@@ -815,6 +818,7 @@ function useResumeAnchorScroll(
 }
 
 function usePersistReaderProgress({
+  catalogReturnHref,
   contentItemId,
   currentLocationSignature,
   currentPlace,
@@ -827,6 +831,7 @@ function usePersistReaderProgress({
   setPersistedReaderState,
   setSavedPlaces,
 }: {
+  catalogReturnHref: string | null;
   contentItemId: string;
   currentLocationSignature: string | null;
   currentPlace: ReaderCurrentPlace | null;
@@ -873,6 +878,7 @@ function usePersistReaderProgress({
       currentPlace,
       savedPlaces,
       persistedViewPreferences,
+      catalogReturnHref,
     );
 
     void saveReaderState(contentItemId, payload)
@@ -898,6 +904,7 @@ function usePersistReaderProgress({
         }
       });
   }, [
+    catalogReturnHref,
     contentItemId,
     currentLocationSignature,
     currentPlace,
@@ -1541,6 +1548,16 @@ export function ReaderView(
     () => (isRecord(persistedReaderState?.view_preferences) ? persistedReaderState.view_preferences : {}),
     [persistedReaderState],
   );
+  const catalogReturnHref = useMemo(() => {
+    const [, search = ''] = basePath.split('?');
+    if (!search) {
+      return null;
+    }
+
+    return getCatalogReturnHrefFromSearchParams(
+      Object.fromEntries(new URLSearchParams(search).entries()),
+    );
+  }, [basePath]);
   const isAtSavedPlace = Boolean(
     resumeTarget?.anchorId
       && currentPlace?.anchorId
@@ -1553,6 +1570,7 @@ export function ReaderView(
     resumeTarget?.anchorId,
   );
   usePersistReaderProgress({
+    catalogReturnHref,
     contentItemId: descriptor.content_item_id,
     currentLocationSignature,
     currentPlace,
@@ -1788,6 +1806,7 @@ export function ReaderView(
       currentPlace,
       nextSavedPlaces,
       persistedViewPreferences,
+      catalogReturnHref,
     );
 
     setIsSavingPlace(true);

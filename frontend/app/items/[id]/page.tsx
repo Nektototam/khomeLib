@@ -5,6 +5,7 @@ import { ContentItemDetail } from '@/components/catalog/content-item-detail';
 import { ContentItemFiles } from '@/components/catalog/content-item-files';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
+import { InfoTip } from '@/components/ui/info-tip';
 import { getContentItemDetail, getContentItemFiles } from '@/lib/api/content-items';
 import { ApiError, getApiBaseUrl } from '@/lib/api/client';
 import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
@@ -16,13 +17,16 @@ type ContentItemPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
+const missingCatalogContextHint = 'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.';
+
 export default async function ContentItemPage({
   params,
   searchParams,
 }: Readonly<ContentItemPageProps>) {
   const { id } = await params;
   const resolvedSearchParams = (await searchParams) ?? {};
-  const catalogReturnHref = getCatalogReturnHrefFromSearchParams(resolvedSearchParams) ?? '/catalog';
+  const explicitCatalogReturnHref = getCatalogReturnHrefFromSearchParams(resolvedSearchParams);
+  const catalogReturnHref = explicitCatalogReturnHref ?? '/catalog';
   const apiBaseUrl = getApiBaseUrl();
   const currentUser = await getCurrentSessionUser();
 
@@ -39,9 +43,17 @@ export default async function ContentItemPage({
     return (
       <div className="stack detail-page-shell">
         <div className="detail-page-topbar">
-          <Button asChild variant="secondary">
-            <Link href={catalogReturnHref}>← К каталогу</Link>
-          </Button>
+          <div className="inline-with-info">
+            <Button asChild variant="secondary">
+              <Link href={catalogReturnHref}>← К каталогу</Link>
+            </Button>
+            {explicitCatalogReturnHref ? null : (
+              <InfoTip
+                content={missingCatalogContextHint}
+                label="Контекст возврата в каталог недоступен"
+              />
+            )}
+          </div>
         </div>
         <ContentItemDetail
           catalogReturnHref={catalogReturnHref}

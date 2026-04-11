@@ -88,6 +88,52 @@ describe('personalization flow', () => {
     expect(screen.getByText('Сейчас: Глава 1')).toBeInTheDocument();
   });
 
+  it('renders continue-reading links with preserved catalog context when available', async () => {
+    requireAuthenticatedUser.mockResolvedValue({
+      id: 'user-1',
+      username: 'reader',
+      is_admin: false,
+      is_active: true,
+      last_login_at: null,
+    });
+    getPersonalContext.mockResolvedValue({
+      user: {
+        id: 'user-1',
+        username: 'reader',
+        is_admin: false,
+        is_active: true,
+        last_login_at: null,
+      },
+      continue_reading: [
+        {
+          content_item_id: 'book-1',
+          content_item_title: 'Roadside Picnic',
+          progress_percent: 42,
+          current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+          current_place_label: 'Глава 1',
+          current_place_hint: 'Раздел 1',
+          has_meaningful_progress: true,
+          first_opened_at: null,
+          last_opened_at: '2026-04-05T09:00:00Z',
+          completed_at: null,
+          open_count: 2,
+          view_preferences: {
+            catalog_return_href: '/catalog?author=Arkady+%26+Boris+Strugatsky&selected=book-1',
+          },
+        },
+      ],
+      recently_opened: [],
+      admin_capabilities: null,
+    });
+
+    render(await MePage());
+
+    expect(screen.getByRole('link', { name: 'Продолжить чтение' })).toHaveAttribute(
+      'href',
+      '/items/book-1/read?catalog=%2Fcatalog%3Fauthor%3DArkady%2B%2526%2BBoris%2BStrugatsky%26selected%3Dbook-1#fb2-section-1',
+    );
+  });
+
   it('does not overwrite continuity on initial reader mount without a saved state', async () => {
     getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
     saveReaderState.mockResolvedValue({
@@ -231,6 +277,94 @@ describe('personalization flow', () => {
         current_locator: expect.objectContaining({
           anchor_id: 'fb2-section-2',
           navigation_label: 'Chapter 2',
+        }),
+      }),
+    );
+  });
+
+  it('persists catalog return context during reader progress saves when basePath contains it', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    saveReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 50,
+      current_locator: { anchor_id: 'fb2-section-2', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 2',
+      current_place_hint: 'Раздел 2',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:10:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: {
+        catalog_return_href: '/catalog?author=Roadside+Picnic&selected=book-1',
+      },
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read?catalog=%2Fcatalog%3Fauthor%3DRoadside%2BPicnic%26selected%3Dbook-1',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: /Chapter 2/i }));
+      await Promise.resolve();
+    });
+
+    expect(saveReaderState).toHaveBeenCalledWith(
+      'book-1',
+      expect.objectContaining({
+        view_preferences: expect.objectContaining({
+          catalog_return_href: '/catalog?author=Roadside+Picnic&selected=book-1',
         }),
       }),
     );

@@ -10,18 +10,21 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.transactions import commit_and_refresh
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import (
     EmbeddingBackfillResponse,
-    IngestEventDto,
     LifecycleControlAction,
-    ScanJobDto,
     ScanQueuePayload,
     ScanRequest,
 )
 from app.services import scan_queue
+from app.services.scan_jobs import dto as scan_job_dto
+
+to_dto = scan_job_dto.to_dto
+to_ingest_event_dto = scan_job_dto.to_ingest_event_dto
 
 logger = logging.getLogger(__name__)
 
@@ -689,32 +692,11 @@ def suppress_overlapping_queued_scan_jobs(
         suppressed_jobs.append(queued_job)
 
     if suppressed_jobs:
-        db.commit()
-        db.refresh(primary_job)
+        commit_and_refresh(db, primary_job)
         for queued_job in suppressed_jobs:
             db.refresh(queued_job)
 
     return suppressed_jobs
-
-
-
-def to_dto(model: ScanJob) -> ScanJobDto:
-    requested_action, requested_action_at = _get_requested_action(model)
-    return ScanJobDto(
-        id=model.id,
-        storage_root_id=model.storage_root_id,
-        job_type=model.job_type,
-        mode=model.mode,
-        status=model.status,
-        started_at=model.started_at,
-        heartbeat_at=model.heartbeat_at,
-        finished_at=model.finished_at,
-        stats=model.stats or {},
-        requested_action=requested_action,
-        requested_action_at=requested_action_at,
-    )
-
-
 
 def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
     requested_root_ids = payload.storage_root_ids
@@ -737,8 +719,7 @@ def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
         request_payload_json=payload.model_dump(mode="json"),
     )
     db.add(scan_job)
-    db.commit()
-    db.refresh(scan_job)
+    commit_and_refresh(db, scan_job)
 
     queue_payload = ScanQueuePayload(
         job_id=scan_job.id,
@@ -765,8 +746,7 @@ def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
         scan_job.status = "error"
         scan_job.finished_at = evaluation_time
         scan_job.stats = errored_stats
-        db.commit()
-        db.refresh(scan_job)
+        commit_and_refresh(db, scan_job)
         logger.exception(
             "Failed to enqueue scan job %s because Redis queue is unavailable",
             scan_job.id,
@@ -853,8 +833,7 @@ def get_scan_job(db: Session, job_id: UUID) -> ScanJob:
     if job is None:
         raise ScanJobNotFoundError()
     if mark_scan_job_stale(db, job):
-        db.commit()
-        db.refresh(job)
+        commit_and_refresh(db, job)
     return job
 
 
@@ -873,8 +852,7 @@ def request_pause_scan_job(db: Session, job_id: UUID) -> ScanJob:
                 action="pause",
                 evaluation_time=evaluation_time,
             )
-            db.commit()
-            db.refresh(scan_job)
+            commit_and_refresh(db, scan_job)
             return scan_job
         raise ScanJobConflictError(
             "A lifecycle control request is already pending for this scan job."
@@ -892,14 +870,12 @@ def request_pause_scan_job(db: Session, job_id: UUID) -> ScanJob:
             action="pause",
             evaluation_time=evaluation_time,
         )
-        db.commit()
-        db.refresh(scan_job)
+        commit_and_refresh(db, scan_job)
         logger.info("Force-acknowledged pause for stale running scan job %s", scan_job.id)
         return scan_job
 
     scan_job.control_request_json = _build_control_request("pause")
-    db.commit()
-    db.refresh(scan_job)
+    commit_and_refresh(db, scan_job)
     logger.info("Accepted pause request for scan job %s", scan_job.id)
     return scan_job
 
@@ -919,8 +895,7 @@ def request_cancel_scan_job(db: Session, job_id: UUID) -> ScanJob:
                 action="cancel",
                 evaluation_time=evaluation_time,
             )
-            db.commit()
-            db.refresh(scan_job)
+            commit_and_refresh(db, scan_job)
             return scan_job
         raise ScanJobConflictError(
             "A lifecycle control request is already pending for this scan job."
@@ -931,8 +906,7 @@ def request_cancel_scan_job(db: Session, job_id: UUID) -> ScanJob:
         scan_job.checkpoint_json = None
         scan_job.control_request_json = None
         scan_job.stats = _increment_stat(scan_job.stats or {}, "cancelAcknowledged")
-        db.commit()
-        db.refresh(scan_job)
+        commit_and_refresh(db, scan_job)
         logger.info("Cancelled queued scan job %s before worker pickup", scan_job.id)
         return scan_job
     if scan_job.status != "running":
@@ -948,14 +922,12 @@ def request_cancel_scan_job(db: Session, job_id: UUID) -> ScanJob:
             action="cancel",
             evaluation_time=evaluation_time,
         )
-        db.commit()
-        db.refresh(scan_job)
+        commit_and_refresh(db, scan_job)
         logger.info("Force-acknowledged cancel for stale running scan job %s", scan_job.id)
         return scan_job
 
     scan_job.control_request_json = _build_control_request("cancel")
-    db.commit()
-    db.refresh(scan_job)
+    commit_and_refresh(db, scan_job)
     logger.info("Accepted cancel request for scan job %s", scan_job.id)
     return scan_job
 
@@ -996,8 +968,7 @@ def resume_scan_job(db: Session, job_id: UUID) -> ScanJob:
     scan_job.finished_at = None
     scan_job.control_request_json = None
     scan_job.stats = _increment_stat(scan_job.stats or {}, "resumeCount")
-    db.commit()
-    db.refresh(scan_job)
+    commit_and_refresh(db, scan_job)
     logger.info("Re-queued paused scan job %s for resume", scan_job.id)
     return scan_job
 
@@ -1052,19 +1023,6 @@ def archive_terminal_scan_jobs(
         len(jobs_to_archive),
     )
     return len(jobs_to_archive)
-
-
-def to_ingest_event_dto(model: IngestEvent) -> IngestEventDto:
-    return IngestEventDto(
-        id=model.id,
-        content_file_id=model.content_file_id,
-        event_type=model.event_type,
-        status=model.status,
-        payload_json=model.payload_json or {},
-        created_at=model.created_at,
-    )
-
-
 def list_ingest_events(
     db: Session,
     *,
