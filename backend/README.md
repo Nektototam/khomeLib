@@ -58,6 +58,40 @@ Backend и worker теперь пишут rotating logs в файловую си
 - `KHOMELIB_LOG_MAX_BYTES` — размер файла до ротации
 - `KHOMELIB_LOG_BACKUP_COUNT` — число backup-файлов
 
+## Runtime readiness и correlation logging
+
+Backend теперь различает **liveness** и **readiness** как разные operational signals.
+
+- `GET /api/v1/health/live`
+	- подтверждает, что процесс backend жив;
+	- остаётся лёгким и не делает dependency fan-out.
+- `GET /api/v1/health/ready`
+	- проверяет baseline runtime dependencies для локального production-like режима;
+	- в текущем slice считает обязательными:
+		- PostgreSQL
+		- Redis
+	- при деградации возвращает `503 Service Unavailable` и machine-readable `checks`.
+
+Пример смыслового контракта readiness:
+
+- `status=ok` — backend готов обслуживать agreed baseline runtime
+- `status=degraded` — хотя бы одна обязательная dependency недоступна
+- `checks.database.status`
+- `checks.redis.status`
+
+Backend logging теперь также несёт lightweight correlation context:
+
+- `request_id` — request-scoped identifier для HTTP flow;
+- `job_id` — correlation identifier для scan-job / worker flow.
+
+Для HTTP-запросов backend:
+
+- принимает входящий заголовок `X-Request-ID`, если он уже задан upstream;
+- иначе генерирует новый request id самостоятельно;
+- отражает итоговый `X-Request-ID` обратно в response headers.
+
+В логи намеренно не добавляются request bodies, content excerpts, credentials и другие sensitive payloads: observability остаётся privacy-first.
+
 ## Аутентификация и сессии
 
 В feature-срезе базовой аутентификации backend становится source of truth для пользователей,
@@ -69,6 +103,19 @@ Backend и worker теперь пишут rotating logs в файловую си
 - `KHOMELIB_SESSION_TTL_HOURS` — срок жизни server-side session в часах
 - `KHOMELIB_SESSION_SECURE` — выставлять ли cookie-флаг `Secure`
 - `KHOMELIB_SESSION_SAMESITE` — значение `SameSite` для cookie (`lax` по умолчанию)
+
+### Admin auth fallback policy
+
+Admin runtime теперь трактуется так:
+
+- основной путь — product session с admin-пользователем;
+- HTTP Basic остаётся только как **явно включённый fallback** для bootstrap/migration/operator recovery сценариев;
+- если `KHOMELIB_ADMIN_PASSWORD` пустой, backend не считает Basic fallback активным и требует normal admin session.
+
+Практическая рекомендация:
+
+- для обычной локальной работы с уже инициализированными пользователями предпочитать session-backed admin access;
+- Basic fallback держать только для controlled operator scenarios, а не как постоянный ежедневный путь.
 
 ## Cloud AI через OpenRouter
 
@@ -129,6 +176,18 @@ Container-ready режим не требует обязательного Calibr
 Для локальной разработки frontend обычно общается с backend auth через same-origin internal proxy,
 поэтому браузеру не нужны отдельные Basic Auth credentials.
 
+## Bounded admin/runtime contracts
+
+Representative admin list endpoints в backend остаются bounded и не должны поощрять unbounded heavy reads.
+
+Текущие bounds:
+
+- стандартный pagination contract использует `limit <= 100`;
+- `/api/v1/admin/scan-jobs` и `/api/v1/admin/ingest-events` работают через bounded pagination;
+- `/api/v1/admin/users` также остаётся bounded (`default_limit=100`, max inherited from shared pagination contract).
+
+Это означает, что operator tooling и UI должны использовать pagination/filters вместо ожидания «всех записей сразу».
+
 ### Запуск тестов
 
 - `uv run pytest`
@@ -178,7 +237,7 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 
 - `uv sync --dev` успешно создаёт окружение;
 - используется `Python 3.13`;
-- `./.venv/Scripts/python.exe -m pytest tests` проходит успешно для полного backend test suite (`177 passed, 1 skipped`).
+- `./.venv/Scripts/python.exe -m pytest tests` проходит успешно для полного backend test suite (`184 passed, 1 skipped`).
 
 ## Что добавлено для БД
 

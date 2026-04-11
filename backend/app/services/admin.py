@@ -10,6 +10,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.logging import job_log_context
 from app.core.transactions import commit_and_refresh
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
@@ -721,44 +722,45 @@ def enqueue_scan_job(db: Session, payload: ScanRequest) -> ScanJob:
     db.add(scan_job)
     commit_and_refresh(db, scan_job)
 
-    queue_payload = ScanQueuePayload(
-        job_id=scan_job.id,
-        storage_root_ids=[storage_root.id for storage_root in storage_roots],
-        mode=payload.mode,
-        max_files=payload.max_files,
-        max_archive_members_per_archive=payload.max_archive_members_per_archive,
-    )
-
-    try:
-        scan_queue.enqueue_scan_job(queue_payload)
-    except scan_queue.ScanQueueUnavailableError as exc:
-        errored_stats = dict(scan_job.stats or {})
-        errored_stats["queueUnavailable"] = 1
-        evaluation_time = datetime.now(UTC)
-        errored_stats = _annotate_scan_job_error(
-            errored_stats,
-            scan_job,
-            reason="queueUnavailable",
-            stage="admin-enqueue",
-            evaluation_time=evaluation_time,
-            message="Redis queue unavailable while enqueueing scan job.",
+    with job_log_context(scan_job.id):
+        queue_payload = ScanQueuePayload(
+            job_id=scan_job.id,
+            storage_root_ids=[storage_root.id for storage_root in storage_roots],
+            mode=payload.mode,
+            max_files=payload.max_files,
+            max_archive_members_per_archive=payload.max_archive_members_per_archive,
         )
-        scan_job.status = "error"
-        scan_job.finished_at = evaluation_time
-        scan_job.stats = errored_stats
-        commit_and_refresh(db, scan_job)
-        logger.exception(
-            "Failed to enqueue scan job %s because Redis queue is unavailable",
+
+        try:
+            scan_queue.enqueue_scan_job(queue_payload)
+        except scan_queue.ScanQueueUnavailableError as exc:
+            errored_stats = dict(scan_job.stats or {})
+            errored_stats["queueUnavailable"] = 1
+            evaluation_time = datetime.now(UTC)
+            errored_stats = _annotate_scan_job_error(
+                errored_stats,
+                scan_job,
+                reason="queueUnavailable",
+                stage="admin-enqueue",
+                evaluation_time=evaluation_time,
+                message="Redis queue unavailable while enqueueing scan job.",
+            )
+            scan_job.status = "error"
+            scan_job.finished_at = evaluation_time
+            scan_job.stats = errored_stats
+            commit_and_refresh(db, scan_job)
+            logger.exception(
+                "Failed to enqueue scan job %s because Redis queue is unavailable",
+                scan_job.id,
+            )
+            raise ScanQueueUnavailableError() from exc
+
+        logger.info(
+            "Enqueued scan job %s (mode=%s, roots=%s)",
             scan_job.id,
+            payload.mode,
+            len(storage_roots),
         )
-        raise ScanQueueUnavailableError() from exc
-
-    logger.info(
-        "Enqueued scan job %s (mode=%s, roots=%s)",
-        scan_job.id,
-        payload.mode,
-        len(storage_roots),
-    )
 
     return scan_job
 

@@ -32,6 +32,28 @@
 - backend и worker внутри compose подключаются к `postgres` и `redis` по именам сервисов.
 - политика infra — использовать pinned image versions и обновлять их сознательно, без `latest`.
 
+## Runtime health и operator expectations
+
+Для compose/dev-runtime полезно различать два health-сигнала backend:
+
+- liveness: процесс backend жив;
+- readiness: backend действительно готов к baseline runtime и может достучаться до обязательных зависимостей.
+
+В текущем runtime slice readiness зависит от:
+
+- PostgreSQL
+- Redis
+
+Если один из этих сервисов не готов, `/api/v1/health/ready` должен возвращать degraded/not-ready semantics, даже если сам FastAPI процесс уже поднялся.
+
+Практический вывод для локального стека:
+
+- сначала поднимать `postgres` и `redis`;
+- только после этого считать backend/worker runtime operationally ready;
+- при triage смотреть не только на контейнерный process-up, но и на readiness response и backend/worker logs.
+
+Backend также отражает `X-Request-ID` в response headers и пишет correlation-aware logs с `request_id` / `job_id`, поэтому при диагностике admin/worker flows полезно держать эти идентификаторы в одном operator trail.
+
 ## Export conversion runtime
 
 Reader export conversion использует локальный `ebook-convert` (`calibre`).

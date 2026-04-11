@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.core.logging import get_log_context
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import ScanQueuePayload
@@ -288,6 +289,62 @@ def test_process_scan_payload_marks_worker_exception_reason(db_session, monkeypa
     assert job.stats["errorStage"] == "scan-worker"
     assert "RuntimeError: boom" in job.stats["errorMessage"]
     assert isinstance(job.stats["errorOccurredAt"], str)
+
+
+def test_process_scan_payload_logs_job_context(db_session, monkeypatch) -> None:
+    job = ScanJob(
+        status="queued",
+        mode="incremental",
+        request_payload_json={
+            "storage_root_ids": [],
+            "mode": "incremental",
+        },
+    )
+    db_session.add(job)
+    db_session.commit()
+    db_session.refresh(job)
+
+    captured: list[dict[str, str]] = []
+    original_info = scan_worker.logger.info
+
+    def fake_info(message, *args, **kwargs):
+        if isinstance(message, str) and message.startswith("Worker started scan job"):
+            captured.append(get_log_context())
+        return original_info(message, *args, **kwargs)
+
+    monkeypatch.setattr(scan_worker.logger, "info", fake_info)
+    monkeypatch.setattr(scan_worker.admin_service, "resolve_scan_roots", lambda db, ids: [])
+    monkeypatch.setattr(
+        scan_worker.admin_service,
+        "reconcile_scan_job_health",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        scan_worker.admin_service,
+        "suppress_overlapping_queued_scan_jobs",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        scan_worker.admin_service,
+        "ensure_no_overlapping_active_scan_jobs",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(
+        scan_worker.ingestion,
+        "run_basic_scan",
+        lambda db, scan_job, storage_roots, *, payload=None: scan_job,
+    )
+
+    payload = ScanQueuePayload(
+        job_id=job.id,
+        storage_root_ids=[],
+        mode="incremental",
+    )
+
+    result = scan_worker.process_scan_payload(db_session, payload)
+
+    assert result.id == job.id
+    assert captured[-1] == {"request_id": "-", "job_id": str(job.id)}
 
 def test_mark_scan_job_error_keeps_cancelled_status(db_session) -> None:
     job = ScanJob(

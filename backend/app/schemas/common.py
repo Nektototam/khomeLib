@@ -1,6 +1,6 @@
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Query
 from pydantic import BaseModel, Field
@@ -63,3 +63,14 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     timestamp: datetime
+
+
+class HealthCheckStatus(BaseModel):
+    status: Literal["ok", "error"]
+    detail: str
+    error_type: str | None = None
+
+
+class ReadinessResponse(HealthResponse):
+    status: Literal["ok", "degraded"]
+    checks: dict[str, HealthCheckStatus] = Field(default_factory=dict)

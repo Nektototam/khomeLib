@@ -2,6 +2,8 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from time import perf_counter
+from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
@@ -11,7 +13,7 @@ from pydantic import ValidationError
 from app.api.router import api_router
 from app.api.routes.opds import router as opds_router
 from app.core.config import get_settings
-from app.core.logging import configure_logging
+from app.core.logging import configure_logging, request_log_context
 from app.core.version import get_product_version
 from app.schemas.common import ErrorDetails, ErrorResponse, HealthResponse
 from app.services import ai as ai_service
@@ -19,6 +21,14 @@ from app.services import ai as ai_service
 settings = get_settings()
 configure_logging("backend")
 logger = logging.getLogger(__name__)
+REQUEST_ID_HEADER = "X-Request-ID"
+
+
+def _resolve_request_id(request: Request) -> str:
+    request_id = request.headers.get(REQUEST_ID_HEADER, "").strip()
+    if request_id:
+        return request_id
+    return str(uuid4())
 
 
 @asynccontextmanager
@@ -45,6 +55,37 @@ app = FastAPI(
 )
 app.include_router(api_router, prefix=settings.api_prefix)
 app.include_router(opds_router, prefix="/opds/v1", tags=["opds"])
+
+
+@app.middleware("http")
+async def correlation_middleware(request: Request, call_next):
+    request_id = _resolve_request_id(request)
+    request.state.request_id = request_id
+    started_at = perf_counter()
+
+    with request_log_context(request_id):
+        try:
+            response = await call_next(request)
+        except Exception:
+            duration_ms = int((perf_counter() - started_at) * 1000)
+            logger.exception(
+                "HTTP request failed method=%s path=%s duration_ms=%s",
+                request.method,
+                request.url.path,
+                duration_ms,
+            )
+            raise
+
+        duration_ms = int((perf_counter() - started_at) * 1000)
+        response.headers[REQUEST_ID_HEADER] = request_id
+        logger.info(
+            "HTTP request completed method=%s path=%s status=%s duration_ms=%s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            duration_ms,
+        )
+        return response
 
 
 @app.exception_handler(HTTPException)
