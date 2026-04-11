@@ -6,9 +6,11 @@ import { ContentItemAiPanel } from '@/components/catalog/content-item-ai-panel';
 import { Button } from '@/components/ui/button';
 import { ContentItemLibraryCheckbox } from '@/components/catalog/content-item-library-checkbox';
 import { getContentTypeNoun } from '@/lib/formatters/count-phrases';
+import { buildContentItemReaderHref } from '@/lib/formatters/catalog-navigation';
 import { buildLyceumBookHref } from '@/lib/lyceum';
 
 type ContentItemDetailProps = {
+  catalogReturnHref: string | null;
   item: ContentItemDetailDto;
   personalCopy: PersonalCopy | null;
   isAuthenticated: boolean;
@@ -100,7 +102,12 @@ function formatFilesCount(count: number): string {
   return `${count} файлов`;
 }
 
-export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Readonly<ContentItemDetailProps>) {
+export function ContentItemDetail({
+  catalogReturnHref,
+  item,
+  personalCopy,
+  isAuthenticated,
+}: Readonly<ContentItemDetailProps>) {
   const contributorLine = getContributorLine(item);
   const narrativeSections = getNarrativeSections(item);
   const searchScopeLabel = searchScopeLabelMap[item.search_scope] ?? item.search_scope;
@@ -127,7 +134,7 @@ export function ContentItemDetail({ item, personalCopy, isAuthenticated }: Reado
 
         <div className="detail-actions">
           <Button asChild>
-            <Link href={`/items/${item.id}/read`}>Читать</Link>
+            <Link href={buildContentItemReaderHref(item.id, catalogReturnHref)}>Читать</Link>
           </Button>
           <Button asChild variant="secondary">
             <Link href={buildLyceumBookHref({ contentItemId: item.id, title: item.title })}>

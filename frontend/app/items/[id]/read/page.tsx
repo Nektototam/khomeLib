@@ -5,18 +5,28 @@ import { ReaderView } from '@/components/reader/reader-view';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
+import {
+  buildContentItemHref,
+  buildContentItemReaderHref,
+  getCatalogReturnHrefFromSearchParams,
+} from '@/lib/formatters/catalog-navigation';
 import { getContentItemReaderForSession } from '@/lib/server/reader';
 import { requireAuthenticatedUser } from '@/lib/server/session';
 
 type ContentItemReaderPageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
 export default async function ContentItemReaderPage({
   params,
-}: ContentItemReaderPageProps) {
+  searchParams,
+}: Readonly<ContentItemReaderPageProps>) {
   const { id } = await params;
-  await requireAuthenticatedUser(`/items/${id}/read`);
+  const resolvedSearchParams = (await searchParams) ?? {};
+  const catalogReturnHref = getCatalogReturnHrefFromSearchParams(resolvedSearchParams);
+  const readerHref = buildContentItemReaderHref(id, catalogReturnHref);
+  await requireAuthenticatedUser(readerHref);
 
   try {
     const descriptor = await getContentItemReaderForSession(id);
@@ -25,15 +35,15 @@ export default async function ContentItemReaderPage({
       <div className="stack reader-page-shell">
         <div className="reader-link-row reader-page-topbar">
           <Button asChild variant="secondary">
-            <Link href={`/items/${id}`}>← К карточке</Link>
+            <Link href={buildContentItemHref(id, catalogReturnHref)}>← К карточке</Link>
           </Button>
           <Button asChild variant="secondary">
-            <Link href="/catalog">К каталогу</Link>
+            <Link href={catalogReturnHref ?? '/catalog'}>К каталогу</Link>
           </Button>
         </div>
         <ReaderView
           descriptor={descriptor}
-          basePath={`/items/${id}/read`}
+          basePath={readerHref}
         />
       </div>
     );

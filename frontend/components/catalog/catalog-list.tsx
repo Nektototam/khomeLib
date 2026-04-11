@@ -7,6 +7,10 @@ import type { ContentItemCardDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
+import {
+  buildCatalogReturnHref,
+  buildContentItemHref,
+} from '@/lib/formatters/catalog-navigation';
 import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
 import { cn } from '@/lib/utils';
 
@@ -669,6 +673,7 @@ function buildWorkGroupFacts(workGroup: CatalogWorkGroup, showAuthors: boolean):
 }
 
 function CatalogItemRow({
+  catalogReturnHref,
   item,
   showAuthors,
   isComfortableView,
@@ -676,6 +681,7 @@ function CatalogItemRow({
   onToggleSelection,
   sequenceLabel,
 }: Readonly<{
+  catalogReturnHref: string;
   item: ContentItemCardDto;
   showAuthors: boolean;
   isComfortableView: boolean;
@@ -713,7 +719,11 @@ function CatalogItemRow({
 
       <div className="catalog-book-main">
         <div className="catalog-book-inline">
-          <Link prefetch={false} href={`/items/${item.id}`} className="catalog-book-link">
+          <Link
+            prefetch={false}
+            href={buildContentItemHref(item.id, catalogReturnHref)}
+            className="catalog-book-link"
+          >
             {item.title}
           </Link>
           {itemFacts.map((fact) => (
@@ -737,6 +747,7 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
   const isComfortableView = currentParams.viewMode === 'comfortable';
   const showAuthors = currentParams.author.trim().length === 0;
   const languageGroups = useMemo(() => buildLanguageGroups(items), [items]);
+  const catalogReturnHref = useMemo(() => buildCatalogReturnHref(currentParams), [currentParams]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedWorkGroupKeys, setExpandedWorkGroupKeys] = useState<string[]>([]);
 
@@ -817,6 +828,7 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                         return (
                           <CatalogItemRow
                             key={representativeItem.id}
+                            catalogReturnHref={catalogReturnHref}
                             item={representativeItem}
                             showAuthors={showAuthors}
                             isComfortableView={isComfortableView}
@@ -850,7 +862,7 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                               <div className="catalog-book-inline">
                                 <Link
                                   prefetch={false}
-                                  href={`/items/${representativeItem.id}`}
+                                  href={buildContentItemHref(representativeItem.id, catalogReturnHref)}
                                   className="catalog-book-link"
                                 >
                                   {workGroup.canonicalTitle}
@@ -918,6 +930,7 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                                     {editionGroup.items.map((variantItem) => (
                                       <CatalogItemRow
                                         key={variantItem.id}
+                                        catalogReturnHref={catalogReturnHref}
                                         item={variantItem}
                                         showAuthors={showAuthors}
                                         isComfortableView={isComfortableView}

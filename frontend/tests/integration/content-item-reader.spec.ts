@@ -218,4 +218,55 @@ describe('content item reader smoke flow', () => {
     ).toBeInTheDocument();
     expect(saveReaderState).not.toHaveBeenCalled();
   });
+
+  it('keeps catalog author filter in reader back links', async () => {
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'fb2-html',
+      reader_status: 'ready',
+      source_file_id: 'file-1',
+      source_format: 'fb2',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/html',
+        text: 'The road to the zone was quiet.',
+        html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section>',
+        char_count: 29,
+        language: 'en',
+        extraction_method: 'fb2-body',
+      },
+      chapters: [
+        {
+          id: 'fb2-section-1',
+          title: 'Chapter 1',
+          depth: 1,
+        },
+      ],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+        searchParams: Promise.resolve({
+          catalog: '/catalog?author=Arkady+Strugatsky&series=Noon&view=comfortable',
+        }),
+      }),
+    );
+
+    expect(screen.getByRole('link', { name: '← К карточке' })).toHaveAttribute(
+      'href',
+      '/items/item-1?catalog=%2Fcatalog%3Fauthor%3DArkady%2BStrugatsky%26series%3DNoon%26view%3Dcomfortable',
+    );
+    expect(screen.getByRole('link', { name: 'К каталогу' })).toHaveAttribute(
+      'href',
+      '/catalog?author=Arkady+Strugatsky&series=Noon&view=comfortable',
+    );
+    expect(requireAuthenticatedUser).toHaveBeenCalledWith(
+      '/items/item-1/read?catalog=%2Fcatalog%3Fauthor%3DArkady%2BStrugatsky%26series%3DNoon%26view%3Dcomfortable',
+    );
+  });
 });

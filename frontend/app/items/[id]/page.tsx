@@ -7,15 +7,22 @@ import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { getContentItemDetail, getContentItemFiles } from '@/lib/api/content-items';
 import { ApiError, getApiBaseUrl } from '@/lib/api/client';
+import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
 import { getPersonalCopy } from '@/lib/server/personalization';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
 type ContentItemPageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function ContentItemPage({ params }: ContentItemPageProps) {
+export default async function ContentItemPage({
+  params,
+  searchParams,
+}: Readonly<ContentItemPageProps>) {
   const { id } = await params;
+  const resolvedSearchParams = (await searchParams) ?? {};
+  const catalogReturnHref = getCatalogReturnHrefFromSearchParams(resolvedSearchParams) ?? '/catalog';
   const apiBaseUrl = getApiBaseUrl();
   const currentUser = await getCurrentSessionUser();
 
@@ -33,10 +40,11 @@ export default async function ContentItemPage({ params }: ContentItemPageProps) 
       <div className="stack detail-page-shell">
         <div className="detail-page-topbar">
           <Button asChild variant="secondary">
-            <Link href="/catalog">← К каталогу</Link>
+            <Link href={catalogReturnHref}>← К каталогу</Link>
           </Button>
         </div>
         <ContentItemDetail
+          catalogReturnHref={catalogReturnHref}
           item={detail}
           personalCopy={personalCopy}
           isAuthenticated={Boolean(currentUser)}

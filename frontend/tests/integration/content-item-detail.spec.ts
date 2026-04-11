@@ -135,6 +135,49 @@ describe('content item detail smoke flow', () => {
     );
   });
 
+  it('preserves catalog author filter in back and read links', async () => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+    getCurrentSessionUser.mockResolvedValue(null);
+    getPersonalCopy.mockResolvedValue(null);
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-1',
+      content_type: 'book',
+      title: 'Roadside Picnic',
+      search_scope: 'catalog-metadata',
+      summary: 'Тихая и тревожная классика научной фантастики.',
+      annotation: null,
+      description: null,
+      metadata_quality: 'verified',
+      contributors: [],
+      genres: [],
+      keywords: [],
+      file_size_bytes: null,
+      page_count: null,
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemFiles.mockResolvedValue([]);
+
+    render(
+      await ContentItemPage({
+        params: Promise.resolve({ id: 'item-1' }),
+        searchParams: Promise.resolve({
+          catalog: '/catalog?author=Arkady+Strugatsky&series=Noon&view=comfortable',
+        }),
+      }),
+    );
+
+    expect(screen.getByRole('link', { name: '← К каталогу' })).toHaveAttribute(
+      'href',
+      '/catalog?author=Arkady+Strugatsky&series=Noon&view=comfortable',
+    );
+    expect(screen.getByRole('link', { name: 'Читать' })).toHaveAttribute(
+      'href',
+      '/items/item-1/read?catalog=%2Fcatalog%3Fauthor%3DArkady%2BStrugatsky%26series%3DNoon%26view%3Dcomfortable',
+    );
+  });
+
   it('shows friendly waiting state for files without download yet', async () => {
     process.env.NEXT_PUBLIC_API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
     getCurrentSessionUser.mockResolvedValue(null);
