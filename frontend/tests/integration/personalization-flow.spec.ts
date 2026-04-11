@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -569,6 +569,339 @@ describe('personalization flow', () => {
     );
   });
 
+  it('keeps a newly saved marked place visible when the server response omits saved_places', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    saveReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: {
+        reader_type: 'fb2-html',
+        source_format: 'fb2',
+      },
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const paragraph = screen.getByText('The road to the zone was quiet.');
+    const textNode = paragraph.firstChild;
+
+    vi.spyOn(globalThis, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: false,
+      toString: () => 'road to the zone',
+      getRangeAt: () => ({
+        commonAncestorContainer: textNode,
+        getBoundingClientRect: () => ({
+          top: 140,
+          left: 80,
+          bottom: 168,
+          right: 220,
+          width: 140,
+          height: 28,
+        }),
+      }),
+      anchorNode: textNode,
+      focusNode: textNode,
+    } as unknown as Selection);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить пометку' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
+  });
+
+  it('shows saved marked places inside zen mode', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {
+        saved_places: [
+          {
+            id: 'anchor:fb2-section-1',
+            label: 'road to the zone',
+            hint: 'Chapter 1 · Раздел 1',
+            anchor_id: 'fb2-section-1',
+            created_at: '2026-04-06T10:00:00Z',
+          },
+        ],
+      },
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    expect(within(zenDialog).getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
+    expect(within(zenDialog).getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
+  });
+
+  it('does not let a late progress autosave wipe a freshly saved marked place', async () => {
+    let resolveStaleProgressSave: ((value: {
+      content_item_id: string;
+      content_item_title: string;
+      progress_percent: number;
+      current_locator: { anchor_id: string; navigation_mode: string };
+      current_place_label: string;
+      current_place_hint: string;
+      has_meaningful_progress: boolean;
+      first_opened_at: null;
+      last_opened_at: string;
+      completed_at: null;
+      open_count: number;
+      view_preferences: Record<string, unknown>;
+    }) => void) | null = null;
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 68,
+      current_locator: { anchor_id: 'fb2-section-2', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 2',
+      current_place_hint: 'Раздел 2',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {
+        reader_type: 'fb2-html',
+        source_format: 'fb2',
+      },
+    });
+    saveReaderState.mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveStaleProgressSave = resolve;
+      }),
+    );
+    saveReaderState.mockResolvedValueOnce({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: {
+        reader_type: 'fb2-html',
+        source_format: 'fb2',
+        saved_places: [
+          {
+            id: 'anchor:fb2-section-1',
+            label: 'Chapter 1',
+            hint: 'Chapter 1 · Раздел 1',
+            anchor_id: 'fb2-section-1',
+            created_at: '2026-04-06T10:00:00Z',
+          },
+        ],
+      },
+    });
+
+    render(
+      createElement(ReaderView, {
+        descriptor: {
+          content_item_id: 'book-1',
+          title: 'Roadside Picnic',
+          reader_type: 'fb2-html',
+          reader_status: 'ready',
+          source_file_id: 'file-1',
+          source_format: 'fb2',
+          has_text: true,
+          content_text_id: 'text-1',
+          content: {
+            mime_type: 'text/html',
+            text: 'Chapter 1. Chapter 2.',
+            html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+            char_count: 120,
+            language: 'en',
+            extraction_method: 'fb2-body',
+          },
+          chapters: [
+            {
+              id: 'fb2-section-1',
+              title: 'Chapter 1',
+              depth: 1,
+            },
+            {
+              id: 'fb2-section-2',
+              title: 'Chapter 2',
+              depth: 1,
+            },
+          ],
+          personal_copy: null,
+          status_message: null,
+        },
+        basePath: '/items/book-1/read',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Chapter 2 Раздел 2' })).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: 'Chapter 1 Раздел 1' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(saveReaderState).toHaveBeenCalledTimes(1);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Отметить текущее место' }));
+      await Promise.resolve();
+    });
+
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    expect(savedPlacesSection).not.toBeNull();
+    expect(await within(savedPlacesSection as HTMLElement).findByRole('link', { name: /Chapter 1/i })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveStaleProgressSave?.({
+        content_item_id: 'book-1',
+        content_item_title: 'Roadside Picnic',
+        progress_percent: 42,
+        current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+        current_place_label: 'Chapter 1',
+        current_place_hint: 'Раздел 1',
+        has_meaningful_progress: true,
+        first_opened_at: null,
+        last_opened_at: '2026-04-05T09:00:00Z',
+        completed_at: null,
+        open_count: 2,
+        view_preferences: {},
+      });
+      await Promise.resolve();
+    });
+
+    expect(within(savedPlacesSection as HTMLElement).getByRole('link', { name: /Chapter 1/i })).toBeInTheDocument();
+  });
+
   it('hides selection popup when the reader surface scrolls', async () => {
     getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
 
@@ -647,5 +980,94 @@ describe('personalization flow', () => {
     });
 
     expect(screen.queryByRole('dialog', { name: 'Действия для выделения' })).not.toBeInTheDocument();
+  });
+
+  it('waits for selection gesture end before showing the selection popup in zen mode', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const article = screen.getByRole('article');
+    const paragraph = screen.getByText('The road to the zone was quiet.');
+    const textNode = paragraph.firstChild;
+
+    vi.spyOn(globalThis, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: false,
+      toString: () => 'road to the zone',
+      getRangeAt: () => ({
+        commonAncestorContainer: textNode,
+        getBoundingClientRect: () => ({
+          top: 140,
+          left: 80,
+          bottom: 168,
+          right: 220,
+          width: 140,
+          height: 28,
+        }),
+      }),
+      anchorNode: textNode,
+      focusNode: textNode,
+    } as unknown as Selection);
+
+    await act(async () => {
+      fireEvent.pointerDown(article);
+      document.dispatchEvent(new Event('selectionchange'));
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole('dialog', { name: 'Действия для выделения' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.pointerUp(document);
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Действия для выделения' })).toBeInTheDocument();
+    expect(screen.getByText('«road to the zone»')).toBeInTheDocument();
   });
 });

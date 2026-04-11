@@ -83,6 +83,7 @@ type ReaderContentProps = {
   descriptor: ReaderDescriptor;
   hasRenderableHtml: boolean;
   hasRenderableText: boolean;
+  onSelectionGestureStart: () => void;
   plainTextParagraphs: string[];
   readerBodyRef: React.RefObject<HTMLElement | null>;
 };
@@ -111,7 +112,7 @@ type ReaderSelectionPopoverProps = {
   onSaveMarkedPlace: () => void;
 };
 
-type ReaderReadingSurfaceProps = ReaderContentProps & {
+type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureStart'> & {
   currentPlace: ReaderCurrentPlace | null;
   copyFeedback: string | null;
   hideZenFrontMatter?: boolean;
@@ -526,6 +527,47 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
   return sanitizeSavedPlaces(parsedPlaces);
 }
 
+function hasOwnViewPreference(
+  viewPreferences: Record<string, unknown>,
+  key: string,
+): boolean {
+  return Object.prototype.hasOwnProperty.call(viewPreferences, key);
+}
+
+function ensureSavedPlacesViewPreferences(
+  viewPreferences: Record<string, unknown>,
+  fallbackSavedPlaces: ReaderSavedPlace[],
+): Record<string, unknown> {
+  if (fallbackSavedPlaces.length === 0 || hasOwnViewPreference(viewPreferences, 'saved_places')) {
+    return viewPreferences;
+  }
+
+  return {
+    ...viewPreferences,
+    saved_places: serializeSavedPlaces(fallbackSavedPlaces),
+  };
+}
+
+function mergeSavedPlaces(
+  viewPreferences: Record<string, unknown>,
+  fallbackSavedPlaces: ReaderSavedPlace[],
+): ReaderSavedPlace[] {
+  const remoteSavedPlaces = parseSavedPlaces(viewPreferences);
+
+  if (fallbackSavedPlaces.length === 0) {
+    return remoteSavedPlaces;
+  }
+
+  if (remoteSavedPlaces.length === 0) {
+    return fallbackSavedPlaces;
+  }
+
+  return sanitizeSavedPlaces([
+    ...remoteSavedPlaces,
+    ...fallbackSavedPlaces,
+  ]);
+}
+
 function serializeSavedPlaces(places: ReaderSavedPlace[]): Array<Record<string, unknown>> {
   return places.map((place) => ({
     id: place.id,
@@ -620,6 +662,11 @@ function useHydrateReaderState(
   const [persistedReaderState, setPersistedReaderState] = useState<ReaderState | null>(null);
   const [readerStateHydrated, setReaderStateHydrated] = useState(false);
   const [savedPlaces, setSavedPlaces] = useState<ReaderSavedPlace[]>([]);
+  const savedPlacesRef = useRef<ReaderSavedPlace[]>([]);
+
+  useEffect(() => {
+    savedPlacesRef.current = savedPlaces;
+  }, [savedPlaces]);
 
   useEffect(() => {
     let cancelled = false;
@@ -632,8 +679,18 @@ function useHydrateReaderState(
         }
 
         const savedPlace = getStateCurrentPlace(state);
-        setPersistedReaderState(state);
-        setSavedPlaces(parseSavedPlaces(state.view_preferences));
+        const mergedSavedPlaces = mergeSavedPlaces(
+          state.view_preferences,
+          savedPlacesRef.current,
+        );
+        setPersistedReaderState({
+          ...state,
+          view_preferences: ensureSavedPlacesViewPreferences(
+            state.view_preferences,
+            mergedSavedPlaces,
+          ),
+        });
+        setSavedPlaces(mergedSavedPlaces);
         if (savedPlace) {
           setActiveSection(savedPlace);
         }
@@ -783,6 +840,11 @@ function usePersistReaderProgress({
   setSavedPlaces: React.Dispatch<React.SetStateAction<ReaderSavedPlace[]>>;
 }) {
   const lastPersistedLocationRef = useRef<string | null>(null);
+  const savedPlacesRef = useRef(savedPlaces);
+
+  useEffect(() => {
+    savedPlacesRef.current = savedPlaces;
+  }, [savedPlaces]);
 
   useEffect(() => {
     lastPersistedLocationRef.current = buildLocationSignature(
@@ -815,9 +877,20 @@ function usePersistReaderProgress({
 
     void saveReaderState(contentItemId, payload)
       .then((state) => {
+        const mergedSavedPlaces = mergeSavedPlaces(
+          state.view_preferences,
+          savedPlacesRef.current,
+        );
+        const normalizedViewPreferences = ensureSavedPlacesViewPreferences(
+          state.view_preferences,
+          mergedSavedPlaces,
+        );
         lastPersistedLocationRef.current = currentLocationSignature;
-        setPersistedReaderState(state);
-        setSavedPlaces(parseSavedPlaces(state.view_preferences));
+        setPersistedReaderState({
+          ...state,
+          view_preferences: normalizedViewPreferences,
+        });
+        setSavedPlaces(mergedSavedPlaces);
       })
       .catch((error) => {
         if (error instanceof AuthRequiredError) {
@@ -874,6 +947,7 @@ function ReaderContent({
   descriptor,
   hasRenderableHtml,
   hasRenderableText,
+  onSelectionGestureStart,
   plainTextParagraphs,
   readerBodyRef,
 }: Readonly<ReaderContentProps>) {
@@ -882,6 +956,8 @@ function ReaderContent({
       <article
         ref={readerBodyRef}
         className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
+        onMouseDownCapture={onSelectionGestureStart}
+        onPointerDownCapture={onSelectionGestureStart}
         dangerouslySetInnerHTML={{ __html: descriptor.content?.html ?? '' }}
       />
     );
@@ -892,6 +968,8 @@ function ReaderContent({
       <article
         ref={readerBodyRef}
         className="reader-document reader-document-plain reader-body stack compact-gap"
+        onMouseDownCapture={onSelectionGestureStart}
+        onPointerDownCapture={onSelectionGestureStart}
       >
         {plainTextParagraphs.map((paragraph, index) => (
           <p
@@ -1142,6 +1220,7 @@ function ReaderReadingSurface({
         descriptor={descriptor}
         hasRenderableHtml={hasRenderableHtml}
         hasRenderableText={hasRenderableText}
+        onSelectionGestureStart={onCaptureSelection}
         plainTextParagraphs={plainTextParagraphs}
         readerBodyRef={readerBodyRef}
       />
@@ -1206,6 +1285,55 @@ function ReaderChapterNavigation({
   );
 }
 
+function ReaderSavedPlacesList({
+  basePath,
+  currentSavedPlaceId,
+  emptyHint = 'Выделите фрагмент или сохраните текущее место, чтобы потом быстро к нему вернуться.',
+  emptyTitle = 'Пока без отметок',
+  savedPlaces,
+  scrollable = true,
+}: Readonly<{
+  basePath: string;
+  currentSavedPlaceId: string | null;
+  emptyHint?: string;
+  emptyTitle?: string;
+  savedPlaces: ReaderSavedPlace[];
+  scrollable?: boolean;
+}>) {
+  if (savedPlaces.length > 0) {
+    return (
+      <div className={`reader-sidebar-list${scrollable ? ' scrollable' : ''}`}>
+        {savedPlaces.map((place) => {
+          const href = buildSavedPlaceHref(basePath, place);
+          const isCurrent = currentSavedPlaceId === place.id;
+
+          return (
+            <a
+              key={place.id}
+              href={href}
+              className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
+            >
+              <strong>{place.label}</strong>
+              {place.hint ? (
+                <span className="muted">{place.hint}</span>
+              ) : (
+                <span className="muted">Быстрый возврат к сохранённому месту</span>
+              )}
+            </a>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="reader-sidebar-link static">
+      <strong>{emptyTitle}</strong>
+      <span className="muted">{emptyHint}</span>
+    </div>
+  );
+}
+
 function ReaderSavedPlacesCard({
   basePath,
   currentPlace,
@@ -1235,36 +1363,41 @@ function ReaderSavedPlacesCard({
           {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
         </Button>
       </div>
-      {savedPlaces.length > 0 ? (
-        <div className="reader-sidebar-list scrollable">
-          {savedPlaces.map((place) => {
-            const href = buildSavedPlaceHref(basePath, place);
-            const isCurrent = currentSavedPlaceId === place.id;
+      <ReaderSavedPlacesList
+        basePath={basePath}
+        currentSavedPlaceId={currentSavedPlaceId}
+        savedPlaces={savedPlaces}
+      />
+    </section>
+  );
+}
 
-            return (
-              <a
-                key={place.id}
-                href={href}
-                className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
-              >
-                <strong>{place.label}</strong>
-                {place.hint ? (
-                  <span className="muted">{place.hint}</span>
-                ) : (
-                  <span className="muted">Быстрый возврат к сохранённому месту</span>
-                )}
-              </a>
-            );
-          })}
-        </div>
-      ) : (
-        <div className="reader-sidebar-link static">
-          <strong>Пока без отметок</strong>
-          <span className="muted">
-            Выделите фрагмент или сохраните текущее место, чтобы потом быстро к нему вернуться.
-          </span>
-        </div>
-      )}
+function ReaderZenSavedPlacesCard({
+  basePath,
+  currentSavedPlaceId,
+  savedPlaces,
+}: Readonly<{
+  basePath: string;
+  currentSavedPlaceId: string | null;
+  savedPlaces: ReaderSavedPlace[];
+}>) {
+  if (savedPlaces.length === 0) {
+    return null;
+  }
+
+  return (
+    <section className="panel panel-content stack reader-sidebar-card reader-zen-saved-places">
+      <span className="kicker">saved places</span>
+      <h2 className="card-title">Пометки</h2>
+      <p className="muted">
+        Последние отмеченные места остаются под рукой и в zen-режиме.
+      </p>
+      <ReaderSavedPlacesList
+        basePath={basePath}
+        currentSavedPlaceId={currentSavedPlaceId}
+        savedPlaces={savedPlaces}
+        scrollable={false}
+      />
     </section>
   );
 }
@@ -1360,6 +1493,7 @@ export function ReaderView(
     getDefaultCurrentPlace(descriptor),
   );
   const pendingSelectionRef = useRef<ReaderSelectionSnapshot | null>(null);
+  const isSelectionGestureActiveRef = useRef(false);
   const readerBodyRef = useRef<HTMLElement | null>(null);
   const {
     persistedReaderState,
@@ -1437,15 +1571,44 @@ export function ReaderView(
       return;
     }
 
-    const handleSelectionChange = () => {
+    const commitSelectionSnapshot = () => {
       const nextSelection = readSelectionSnapshotFromElement(readerBodyRef.current);
+      pendingSelectionRef.current = nextSelection;
       setSelectionPopover(nextSelection);
       setSelectionFeedback(null);
     };
 
+    const handleSelectionChange = () => {
+      pendingSelectionRef.current = readSelectionSnapshotFromElement(readerBodyRef.current);
+      if (isSelectionGestureActiveRef.current) {
+        return;
+      }
+
+      commitSelectionSnapshot();
+    };
+
+    const handleSelectionGestureEnd = () => {
+      if (!isSelectionGestureActiveRef.current) {
+        return;
+      }
+
+      isSelectionGestureActiveRef.current = false;
+      if (typeof globalThis.queueMicrotask === 'function') {
+        globalThis.queueMicrotask(commitSelectionSnapshot);
+        return;
+      }
+
+      void Promise.resolve().then(commitSelectionSnapshot);
+    };
+
     document.addEventListener('selectionchange', handleSelectionChange);
+    globalThis.addEventListener('pointerup', handleSelectionGestureEnd, true);
+    globalThis.addEventListener('mouseup', handleSelectionGestureEnd, true);
+
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
+      globalThis.removeEventListener('pointerup', handleSelectionGestureEnd, true);
+      globalThis.removeEventListener('mouseup', handleSelectionGestureEnd, true);
     };
   }, []);
 
@@ -1567,7 +1730,10 @@ export function ReaderView(
   }
 
   function captureSelectionSnapshot() {
-    pendingSelectionRef.current = readSelectionSnapshotFromElement(readerBodyRef.current);
+    isSelectionGestureActiveRef.current = true;
+    pendingSelectionRef.current = null;
+    setSelectionPopover(null);
+    setSelectionFeedback(null);
   }
 
   function handleExplainSelectionInLyceum() {
@@ -1629,8 +1795,19 @@ export function ReaderView(
 
     void saveReaderState(descriptor.content_item_id, payload)
       .then((state) => {
-        setPersistedReaderState(state);
-        setSavedPlaces(parseSavedPlaces(state.view_preferences));
+        const mergedSavedPlaces = mergeSavedPlaces(
+          state.view_preferences,
+          nextSavedPlaces,
+        );
+        const normalizedViewPreferences = ensureSavedPlacesViewPreferences(
+          state.view_preferences,
+          mergedSavedPlaces,
+        );
+        setPersistedReaderState({
+          ...state,
+          view_preferences: normalizedViewPreferences,
+        });
+        setSavedPlaces(mergedSavedPlaces);
       })
       .catch((error) => {
         setSavedPlaces(previousSavedPlaces);
@@ -1673,6 +1850,11 @@ export function ReaderView(
           />
         </div>
         <div className="reader-zen-stage">
+          <ReaderZenSavedPlacesCard
+            basePath={basePath}
+            currentSavedPlaceId={currentSavedPlaceId}
+            savedPlaces={savedPlaces}
+          />
           <ReaderReadingSurface
             currentPlace={currentPlace}
             copyFeedback={selectionFeedback}

@@ -2562,6 +2562,21 @@ textarea {
   justify-items: center;
 }
 
+.reader-zen-saved-places {
+  position: sticky;
+  top: 12px;
+  z-index: 2;
+  width: min(74ch, 100%);
+  margin: 0 auto 18px;
+  background: rgba(255, 255, 255, 0.84);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.reader-zen-saved-places .reader-sidebar-list {
+  gap: 8px;
+}
+
 .reader-reading-surface-zen .reader-body {
   width: min(74ch, 100%);
   margin: 0 auto;
@@ -2882,6 +2897,11 @@ textarea {
   .reader-zen-stage {
     padding-inline: 18px;
     padding-bottom: 44px;
+  }
+
+  .reader-zen-saved-places {
+    top: 8px;
+    width: 100%;
   }
 
   .reader-zen-exit-button {
