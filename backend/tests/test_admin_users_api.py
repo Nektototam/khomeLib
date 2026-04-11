@@ -50,6 +50,48 @@ def test_admin_can_list_and_update_users(db_session: Session) -> None:
     app.dependency_overrides.clear()
 
 
+def test_admin_users_list_supports_bounded_pagination(db_session: Session) -> None:
+    auth_service.register_user(db_session, "owner", PASSWORD)
+    auth_service.register_user(db_session, "reader-a", PASSWORD)
+    auth_service.register_user(db_session, "reader-b", PASSWORD)
+
+    with _build_client(db_session) as admin_client:
+        login_response = admin_client.post(
+            "/api/v1/auth/login",
+            json={"username": "owner", "password": PASSWORD},
+        )
+        assert login_response.status_code == 200
+
+        response = admin_client.get("/api/v1/admin/users?limit=1&offset=1")
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["total"] == 3
+        assert payload["limit"] == 1
+        assert payload["offset"] == 1
+        assert [item["username"] for item in payload["items"]] == ["reader-a"]
+
+    app.dependency_overrides.clear()
+
+
+def test_admin_users_list_rejects_limit_above_bound(db_session: Session) -> None:
+    auth_service.register_user(db_session, "owner", PASSWORD)
+
+    with _build_client(db_session) as admin_client:
+        login_response = admin_client.post(
+            "/api/v1/auth/login",
+            json={"username": "owner", "password": PASSWORD},
+        )
+        assert login_response.status_code == 200
+
+        response = admin_client.get("/api/v1/admin/users?limit=101")
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["loc"][-1] == "limit"
+
+    app.dependency_overrides.clear()
+
+
 def test_last_admin_protection_and_forced_logout(db_session: Session) -> None:
     auth_service.register_user(db_session, "owner", PASSWORD)
     auth_service.register_user(db_session, "reader", PASSWORD)

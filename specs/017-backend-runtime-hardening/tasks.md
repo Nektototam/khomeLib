@@ -17,8 +17,8 @@
 
 **Purpose**: Freeze the intended readiness semantics and observability boundaries before code changes begin.
 
-- [ ] T001 Define baseline runtime readiness policy and optional-dependency stance in `specs/017-backend-runtime-hardening/plan.md`
-- [ ] T002 [P] Identify representative log-producing request paths and worker paths to use as observability regression targets in `backend/tests/`
+- [x] T001 Define baseline runtime readiness policy and optional-dependency stance in `specs/017-backend-runtime-hardening/plan.md`
+- [x] T002 [P] Identify representative log-producing request paths and worker paths to use as observability regression targets in `backend/tests/`
 
 **Checkpoint**: The team agrees on what “ready” means and what correlation context is worth carrying.
 
@@ -30,9 +30,9 @@
 
 **⚠️ CRITICAL**: No user-story rollout should start until this phase is complete.
 
-- [ ] T003 Add lightweight health-check helper surfaces for DB/Redis probing in `backend/app/services/` or `backend/app/core/`
-- [ ] T004 [P] Add request-correlation context plumbing in `backend/app/main.py` and `backend/app/core/logging.py`
-- [ ] T005 [P] Extend runtime docs placeholders in `backend/README.md` and/or `infra/README.md` for readiness/auth/logging policy
+- [x] T003 Add lightweight health-check helper surfaces for DB/Redis probing in `backend/app/services/` or `backend/app/core/`
+- [x] T004 [P] Add request-correlation context plumbing in `backend/app/main.py` and `backend/app/core/logging.py`
+- [x] T005 [P] Extend runtime docs placeholders in `backend/README.md` and/or `infra/README.md` for readiness/auth/logging policy
 
 **Checkpoint**: Shared helpers for readiness and correlation exist.
 
@@ -46,13 +46,13 @@
 
 ### Tests for User Story 1
 
-- [ ] T006 [P] [US1] Add readiness/liveness regression coverage in `backend/tests/test_health.py`
+- [x] T006 [P] [US1] Add readiness/liveness regression coverage in `backend/tests/test_health.py`
 
 ### Implementation for User Story 1
 
-- [ ] T007 [US1] Update `backend/app/api/routes/health.py` to provide differentiated liveness and readiness behavior
-- [ ] T008 [US1] Wire dependency-aware readiness checks into `backend/app/main.py` and supporting helper modules
-- [ ] T009 [US1] Add machine-readable readiness diagnostics to the health response schema in `backend/app/schemas/common.py` if needed
+- [x] T007 [US1] Update `backend/app/api/routes/health.py` to provide differentiated liveness and readiness behavior
+- [x] T008 [US1] Wire dependency-aware readiness checks into `backend/app/main.py` and supporting helper modules
+- [x] T009 [US1] Add machine-readable readiness diagnostics to the health response schema in `backend/app/schemas/common.py` if needed
 
 **Checkpoint**: Health endpoints now reflect real runtime readiness semantics.
 
@@ -66,14 +66,14 @@
 
 ### Tests for User Story 2
 
-- [ ] T010 [P] [US2] Add or extend logging configuration tests in `backend/tests/test_logging_config.py`
-- [ ] T011 [P] [US2] Add representative worker/request observability assertions in `backend/tests/test_scan_worker.py` and/or selected API tests where practical
+- [x] T010 [P] [US2] Add or extend logging configuration tests in `backend/tests/test_logging_config.py`
+- [x] T011 [P] [US2] Add representative worker/request observability assertions in `backend/tests/test_scan_worker.py` and/or selected API tests where practical
 
 ### Implementation for User Story 2
 
-- [ ] T012 [US2] Extend logging format/context handling in `backend/app/core/logging.py`
-- [ ] T013 [US2] Add request correlation middleware or equivalent request-context propagation in `backend/app/main.py`
-- [ ] T014 [US2] Extend representative admin/worker logging to include request/job correlation context in `backend/app/services/scan_worker.py`, `backend/app/services/admin.py`, and adjacent runtime services
+- [x] T012 [US2] Extend logging format/context handling in `backend/app/core/logging.py`
+- [x] T013 [US2] Add request correlation middleware or equivalent request-context propagation in `backend/app/main.py`
+- [x] T014 [US2] Extend representative admin/worker logging to include request/job correlation context in `backend/app/services/scan_worker.py`, `backend/app/services/admin.py`, and adjacent runtime services
 
 **Checkpoint**: Operators can correlate representative HTTP and worker events without reading raw code.
 
@@ -87,13 +87,13 @@
 
 ### Tests for User Story 3
 
-- [ ] T015 [P] [US3] Add or refresh representative admin/runtime contract tests in `backend/tests/test_admin_api.py` and related backend tests as needed
+- [x] T015 [P] [US3] Add or refresh representative admin/runtime contract tests in `backend/tests/test_admin_api.py` and related backend tests as needed
 
 ### Implementation for User Story 3
 
-- [ ] T016 [US3] Clarify admin auth fallback policy and configuration semantics in `backend/app/core/auth.py`, `backend/app/core/config.py`, and `backend/README.md`
-- [ ] T017 [US3] Verify and tighten bounded contracts on representative admin/runtime endpoints in `backend/app/api/routes/admin.py` and other relevant route modules
-- [ ] T018 [US3] Document degraded-runtime and worker-diagnostics operator guidance in `backend/README.md` and `infra/README.md`
+- [x] T016 [US3] Clarify admin auth fallback policy and configuration semantics in `backend/app/core/auth.py`, `backend/app/core/config.py`, and `backend/README.md`
+- [x] T017 [US3] Verify and tighten bounded contracts on representative admin/runtime endpoints in `backend/app/api/routes/admin.py` and other relevant route modules
+- [x] T018 [US3] Document degraded-runtime and worker-diagnostics operator guidance in `backend/README.md` and `infra/README.md`
 
 **Checkpoint**: Runtime hardening is visible in both code and operator docs.
 
@@ -103,10 +103,10 @@
 
 **Purpose**: Final validation and handoff for the runtime hardening slice.
 
-- [ ] T019 [P] Run the final backend validation suite and capture runtime-hardening outcomes in `specs/017-backend-runtime-hardening/plan.md`
-- [ ] T020 [P] Summarize adopted readiness/correlation/auth policy in the final docs and handoff notes
-- [ ] T021 [P] Verify correlation-aware logging excludes request bodies, content excerpts, secrets, and other non-whitelisted payloads in the representative scope
-- [ ] T022 [P] Verify this slice introduces no mandatory external telemetry or tracing dependency for the baseline runtime
+- [x] T019 [P] Run the final backend validation suite and capture runtime-hardening outcomes in `specs/017-backend-runtime-hardening/plan.md`
+- [x] T020 [P] Summarize adopted readiness/correlation/auth policy in the final docs and handoff notes
+- [x] T021 [P] Verify correlation-aware logging excludes request bodies, content excerpts, secrets, and other non-whitelisted payloads in the representative scope
+- [x] T022 [P] Verify this slice introduces no mandatory external telemetry or tracing dependency for the baseline runtime
 
 ---
 

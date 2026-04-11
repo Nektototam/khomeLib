@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, set_session_statement_timeout
 from app.core.config import get_settings
+from app.core.logging import job_log_context
 from app.models.scan_job import ScanJob
 from app.schemas.admin import ScanQueuePayload
 from app.services import admin as admin_service
@@ -72,81 +73,82 @@ def configure_scan_statement_timeout(db: Session) -> None:
 
 
 def process_scan_payload(db: Session, payload: ScanQueuePayload) -> ScanJob:
-    configure_scan_statement_timeout(db)
-    scan_job = db.get(ScanJob, payload.job_id)
-    if scan_job is None:
-        logger.warning("Dequeued payload for missing scan job %s", payload.job_id)
-        raise ScanWorkerJobNotFoundError()
-    if scan_job.status != "queued":
+    with job_log_context(payload.job_id):
+        configure_scan_statement_timeout(db)
+        scan_job = db.get(ScanJob, payload.job_id)
+        if scan_job is None:
+            logger.warning("Dequeued payload for missing scan job %s", payload.job_id)
+            raise ScanWorkerJobNotFoundError()
+        if scan_job.status != "queued":
+            logger.info(
+                "Skipping dequeued scan job %s because status is %s instead of queued",
+                scan_job.id,
+                scan_job.status,
+            )
+            return scan_job
+
+        # Record the moment the worker actually begins processing this job.
+        # started_at defaults to job creation time; we override it here so that
+        # the field accurately reflects when work started, not when it was queued.
+        scan_job.started_at = datetime.now(UTC)
+        db.commit()
+
+        request = admin_service.build_scan_request_for_job(scan_job, fallback=payload)
+        storage_roots = admin_service.resolve_scan_roots(db, request.storage_root_ids)
         logger.info(
-            "Skipping dequeued scan job %s because status is %s instead of queued",
+            "Worker started scan job %s (mode=%s, roots=%s)",
             scan_job.id,
-            scan_job.status,
+            request.mode,
+            len(storage_roots),
         )
-        return scan_job
-
-    # Record the moment the worker actually begins processing this job.
-    # started_at defaults to job creation time; we override it here so that
-    # the field accurately reflects when work started, not when it was queued.
-    scan_job.started_at = datetime.now(UTC)
-    db.commit()
-
-    request = admin_service.build_scan_request_for_job(scan_job, fallback=payload)
-    storage_roots = admin_service.resolve_scan_roots(db, request.storage_root_ids)
-    logger.info(
-        "Worker started scan job %s (mode=%s, roots=%s)",
-        scan_job.id,
-        request.mode,
-        len(storage_roots),
-    )
-    target_root_ids = {storage_root.id for storage_root in storage_roots}
-    admin_service.reconcile_scan_job_health(
-        db,
-        target_root_ids=target_root_ids,
-        exclude_job_id=scan_job.id,
-    )
-    admin_service.suppress_overlapping_queued_scan_jobs(
-        db,
-        primary_job=scan_job,
-        target_root_ids=target_root_ids,
-    )
-    admin_service.ensure_no_overlapping_active_scan_jobs(
-        db,
-        target_root_ids=target_root_ids,
-        exclude_job_id=scan_job.id,
-    )
-    configure_scan_statement_timeout(db)
-
-    try:
-        result = ingestion.run_basic_scan(db, scan_job, storage_roots, payload=request)
-        logger.info(
-            "Worker finished scan job %s with status=%s",
-            result.id,
-            result.status,
-        )
-        return result
-    except Exception as exc:
-        db.rollback()
-        errored_job = mark_scan_job_error(
+        target_root_ids = {storage_root.id for storage_root in storage_roots}
+        admin_service.reconcile_scan_job_health(
             db,
-            payload.job_id,
-            reason="workerException",
-            stage="scan-worker",
-            message=_summarize_exception(exc),
+            target_root_ids=target_root_ids,
+            exclude_job_id=scan_job.id,
         )
-        logger.exception(
-            (
-                "Worker failed scan job %s "
-                "(reason=%s, stage=%s, checkpoint=%s, stats=%s, request=%s)"
-            ),
-            payload.job_id,
-            "workerException",
-            "scan-worker",
-            errored_job.checkpoint_json if errored_job is not None else None,
-            errored_job.stats if errored_job is not None else None,
-            request.model_dump(mode="json"),
+        admin_service.suppress_overlapping_queued_scan_jobs(
+            db,
+            primary_job=scan_job,
+            target_root_ids=target_root_ids,
         )
-        raise
+        admin_service.ensure_no_overlapping_active_scan_jobs(
+            db,
+            target_root_ids=target_root_ids,
+            exclude_job_id=scan_job.id,
+        )
+        configure_scan_statement_timeout(db)
+
+        try:
+            result = ingestion.run_basic_scan(db, scan_job, storage_roots, payload=request)
+            logger.info(
+                "Worker finished scan job %s with status=%s",
+                result.id,
+                result.status,
+            )
+            return result
+        except Exception as exc:
+            db.rollback()
+            errored_job = mark_scan_job_error(
+                db,
+                payload.job_id,
+                reason="workerException",
+                stage="scan-worker",
+                message=_summarize_exception(exc),
+            )
+            logger.exception(
+                (
+                    "Worker failed scan job %s "
+                    "(reason=%s, stage=%s, checkpoint=%s, stats=%s, request=%s)"
+                ),
+                payload.job_id,
+                "workerException",
+                "scan-worker",
+                errored_job.checkpoint_json if errored_job is not None else None,
+                errored_job.stats if errored_job is not None else None,
+                request.model_dump(mode="json"),
+            )
+            raise
 
 
 def mark_scan_job_error(

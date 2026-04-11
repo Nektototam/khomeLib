@@ -2,8 +2,16 @@
 
 **Feature Branch**: `[017-backend-runtime-hardening]`  
 **Created**: 2026-04-11  
-**Status**: Draft  
+**Status**: Implemented  
 **Input**: User description: "Третьим шагом refactor roadmap усилить backend как runtime: сделать настоящий readiness, добавить correlation/structured observability и operational hardening для admin/worker paths, не меняя основной продуктовый фокус local-first системы."
+
+## Validation Notes
+
+- Backend health semantics now distinguish lightweight liveness from dependency-aware readiness with machine-readable DB/Redis diagnostics.
+- Representative request/admin/worker logs carry correlation context via `request_id` and `job_id` without logging request bodies, query secrets, or content payloads in the hardened scope.
+- Admin runtime policy is documented as session-first with explicit Basic fallback only when `KHOMELIB_ADMIN_PASSWORD` is configured for operator bootstrap/recovery scenarios.
+- Representative bounded admin contracts are covered for `/api/v1/admin/scan-jobs`, `/api/v1/admin/ingest-events`, and `/api/v1/admin/users`.
+- Backend validation passes via targeted hardening tests and the full backend suite: `./.venv/Scripts/python.exe -m pytest tests` → `184 passed, 1 skipped` at implementation time.
 
 ## User Scenarios & Testing *(mandatory)*
 

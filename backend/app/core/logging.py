@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
 import logging.config
+from contextlib import contextmanager
+from contextvars import ContextVar, Token
 from pathlib import Path
 from threading import Lock
 from typing import Literal
@@ -11,6 +14,49 @@ LoggingComponent = Literal["backend", "worker"]
 
 _LOGGING_LOCK = Lock()
 _CONFIGURED_COMPONENT: LoggingComponent | None = None
+_REQUEST_ID_CONTEXT: ContextVar[str | None] = ContextVar("request_id", default=None)
+_JOB_ID_CONTEXT: ContextVar[str | None] = ContextVar("job_id", default=None)
+
+
+def get_request_id() -> str | None:
+    return _REQUEST_ID_CONTEXT.get()
+
+
+def get_job_id() -> str | None:
+    return _JOB_ID_CONTEXT.get()
+
+
+def get_log_context() -> dict[str, str]:
+    return {
+        "request_id": get_request_id() or "-",
+        "job_id": get_job_id() or "-",
+    }
+
+
+@contextmanager
+def request_log_context(request_id: str):
+    token: Token[str | None] = _REQUEST_ID_CONTEXT.set(request_id)
+    try:
+        yield
+    finally:
+        _REQUEST_ID_CONTEXT.reset(token)
+
+
+@contextmanager
+def job_log_context(job_id: object):
+    token: Token[str | None] = _JOB_ID_CONTEXT.set(str(job_id))
+    try:
+        yield
+    finally:
+        _JOB_ID_CONTEXT.reset(token)
+
+
+class ContextEnrichmentFilter(logging.Filter):
+    def filter(self, record: logging.LogRecord) -> bool:
+        context = get_log_context()
+        record.request_id = context["request_id"]
+        record.job_id = context["job_id"]
+        return True
 
 
 def resolve_component_log_dir(settings: Settings, component: LoggingComponent) -> Path:
@@ -34,12 +80,14 @@ def build_logging_config(settings: Settings, component: LoggingComponent) -> dic
         "console": {
             "class": "logging.StreamHandler",
             "level": settings.log_level,
+            "filters": ["context"],
             "formatter": "standard",
             "stream": "ext://sys.stdout",
         },
         "main_file": {
             "class": "logging.handlers.RotatingFileHandler",
             "level": settings.log_level,
+            "filters": ["context"],
             "formatter": "standard",
             "filename": str(log_files["main"]),
             "maxBytes": settings.log_max_bytes,
@@ -65,6 +113,7 @@ def build_logging_config(settings: Settings, component: LoggingComponent) -> dic
         handlers["access_file"] = {
             "class": "logging.handlers.RotatingFileHandler",
             "level": settings.log_level,
+            "filters": ["context"],
             "formatter": "access",
             "filename": str(log_files["access"]),
             "maxBytes": settings.log_max_bytes,
@@ -95,14 +144,23 @@ def build_logging_config(settings: Settings, component: LoggingComponent) -> dic
     return {
         "version": 1,
         "disable_existing_loggers": False,
+        "filters": {
+            "context": {
+                "()": "app.core.logging.ContextEnrichmentFilter",
+            }
+        },
         "formatters": {
             "standard": {
-                "format": "%(asctime)s | %(levelname)-8s | %(process)d | %(name)s | %(message)s",
+                "format": (
+                    "%(asctime)s | %(levelname)-8s | %(process)d | req=%(request_id)s | "
+                    "job=%(job_id)s | %(name)s | %(message)s"
+                ),
                 "datefmt": "%Y-%m-%d %H:%M:%S",
             },
             "access": {
                 "format": (
-                    "%(asctime)s | %(levelname)-8s | %(process)d | uvicorn.access | %(message)s"
+                    "%(asctime)s | %(levelname)-8s | %(process)d | req=%(request_id)s | "
+                    "job=%(job_id)s | uvicorn.access | %(message)s"
                 ),
                 "datefmt": "%Y-%m-%d %H:%M:%S",
             },
@@ -126,3 +184,17 @@ def configure_logging(component: LoggingComponent) -> None:
         settings = get_settings()
         logging.config.dictConfig(build_logging_config(settings, component))
         _CONFIGURED_COMPONENT = component
+
+
+__all__ = [
+    "ContextEnrichmentFilter",
+    "build_logging_config",
+    "configure_logging",
+    "get_component_log_files",
+    "get_job_id",
+    "get_log_context",
+    "get_request_id",
+    "job_log_context",
+    "request_log_context",
+    "resolve_component_log_dir",
+]
