@@ -84,6 +84,34 @@ type ReaderContentProps = {
   readerBodyRef: React.RefObject<HTMLElement | null>;
 };
 
+type ReaderSelectionSnapshot = {
+  label: string;
+  fragment: string;
+};
+
+type ReaderSelectionPopoverProps = {
+  currentPlace: ReaderCurrentPlace | null;
+  isSavingPlace: boolean;
+  readerStateHydrated: boolean;
+  selection: ReaderSelectionSnapshot;
+  onCaptureSelection: () => void;
+  onClose: () => void;
+  onExplainSelection: () => void;
+  onSaveMarkedPlace: () => void;
+};
+
+type ReaderReadingSurfaceProps = ReaderContentProps & {
+  currentPlace: ReaderCurrentPlace | null;
+  isSavingPlace: boolean;
+  readerStateHydrated: boolean;
+  selectionPopover: ReaderSelectionSnapshot | null;
+  zenMode?: boolean;
+  onCaptureSelection: () => void;
+  onCloseSelectionPopover: () => void;
+  onExplainSelection: () => void;
+  onSaveMarkedPlace: () => void;
+};
+
 function formatDateTime(value: string | null): string {
   if (!value) {
     return 'ещё нет активности';
@@ -197,8 +225,12 @@ function splitPlainText(text: string): string[] {
     .filter(Boolean);
 }
 
-function normalizeReaderLabel(text: string, maxLength = 88): string | null {
-  const normalized = text.replaceAll(/\s+/g, ' ').trim();
+function normalizeReaderText(text: string): string {
+  return text.replaceAll(/\s+/g, ' ').trim();
+}
+
+function shortenReaderText(text: string, maxLength = 88): string | null {
+  const normalized = normalizeReaderText(text);
   if (!normalized) {
     return null;
   }
@@ -226,10 +258,9 @@ function isNodeWithinElement(node: Node | null, element: HTMLElement | null): bo
   return candidate instanceof Node ? element.contains(candidate) : false;
 }
 
-function readSelectionTextFromElement(
+function readSelectionSnapshotFromElement(
   element: HTMLElement | null,
-  maxLength = 72,
-): string | null {
+): ReaderSelectionSnapshot | null {
   if (!element || typeof globalThis.getSelection !== 'function') {
     return null;
   }
@@ -239,8 +270,8 @@ function readSelectionTextFromElement(
     return null;
   }
 
-  const selectionText = normalizeReaderLabel(selection.toString(), maxLength);
-  if (!selectionText) {
+  const normalizedText = normalizeReaderText(selection.toString());
+  if (!normalizedText) {
     return null;
   }
 
@@ -253,11 +284,24 @@ function readSelectionTextFromElement(
     return null;
   }
 
-  return selectionText;
+  const label = shortenReaderText(normalizedText, 72);
+  const fragment = shortenReaderText(normalizedText, 280);
+  if (!label || !fragment) {
+    return null;
+  }
+
+  return {
+    label,
+    fragment,
+  };
 }
 
-function readSelectionLabelFromElement(element: HTMLElement | null): string | null {
-  return readSelectionTextFromElement(element, 72);
+function clearBrowserSelection() {
+  if (typeof globalThis.getSelection !== 'function') {
+    return;
+  }
+
+  globalThis.getSelection()?.removeAllRanges?.();
 }
 
 function buildLocationSignature(currentPlace: ReaderCurrentPlace | null): string | null {
@@ -751,6 +795,121 @@ function ReaderContent({
   );
 }
 
+function ReaderSelectionPopover({
+  currentPlace,
+  isSavingPlace,
+  readerStateHydrated,
+  selection,
+  onCaptureSelection,
+  onClose,
+  onExplainSelection,
+  onSaveMarkedPlace,
+}: Readonly<ReaderSelectionPopoverProps>) {
+  const canSaveSelection = Boolean(currentPlace) && readerStateHydrated;
+
+  return (
+    <dialog
+      open
+      className="reader-selection-popover"
+      aria-label="Действия для выделения"
+    >
+      <div className="stack compact-gap reader-selection-popover-copy">
+        <span className="kicker">выделение</span>
+        <p className="reader-selection-preview">«{selection.label}»</p>
+        <p className="muted reader-selection-helper-copy">
+          {currentPlace
+            ? `Можно сохранить пометку у места «${currentPlace.label}» или сразу разобрать фрагмент в Ликее.`
+            : 'Можно сохранить пометку или сразу разобрать фрагмент в Ликее.'}
+        </p>
+      </div>
+      <div className="reader-selection-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!canSaveSelection || isSavingPlace}
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onSaveMarkedPlace}
+        >
+          {isSavingPlace ? 'Сохраняем…' : 'Сохранить пометку'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onExplainSelection}
+        >
+          Помощь по фрагменту
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={onClose}
+        >
+          Скрыть
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+
+function ReaderReadingSurface({
+  currentPlace,
+  descriptor,
+  hasRenderableHtml,
+  hasRenderableText,
+  isSavingPlace,
+  plainTextParagraphs,
+  readerBodyRef,
+  readerStateHydrated,
+  selectionPopover,
+  zenMode = false,
+  onCaptureSelection,
+  onCloseSelectionPopover,
+  onExplainSelection,
+  onSaveMarkedPlace,
+}: Readonly<ReaderReadingSurfaceProps>) {
+  return (
+    <div className={`reader-reading-surface${zenMode ? ' reader-reading-surface-zen' : ''}`}>
+      <ReaderContent
+        descriptor={descriptor}
+        hasRenderableHtml={hasRenderableHtml}
+        hasRenderableText={hasRenderableText}
+        plainTextParagraphs={plainTextParagraphs}
+        readerBodyRef={readerBodyRef}
+      />
+      {selectionPopover ? (
+        <ReaderSelectionPopover
+          currentPlace={currentPlace}
+          isSavingPlace={isSavingPlace}
+          readerStateHydrated={readerStateHydrated}
+          selection={selectionPopover}
+          onCaptureSelection={onCaptureSelection}
+          onClose={onCloseSelectionPopover}
+          onExplainSelection={onExplainSelection}
+          onSaveMarkedPlace={onSaveMarkedPlace}
+        />
+      ) : null}
+    </div>
+  );
+}
+
 function ReaderChapterNavigation({
   chapters,
   currentPlace,
@@ -934,14 +1093,16 @@ export function ReaderView(
 ) {
   const router = useRouter();
   const [isDeleting, startDeleteTransition] = useTransition();
+  const [isZenMode, setIsZenMode] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [copyRemoved, setCopyRemoved] = useState(false);
   const [isSavingPlace, setIsSavingPlace] = useState(false);
   const [lyceumMessage, setLyceumMessage] = useState<string | null>(null);
+  const [selectionPopover, setSelectionPopover] = useState<ReaderSelectionSnapshot | null>(null);
   const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
     getDefaultCurrentPlace(descriptor),
   );
-  const pendingSelectionLabelRef = useRef<string | null>(null);
+  const pendingSelectionRef = useRef<ReaderSelectionSnapshot | null>(null);
   const readerBodyRef = useRef<HTMLElement | null>(null);
   const {
     persistedReaderState,
@@ -1012,6 +1173,57 @@ export function ReaderView(
     setSavedPlaces,
   });
 
+  useEffect(() => {
+    if (globalThis.document === undefined) {
+      return;
+    }
+
+    const handleSelectionChange = () => {
+      setSelectionPopover(readSelectionSnapshotFromElement(readerBodyRef.current));
+    };
+
+    document.addEventListener('selectionchange', handleSelectionChange);
+    return () => {
+      document.removeEventListener('selectionchange', handleSelectionChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (globalThis.document === undefined) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+
+    if (isZenMode) {
+      document.body.style.overflow = 'hidden';
+    }
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isZenMode]);
+
+  useEffect(() => {
+    if (!isZenMode || globalThis.window === undefined) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        clearBrowserSelection();
+        pendingSelectionRef.current = null;
+        setSelectionPopover(null);
+        setIsZenMode(false);
+      }
+    };
+
+    globalThis.addEventListener('keydown', handleKeyDown);
+    return () => {
+      globalThis.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isZenMode]);
+
   function handleDeleteCopy() {
     setDeleteError(null);
     startDeleteTransition(async () => {
@@ -1027,18 +1239,34 @@ export function ReaderView(
     });
   }
 
-  function captureSelectionLabel() {
-    pendingSelectionLabelRef.current = readSelectionLabelFromElement(readerBodyRef.current);
+  function dismissSelectionPopover(clearSelection = false) {
+    pendingSelectionRef.current = null;
+    setSelectionPopover(null);
+
+    if (clearSelection) {
+      clearBrowserSelection();
+    }
+  }
+
+  function readPendingSelection(): ReaderSelectionSnapshot | null {
+    return pendingSelectionRef.current
+      ?? selectionPopover
+      ?? readSelectionSnapshotFromElement(readerBodyRef.current);
+  }
+
+  function captureSelectionSnapshot() {
+    pendingSelectionRef.current = readSelectionSnapshotFromElement(readerBodyRef.current);
   }
 
   function handleExplainSelectionInLyceum() {
-    const fragment = readSelectionTextFromElement(readerBodyRef.current, 280);
+    const fragment = readPendingSelection()?.fragment ?? null;
     if (!fragment) {
       setLyceumMessage('Сначала выделите фрагмент в тексте, а потом отправьте его в Ликей.');
       return;
     }
 
     setLyceumMessage(null);
+    dismissSelectionPopover(true);
     router.push(buildLyceumPassageHref({
       contentItemId: descriptor.content_item_id,
       title: descriptor.title,
@@ -1053,9 +1281,8 @@ export function ReaderView(
       return;
     }
 
-    const selectionLabel = pendingSelectionLabelRef.current
-      ?? readSelectionLabelFromElement(readerBodyRef.current);
-    pendingSelectionLabelRef.current = null;
+    const selectionLabel = readPendingSelection()?.label ?? null;
+    dismissSelectionPopover(true);
 
     const nextSavedPlaces = sanitizeSavedPlaces([
       ...savedPlaces,
@@ -1096,6 +1323,50 @@ export function ReaderView(
     persistedReaderState?.progress_percent ?? computeProgressPercent(descriptor, currentPlace),
   );
 
+  if (isZenMode) {
+    return (
+      <dialog
+        open
+        className="reader-zen-overlay"
+        aria-modal="true"
+        aria-label="Дзен-режим чтения"
+      >
+        <div className="reader-zen-topbar">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              dismissSelectionPopover(true);
+              setIsZenMode(false);
+            }}
+          >
+            Вернуться к обычному режиму
+          </Button>
+        </div>
+        <div className="reader-zen-stage">
+          <ReaderReadingSurface
+            currentPlace={currentPlace}
+            descriptor={descriptor}
+            hasRenderableHtml={hasRenderableHtml}
+            hasRenderableText={hasRenderableText}
+            isSavingPlace={isSavingPlace}
+            plainTextParagraphs={plainTextParagraphs}
+            readerBodyRef={readerBodyRef}
+            readerStateHydrated={readerStateHydrated}
+            selectionPopover={selectionPopover}
+            zenMode
+            onCaptureSelection={captureSelectionSnapshot}
+            onCloseSelectionPopover={() => {
+              dismissSelectionPopover(true);
+            }}
+            onExplainSelection={handleExplainSelectionInLyceum}
+            onSaveMarkedPlace={handleSaveMarkedPlace}
+          />
+        </div>
+      </dialog>
+    );
+  }
+
   return (
     <section className="panel panel-content stack reader-shell">
       <div className="section-heading reader-header">
@@ -1106,10 +1377,21 @@ export function ReaderView(
             {descriptor.status_message ?? 'Материал открыт целиком для чтения.'}
           </p>
         </div>
-        <div className="section-heading-meta">
+        <div className="section-heading-meta reader-header-meta">
           <span>{descriptor.reader_type}</span>
           <span>{descriptor.reader_status}</span>
           {descriptor.content ? <span>{descriptor.content.char_count.toLocaleString('ru-RU')} знаков</span> : null}
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              dismissSelectionPopover(true);
+              setIsZenMode(true);
+            }}
+          >
+            Дзен-режим
+          </Button>
         </div>
       </div>
 
@@ -1135,12 +1417,22 @@ export function ReaderView(
             </div>
           </section>
 
-          <ReaderContent
+          <ReaderReadingSurface
+            currentPlace={currentPlace}
             descriptor={descriptor}
             hasRenderableHtml={hasRenderableHtml}
             hasRenderableText={hasRenderableText}
+            isSavingPlace={isSavingPlace}
             plainTextParagraphs={plainTextParagraphs}
             readerBodyRef={readerBodyRef}
+            readerStateHydrated={readerStateHydrated}
+            selectionPopover={selectionPopover}
+            onCaptureSelection={captureSelectionSnapshot}
+            onCloseSelectionPopover={() => {
+              dismissSelectionPopover(true);
+            }}
+            onExplainSelection={handleExplainSelectionInLyceum}
+            onSaveMarkedPlace={handleSaveMarkedPlace}
           />
         </div>
 
@@ -1159,7 +1451,7 @@ export function ReaderView(
             isSavingPlace={isSavingPlace}
             readerStateHydrated={readerStateHydrated}
             savedPlaces={savedPlaces}
-            onCaptureSelection={captureSelectionLabel}
+            onCaptureSelection={captureSelectionSnapshot}
             onSaveMarkedPlace={handleSaveMarkedPlace}
           />
 
