@@ -19,7 +19,8 @@ type ContentItemReaderPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const missingCatalogContextHint = 'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.';
+const missingCatalogContextHint =
+  'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.';
 
 export default async function ContentItemReaderPage({
   params,
@@ -52,10 +53,7 @@ export default async function ContentItemReaderPage({
             )}
           </div>
         </div>
-        <ReaderView
-          descriptor={descriptor}
-          basePath={readerHref}
-        />
+        <ReaderView descriptor={descriptor} basePath={readerHref} />
       </div>
     );
   } catch (error) {

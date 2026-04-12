@@ -28,15 +28,14 @@ export default async function PersonalSearchPage({ searchParams }: PersonalSearc
   const query = getQuery(resolvedSearchParams);
 
   try {
-    const result = query
-      ? await searchPersonalFullText({ query, limit: 20, offset: 0 })
-      : null;
+    const result = query ? await searchPersonalFullText({ query, limit: 20, offset: 0 }) : null;
 
     return <PersonalLibrarySearch query={query} result={result} />;
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось выполнить полнотекстовый поиск по личной библиотеке.';
+    const message =
+      error instanceof ApiError
+        ? error.message
+        : 'Не удалось выполнить полнотекстовый поиск по личной библиотеке.';
 
     return <ErrorState title="Личный поиск временно недоступен" description={message} />;
   }

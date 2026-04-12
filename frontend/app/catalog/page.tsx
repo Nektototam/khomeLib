@@ -65,7 +65,9 @@ async function loadCatalogListData(currentParams: CatalogSearchParams) {
     author: currentParams.author || undefined,
     series: currentParams.series || undefined,
     genre: currentParams.genre || undefined,
-    publicationYear: currentParams.publicationYear ? Number.parseInt(currentParams.publicationYear, 10) : undefined,
+    publicationYear: currentParams.publicationYear
+      ? Number.parseInt(currentParams.publicationYear, 10)
+      : undefined,
     contentType: currentParams.contentType || undefined,
     language: currentParams.language || undefined,
     mediaFormat: currentParams.mediaFormat || undefined,
@@ -84,7 +86,9 @@ function buildResultsDescriptor(
     response.items.map((item) => item.language?.trim().toLowerCase() || 'unknown'),
   ).size;
   const seriesCount = new Set(
-    response.items.map((item) => item.series_name?.trim()).filter((value): value is string => Boolean(value)),
+    response.items
+      .map((item) => item.series_name?.trim())
+      .filter((value): value is string => Boolean(value)),
   ).size;
   const standaloneCount = response.items.filter((item) => !item.series_name?.trim()).length;
   const groupingSummary = `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`;
@@ -92,19 +96,23 @@ function buildResultsDescriptor(
   if (currentParams.author.trim()) {
     return {
       title: `Результаты автора: ${currentParams.author}`,
-      summary: 'Выдача в обоих режимах собрана по языкам и сериям; название книги сразу открывает карточку.',
+      summary:
+        'Выдача в обоих режимах собрана по языкам и сериям; название книги сразу открывает карточку.',
       seriesSummary: groupingSummary,
     };
   }
 
   return {
     title: currentParams.q ? 'Результаты каталога' : 'Каталог библиотеки',
-    summary: 'Компактный и подробный режимы используют одну и ту же обязательную группировку по языкам и сериям.',
+    summary:
+      'Компактный и подробный режимы используют одну и ту же обязательную группировку по языкам и сериям.',
     seriesSummary: groupingSummary,
   };
 }
 
-function CatalogSemanticSection({ currentParams }: Readonly<{ currentParams: CatalogSearchParams }>) {
+function CatalogSemanticSection({
+  currentParams,
+}: Readonly<{ currentParams: CatalogSearchParams }>) {
   if (!currentParams.q) {
     return null;
   }
@@ -133,7 +141,9 @@ function CatalogExplorerContent({
           action={
             hasActiveConstraints ? (
               <Button asChild variant="secondary">
-                <Link prefetch={false} href="/catalog">Сбросить поиск</Link>
+                <Link prefetch={false} href="/catalog">
+                  Сбросить поиск
+                </Link>
               </Button>
             ) : undefined
           }
@@ -154,7 +164,11 @@ function CatalogExplorerContent({
             <Button asChild>
               <Link
                 prefetch={false}
-                href={buildCatalogHref(currentParams, { offset: 0, previewMode: 'off', selected: null })}
+                href={buildCatalogHref(currentParams, {
+                  offset: 0,
+                  previewMode: 'off',
+                  selected: null,
+                })}
               >
                 На первую страницу
               </Link>
@@ -176,23 +190,34 @@ function CatalogExplorerContent({
           <div className="explorer-results-header">
             <div className="explorer-results-title-row">
               <span className="kicker">выдача</span>
-              <InfoTip content={resultsDescriptor.summary} label="Подробнее о текущем режиме выдачи" />
+              <InfoTip
+                content={resultsDescriptor.summary}
+                label="Подробнее о текущем режиме выдачи"
+              />
             </div>
 
             <h2 className="explorer-results-title">{resultsDescriptor.title}</h2>
 
             <div className="explorer-results-meta" aria-label="Сводка текущей выдачи каталога">
-              <span className="explorer-results-meta-item">{formatStorageUnitCount(response.total)}</span>
+              <span className="explorer-results-meta-item">
+                {formatStorageUnitCount(response.total)}
+              </span>
               <span className="explorer-results-meta-item">
                 {currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}
               </span>
               <span className="explorer-results-meta-item">
-                {activeFilters.length > 0 ? `${activeFilters.length} условий` : 'без дополнительных условий'}
+                {activeFilters.length > 0
+                  ? `${activeFilters.length} условий`
+                  : 'без дополнительных условий'}
               </span>
               {resultsDescriptor.seriesSummary ? (
-                <span className="explorer-results-meta-item">{resultsDescriptor.seriesSummary}</span>
+                <span className="explorer-results-meta-item">
+                  {resultsDescriptor.seriesSummary}
+                </span>
               ) : null}
-              <span className="explorer-results-meta-item">{getCatalogViewModeLabel(currentParams.viewMode)}</span>
+              <span className="explorer-results-meta-item">
+                {getCatalogViewModeLabel(currentParams.viewMode)}
+              </span>
             </div>
           </div>
 
@@ -246,7 +271,9 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
             action={
               hasActiveConstraints ? (
                 <Button asChild variant="secondary">
-                  <Link prefetch={false} href="/catalog">Сбросить поиск</Link>
+                  <Link prefetch={false} href="/catalog">
+                    Сбросить поиск
+                  </Link>
                 </Button>
               ) : undefined
             }
@@ -264,14 +291,16 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
         <CatalogHero currentParams={currentParams} total={listData.total} />
 
         <Suspense
-          fallback={currentParams.q ? (
-            <CatalogLoadingShell
-              currentParams={currentParams}
-              includeHero={false}
-              includeExplorer={false}
-              showSemanticHint
-            />
-          ) : null}
+          fallback={
+            currentParams.q ? (
+              <CatalogLoadingShell
+                currentParams={currentParams}
+                includeHero={false}
+                includeExplorer={false}
+                showSemanticHint
+              />
+            ) : null
+          }
         >
           <CatalogSemanticSection currentParams={currentParams} />
         </Suspense>

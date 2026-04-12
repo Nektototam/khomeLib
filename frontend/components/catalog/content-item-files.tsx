@@ -1,11 +1,8 @@
-"use client";
+'use client';
 
 import { useEffect, useMemo, useState } from 'react';
 
-import {
-  getContentFileDownloadOffers,
-  prepareContentFileExport,
-} from '@/lib/api/content-items';
+import { getContentFileDownloadOffers, prepareContentFileExport } from '@/lib/api/content-items';
 import type { ContentFileDto, DownloadOfferDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
@@ -76,9 +73,7 @@ function buildInitialOffer(file: ContentFileDto, apiBaseUrl: string): DownloadOf
     source_file_id: file.id,
     availability_status: file.is_available ? 'ready' : 'unsupported',
     unsupported_reason: file.is_available ? null : 'Скачивание появится позже.',
-    download_url: file.is_available
-      ? `${apiBaseUrl}/content-files/${file.id}/download`
-      : null,
+    download_url: file.is_available ? `${apiBaseUrl}/content-files/${file.id}/download` : null,
     mime_type: file.mime_type,
     file_name: file.file_name,
   };
@@ -88,8 +83,9 @@ function getPreferredOfferKey(offers: DownloadOfferDto[]): string {
   return (
     offers.find((offer) => offer.kind === 'converted' && offer.availability_status === 'ready')
       ?.offer_key ??
-    offers.find((offer) => offer.kind === 'converted' && offer.availability_status === 'can_generate')
-      ?.offer_key ??
+    offers.find(
+      (offer) => offer.kind === 'converted' && offer.availability_status === 'can_generate',
+    )?.offer_key ??
     offers[0]?.offer_key ??
     'original'
   );
@@ -117,7 +113,7 @@ function updateOfferAfterPrepare(
       availability_status: mapPrepareStatusToAvailabilityStatus(response.status),
       unsupported_reason:
         response.status === 'error' || response.status === 'unsupported'
-          ? response.message ?? offer.unsupported_reason
+          ? (response.message ?? offer.unsupported_reason)
           : null,
       download_url: response.download_url ?? offer.download_url,
       file_name: response.file_name ?? offer.file_name,
@@ -127,16 +123,13 @@ function updateOfferAfterPrepare(
   });
 }
 
-export function ContentItemFiles({
-  files,
-  apiBaseUrl,
-}: Readonly<ContentItemFilesProps>) {
+export function ContentItemFiles({ files, apiBaseUrl }: Readonly<ContentItemFilesProps>) {
   const initialOffers = useMemo(
-    () =>
-      Object.fromEntries(files.map((file) => [file.id, [buildInitialOffer(file, apiBaseUrl)]])),
+    () => Object.fromEntries(files.map((file) => [file.id, [buildInitialOffer(file, apiBaseUrl)]])),
     [apiBaseUrl, files],
   );
-  const [offersByFile, setOffersByFile] = useState<Record<string, DownloadOfferDto[]>>(initialOffers);
+  const [offersByFile, setOffersByFile] =
+    useState<Record<string, DownloadOfferDto[]>>(initialOffers);
   const [selectedOfferKeys, setSelectedOfferKeys] = useState<Record<string, string>>(() =>
     Object.fromEntries(files.map((file) => [file.id, 'original'])),
   );
@@ -177,7 +170,8 @@ export function ContentItemFiles({
 
               setFileMessages((current) => ({
                 ...current,
-                [file.id]: 'Не удалось обновить список совместимых форматов. Оригинал по-прежнему доступен.',
+                [file.id]:
+                  'Не удалось обновить список совместимых форматов. Оригинал по-прежнему доступен.',
               }));
             }
           }),
@@ -244,7 +238,8 @@ export function ContentItemFiles({
           <span className="kicker">файлы</span>
           <h2 className="detail-title">Файлы и загрузки</h2>
           <p className="card-summary section-summary-text">
-            Здесь собраны файлы, связанные с материалом, и ссылки на скачивание там, где оно уже доступно.
+            Здесь собраны файлы, связанные с материалом, и ссылки на скачивание там, где оно уже
+            доступно.
           </p>
         </div>
         <div className="section-heading-meta">

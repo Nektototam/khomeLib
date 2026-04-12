@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import { useCallback, useState } from 'react';
 import Link from 'next/link';
@@ -35,14 +35,23 @@ export function LiveIngestEventsPage({
 }: LiveIngestEventsPageProps) {
   const [isLiveEnabled, setIsLiveEnabled] = useState(status === 'error');
 
-  const refreshEvents = useCallback(() => listIngestEvents({
-    status,
-    contentFileId,
-    limit,
-    offset,
-  }), [contentFileId, limit, offset, status]);
+  const refreshEvents = useCallback(
+    () =>
+      listIngestEvents({
+        status,
+        contentFileId,
+        limit,
+        offset,
+      }),
+    [contentFileId, limit, offset, status],
+  );
 
-  const { data: response, errorMessage, isRefreshing, refresh } = useLiveData({
+  const {
+    data: response,
+    errorMessage,
+    isRefreshing,
+    refresh,
+  } = useLiveData({
     initialData: initialResponse,
     fetcher: refreshEvents,
   });
@@ -55,12 +64,17 @@ export function LiveIngestEventsPage({
             <span className="kicker">ingest events</span>
             <h1 className="detail-title">Диагностика ingest-потока</h1>
             <p className="card-summary admin-page-summary">
-              Смотрите диагностические события по парсингу и импорту, чтобы быстро находить повторяющиеся ошибки и подтверждать, что обработка проходит стабильно.
+              Смотрите диагностические события по парсингу и импорту, чтобы быстро находить
+              повторяющиеся ошибки и подтверждать, что обработка проходит стабильно.
             </p>
             <div className="meta-list admin-context-list">
               <span>всего events {response.total}</span>
               {status ? <span>фильтр по статусу: {status}</span> : <span>все статусы</span>}
-              {contentFileId ? <span>поиск по content_file_id</span> : <span>без фильтра по файлу</span>}
+              {contentFileId ? (
+                <span>поиск по content_file_id</span>
+              ) : (
+                <span>без фильтра по файлу</span>
+              )}
             </div>
           </div>
           <div className="admin-actions-group admin-hero-actions">
@@ -95,7 +109,8 @@ export function LiveIngestEventsPage({
             <span className="kicker">filters</span>
             <h2 className="detail-title">Фильтры ingest events</h2>
             <p className="card-summary admin-section-summary">
-              Фильтры помогают быстро выделить ошибки или проверить историю конкретного файла после импорта.
+              Фильтры помогают быстро выделить ошибки или проверить историю конкретного файла после
+              импорта.
             </p>
           </div>
         </div>
@@ -113,7 +128,9 @@ export function LiveIngestEventsPage({
             placeholder="content_file_id"
             className="admin-filter-control"
           />
-          <Button type="submit" variant="secondary">Применить</Button>
+          <Button type="submit" variant="secondary">
+            Применить
+          </Button>
         </form>
       </section>
 

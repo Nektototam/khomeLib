@@ -86,16 +86,18 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
   })();
   const initialLyceumTrail: LyceumTrail | null = currentUser
     ? await (async () => {
-      try {
-        return await getLyceumTrail();
-      } catch {
-        return null;
-      }
-    })()
+        try {
+          return await getLyceumTrail();
+        } catch {
+          return null;
+        }
+      })()
     : null;
 
   const personalContextHref = currentUser ? '/me/search' : '/login';
-  const personalContextAction = currentUser ? 'Открыть личный поиск' : 'Войти и открыть личный поиск';
+  const personalContextAction = currentUser
+    ? 'Открыть личный поиск'
+    : 'Войти и открыть личный поиск';
 
   return (
     <div className="stack hub-shell">
@@ -105,14 +107,21 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
             <span className="kicker">школа аристотеля</span>
             <h1 className="hero-title hub-title">Ликей</h1>
             <p className="hero-summary">
-              Каталог помогает найти. Reader помогает читать. Ликей помогает понимать:
-              разбирать трудное место, удерживать нить книги и собирать линию автора внутри доступного корпуса.
+              Каталог помогает найти. Reader помогает читать. Ликей помогает понимать: разбирать
+              трудное место, удерживать нить книги и собирать линию автора внутри доступного
+              корпуса.
             </p>
 
             <ul className="hero-feature-points" aria-label="Что делает Ликей">
-              <li className="hero-feature-point">Показывает понятный scope: фрагмент → книга → автор → личный контекст</li>
-              <li className="hero-feature-point">Отвечает только по доступному тексту и не притворяется всезнайкой</li>
-              <li className="hero-feature-point">Готовит место для будущих разборов, заметок и интеллектуального следа</li>
+              <li className="hero-feature-point">
+                Показывает понятный scope: фрагмент → книга → автор → личный контекст
+              </li>
+              <li className="hero-feature-point">
+                Отвечает только по доступному тексту и не притворяется всезнайкой
+              </li>
+              <li className="hero-feature-point">
+                Готовит место для будущих разборов, заметок и интеллектуального следа
+              </li>
             </ul>
 
             <div className="hub-actions-row">
@@ -131,8 +140,9 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
                 <span className="kicker">scope ladder</span>
                 <h2 className="detail-title">Сначала понять, потом спрашивать</h2>
                 <p className="card-summary section-summary-text">
-                  Ликей не начинается с магического чата по всей библиотеке. Он двигается от малого к большому:
-                  от фрагмента к книге, от книги к автору, и только потом к личной линии чтения.
+                  Ликей не начинается с магического чата по всей библиотеке. Он двигается от малого
+                  к большому: от фрагмента к книге, от книги к автору, и только потом к личной линии
+                  чтения.
                 </p>
               </div>
             </div>
@@ -160,7 +170,8 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
               />
             </h2>
             <p className="card-summary section-summary-text">
-              Первый foundation slice делает scope понятным ещё до того, как все режимы станут fully interactive.
+              Первый foundation slice делает scope понятным ещё до того, как все режимы станут fully
+              interactive.
             </p>
           </div>
           <div className="section-heading-meta">
@@ -216,8 +227,8 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
             <span className="kicker">личный слой</span>
             <h3 className="hub-entry-title">Собрать свой study-context</h3>
             <p className="card-summary">
-              Когда у вас уже есть личная библиотека и приватный контекст чтения, Ликей сможет опираться на него,
-              не превращаясь в расплывчатый whole-library assistant.
+              Когда у вас уже есть личная библиотека и приватный контекст чтения, Ликей сможет
+              опираться на него, не превращаясь в расплывчатый whole-library assistant.
             </p>
             <div className="hub-entry-actions">
               <Button asChild variant="secondary">
@@ -257,10 +268,7 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
         </div>
       </section>
 
-      <LyceumTrailPanels
-        initialTrail={initialLyceumTrail}
-        isAuthenticated={Boolean(currentUser)}
-      />
+      <LyceumTrailPanels initialTrail={initialLyceumTrail} isAuthenticated={Boolean(currentUser)} />
     </div>
   );
 }

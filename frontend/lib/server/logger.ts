@@ -51,11 +51,7 @@ export function logServerWarn(message: string, metadata?: LogMetadata): void {
   emit('warn', message, metadata);
 }
 
-export function logServerError(
-  message: string,
-  error?: unknown,
-  metadata?: LogMetadata,
-): void {
+export function logServerError(message: string, error?: unknown, metadata?: LogMetadata): void {
   emit('error', message, {
     ...(metadata ?? {}),
     error: serializeError(error),

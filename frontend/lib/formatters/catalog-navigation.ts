@@ -40,12 +40,21 @@ function appendCatalogReturnParam(pathname: string, catalogReturnHref?: string |
   return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
 }
 
-export function buildContentItemHref(contentItemId: string, catalogReturnHref?: string | null): string {
+export function buildContentItemHref(
+  contentItemId: string,
+  catalogReturnHref?: string | null,
+): string {
   return appendCatalogReturnParam(`/items/${encodeURIComponent(contentItemId)}`, catalogReturnHref);
 }
 
-export function buildContentItemReaderHref(contentItemId: string, catalogReturnHref?: string | null): string {
-  return appendCatalogReturnParam(`/items/${encodeURIComponent(contentItemId)}/read`, catalogReturnHref);
+export function buildContentItemReaderHref(
+  contentItemId: string,
+  catalogReturnHref?: string | null,
+): string {
+  return appendCatalogReturnParam(
+    `/items/${encodeURIComponent(contentItemId)}/read`,
+    catalogReturnHref,
+  );
 }
 
 export function getCatalogReturnHrefFromSearchParams(
@@ -57,9 +66,10 @@ export function getCatalogReturnHrefFromSearchParams(
 export function getCatalogReturnHrefFromViewPreferences(
   viewPreferences?: Record<string, unknown> | null,
 ): string | null {
-  const rawValue = typeof viewPreferences?.catalog_return_href === 'string'
-    ? viewPreferences.catalog_return_href
-    : null;
+  const rawValue =
+    typeof viewPreferences?.catalog_return_href === 'string'
+      ? viewPreferences.catalog_return_href
+      : null;
   return normalizeCatalogReturnHref(rawValue);
 }
 

@@ -35,7 +35,11 @@ function getSingleValue(value: string | string[] | undefined): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
-function setIfPresent(searchParams: URLSearchParams, key: string, value: string | null | undefined) {
+function setIfPresent(
+  searchParams: URLSearchParams,
+  key: string,
+  value: string | null | undefined,
+) {
   const normalized = value?.trim();
   if (normalized) {
     searchParams.set(key, normalized);
@@ -71,9 +75,8 @@ export function parseLyceumContext(searchParams: SearchParamsRecord): LyceumCont
   const contentItemId = getSingleValue(searchParams.contentItemId);
   const fragment = getSingleValue(searchParams.fragment);
   const requestedMode = getSingleValue(searchParams.mode);
-  const normalizedMode: LyceumMode | null = requestedMode === 'book' || requestedMode === 'passage'
-    ? requestedMode
-    : null;
+  const normalizedMode: LyceumMode | null =
+    requestedMode === 'book' || requestedMode === 'passage' ? requestedMode : null;
   let mode: LyceumMode | null = normalizedMode;
   if (mode === null) {
     if (fragment && contentItemId) {

@@ -36,7 +36,9 @@ function getContributorLine(item: ContentItemDetailDto): string | null {
   return visibleContributors.map((contributor) => contributor.display_name).join(', ');
 }
 
-function getNarrativeSections(item: ContentItemDetailDto): Array<{ heading: string; body: string }> {
+function getNarrativeSections(
+  item: ContentItemDetailDto,
+): Array<{ heading: string; body: string }> {
   const sections: Array<{ heading: string; body: string }> = [];
 
   if (item.summary) {
@@ -80,7 +82,9 @@ function formatFileSize(fileSizeBytes: number | null | undefined): string | null
 
 function getTechnicalDetails(item: ContentItemDetailDto): string {
   const parts = [
-    typeof item.page_count === 'number' && Number.isFinite(item.page_count) ? `${item.page_count} стр.` : null,
+    typeof item.page_count === 'number' && Number.isFinite(item.page_count)
+      ? `${item.page_count} стр.`
+      : null,
     formatFileSize(item.file_size_bytes),
   ].filter((value): value is string => Boolean(value));
 
@@ -111,10 +115,15 @@ export function ContentItemDetail({
   const contributorLine = getContributorLine(item);
   const narrativeSections = getNarrativeSections(item);
   const searchScopeLabel = searchScopeLabelMap[item.search_scope] ?? item.search_scope;
-  const identifierLine = item.identifiers?.map((identifier) => `${identifier.scheme}: ${identifier.value}`).join(' · ');
+  const identifierLine = item.identifiers
+    ?.map((identifier) => `${identifier.scheme}: ${identifier.value}`)
+    .join(' · ');
   const technicalDetails = getTechnicalDetails(item);
-  const seriesPositionSuffix = typeof item.series_position === 'number' ? ` · #${item.series_position}` : '';
-  const seriesLabel = item.series_name ? `${item.series_name}${seriesPositionSuffix}` : 'Не указана';
+  const seriesPositionSuffix =
+    typeof item.series_position === 'number' ? ` · #${item.series_position}` : '';
+  const seriesLabel = item.series_name
+    ? `${item.series_name}${seriesPositionSuffix}`
+    : 'Не указана';
   const contentTypeNoun = getContentTypeNoun(item.content_type, { capitalized: true });
 
   return (
@@ -157,7 +166,9 @@ export function ContentItemDetail({
           </article>
           <article className="detail-fact-card">
             <span className="detail-fact-label">Ключевые слова</span>
-            <strong>{item.keywords.length > 0 ? item.keywords.join(', ') : 'Пока не указаны'}</strong>
+            <strong>
+              {item.keywords.length > 0 ? item.keywords.join(', ') : 'Пока не указаны'}
+            </strong>
           </article>
           <article className="detail-fact-card">
             <span className="detail-fact-label">Файлы</span>
@@ -213,8 +224,8 @@ export function ContentItemDetail({
         <section className="detail-copy-block">
           <h2 className="detail-copy-heading">Как работает поиск</h2>
           <p className="detail-copy-text">
-            В каталоге поиск работает по метаданным книги. Поиск по содержимому доступен отдельно
-            — после добавления книги в личную библиотеку.
+            В каталоге поиск работает по метаданным книги. Поиск по содержимому доступен отдельно —
+            после добавления книги в личную библиотеку.
           </p>
         </section>
 

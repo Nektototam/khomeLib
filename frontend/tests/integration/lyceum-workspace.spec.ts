@@ -58,7 +58,9 @@ describe('lyceum workspace modes', () => {
       });
     });
 
-    expect(screen.getByText('Книга держится на конфликте между надеждой и зоной.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Книга держится на конфликте между надеждой и зоной.'),
+    ).toBeInTheDocument();
   });
 
   it('wraps passage questions with fragment and place context', async () => {
@@ -84,13 +86,20 @@ describe('lyceum workspace modes', () => {
       expect(chatAboutContentItem).toHaveBeenCalledTimes(1);
     });
 
-    const [, payload] = chatAboutContentItem.mock.calls[0] as [string, { message: string; session_id: string | null }];
+    const [, payload] = chatAboutContentItem.mock.calls[0] as [
+      string,
+      { message: string; session_id: string | null },
+    ];
     expect(payload.session_id).toBeNull();
     expect(payload.message).toContain('Книга: Roadside Picnic');
     expect(payload.message).toContain('Текущее место: Финал');
     expect(payload.message).toContain('Контекст места: Последний диалог');
-    expect(payload.message).toContain('Фрагмент: «Счастье для всех, даром, и пусть никто не уйдёт обиженный.»');
-    expect(screen.getByText('Фрагмент выражает предельную утопическую надежду героев.')).toBeInTheDocument();
+    expect(payload.message).toContain(
+      'Фрагмент: «Счастье для всех, даром, и пусть никто не уйдёт обиженный.»',
+    );
+    expect(
+      screen.getByText('Фрагмент выражает предельную утопическую надежду героев.'),
+    ).toBeInTheDocument();
   });
 
   it('records answers in the DB-backed trail and allows saving them', async () => {
@@ -143,30 +152,37 @@ describe('lyceum workspace modes', () => {
       saved_at: '2026-04-07T10:05:00Z',
     });
 
-    renderWorkspace({
-      mode: 'book',
-      contentItemId: 'item-1',
-      title: 'Roadside Picnic',
-      fragment: null,
-      placeLabel: null,
-      placeHint: null,
-    }, true);
+    renderWorkspace(
+      {
+        mode: 'book',
+        contentItemId: 'item-1',
+        title: 'Roadside Picnic',
+        fragment: null,
+        placeLabel: null,
+        placeHint: null,
+      },
+      true,
+    );
 
     fireEvent.change(screen.getByLabelText('Вопрос к Ликею о книге'), {
       target: { value: 'В чём главный тезис книги?' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Спросить о книге' }));
 
-    await screen.findByText('Книга показывает, как надежда деформируется Зоной и человеческими желаниями.');
+    await screen.findByText(
+      'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+    );
 
     await waitFor(() => {
-      expect(recordLyceumTrailEntry).toHaveBeenCalledWith(expect.objectContaining({
-        mode: 'book',
-        content_item_id: 'item-1',
-        question: 'В чём главный тезис книги?',
-        answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
-        source_message_id: 'message-3',
-      }));
+      expect(recordLyceumTrailEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mode: 'book',
+          content_item_id: 'item-1',
+          question: 'В чём главный тезис книги?',
+          answer: 'Книга показывает, как надежда деформируется Зоной и человеческими желаниями.',
+          source_message_id: 'message-3',
+        }),
+      );
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Сохранить в след' }));

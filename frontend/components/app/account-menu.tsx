@@ -1,13 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
 
 import { ChevronDown } from 'lucide-react';
 
-import { LogoutButton } from '@/components/auth/logout-button';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { logoutAccount } from '@/lib/api/auth';
 import type { UserSummary } from '@/lib/types/auth';
 import { cn } from '@/lib/utils';
 
@@ -37,109 +45,94 @@ function getAccountDescription(currentUser: UserSummary | null): string {
 
 export function AccountMenu({ currentUser }: AccountMenuProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const isAccountRoute = pathname === '/login'
-    || pathname === '/register'
-    || pathname === '/me'
-    || pathname.startsWith('/admin');
+  const isAccountRoute =
+    pathname === '/login' ||
+    pathname === '/register' ||
+    pathname === '/me' ||
+    pathname.startsWith('/admin');
 
-  useEffect(() => {
-    setIsOpen(false);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      await logoutAccount();
+      setIsOpen(false);
+      router.replace('/');
+      router.refresh();
+    } finally {
+      setIsLoggingOut(false);
     }
-
-    function handlePointerDown(event: MouseEvent) {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleEscape);
-
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isOpen]);
+  }
 
   return (
-    <div className={cn('account-menu', isOpen ? 'account-menu-open' : undefined)} ref={rootRef}>
+    <div className="account-menu">
       <Button asChild variant={isAccountRoute ? 'default' : 'secondary'}>
         <Link href={getAccountHref(currentUser)} className="account-menu-primary-link">
           {getAccountLabel(currentUser)}
         </Link>
       </Button>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="account-menu-toggle"
-        aria-label={isOpen ? 'Скрыть меню аккаунта' : 'Открыть меню аккаунта'}
-        aria-expanded={isOpen}
-        aria-haspopup="menu"
-        onClick={() => setIsOpen((value) => !value)}
-      >
-        <ChevronDown className={cn('account-menu-toggle-icon', isOpen ? 'account-menu-toggle-icon-open' : undefined)} />
-      </Button>
+      <DropdownMenu open={isOpen} onOpenChange={setIsOpen} modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="account-menu-toggle"
+            aria-label={isOpen ? 'Скрыть меню аккаунта' : 'Открыть меню аккаунта'}
+          >
+            <ChevronDown
+              className={cn(
+                'account-menu-toggle-icon',
+                isOpen ? 'account-menu-toggle-icon-open' : undefined,
+              )}
+            />
+          </Button>
+        </DropdownMenuTrigger>
 
-      {isOpen ? (
-        <div className="account-menu-panel panel panel-content stack" role="menu" aria-label="Меню аккаунта">
-          <div className="account-menu-heading">
+        <DropdownMenuContent className="account-menu-panel" align="end" sideOffset={10}>
+          <DropdownMenuLabel className="account-menu-heading">
             <strong>{getAccountLabel(currentUser)}</strong>
             <span className="muted">{getAccountDescription(currentUser)}</span>
-          </div>
+          </DropdownMenuLabel>
 
           <div className="account-menu-list">
             {currentUser ? (
               <>
-                <Button asChild variant="ghost" className="account-menu-item">
-                  <Link href="/me" role="menuitem">
-                    Личный кабинет
-                  </Link>
-                </Button>
+                <DropdownMenuItem asChild className="account-menu-item">
+                  <Link href="/me">Личный кабинет</Link>
+                </DropdownMenuItem>
                 {currentUser.is_admin ? (
-                  <Button asChild variant="ghost" className="account-menu-item">
-                    <Link href="/admin/storage-roots" role="menuitem">
-                      Операторская консоль
-                    </Link>
-                  </Button>
+                  <DropdownMenuItem asChild className="account-menu-item">
+                    <Link href="/admin/storage-roots">Операторская консоль</Link>
+                  </DropdownMenuItem>
                 ) : null}
-                <LogoutButton
-                  redirectTo="/"
-                  variant="ghost"
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
                   className="account-menu-item"
-                />
+                  disabled={isLoggingOut}
+                  onSelect={() => {
+                    void handleLogout();
+                  }}
+                >
+                  {isLoggingOut ? 'Выходим…' : 'Выйти'}
+                </DropdownMenuItem>
               </>
             ) : (
               <>
-                <Button asChild variant="ghost" className="account-menu-item">
-                  <Link href="/login" role="menuitem">
-                    Войти
-                  </Link>
-                </Button>
-                <Button asChild variant="ghost" className="account-menu-item">
-                  <Link href="/register" role="menuitem">
-                    Создать аккаунт
-                  </Link>
-                </Button>
+                <DropdownMenuItem asChild className="account-menu-item">
+                  <Link href="/login">Войти</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="account-menu-item">
+                  <Link href="/register">Создать аккаунт</Link>
+                </DropdownMenuItem>
               </>
             )}
           </div>
-        </div>
-      ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

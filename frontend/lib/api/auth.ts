@@ -1,4 +1,10 @@
-import { ApiError, fetchApi, fetchApiByUrl, fetchAuthenticatedApi, fetchAuthenticatedApiByUrl } from '@/lib/api/client';
+import {
+  ApiError,
+  fetchApi,
+  fetchApiByUrl,
+  fetchAuthenticatedApi,
+  fetchAuthenticatedApiByUrl,
+} from '@/lib/api/client';
 import type { AuthSessionResponse, UserSummary } from '@/lib/types/auth';
 
 type AuthCredentials = {

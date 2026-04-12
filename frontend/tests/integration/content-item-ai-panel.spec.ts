@@ -55,7 +55,9 @@ describe('content item AI panel', () => {
       });
     });
 
-    expect(screen.getByText('Главный тезис — контакт с Зоной меняет человека.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Главный тезис — контакт с Зоной меняет человека.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Roadside Picnic')).toBeInTheDocument();
     expect(screen.getByText('Путешествия в Зону меняют человека.')).toBeInTheDocument();
   });

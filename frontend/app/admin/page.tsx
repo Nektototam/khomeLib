@@ -13,9 +13,8 @@ export default async function AdminIndexPage() {
 
     return <LiveAdminDashboard initialData={{ storageRoots, scanJobs, ingestEvents }} />;
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось загрузить операторский dashboard.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось загрузить операторский dashboard.';
 
     return <ErrorState title="Dashboard недоступен" description={message} />;
   }

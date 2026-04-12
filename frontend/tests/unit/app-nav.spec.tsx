@@ -36,7 +36,10 @@ describe('app nav', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Открыть меню аккаунта' }));
 
     expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute('href', '/login');
-    expect(screen.getByRole('link', { name: 'Создать аккаунт' })).toHaveAttribute('href', '/register');
+    expect(screen.getByRole('link', { name: 'Создать аккаунт' })).toHaveAttribute(
+      'href',
+      '/register',
+    );
     expect(screen.queryByRole('button', { name: 'Выйти' })).not.toBeInTheDocument();
   });
 
@@ -56,7 +59,10 @@ describe('app nav', () => {
     );
 
     expect(screen.getByRole('link', { name: 'reader' })).toHaveAttribute('href', '/me');
-    expect(screen.getByRole('link', { name: 'Личный поиск' })).toHaveAttribute('href', '/me/search');
+    expect(screen.getByRole('link', { name: 'Личный поиск' })).toHaveAttribute(
+      'href',
+      '/me/search',
+    );
     expect(screen.queryByRole('link', { name: 'Личный кабинет' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Открыть меню аккаунта' }));
@@ -85,7 +91,10 @@ describe('app nav', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Открыть меню аккаунта' }));
 
-    expect(screen.getByRole('link', { name: 'Операторская консоль' })).toHaveAttribute('href', '/admin/storage-roots');
+    expect(screen.getByRole('link', { name: 'Операторская консоль' })).toHaveAttribute(
+      'href',
+      '/admin/storage-roots',
+    );
   });
 
   it('marks the Lyceum section as active on the dedicated route', () => {

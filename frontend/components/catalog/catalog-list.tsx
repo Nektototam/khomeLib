@@ -7,10 +7,7 @@ import type { ContentItemCardDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
-import {
-  buildCatalogReturnHref,
-  buildContentItemHref,
-} from '@/lib/formatters/catalog-navigation';
+import { buildCatalogReturnHref, buildContentItemHref } from '@/lib/formatters/catalog-navigation';
 import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
 import { cn } from '@/lib/utils';
 
@@ -172,8 +169,10 @@ function formatSeriesPosition(position: number | null | undefined): string | nul
 
 function sortItems(items: ContentItemCardDto[]): ContentItemCardDto[] {
   return [...items].sort((left, right) => {
-    const leftPosition = typeof left.series_position === 'number' ? left.series_position : Number.POSITIVE_INFINITY;
-    const rightPosition = typeof right.series_position === 'number' ? right.series_position : Number.POSITIVE_INFINITY;
+    const leftPosition =
+      typeof left.series_position === 'number' ? left.series_position : Number.POSITIVE_INFINITY;
+    const rightPosition =
+      typeof right.series_position === 'number' ? right.series_position : Number.POSITIVE_INFINITY;
 
     if (leftPosition !== rightPosition) {
       return leftPosition - rightPosition;
@@ -275,7 +274,9 @@ function formatWorkYearSummary(items: ContentItemCardDto[]): string | null {
 }
 
 function formatTranslatorSummary(items: ContentItemCardDto[]): string | null {
-  const translators = Array.from(new Set(items.flatMap((item) => getContributorsByRole(item, 'translator'))));
+  const translators = Array.from(
+    new Set(items.flatMap((item) => getContributorsByRole(item, 'translator'))),
+  );
   if (translators.length === 0) {
     return null;
   }
@@ -392,10 +393,14 @@ function buildEditionInfoContent(editionGroup: CatalogEditionGroup): string {
   return [
     languageLabel !== 'Язык не указан' ? `Язык: ${languageLabel}.` : null,
     year ? `Год: ${year}.` : null,
-    translators.length > 0 ? `Перевод${translators.length > 1 ? 'ы' : ''}: ${translators.join(', ')}.` : null,
+    translators.length > 0
+      ? `Перевод${translators.length > 1 ? 'ы' : ''}: ${translators.join(', ')}.`
+      : null,
     formats.length > 0 ? `Форматы: ${formats.join(', ')}.` : null,
     `${formatVariantCount(editionGroup.items.length)} внутри этого издания.`,
-  ].filter((part): part is string => Boolean(part)).join(' ');
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' ');
 }
 
 function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): number {
@@ -403,8 +408,10 @@ function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): 
     return left.isSeries ? -1 : 1;
   }
 
-  const leftFirstPosition = left.workGroups[0]?.representativeItem.series_position ?? Number.POSITIVE_INFINITY;
-  const rightFirstPosition = right.workGroups[0]?.representativeItem.series_position ?? Number.POSITIVE_INFINITY;
+  const leftFirstPosition =
+    left.workGroups[0]?.representativeItem.series_position ?? Number.POSITIVE_INFINITY;
+  const rightFirstPosition =
+    right.workGroups[0]?.representativeItem.series_position ?? Number.POSITIVE_INFINITY;
 
   if (leftFirstPosition !== rightFirstPosition) {
     return leftFirstPosition - rightFirstPosition;
@@ -434,11 +441,13 @@ function buildEditionGroups(items: ContentItemCardDto[]): CatalogEditionGroup[] 
   const firstIndexes = new Map<string, number>();
 
   sortedItems.forEach((item, index) => {
-    const repeatedIdentifierKey = getNormalizedIdentifierKeys(item).find((key) => repeatedIdentifierKeys.has(key)) ?? null;
-    const translatorsKey = getContributorsByRole(item, 'translator')
-      .map((value) => value.trim().toLowerCase())
-      .sort()
-      .join('|') || 'no-translator';
+    const repeatedIdentifierKey =
+      getNormalizedIdentifierKeys(item).find((key) => repeatedIdentifierKeys.has(key)) ?? null;
+    const translatorsKey =
+      getContributorsByRole(item, 'translator')
+        .map((value) => value.trim().toLowerCase())
+        .sort()
+        .join('|') || 'no-translator';
     const editionKey = repeatedIdentifierKey
       ? `identifier:${repeatedIdentifierKey}`
       : [
@@ -484,7 +493,10 @@ function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
   for (const item of sortedItems) {
     const originalTitleKey = normalizeTitleForGrouping(item.original_title ?? null);
     if (originalTitleKey) {
-      originalTitleCounts.set(originalTitleKey, (originalTitleCounts.get(originalTitleKey) ?? 0) + 1);
+      originalTitleCounts.set(
+        originalTitleKey,
+        (originalTitleCounts.get(originalTitleKey) ?? 0) + 1,
+      );
     }
 
     for (const identifierKey of getNormalizedIdentifierKeys(item)) {
@@ -520,15 +532,17 @@ function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
 
   sortedItems.forEach((item, index) => {
     const originalTitleKey = normalizeTitleForGrouping(item.original_title ?? null);
-    const identifierKey = getNormalizedIdentifierKeys(item).find((key) => repeatedIdentifierKeys.has(key)) ?? null;
+    const identifierKey =
+      getNormalizedIdentifierKeys(item).find((key) => repeatedIdentifierKeys.has(key)) ?? null;
     const titleKey = normalizeTitleForGrouping(item.title);
-    const workGroupKey = originalTitleKey && repeatedOriginalTitleKeys.has(originalTitleKey)
-      ? `original:${originalTitleKey}`
-      : identifierKey
-        ? `identifier:${identifierKey}`
-        : titleKey && repeatedTitleKeys.has(titleKey)
-          ? `title:${titleKey}`
-          : `item:${item.id}`;
+    const workGroupKey =
+      originalTitleKey && repeatedOriginalTitleKeys.has(originalTitleKey)
+        ? `original:${originalTitleKey}`
+        : identifierKey
+          ? `identifier:${identifierKey}`
+          : titleKey && repeatedTitleKeys.has(titleKey)
+            ? `title:${titleKey}`
+            : `item:${item.id}`;
 
     const existing = groupedItems.get(workGroupKey) ?? [];
     existing.push(item);
@@ -548,8 +562,8 @@ function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
         titleFrequency.set(item.title, currentCount + 1);
       }
 
-      const canonicalTitle = [...titleFrequency.entries()]
-        .sort((left, right) => {
+      const canonicalTitle =
+        [...titleFrequency.entries()].sort((left, right) => {
           if (right[1] !== left[1]) {
             return right[1] - left[1];
           }
@@ -557,9 +571,12 @@ function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
           const leftIndex = groupItems.findIndex((item) => item.title === left[0]);
           const rightIndex = groupItems.findIndex((item) => item.title === right[0]);
           return leftIndex - rightIndex;
-        })[0]?.[0] ?? groupItems[0]?.title ?? 'Без названия';
+        })[0]?.[0] ??
+        groupItems[0]?.title ??
+        'Без названия';
 
-      const representativeItem = groupItems.find((item) => item.title === canonicalTitle) ?? groupItems[0];
+      const representativeItem =
+        groupItems.find((item) => item.title === canonicalTitle) ?? groupItems[0];
 
       return {
         key,
@@ -762,18 +779,24 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
   }
 
   function toggleWorkGroup(workGroupKey: string) {
-    setExpandedWorkGroupKeys((currentKeys) => (
+    setExpandedWorkGroupKeys((currentKeys) =>
       currentKeys.includes(workGroupKey)
         ? currentKeys.filter((key) => key !== workGroupKey)
-        : [...currentKeys, workGroupKey]
-    ));
+        : [...currentKeys, workGroupKey],
+    );
   }
 
   return (
     <section className="catalog-list" aria-label="Список материалов каталога">
-      <div className="catalog-selection-toolbar" role="toolbar" aria-label="Выбор книг для групповых операций">
+      <div
+        className="catalog-selection-toolbar"
+        role="toolbar"
+        aria-label="Выбор книг для групповых операций"
+      >
         <span className="catalog-selection-toolbar-summary" aria-live="polite">
-          {selectedIds.length > 0 ? `Выбрано ${selectedIds.length}` : 'Отмечайте книги для групповых операций'}
+          {selectedIds.length > 0
+            ? `Выбрано ${selectedIds.length}`
+            : 'Отмечайте книги для групповых операций'}
         </span>
         <Button
           type="button"
@@ -798,7 +821,9 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                 </div>
                 <h3 className="catalog-group-title">{languageGroup.title}</h3>
               </div>
-              <span className="catalog-group-count">{formatItemCount(languageGroup.itemsCount)}</span>
+              <span className="catalog-group-count">
+                {formatItemCount(languageGroup.itemsCount)}
+              </span>
             </header>
 
             <div className="catalog-series-group-list">
@@ -807,8 +832,12 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                   <header className="catalog-series-header">
                     <div className="stack compact-gap">
                       <div className="catalog-row-topline">
-                        <span className="kicker">{seriesGroup.isSeries ? 'серия' : 'вне серий'}</span>
-                        {seriesGroup.hasNumberedItems ? <span className="catalog-inline-pill">по порядку</span> : null}
+                        <span className="kicker">
+                          {seriesGroup.isSeries ? 'серия' : 'вне серий'}
+                        </span>
+                        {seriesGroup.hasNumberedItems ? (
+                          <span className="catalog-inline-pill">по порядку</span>
+                        ) : null}
                       </div>
                       <h4 className="catalog-group-title">{seriesGroup.title}</h4>
                     </div>
@@ -845,15 +874,22 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                             className={cn(
                               'catalog-book-row',
                               'catalog-book-row-grouped',
-                              isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
+                              isComfortableView
+                                ? 'catalog-book-row-detailed'
+                                : 'catalog-book-row-compact',
                             )}
                           >
                             <div className="catalog-book-checkbox-cell">
-                              <span className="catalog-book-group-marker" aria-hidden="true">≈</span>
+                              <span className="catalog-book-group-marker" aria-hidden="true">
+                                ≈
+                              </span>
                             </div>
 
                             {sequenceLabel ? (
-                              <div className="catalog-book-sequence" aria-label={`Номер в серии: ${sequenceLabel}`}>
+                              <div
+                                className="catalog-book-sequence"
+                                aria-label={`Номер в серии: ${sequenceLabel}`}
+                              >
                                 {sequenceLabel}
                               </div>
                             ) : null}
@@ -862,13 +898,19 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                               <div className="catalog-book-inline">
                                 <Link
                                   prefetch={false}
-                                  href={buildContentItemHref(representativeItem.id, catalogReturnHref)}
+                                  href={buildContentItemHref(
+                                    representativeItem.id,
+                                    catalogReturnHref,
+                                  )}
                                   className="catalog-book-link"
                                 >
                                   {workGroup.canonicalTitle}
                                 </Link>
                                 {workGroupFacts.map((fact) => (
-                                  <span key={`${workGroup.key}-${fact}`} className="catalog-book-meta-chip">
+                                  <span
+                                    key={`${workGroup.key}-${fact}`}
+                                    className="catalog-book-meta-chip"
+                                  >
                                     {fact}
                                   </span>
                                 ))}
@@ -889,10 +931,12 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                               {isComfortableView ? (
                                 <>
                                   <p className="catalog-book-summary">
-                                    {representativeItem.summary ?? 'Краткое описание пока не добавлено.'}
+                                    {representativeItem.summary ??
+                                      'Краткое описание пока не добавлено.'}
                                   </p>
                                   <p className="catalog-book-variant-helper">
-                                    Раскройте список, чтобы выбрать нужное издание, а затем конкретный файл или формат.
+                                    Раскройте список, чтобы выбрать нужное издание, а затем
+                                    конкретный файл или формат.
                                   </p>
                                 </>
                               ) : null}
@@ -905,7 +949,9 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                                 <section key={editionGroup.key} className="catalog-edition-group">
                                   <header className="catalog-edition-header">
                                     <div className="catalog-edition-heading inline-with-info">
-                                      <h5 className="catalog-edition-title">{editionGroup.title}</h5>
+                                      <h5 className="catalog-edition-title">
+                                        {editionGroup.title}
+                                      </h5>
                                       <InfoTip
                                         label={`Подробнее об издании ${editionGroup.title}`}
                                         content={buildEditionInfoContent(editionGroup)}
@@ -922,7 +968,9 @@ export function CatalogList({ items, currentParams }: Readonly<CatalogListProps>
                                           {fact.label}
                                         </span>
                                       ))}
-                                      <span className="catalog-group-count">{formatVariantCount(editionGroup.items.length)}</span>
+                                      <span className="catalog-group-count">
+                                        {formatVariantCount(editionGroup.items.length)}
+                                      </span>
                                     </div>
                                   </header>
 

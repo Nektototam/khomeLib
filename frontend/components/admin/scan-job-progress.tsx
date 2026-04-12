@@ -19,7 +19,9 @@ type ScanJobsProgressOverviewProps = {
   items: ScanJobDto[];
 };
 
-function getHealthBadgeClassName(tone: ReturnType<typeof getScanJobHealthDiagnosis>['tone']): string {
+function getHealthBadgeClassName(
+  tone: ReturnType<typeof getScanJobHealthDiagnosis>['tone'],
+): string {
   switch (tone) {
     case 'success':
       return 'status-pill success';
@@ -32,12 +34,6 @@ function getHealthBadgeClassName(tone: ReturnType<typeof getScanJobHealthDiagnos
     default:
       return 'status-pill subtle';
   }
-}
-
-function ScanJobHealthBadge({ job }: { job: ScanJobDto }) {
-  const diagnosis = getScanJobHealthDiagnosis(job);
-
-  return <span className={getHealthBadgeClassName(diagnosis.tone)}>{diagnosis.label}</span>;
 }
 
 function sumMetric(items: ScanJobDto[], key: string): number {
@@ -80,8 +76,8 @@ export function ScanJobProgressPanel({ job }: ScanJobProgressPanelProps) {
           <span className="kicker">incremental breakdown</span>
           <h3 className="card-title">Что произошло в этом проходе</h3>
           <p className="card-summary admin-section-summary">
-            Отдельный breakdown по new / updated / skipped / missing / restored помогает
-            читать incremental scan без гадания по raw stats.
+            Отдельный breakdown по new / updated / skipped / missing / restored помогает читать
+            incremental scan без гадания по raw stats.
           </p>
         </div>
         <section className="admin-stat-grid">
@@ -184,7 +180,8 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
       tone: 'subtle' as const,
       value: 0,
       label: 'активной работы нет',
-      description: 'В текущей выборке нет running job, которые должны накапливать прогресс прямо сейчас.',
+      description:
+        'В текущей выборке нет running job, которые должны накапливать прогресс прямо сейчас.',
     };
   })();
 
@@ -193,15 +190,19 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
       <section className="admin-stat-grid admin-summary-grid">
         <article className="admin-stat-card">
           <span className="kicker">worker health</span>
-          <strong className="admin-stat-value">{formatScanMetricValue(overviewDiagnosis.value)}</strong>
+          <strong className="admin-stat-value">
+            {formatScanMetricValue(overviewDiagnosis.value)}
+          </strong>
           <div className="meta-list">
-            <span className={getHealthBadgeClassName(overviewDiagnosis.tone)}>{overviewDiagnosis.label}</span>
+            <span className={getHealthBadgeClassName(overviewDiagnosis.tone)}>
+              {overviewDiagnosis.label}
+            </span>
           </div>
-          <p className="card-summary">
-            {overviewDiagnosis.description}
-          </p>
+          <p className="card-summary">{overviewDiagnosis.description}</p>
           {lastProgressTs ? (
-            <p className="muted">Последний checkpoint: {formatScanProgressTimestamp(lastProgressTs)}</p>
+            <p className="muted">
+              Последний checkpoint: {formatScanProgressTimestamp(lastProgressTs)}
+            </p>
           ) : null}
         </article>
         <article className="admin-stat-card">
@@ -221,14 +222,14 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
         <article className="admin-stat-card">
           <span className="kicker">text</span>
           <strong className="admin-stat-value">{formatScanMetricValue(totalTexts)}</strong>
-          <p className="card-summary">Текстов извлечено; для running job счётчик обновляется live.</p>
+          <p className="card-summary">
+            Текстов извлечено; для running job счётчик обновляется live.
+          </p>
         </article>
         <article className="admin-stat-card">
           <span className="kicker">events</span>
           <strong className="admin-stat-value">{formatScanMetricValue(totalEvents)}</strong>
-          <p className="card-summary">
-            Ingest events, записанные по видимой выборке job.
-          </p>
+          <p className="card-summary">Ingest events, записанные по видимой выборке job.</p>
         </article>
       </section>
 
@@ -237,8 +238,8 @@ export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProp
           <span className="kicker">incremental breakdown</span>
           <h3 className="card-title">Итог incremental-прохода</h3>
           <p className="card-summary admin-section-summary">
-            Отдельно показываем new / updated / skipped / missing / restored по видимой
-            выборке job, чтобы оператор сразу видел характер изменений, а не только общий объём.
+            Отдельно показываем new / updated / skipped / missing / restored по видимой выборке job,
+            чтобы оператор сразу видел характер изменений, а не только общий объём.
           </p>
         </div>
         <section className="admin-stat-grid">

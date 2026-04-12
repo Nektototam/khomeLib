@@ -9,8 +9,16 @@ afterEach(() => {
 });
 
 vi.mock('next/link', () => ({
-  default: ({ href, children, prefetch: _prefetch, ...props }: { href: string; children: React.ReactNode; prefetch?: boolean }) =>
-    React.createElement('a', { href, ...props }, children),
+  default: ({
+    href,
+    children,
+    prefetch: _prefetch,
+    ...props
+  }: {
+    href: string;
+    children: React.ReactNode;
+    prefetch?: boolean;
+  }) => React.createElement('a', { href, ...props }, children),
 }));
 
 vi.mock('next/navigation', () => ({

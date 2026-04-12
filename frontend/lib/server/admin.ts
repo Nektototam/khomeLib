@@ -49,13 +49,9 @@ type ScanJobLifecycleAction = 'cancel' | 'pause' | 'resume';
 
 function getAdminCredentials(): AdminAuthCredentials | null {
   const username =
-    process.env.KHOMELIB_FRONTEND_ADMIN_USERNAME
-    ?? process.env.KHOMELIB_ADMIN_USERNAME
-    ?? 'admin';
+    process.env.KHOMELIB_FRONTEND_ADMIN_USERNAME ?? process.env.KHOMELIB_ADMIN_USERNAME ?? 'admin';
   const password =
-    process.env.KHOMELIB_FRONTEND_ADMIN_PASSWORD
-    ?? process.env.KHOMELIB_ADMIN_PASSWORD
-    ?? '';
+    process.env.KHOMELIB_FRONTEND_ADMIN_PASSWORD ?? process.env.KHOMELIB_ADMIN_PASSWORD ?? '';
 
   if (!password) {
     return null;
@@ -140,9 +136,7 @@ export async function updateUserAccount(
   });
 }
 
-export async function createStorageRoot(
-  payload: StorageRootCreateInput,
-): Promise<StorageRootDto> {
+export async function createStorageRoot(payload: StorageRootCreateInput): Promise<StorageRootDto> {
   return fetchServerAdminApi<StorageRootDto>('/storage-roots', {
     method: 'POST',
     headers: {
@@ -237,16 +231,19 @@ export async function archiveTerminalScanJobs(
   payload: ArchiveTerminalScanJobsInput = {},
 ): Promise<ArchiveTerminalScanJobsResponse> {
   try {
-    return await fetchServerAdminApi<ArchiveTerminalScanJobsResponse>('/admin/scan-jobs/archive-terminal', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
+    return await fetchServerAdminApi<ArchiveTerminalScanJobsResponse>(
+      '/admin/scan-jobs/archive-terminal',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          statuses: payload.statuses ?? [],
+          storage_root_id: payload.storageRootId ?? null,
+        }),
       },
-      body: JSON.stringify({
-        statuses: payload.statuses ?? [],
-        storage_root_id: payload.storageRootId ?? null,
-      }),
-    });
+    );
   } catch (error) {
     if (error instanceof ApiError) {
       throw error;

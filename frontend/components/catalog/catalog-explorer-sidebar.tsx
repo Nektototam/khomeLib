@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import type { ContentItemsFacetsDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
+import { FormField, FormLabel } from '@/components/ui/form';
 import { InfoTip } from '@/components/ui/info-tip';
 import { Input } from '@/components/ui/input';
 import {
@@ -38,18 +39,19 @@ export function CatalogExplorerSidebar({
   const normalizedSeriesFilterValue = seriesFilterValue.trim();
 
   const reactiveMainSelectionHref = useMemo(
-    () => buildCatalogHref(currentParams, {
-      author: normalizedAuthorFilterValue,
-      series: normalizedSeriesFilterValue,
-      offset: 0,
-      previewMode: 'off',
-      selected: null,
-    }),
+    () =>
+      buildCatalogHref(currentParams, {
+        author: normalizedAuthorFilterValue,
+        series: normalizedSeriesFilterValue,
+        offset: 0,
+        previewMode: 'off',
+        selected: null,
+      }),
     [currentParams, normalizedAuthorFilterValue, normalizedSeriesFilterValue],
   );
   const hasPendingMainSelectionChanges =
-    normalizedAuthorFilterValue !== currentParams.author.trim()
-    || normalizedSeriesFilterValue !== currentParams.series.trim();
+    normalizedAuthorFilterValue !== currentParams.author.trim() ||
+    normalizedSeriesFilterValue !== currentParams.series.trim();
   const mainSelectionStatusLabel = hasPendingMainSelectionChanges
     ? 'Обновляем подборку…'
     : isNavigating
@@ -66,8 +68,8 @@ export function CatalogExplorerSidebar({
 
   useEffect(() => {
     if (
-      normalizedAuthorFilterValue === currentParams.author.trim()
-      && normalizedSeriesFilterValue === currentParams.series.trim()
+      normalizedAuthorFilterValue === currentParams.author.trim() &&
+      normalizedSeriesFilterValue === currentParams.series.trim()
     ) {
       return undefined;
     }
@@ -140,16 +142,16 @@ export function CatalogExplorerSidebar({
           <span className="detail-fact-label">Активные фильтры</span>
           <div className="explorer-filter-pills" aria-label="Активные фильтры каталога">
             {activeFilters.map((filter) => (
-                <Link
-                  key={filter.key}
-                  prefetch={false}
-                  href={buildCatalogHref(currentParams, getCatalogFilterResetChanges(filter.key))}
-                  className="explorer-filter-pill explorer-filter-pill-link"
-                  aria-label={`Убрать фильтр ${filter.label}: ${filter.value}`}
-                >
-                  {filter.label}: {filter.value}
-                  <span aria-hidden="true">×</span>
-                </Link>
+              <Link
+                key={filter.key}
+                prefetch={false}
+                href={buildCatalogHref(currentParams, getCatalogFilterResetChanges(filter.key))}
+                className="explorer-filter-pill explorer-filter-pill-link"
+                aria-label={`Убрать фильтр ${filter.label}: ${filter.value}`}
+              >
+                {filter.label}: {filter.value}
+                <span aria-hidden="true">×</span>
+              </Link>
             ))}
           </div>
         </div>
@@ -163,32 +165,37 @@ export function CatalogExplorerSidebar({
             label="Подробнее об основном выборе"
           />
         </div>
-        <form action="/catalog" method="get" className="explorer-filter-form" onSubmit={handleMainSelectionSubmit}>
+        <form
+          action="/catalog"
+          method="get"
+          className="explorer-filter-form"
+          onSubmit={handleMainSelectionSubmit}
+        >
           {currentParams.q ? <input type="hidden" name="q" value={currentParams.q} /> : null}
           <input type="hidden" name="limit" value={currentParams.limit} />
           {currentParams.viewMode === 'compact' ? null : (
             <input type="hidden" name="view" value={currentParams.viewMode} />
           )}
 
-          <label className="form-field">
-            <span>Автор</span>
+          <FormField>
+            <FormLabel>Автор</FormLabel>
             <Input
               name="author"
               value={authorFilterValue}
               onChange={(event) => setAuthorFilterValue(event.target.value)}
               placeholder="Стругацкий, Le Guin"
             />
-          </label>
+          </FormField>
 
-          <label className="form-field">
-            <span>Серия</span>
+          <FormField>
+            <FormLabel>Серия</FormLabel>
             <Input
               name="series"
               value={seriesFilterValue}
               onChange={(event) => setSeriesFilterValue(event.target.value)}
               placeholder="Мир Полудня, Земноморье"
             />
-          </label>
+          </FormField>
 
           {mainSelectionStatusLabel ? (
             <p className="explorer-filter-status" role="status" aria-live="polite">
@@ -200,7 +207,9 @@ export function CatalogExplorerSidebar({
           <div className="explorer-filter-actions">
             <Button type="submit">Применить</Button>
             <Button asChild variant="secondary">
-              <Link prefetch={false} href={clearHref}>Сбросить всё</Link>
+              <Link prefetch={false} href={clearHref}>
+                Сбросить всё
+              </Link>
             </Button>
           </div>
         </form>
@@ -218,8 +227,8 @@ export function CatalogExplorerSidebar({
           <article className="explorer-summary-card">
             <strong>Списки появятся после загрузки</strong>
             <p className="card-summary">
-              Как только появится выдача, здесь можно будет быстро уточнить её по авторам,
-              сериям, жанрам, годам, языкам и форматам.
+              Как только появится выдача, здесь можно будет быстро уточнить её по авторам, сериям,
+              жанрам, годам, языкам и форматам.
             </p>
           </article>
         ) : (
@@ -234,29 +243,43 @@ export function CatalogExplorerSidebar({
               </div>
               {hasAppliedMainSelection ? (
                 <ul>
-                  {authorSummary.length > 0
-                    ? authorSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              author: entry.label,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.author.trim().toLowerCase() === entry.value ? 'explorer-facet-link-active' : '',
-                            ].join(' ').trim()}
-                            aria-current={currentParams.author.trim().toLowerCase() === entry.value ? 'true' : undefined}
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    : <li>{authorSummary.length > 0 ? 'Нет совпадений в текущей выдаче' : 'Нет данных'}</li>}
+                  {authorSummary.length > 0 ? (
+                    authorSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          prefetch={false}
+                          href={buildCatalogHref(currentParams, {
+                            author: entry.label,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.author.trim().toLowerCase() === entry.value
+                              ? 'explorer-facet-link-active'
+                              : '',
+                          ]
+                            .join(' ')
+                            .trim()}
+                          aria-current={
+                            currentParams.author.trim().toLowerCase() === entry.value
+                              ? 'true'
+                              : undefined
+                          }
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  ) : (
+                    <li>
+                      {authorSummary.length > 0 ? 'Нет совпадений в текущей выдаче' : 'Нет данных'}
+                    </li>
+                  )}
                 </ul>
-              ) : <p className="muted">Появится после основного выбора.</p>}
+              ) : (
+                <p className="muted">Появится после основного выбора.</p>
+              )}
             </article>
             <article className="explorer-summary-card">
               <div className="inline-with-info">
@@ -268,29 +291,43 @@ export function CatalogExplorerSidebar({
               </div>
               {hasAppliedMainSelection ? (
                 <ul>
-                  {seriesSummary.length > 0
-                    ? seriesSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              series: entry.label,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.series.trim().toLowerCase() === entry.value ? 'explorer-facet-link-active' : '',
-                            ].join(' ').trim()}
-                            aria-current={currentParams.series.trim().toLowerCase() === entry.value ? 'true' : undefined}
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    : <li>{seriesSummary.length > 0 ? 'Нет совпадений в текущей выдаче' : 'Нет данных'}</li>}
+                  {seriesSummary.length > 0 ? (
+                    seriesSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          prefetch={false}
+                          href={buildCatalogHref(currentParams, {
+                            series: entry.label,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.series.trim().toLowerCase() === entry.value
+                              ? 'explorer-facet-link-active'
+                              : '',
+                          ]
+                            .join(' ')
+                            .trim()}
+                          aria-current={
+                            currentParams.series.trim().toLowerCase() === entry.value
+                              ? 'true'
+                              : undefined
+                          }
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  ) : (
+                    <li>
+                      {seriesSummary.length > 0 ? 'Нет совпадений в текущей выдаче' : 'Нет данных'}
+                    </li>
+                  )}
                 </ul>
-              ) : <p className="muted">Появится после основного выбора.</p>}
+              ) : (
+                <p className="muted">Появится после основного выбора.</p>
+              )}
             </article>
             <article className="explorer-summary-card">
               <div className="inline-with-info">
@@ -302,29 +339,41 @@ export function CatalogExplorerSidebar({
               </div>
               {hasAppliedMainSelection ? (
                 <ul>
-                  {genreSummary.length > 0
-                    ? genreSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              genre: entry.label,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.genre.trim().toLowerCase() === entry.value ? 'explorer-facet-link-active' : '',
-                            ].join(' ').trim()}
-                            aria-current={currentParams.genre.trim().toLowerCase() === entry.value ? 'true' : undefined}
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    : <li>Нет данных</li>}
+                  {genreSummary.length > 0 ? (
+                    genreSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          prefetch={false}
+                          href={buildCatalogHref(currentParams, {
+                            genre: entry.label,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.genre.trim().toLowerCase() === entry.value
+                              ? 'explorer-facet-link-active'
+                              : '',
+                          ]
+                            .join(' ')
+                            .trim()}
+                          aria-current={
+                            currentParams.genre.trim().toLowerCase() === entry.value
+                              ? 'true'
+                              : undefined
+                          }
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  ) : (
+                    <li>Нет данных</li>
+                  )}
                 </ul>
-              ) : <p className="muted">Появится после основного выбора.</p>}
+              ) : (
+                <p className="muted">Появится после основного выбора.</p>
+              )}
             </article>
             <article className="explorer-summary-card">
               <div className="inline-with-info">
@@ -336,29 +385,41 @@ export function CatalogExplorerSidebar({
               </div>
               {hasAppliedMainSelection ? (
                 <ul>
-                  {yearSummary.length > 0
-                    ? yearSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              publicationYear: entry.value,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.publicationYear.trim() === entry.value ? 'explorer-facet-link-active' : '',
-                            ].join(' ').trim()}
-                            aria-current={currentParams.publicationYear.trim() === entry.value ? 'true' : undefined}
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    : <li>Нет данных</li>}
+                  {yearSummary.length > 0 ? (
+                    yearSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          prefetch={false}
+                          href={buildCatalogHref(currentParams, {
+                            publicationYear: entry.value,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.publicationYear.trim() === entry.value
+                              ? 'explorer-facet-link-active'
+                              : '',
+                          ]
+                            .join(' ')
+                            .trim()}
+                          aria-current={
+                            currentParams.publicationYear.trim() === entry.value
+                              ? 'true'
+                              : undefined
+                          }
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  ) : (
+                    <li>Нет данных</li>
+                  )}
                 </ul>
-              ) : <p className="muted">Появится после основного выбора.</p>}
+              ) : (
+                <p className="muted">Появится после основного выбора.</p>
+              )}
             </article>
             <article className="explorer-summary-card">
               <div className="inline-with-info">
@@ -370,29 +431,41 @@ export function CatalogExplorerSidebar({
               </div>
               {hasAppliedMainSelection ? (
                 <ul>
-                  {languageSummary.length > 0
-                    ? languageSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              language: entry.value,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.language.trim().toLowerCase() === entry.value ? 'explorer-facet-link-active' : '',
-                            ].join(' ').trim()}
-                            aria-current={currentParams.language.trim().toLowerCase() === entry.value ? 'true' : undefined}
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    : <li>Нет данных</li>}
+                  {languageSummary.length > 0 ? (
+                    languageSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          prefetch={false}
+                          href={buildCatalogHref(currentParams, {
+                            language: entry.value,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.language.trim().toLowerCase() === entry.value
+                              ? 'explorer-facet-link-active'
+                              : '',
+                          ]
+                            .join(' ')
+                            .trim()}
+                          aria-current={
+                            currentParams.language.trim().toLowerCase() === entry.value
+                              ? 'true'
+                              : undefined
+                          }
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  ) : (
+                    <li>Нет данных</li>
+                  )}
                 </ul>
-              ) : <p className="muted">Появится после основного выбора.</p>}
+              ) : (
+                <p className="muted">Появится после основного выбора.</p>
+              )}
             </article>
             <article className="explorer-summary-card">
               <div className="inline-with-info">
@@ -404,41 +477,53 @@ export function CatalogExplorerSidebar({
               </div>
               {hasAppliedMainSelection ? (
                 <ul>
-                  {formatSummary.length > 0
-                    ? formatSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              mediaFormat: entry.value,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.mediaFormat.trim().toLowerCase() === entry.value ? 'explorer-facet-link-active' : '',
-                            ].join(' ').trim()}
-                            aria-current={currentParams.mediaFormat.trim().toLowerCase() === entry.value ? 'true' : undefined}
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    : <li>Нет данных</li>}
+                  {formatSummary.length > 0 ? (
+                    formatSummary.map((entry) => (
+                      <li key={entry.value}>
+                        <Link
+                          prefetch={false}
+                          href={buildCatalogHref(currentParams, {
+                            mediaFormat: entry.value,
+                            offset: 0,
+                            selected: null,
+                          })}
+                          className={[
+                            'explorer-facet-link',
+                            currentParams.mediaFormat.trim().toLowerCase() === entry.value
+                              ? 'explorer-facet-link-active'
+                              : '',
+                          ]
+                            .join(' ')
+                            .trim()}
+                          aria-current={
+                            currentParams.mediaFormat.trim().toLowerCase() === entry.value
+                              ? 'true'
+                              : undefined
+                          }
+                        >
+                          {entry.label} · {entry.count}
+                        </Link>
+                      </li>
+                    ))
+                  ) : (
+                    <li>Нет данных</li>
+                  )}
                 </ul>
-              ) : <p className="muted">Появится после основного выбора.</p>}
+              ) : (
+                <p className="muted">Появится после основного выбора.</p>
+              )}
             </article>
 
-              <article className="explorer-summary-card">
-                <strong>Действия</strong>
-                <div className="explorer-sidebar-actions">
-                  <Button asChild variant="secondary">
-                    <Link prefetch={false} href={clearHref}>
-                      {hasAnyConstraints ? 'Очистить фильтры' : 'Сбросить поиск'}
-                    </Link>
-                  </Button>
-                </div>
-              </article>
+            <article className="explorer-summary-card">
+              <strong>Действия</strong>
+              <div className="explorer-sidebar-actions">
+                <Button asChild variant="secondary">
+                  <Link prefetch={false} href={clearHref}>
+                    {hasAnyConstraints ? 'Очистить фильтры' : 'Сбросить поиск'}
+                  </Link>
+                </Button>
+              </div>
+            </article>
           </div>
         )}
       </div>

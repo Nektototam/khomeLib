@@ -12,7 +12,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         <span className="kicker">operator ui</span>
         <h2 className="detail-title">Управление библиотекой</h2>
         <p className="muted">
-          Добавляйте и настраивайте источники, управляйте пользователями, запускайте scan, отслеживайте ingest events и фоновые job'ы.
+          Добавляйте и настраивайте источники, управляйте пользователями, запускайте scan,
+          отслеживайте ingest events и фоновые задания.
         </p>
         <AdminNav />
       </section>

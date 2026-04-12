@@ -32,7 +32,16 @@ const previewModeLabelMap = {
 } as const;
 
 export type CatalogActiveFilter = {
-  key: 'contentType' | 'author' | 'series' | 'genre' | 'publicationYear' | 'language' | 'mediaFormat' | 'hasText' | 'metadataQuality';
+  key:
+    | 'contentType'
+    | 'author'
+    | 'series'
+    | 'genre'
+    | 'publicationYear'
+    | 'language'
+    | 'mediaFormat'
+    | 'hasText'
+    | 'metadataQuality';
   label: string;
   value: string;
 };
@@ -128,15 +137,14 @@ export function normalizeCatalogSearchParams(
   const language = pickFirst(raw.language)?.trim() ?? defaults.language;
   const mediaFormat = pickFirst(raw.media_format)?.trim() ?? defaults.mediaFormat;
   const hasText = parseEnumValue(pickFirst(raw.has_text), HAS_TEXT_VALUES);
-  const metadataQuality = parseEnumValue(
-    pickFirst(raw.metadata_quality),
-    METADATA_QUALITY_VALUES,
-  );
+  const metadataQuality = parseEnumValue(pickFirst(raw.metadata_quality), METADATA_QUALITY_VALUES);
   const parsedViewMode = parseEnumValue(pickFirst(raw.view), VIEW_MODE_VALUES);
   const normalizedViewMode = parsedViewMode === 'table' ? 'comfortable' : parsedViewMode;
   const viewMode = (normalizedViewMode || defaults.viewMode) as CatalogViewMode;
-  const previewMode = (parseEnumValue(pickFirst(raw.preview), PREVIEW_MODE_VALUES) || defaults.previewMode) as CatalogPreviewMode;
-  const groupingMode = (parseEnumValue(pickFirst(raw.group), GROUPING_MODE_VALUES) || defaults.groupingMode) as CatalogGroupingMode;
+  const previewMode = (parseEnumValue(pickFirst(raw.preview), PREVIEW_MODE_VALUES) ||
+    defaults.previewMode) as CatalogPreviewMode;
+  const groupingMode = (parseEnumValue(pickFirst(raw.group), GROUPING_MODE_VALUES) ||
+    defaults.groupingMode) as CatalogGroupingMode;
   const selected = pickFirst(raw.selected)?.trim() ?? defaults.selected;
 
   return {
@@ -228,13 +236,15 @@ export function getPageNumber(offset: number, limit: number): number {
   return Math.floor(offset / limit) + 1;
 }
 
-export function getActiveCatalogFilters(
-  params: CatalogSearchParams,
-): CatalogActiveFilter[] {
+export function getActiveCatalogFilters(params: CatalogSearchParams): CatalogActiveFilter[] {
   const filters: CatalogActiveFilter[] = [];
 
   if (params.contentType) {
-    filters.push({ key: 'contentType', label: 'Тип', value: contentTypeLabelMap[params.contentType] });
+    filters.push({
+      key: 'contentType',
+      label: 'Тип',
+      value: contentTypeLabelMap[params.contentType],
+    });
   }
   if (params.author) {
     filters.push({ key: 'author', label: 'Автор', value: params.author });

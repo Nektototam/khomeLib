@@ -26,7 +26,11 @@ export function formatStorageUnitCount(
   count: number,
   scope?: 'catalog' | 'library' | 'results',
 ): string {
-  const base = formatCountWithNoun(count, ['единица хранения', 'единицы хранения', 'единиц хранения']);
+  const base = formatCountWithNoun(count, [
+    'единица хранения',
+    'единицы хранения',
+    'единиц хранения',
+  ]);
 
   if (scope === 'library') {
     return `${base} в библиотеке`;

@@ -66,14 +66,17 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
   }
 
   return (
-    <section className="detail-copy-block stack compact-gap" aria-label={`Ликей о материале ${title}`}>
+    <section
+      className="detail-copy-block stack compact-gap"
+      aria-label={`Ликей о материале ${title}`}
+    >
       <div className="section-heading">
         <div className="stack compact-gap section-heading-copy">
           <span className="kicker">Ликей</span>
           <h2 className="detail-copy-heading">Спросить о материале</h2>
           <p className="detail-copy-text">
-            Ликей отвечает только по доступному контексту карточки и найденным источникам. Если данных мало,
-            он честно это скажет — без литературного шаманства.
+            Ликей отвечает только по доступному контексту карточки и найденным источникам. Если
+            данных мало, он честно это скажет — без литературного шаманства.
           </p>
         </div>
       </div>

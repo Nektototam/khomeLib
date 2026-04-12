@@ -1,5 +1,5 @@
-@import "tailwindcss";
-@import "tw-animate-css";
+@import 'tailwindcss';
+@import 'tw-animate-css';
 
 @theme inline {
   --color-background: var(--background);
@@ -220,10 +220,6 @@ textarea {
   z-index: 2;
 }
 
-.account-menu-open {
-  margin-bottom: 176px;
-}
-
 .account-menu-primary-link {
   max-width: 240px;
   overflow: hidden;
@@ -244,12 +240,8 @@ textarea {
 }
 
 .account-menu-panel {
-  position: absolute;
-  top: calc(100% + 10px);
-  right: 0;
   min-width: 260px;
   max-width: min(92vw, 320px);
-  z-index: 120;
 }
 
 .account-menu-heading {
@@ -266,7 +258,68 @@ textarea {
 
 .account-menu-item {
   width: 100%;
-  justify-content: flex-start;
+}
+
+.dropdown-menu-content {
+  z-index: 120;
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.dropdown-menu-label {
+  margin: 0;
+}
+
+.dropdown-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.dropdown-menu-item[data-highlighted] {
+  background: rgba(221, 237, 232, 0.6);
+  color: var(--accent-strong);
+}
+
+.dropdown-menu-item[data-disabled] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dropdown-menu-separator {
+  height: 1px;
+  background: var(--border);
+}
+
+.tooltip-content {
+  z-index: 160;
+  max-width: min(280px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid rgba(47, 111, 94, 0.16);
+  border-radius: var(--radius-sm);
+  background: rgba(35, 31, 32, 0.94);
+  color: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 12px 28px rgba(35, 31, 32, 0.18);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.tooltip-arrow {
+  fill: rgba(35, 31, 32, 0.94);
 }
 
 .eyebrow {
@@ -437,6 +490,7 @@ textarea {
 }
 
 .info-tip-trigger {
+  padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -447,7 +501,14 @@ textarea {
   background: rgba(255, 255, 255, 0.88);
   color: var(--muted);
   cursor: help;
-  transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    background 0.15s ease;
+}
+
+.info-tip-content {
+  max-width: min(320px, calc(100vw - 24px));
 }
 
 .info-tip-trigger:hover,
@@ -761,7 +822,6 @@ textarea {
   gap: 8px;
 }
 
-
 @media (max-width: 860px) {
   .catalog-selection-toolbar,
   .catalog-series-header,
@@ -993,7 +1053,10 @@ textarea {
 }
 
 .hero-suggestion-chip {
-  transition: background 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    transform 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .hero-suggestion-chip:hover {
@@ -1205,13 +1268,11 @@ textarea {
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 252, 248, 0.9));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 252, 248, 0.9));
 }
 
 .explorer-preview {
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 252, 248, 0.9));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(255, 252, 248, 0.9));
 }
 
 .explorer-preview-docked {
@@ -1509,24 +1570,6 @@ textarea {
   margin-top: auto;
 }
 
-.state-card {
-  gap: 12px;
-  padding-block: 30px;
-}
-
-.state-card-error {
-  border-color: rgba(160, 61, 61, 0.16);
-}
-
-.state-title {
-  margin: 0;
-  font-size: clamp(1.5rem, 3vw, 2rem);
-}
-
-.state-description {
-  max-width: 60ch;
-}
-
 .pagination {
   display: flex;
   justify-content: space-between;
@@ -1549,8 +1592,7 @@ textarea {
 }
 
 .semantic-panel {
-  background:
-    linear-gradient(180deg, rgba(221, 237, 232, 0.62), rgba(255, 255, 255, 0.9));
+  background: linear-gradient(180deg, rgba(221, 237, 232, 0.62), rgba(255, 255, 255, 0.9));
 }
 
 .semantic-grid {
@@ -1802,8 +1844,7 @@ textarea {
 
 .admin-hero {
   gap: 18px;
-  background:
-    linear-gradient(180deg, rgba(221, 237, 232, 0.5), rgba(255, 255, 255, 0.96));
+  background: linear-gradient(180deg, rgba(221, 237, 232, 0.5), rgba(255, 255, 255, 0.96));
 }
 
 .admin-hero-copy {
@@ -1886,62 +1927,14 @@ textarea {
   align-items: flex-start;
 }
 
-.admin-form {
-  gap: 20px;
-}
-
-.form-grid {
-  display: grid;
-  gap: 16px;
-}
-
-.form-grid.two-columns,
 .two-columns-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.form-field {
-  display: grid;
-  gap: 8px;
-}
-
-.form-field span {
-  font-weight: 600;
-}
-
-.form-helper {
-  color: var(--muted);
-  line-height: 1.45;
-}
-
-.form-error-text {
-  color: var(--danger);
-  font-size: 0.9rem;
-  line-height: 1.4;
-}
-
-.form-field.full-width {
-  grid-column: 1 / -1;
-}
-
-.form-readonly-value {
-  background: rgba(247, 245, 241, 0.95);
 }
 
 .admin-textarea {
   border-radius: var(--radius-md);
   min-height: 120px;
   resize: vertical;
-}
-
-.form-actions {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.admin-form-error {
-  color: var(--danger);
 }
 
 .admin-filter-form {
@@ -1982,7 +1975,9 @@ textarea {
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface-strong);
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .dashboard-list-item:hover {
@@ -2321,7 +2316,10 @@ textarea {
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   background: var(--surface-strong);
-  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
 .reader-sidebar-link:hover {
@@ -2448,7 +2446,12 @@ textarea {
   width: min(100%, 1120px);
   margin: 0 auto;
   padding: 18px clamp(20px, 4vw, 40px) 0;
-  background: linear-gradient(180deg, rgba(247, 243, 238, 0.82), rgba(247, 243, 238, 0.42), rgba(247, 243, 238, 0));
+  background: linear-gradient(
+    180deg,
+    rgba(247, 243, 238, 0.82),
+    rgba(247, 243, 238, 0.42),
+    rgba(247, 243, 238, 0)
+  );
 }
 
 .reader-zen-topbar [data-slot='button'] {
@@ -2706,12 +2709,7 @@ textarea {
   }
 
   .account-menu-panel {
-    left: 0;
-    right: auto;
-  }
-
-  .account-menu-open {
-    margin-bottom: 0;
+    min-width: min(92vw, 320px);
   }
 
   .app-brand {
@@ -2802,7 +2800,6 @@ textarea {
     flex-direction: column;
   }
 
-  .form-grid.two-columns,
   .two-columns-grid {
     grid-template-columns: 1fr;
   }

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 import { getApiBaseUrl } from '@/lib/api/client';
 import { logServerError, logServerWarn } from '@/lib/server/logger';
@@ -32,8 +33,7 @@ function buildProxyResponse(response: Response, body: string): NextResponse {
           status: response.status,
           headers: {
             'content-type':
-              response.headers.get('content-type') ??
-              'application/json; charset=utf-8',
+              response.headers.get('content-type') ?? 'application/json; charset=utf-8',
           },
         });
 
@@ -101,23 +101,14 @@ async function proxyRequest(
       upstreamUrl,
       method,
     });
-    return NextResponse.json(
-      { detail: getApiUnavailableMessage() },
-      { status: 502 },
-    );
+    return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
   }
 }
 
-export async function GET(
-  request: NextRequest,
-  context: ContentProxyRouteContext,
-) {
+export async function GET(request: NextRequest, context: ContentProxyRouteContext) {
   return proxyRequest(request, context, 'GET');
 }
 
-export async function POST(
-  request: NextRequest,
-  context: ContentProxyRouteContext,
-) {
+export async function POST(request: NextRequest, context: ContentProxyRouteContext) {
   return proxyRequest(request, context, 'POST');
 }

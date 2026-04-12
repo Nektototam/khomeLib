@@ -10,10 +10,7 @@ vi.mock('@/lib/server/logger', () => ({
   logServerWarn: vi.fn(),
 }));
 
-import {
-  GET,
-  POST,
-} from '@/app/api/internal/content-proxy/[...path]/route';
+import { GET, POST } from '@/app/api/internal/content-proxy/[...path]/route';
 
 describe('internal content proxy route', () => {
   afterEach(() => {
@@ -57,15 +54,12 @@ describe('internal content proxy route', () => {
 
   it('proxies export preparation POST bodies unchanged', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(
-        JSON.stringify({ status: 'ready', export_id: 'exp-1' }),
-        {
-          status: 200,
-          headers: {
-            'content-type': 'application/json',
-          },
+      new Response(JSON.stringify({ status: 'ready', export_id: 'exp-1' }), {
+        status: 200,
+        headers: {
+          'content-type': 'application/json',
         },
-      ),
+      }),
     );
 
     const request = new NextRequest(

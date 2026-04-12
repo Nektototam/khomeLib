@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { buttonVariants } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
 import { cn } from '@/lib/utils';
 import {
@@ -16,12 +17,7 @@ type CatalogPaginationProps = {
   currentParams: CatalogSearchParams;
 };
 
-export function CatalogPagination({
-  total,
-  limit,
-  offset,
-  currentParams,
-}: CatalogPaginationProps) {
+export function CatalogPagination({ total, limit, offset, currentParams }: CatalogPaginationProps) {
   const currentPage = getPageNumber(offset, limit);
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const previousOffset = Math.max(0, offset - limit);
@@ -30,38 +26,52 @@ export function CatalogPagination({
   const hasNextPage = nextOffset < total;
 
   return (
-    <nav className="panel panel-content pagination" aria-label="Пагинация каталога">
-      <span className="pagination-status">
-        Страница {currentPage} из {totalPages} · всего {formatStorageUnitCount(total)}
-      </span>
-      <div className="search-form">
-        {hasPreviousPage ? (
-          <Link
-            prefetch={false}
-            className={buttonVariants({ variant: 'secondary' })}
-            href={buildCatalogHref(currentParams, { offset: previousOffset, selected: null })}
-          >
-            Назад
-          </Link>
-        ) : (
-          <span className={cn(buttonVariants({ variant: 'secondary' }), 'pointer-events-none opacity-50')} aria-disabled="true">
-            Назад
-          </span>
-        )}
-        {hasNextPage ? (
-          <Link
-            prefetch={false}
-            className={buttonVariants({ variant: 'secondary' })}
-            href={buildCatalogHref(currentParams, { offset: nextOffset, selected: null })}
-          >
-            Дальше
-          </Link>
-        ) : (
-          <span className={cn(buttonVariants({ variant: 'secondary' }), 'pointer-events-none opacity-50')} aria-disabled="true">
-            Дальше
-          </span>
-        )}
-      </div>
-    </nav>
+    <Card asChild className="pagination p-6">
+      <nav aria-label="Пагинация каталога">
+        <span className="pagination-status">
+          Страница {currentPage} из {totalPages} · всего {formatStorageUnitCount(total)}
+        </span>
+        <div className="search-form">
+          {hasPreviousPage ? (
+            <Link
+              prefetch={false}
+              className={buttonVariants({ variant: 'secondary' })}
+              href={buildCatalogHref(currentParams, { offset: previousOffset, selected: null })}
+            >
+              Назад
+            </Link>
+          ) : (
+            <span
+              className={cn(
+                buttonVariants({ variant: 'secondary' }),
+                'pointer-events-none opacity-50',
+              )}
+              aria-disabled="true"
+            >
+              Назад
+            </span>
+          )}
+          {hasNextPage ? (
+            <Link
+              prefetch={false}
+              className={buttonVariants({ variant: 'secondary' })}
+              href={buildCatalogHref(currentParams, { offset: nextOffset, selected: null })}
+            >
+              Дальше
+            </Link>
+          ) : (
+            <span
+              className={cn(
+                buttonVariants({ variant: 'secondary' }),
+                'pointer-events-none opacity-50',
+              )}
+              aria-disabled="true"
+            >
+              Дальше
+            </span>
+          )}
+        </div>
+      </nav>
+    </Card>
   );
 }

@@ -39,9 +39,8 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
       </div>
     );
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось загрузить список пользователей.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось загрузить список пользователей.';
 
     return <ErrorState title="Список пользователей недоступен" description={message} />;
   }

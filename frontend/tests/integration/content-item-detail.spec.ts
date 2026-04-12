@@ -115,7 +115,9 @@ describe('content item detail smoke flow', () => {
     });
 
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
-    expect(screen.getAllByText('Тихая и тревожная классика научной фантастики.').length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText('Тихая и тревожная классика научной фантастики.').length,
+    ).toBeGreaterThan(0);
     expect(screen.getByText('Путешествия в Зону меняют человека.')).toBeInTheDocument();
     expect(screen.getByText('по метаданным')).toBeInTheDocument();
     expect(screen.getByText('321 стр. · 512 КБ')).toBeInTheDocument();
@@ -176,7 +178,9 @@ describe('content item detail smoke flow', () => {
       'href',
       '/items/item-1/read?catalog=%2Fcatalog%3Fauthor%3DArkady%2BStrugatsky%26series%3DNoon%26view%3Dcomfortable',
     );
-    expect(screen.queryByLabelText('Контекст возврата в каталог недоступен')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Контекст возврата в каталог недоступен'),
+    ).not.toBeInTheDocument();
   });
 
   it('explains fallback when catalog context is missing', async () => {
@@ -260,7 +264,9 @@ describe('content item detail smoke flow', () => {
     );
 
     expect(
-      screen.getByText('Книга уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.'),
+      screen.getByText(
+        'Книга уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText('скачивание появится позже')).toBeInTheDocument();
     expect(screen.getByText('Скачивание появится позже')).toBeInTheDocument();
@@ -354,9 +360,12 @@ describe('content item detail smoke flow', () => {
       expect(getContentFileDownloadOffers).toHaveBeenCalledWith('file-3');
     });
 
-    fireEvent.change(screen.getByRole('combobox', { name: /Формат загрузки для roadside-picnic.fb2/i }), {
-      target: { value: 'epub-universal-epub' },
-    });
+    fireEvent.change(
+      screen.getByRole('combobox', { name: /Формат загрузки для roadside-picnic.fb2/i }),
+      {
+        target: { value: 'epub-universal-epub' },
+      },
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Подготовить и скачать' }));
 
     await waitFor(() => {
@@ -437,12 +446,17 @@ describe('content item detail smoke flow', () => {
       expect(getContentFileDownloadOffers).toHaveBeenCalledWith('file-4');
     });
 
-    fireEvent.change(screen.getByRole('combobox', { name: /Формат загрузки для roadside-picnic.fb2/i }), {
-      target: { value: 'azw3-kindle-usb' },
-    });
+    fireEvent.change(
+      screen.getByRole('combobox', { name: /Формат загрузки для roadside-picnic.fb2/i }),
+      {
+        target: { value: 'azw3-kindle-usb' },
+      },
+    );
 
     expect(screen.getByRole('button', { name: 'Недоступно' })).toBeDisabled();
-    expect(screen.getByText('Локальный конвертер ebook-convert сейчас недоступен.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Локальный конвертер ebook-convert сейчас недоступен.'),
+    ).toBeInTheDocument();
   });
 
   it('reuses ready converted offers without showing a prepare step', async () => {
@@ -511,9 +525,12 @@ describe('content item detail smoke flow', () => {
       expect(getContentFileDownloadOffers).toHaveBeenCalledWith('file-5');
     });
 
-    fireEvent.change(screen.getByRole('combobox', { name: /Формат загрузки для roadside-picnic.fb2/i }), {
-      target: { value: 'epub-universal-epub' },
-    });
+    fireEvent.change(
+      screen.getByRole('combobox', { name: /Формат загрузки для roadside-picnic.fb2/i }),
+      {
+        target: { value: 'epub-universal-epub' },
+      },
+    );
 
     expect(screen.getByRole('link', { name: 'Скачать' })).toHaveAttribute(
       'href',

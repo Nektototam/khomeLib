@@ -31,7 +31,9 @@ export function UserManagementTable({ items, updateAdminUserAction }: UserManage
       <section className="panel panel-content stack">
         <span className="kicker">users</span>
         <h2 className="detail-title">Пока нет зарегистрированных пользователей</h2>
-        <p className="muted">После первой регистрации здесь появится список аккаунтов для управления ролями и доступом.</p>
+        <p className="muted">
+          После первой регистрации здесь появится список аккаунтов для управления ролями и доступом.
+        </p>
       </section>
     );
   }
@@ -42,7 +44,8 @@ export function UserManagementTable({ items, updateAdminUserAction }: UserManage
         <span className="kicker">users</span>
         <h2 className="detail-title">Управление аккаунтами</h2>
         <p className="card-summary admin-section-summary">
-          Повышайте и понижайте admin-права, а также отключайте аккаунты без потери контроля над последним администратором.
+          Повышайте и понижайте admin-права, а также отключайте аккаунты без потери контроля над
+          последним администратором.
         </p>
       </div>
       <div className="admin-table-wrapper">

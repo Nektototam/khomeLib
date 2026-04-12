@@ -80,7 +80,13 @@ export function AdminPagination({
             Назад
           </Link>
         ) : (
-          <span className={cn(buttonVariants({ variant: 'secondary' }), 'opacity-50 pointer-events-none')} aria-disabled="true">
+          <span
+            className={cn(
+              buttonVariants({ variant: 'secondary' }),
+              'opacity-50 pointer-events-none',
+            )}
+            aria-disabled="true"
+          >
             Назад
           </span>
         )}
@@ -92,7 +98,13 @@ export function AdminPagination({
             Дальше
           </Link>
         ) : (
-          <span className={cn(buttonVariants({ variant: 'secondary' }), 'opacity-50 pointer-events-none')} aria-disabled="true">
+          <span
+            className={cn(
+              buttonVariants({ variant: 'secondary' }),
+              'opacity-50 pointer-events-none',
+            )}
+            aria-disabled="true"
+          >
             Дальше
           </span>
         )}

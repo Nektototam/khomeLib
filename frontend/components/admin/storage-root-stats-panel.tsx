@@ -22,7 +22,8 @@ export function StorageRootStatsPanel({ stats }: StorageRootStatsPanelProps) {
         <span className="kicker">storage stats</span>
         <h2 className="card-title">Сводка по источнику</h2>
         <p className="card-summary admin-section-summary">
-          Базовые показатели помогают быстро понять объём источника, качество разбора и нужна ли операторская проверка.
+          Базовые показатели помогают быстро понять объём источника, качество разбора и нужна ли
+          операторская проверка.
         </p>
       </div>
       <div className="admin-stat-grid">

@@ -1,27 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
-import {
-  AuthRequiredError,
-  ApiError,
-  redirectToLogin,
-} from '@/lib/api/client';
+import { AuthRequiredError, ApiError, redirectToLogin } from '@/lib/api/client';
 import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
-import {
-  deletePersonalCopy,
-  getReaderState,
-  saveReaderState,
-} from '@/lib/api/personalization';
+import { deletePersonalCopy, getReaderState, saveReaderState } from '@/lib/api/personalization';
 import type { ReaderState } from '@/lib/types/personalization';
 import type {
   ReaderCurrentPlace,
@@ -29,10 +14,7 @@ import type {
   ReaderResumeTarget,
   ReaderSavedPlace,
 } from '@/lib/types/reader';
-import {
-  buildLyceumBookHref,
-  buildLyceumPassageHref,
-} from '@/lib/lyceum';
+import { buildLyceumBookHref, buildLyceumPassageHref } from '@/lib/lyceum';
 
 import { Button } from '@/components/ui/button';
 
@@ -140,24 +122,17 @@ function formatDateTime(value: string | null): string {
   });
 }
 
-function getChapterHint(
-  descriptor: ReaderDescriptor,
-  chapterId: string,
-): string | null {
+function getChapterHint(descriptor: ReaderDescriptor, chapterId: string): string | null {
   const chapterIndex = descriptor.chapters.findIndex((chapter) => chapter.id === chapterId);
   if (chapterIndex < 0) {
     return null;
   }
 
   const chapter = descriptor.chapters[chapterIndex];
-  return chapter.depth > 1
-    ? `Подраздел · уровень ${chapter.depth}`
-    : `Раздел ${chapterIndex + 1}`;
+  return chapter.depth > 1 ? `Подраздел · уровень ${chapter.depth}` : `Раздел ${chapterIndex + 1}`;
 }
 
-function getDefaultCurrentPlace(
-  descriptor: ReaderDescriptor,
-): ReaderCurrentPlace | null {
+function getDefaultCurrentPlace(descriptor: ReaderDescriptor): ReaderCurrentPlace | null {
   if (descriptor.chapters.length > 0) {
     const chapter = descriptor.chapters[0];
     return {
@@ -194,9 +169,7 @@ function getDefaultLocator(
 
   return {
     navigation_mode:
-      descriptor.content?.mime_type === 'text/html'
-        ? 'html-document'
-        : 'full-document',
+      descriptor.content?.mime_type === 'text/html' ? 'html-document' : 'full-document',
     navigation_label: currentPlace?.label ?? null,
     navigation_hint: currentPlace?.hint ?? null,
     reader_type: descriptor.reader_type,
@@ -308,20 +281,21 @@ function markZenFrontMatter(element: HTMLElement | null): boolean {
     const paragraphTexts = Array.from(child.querySelectorAll('p'))
       .map((node) => normalizeReaderText(node.textContent ?? ''))
       .filter(Boolean);
-    const containsHeading = /^h[1-6]$/.test(tagName)
-      || child.querySelector('h1, h2, h3, h4, h5, h6') !== null;
-    const containsBlockquote = tagName === 'blockquote'
-      || child.querySelector('blockquote') !== null;
+    const containsHeading =
+      /^h[1-6]$/.test(tagName) || child.querySelector('h1, h2, h3, h4, h5, h6') !== null;
+    const containsBlockquote =
+      tagName === 'blockquote' || child.querySelector('blockquote') !== null;
     const hasLongParagraph = paragraphTexts.some((paragraph) => paragraph.length >= 160);
     const hasManyParagraphs = paragraphTexts.length > 1;
     const looksLikeLongSection = text.length >= 220 || hasLongParagraph || hasManyParagraphs;
     const isShortParagraph = tagName === 'p' && text.length > 0 && text.length <= 140;
     const isShortContainer = text.length > 0 && text.length <= 120 && paragraphTexts.length <= 1;
-    const looksLikeFrontMatter = containsHeading
-      || containsBlockquote
-      || isShortParagraph
-      || isShortContainer
-      || child.classList.contains('fb2-spacer');
+    const looksLikeFrontMatter =
+      containsHeading ||
+      containsBlockquote ||
+      isShortParagraph ||
+      isShortContainer ||
+      child.classList.contains('fb2-spacer');
 
     if (tagName === 'section' && looksLikeLongSection) {
       break;
@@ -370,18 +344,15 @@ function readSelectionSnapshotFromElement(
 
   const range = selection.getRangeAt(0);
   if (
-    !isNodeWithinElement(range.commonAncestorContainer, element)
-    || !isNodeWithinElement(selection.anchorNode, element)
-    || !isNodeWithinElement(selection.focusNode, element)
+    !isNodeWithinElement(range.commonAncestorContainer, element) ||
+    !isNodeWithinElement(selection.anchorNode, element) ||
+    !isNodeWithinElement(selection.focusNode, element)
   ) {
     return null;
   }
 
   let position: ReaderSelectionSnapshot['position'] = null;
-  if (
-    globalThis.window !== undefined
-    && typeof range.getBoundingClientRect === 'function'
-  ) {
+  if (globalThis.window !== undefined && typeof range.getBoundingClientRect === 'function') {
     const rect = range.getBoundingClientRect();
     const hasRect = [rect.top, rect.left, rect.bottom, rect.right, rect.width, rect.height].some(
       (value) => Number.isFinite(value) && value !== 0,
@@ -394,11 +365,7 @@ function readSelectionSnapshotFromElement(
         top: prefersAbove
           ? clamp(rect.top - 10, padding, globalThis.window.innerHeight - padding)
           : clamp(rect.bottom + 10, padding, globalThis.window.innerHeight - padding),
-        left: clamp(
-          rect.left + (rect.width / 2),
-          padding,
-          globalThis.window.innerWidth - padding,
-        ),
+        left: clamp(rect.left + rect.width / 2, padding, globalThis.window.innerWidth - padding),
         placement: prefersAbove ? 'above' : 'below',
       };
     }
@@ -498,15 +465,14 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
 
     const id = typeof rawPlace.id === 'string' ? rawPlace.id.trim() : '';
     const label = typeof rawPlace.label === 'string' ? rawPlace.label.trim() : '';
-    const createdAt = typeof rawPlace.created_at === 'string'
-      ? rawPlace.created_at
-      : new Date(0).toISOString();
-    const hint = typeof rawPlace.hint === 'string' && rawPlace.hint.trim()
-      ? rawPlace.hint.trim()
-      : null;
-    const anchorId = typeof rawPlace.anchor_id === 'string' && rawPlace.anchor_id.trim()
-      ? rawPlace.anchor_id.trim()
-      : null;
+    const createdAt =
+      typeof rawPlace.created_at === 'string' ? rawPlace.created_at : new Date(0).toISOString();
+    const hint =
+      typeof rawPlace.hint === 'string' && rawPlace.hint.trim() ? rawPlace.hint.trim() : null;
+    const anchorId =
+      typeof rawPlace.anchor_id === 'string' && rawPlace.anchor_id.trim()
+        ? rawPlace.anchor_id.trim()
+        : null;
     const chunkOffset = Number(rawPlace.chunk_offset);
     const chunkLimit = Number(rawPlace.chunk_limit);
 
@@ -514,24 +480,23 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
       return [];
     }
 
-    return [{
-      id,
-      label,
-      hint,
-      anchorId,
-      chunkOffset: Number.isFinite(chunkOffset) ? chunkOffset : null,
-      chunkLimit: Number.isFinite(chunkLimit) && chunkLimit > 0 ? chunkLimit : null,
-      createdAt,
-    } satisfies ReaderSavedPlace];
+    return [
+      {
+        id,
+        label,
+        hint,
+        anchorId,
+        chunkOffset: Number.isFinite(chunkOffset) ? chunkOffset : null,
+        chunkLimit: Number.isFinite(chunkLimit) && chunkLimit > 0 ? chunkLimit : null,
+        createdAt,
+      } satisfies ReaderSavedPlace,
+    ];
   });
 
   return sanitizeSavedPlaces(parsedPlaces);
 }
 
-function hasOwnViewPreference(
-  viewPreferences: Record<string, unknown>,
-  key: string,
-): boolean {
+function hasOwnViewPreference(viewPreferences: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(viewPreferences, key);
 }
 
@@ -563,10 +528,7 @@ function mergeSavedPlaces(
     return fallbackSavedPlaces;
   }
 
-  return sanitizeSavedPlaces([
-    ...remoteSavedPlaces,
-    ...fallbackSavedPlaces,
-  ]);
+  return sanitizeSavedPlaces([...remoteSavedPlaces, ...fallbackSavedPlaces]);
 }
 
 function serializeSavedPlaces(places: ReaderSavedPlace[]): Array<Record<string, unknown>> {
@@ -682,10 +644,7 @@ function useHydrateReaderState(
         }
 
         const savedPlace = getStateCurrentPlace(state);
-        const mergedSavedPlaces = mergeSavedPlaces(
-          state.view_preferences,
-          savedPlacesRef.current,
-        );
+        const mergedSavedPlaces = mergeSavedPlaces(state.view_preferences, savedPlacesRef.current);
         setPersistedReaderState({
           ...state,
           view_preferences: ensureSavedPlacesViewPreferences(
@@ -739,10 +698,7 @@ function useTrackHtmlActiveSection(
       return;
     }
 
-    if (
-      globalThis.window === undefined
-      || typeof IntersectionObserver === 'undefined'
-    ) {
+    if (globalThis.window === undefined || typeof IntersectionObserver === 'undefined') {
       return;
     }
 
@@ -766,9 +722,7 @@ function useTrackHtmlActiveSection(
         );
         const closestEntry = sortedEntries[0];
         const element = closestEntry.target as HTMLElement;
-        const chapter = descriptor.chapters.find(
-          (item) => item.id === element.id,
-        );
+        const chapter = descriptor.chapters.find((item) => item.id === element.id);
 
         setActiveSection({
           label: chapter?.title ?? 'Последнее место',
@@ -800,11 +754,7 @@ function useResumeAnchorScroll(
       return;
     }
 
-    if (
-      globalThis.window === undefined
-      || globalThis.window.location.hash
-      || !anchorId
-    ) {
+    if (globalThis.window === undefined || globalThis.window.location.hash || !anchorId) {
       return;
     }
 
@@ -862,10 +812,7 @@ function usePersistReaderProgress({
       return;
     }
 
-    if (
-      !persistedReaderState
-      && currentLocationSignature === defaultLocationSignature
-    ) {
+    if (!persistedReaderState && currentLocationSignature === defaultLocationSignature) {
       return;
     }
 
@@ -883,10 +830,7 @@ function usePersistReaderProgress({
 
     void saveReaderState(contentItemId, payload)
       .then((state) => {
-        const mergedSavedPlaces = mergeSavedPlaces(
-          state.view_preferences,
-          savedPlacesRef.current,
-        );
+        const mergedSavedPlaces = mergeSavedPlaces(state.view_preferences, savedPlacesRef.current);
         const normalizedViewPreferences = ensureSavedPlacesViewPreferences(
           state.view_preferences,
           mergedSavedPlaces,
@@ -932,7 +876,7 @@ function ReaderResumeBanner({ isAtSavedPlace, resumeTarget }: Readonly<ReaderRes
         <p className="muted">
           {isAtSavedPlace
             ? 'Сейчас вы на последнем сохранённом месте чтения.'
-            : resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.'}
+            : (resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.')}
         </p>
       </div>
       {resumeTarget.href && !isAtSavedPlace ? (
@@ -979,10 +923,7 @@ function ReaderContent({
         onPointerDownCapture={onSelectionGestureStart}
       >
         {plainTextParagraphs.map((paragraph, index) => (
-          <p
-            key={`${paragraph}-${paragraph.length}`}
-            id={`paragraph-${index}`}
-          >
+          <p key={`${paragraph}-${paragraph.length}`} id={`paragraph-${index}`}>
             {paragraph}
           </p>
         ))}
@@ -1100,12 +1041,7 @@ function ReaderSelectionPopover({
         >
           Помощь по фрагменту
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onClose}
-        >
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
           Скрыть
         </Button>
       </div>
@@ -1355,9 +1291,7 @@ function ReaderSavedPlacesCard({
     <section className="panel panel-content stack reader-sidebar-card">
       <span className="kicker">saved places</span>
       <h2 className="card-title">Пометки</h2>
-      <p className="muted">
-        Здесь сохраняются ваши выделения и быстрые точки возврата по книге.
-      </p>
+      <p className="muted">Здесь сохраняются ваши выделения и быстрые точки возврата по книге.</p>
       <div className="detail-actions">
         <Button
           type="button"
@@ -1396,9 +1330,7 @@ function ReaderZenSavedPlacesCard({
     <section className="panel panel-content stack reader-sidebar-card reader-zen-saved-places">
       <span className="kicker">saved places</span>
       <h2 className="card-title">Пометки</h2>
-      <p className="muted">
-        Последние отмеченные места остаются под рукой и в zen-режиме.
-      </p>
+      <p className="muted">Последние отмеченные места остаются под рукой и в zen-режиме.</p>
       <ReaderSavedPlacesList
         basePath={basePath}
         currentSavedPlaceId={currentSavedPlaceId}
@@ -1435,12 +1367,7 @@ function ReaderPersonalCopyCard({
           <Link href="/me/search">Искать по моей библиотеке</Link>
         </Button>
         {personalCopy.deletion_supported ? (
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={onDeleteCopy}
-            disabled={isDeleting}
-          >
+          <Button type="button" variant="secondary" onClick={onDeleteCopy} disabled={isDeleting}>
             {isDeleting ? 'Удаляем…' : 'Удалить личную копию'}
           </Button>
         ) : null}
@@ -1461,7 +1388,8 @@ function ReaderLyceumCard({
       <span className="kicker">Ликей</span>
       <h2 className="card-title">Разобрать книгу или фрагмент</h2>
       <p className="muted">
-        Книга уходит в book mode, а выделенное место — в passage mode. Так разговор не теряет нужный масштаб.
+        Книга уходит в book mode, а выделенное место — в passage mode. Так разговор не теряет нужный
+        масштаб.
       </p>
       <div className="detail-actions">
         <Button asChild variant="secondary">
@@ -1481,9 +1409,7 @@ function ReaderLyceumCard({
   );
 }
 
-export function ReaderView(
-  { descriptor, basePath }: Readonly<ReaderViewProps>,
-) {
+export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) {
   const router = useRouter();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isZenMode, setIsZenMode] = useState(false);
@@ -1514,12 +1440,11 @@ export function ReaderView(
     () => splitPlainText(descriptor.content?.text ?? ''),
     [descriptor.content?.text],
   );
-  const hasRenderableHtml = descriptor.content?.mime_type === 'text/html' && !!descriptor.content?.html;
-  const hasRenderableText = descriptor.content?.mime_type === 'text/plain' && plainTextParagraphs.length > 0;
-  const defaultCurrentPlace = useMemo(
-    () => getDefaultCurrentPlace(descriptor),
-    [descriptor],
-  );
+  const hasRenderableHtml =
+    descriptor.content?.mime_type === 'text/html' && !!descriptor.content?.html;
+  const hasRenderableText =
+    descriptor.content?.mime_type === 'text/plain' && plainTextParagraphs.length > 0;
+  const defaultCurrentPlace = useMemo(() => getDefaultCurrentPlace(descriptor), [descriptor]);
   const currentPlace = activeSection ?? defaultCurrentPlace;
   const defaultLocationSignature = useMemo(
     () => buildLocationSignature(defaultCurrentPlace),
@@ -1538,14 +1463,16 @@ export function ReaderView(
     [currentPlace],
   );
   const lyceumBookHref = useMemo(
-    () => buildLyceumBookHref({
-      contentItemId: descriptor.content_item_id,
-      title: descriptor.title,
-    }),
+    () =>
+      buildLyceumBookHref({
+        contentItemId: descriptor.content_item_id,
+        title: descriptor.title,
+      }),
     [descriptor.content_item_id, descriptor.title],
   );
   const persistedViewPreferences = useMemo(
-    () => (isRecord(persistedReaderState?.view_preferences) ? persistedReaderState.view_preferences : {}),
+    () =>
+      isRecord(persistedReaderState?.view_preferences) ? persistedReaderState.view_preferences : {},
     [persistedReaderState],
   );
   const catalogReturnHref = useMemo(() => {
@@ -1559,16 +1486,12 @@ export function ReaderView(
     );
   }, [basePath]);
   const isAtSavedPlace = Boolean(
-    resumeTarget?.anchorId
-      && currentPlace?.anchorId
-      && resumeTarget.anchorId === currentPlace.anchorId,
+    resumeTarget?.anchorId &&
+    currentPlace?.anchorId &&
+    resumeTarget.anchorId === currentPlace.anchorId,
   );
   useTrackHtmlActiveSection(descriptor, setActiveSection);
-  useResumeAnchorScroll(
-    descriptor.content?.mime_type,
-    readerStateHydrated,
-    resumeTarget?.anchorId,
-  );
+  useResumeAnchorScroll(descriptor.content?.mime_type, readerStateHydrated, resumeTarget?.anchorId);
   usePersistReaderProgress({
     catalogReturnHref,
     contentItemId: descriptor.content_item_id,
@@ -1647,15 +1570,17 @@ export function ReaderView(
   }, [isZenMode]);
 
   useLayoutEffect(() => {
+    const readerBodyElement = readerBodyRef.current;
+
     if (!isZenMode || !hasRenderableHtml) {
       setZenFrontMatterAvailable(false);
       setHideZenFrontMatter(false);
-      clearZenFrontMatterMarks(readerBodyRef.current);
+      clearZenFrontMatterMarks(readerBodyElement);
       return;
     }
 
-    const hasFrontMatter = markZenFrontMatter(readerBodyRef.current);
-    syncZenFrontMatterVisibility(readerBodyRef.current, hasFrontMatter && hideZenFrontMatter);
+    const hasFrontMatter = markZenFrontMatter(readerBodyElement);
+    syncZenFrontMatterVisibility(readerBodyElement, hasFrontMatter && hideZenFrontMatter);
     setZenFrontMatterAvailable(hasFrontMatter);
 
     if (!hasFrontMatter) {
@@ -1663,7 +1588,7 @@ export function ReaderView(
     }
 
     return () => {
-      clearZenFrontMatterMarks(readerBodyRef.current);
+      clearZenFrontMatterMarks(readerBodyElement);
     };
   }, [descriptor.content?.html, hasRenderableHtml, hideZenFrontMatter, isZenMode]);
 
@@ -1724,9 +1649,7 @@ export function ReaderView(
         setCopyRemoved(true);
         router.refresh();
       } catch (error) {
-        setDeleteError(
-          error instanceof Error ? error.message : 'Не удалось удалить личную копию.',
-        );
+        setDeleteError(error instanceof Error ? error.message : 'Не удалось удалить личную копию.');
       }
     });
   }
@@ -1742,9 +1665,11 @@ export function ReaderView(
   }
 
   function readPendingSelection(): ReaderSelectionSnapshot | null {
-    return pendingSelectionRef.current
-      ?? selectionPopover
-      ?? readSelectionSnapshotFromElement(readerBodyRef.current);
+    return (
+      pendingSelectionRef.current ??
+      selectionPopover ??
+      readSelectionSnapshotFromElement(readerBodyRef.current)
+    );
   }
 
   function captureSelectionSnapshot() {
@@ -1763,13 +1688,15 @@ export function ReaderView(
 
     setLyceumMessage(null);
     dismissSelectionPopover(true);
-    router.push(buildLyceumPassageHref({
-      contentItemId: descriptor.content_item_id,
-      title: descriptor.title,
-      fragment,
-      placeLabel: currentPlace?.label,
-      placeHint: currentPlace?.hint,
-    }));
+    router.push(
+      buildLyceumPassageHref({
+        contentItemId: descriptor.content_item_id,
+        title: descriptor.title,
+        fragment,
+        placeLabel: currentPlace?.label,
+        placeHint: currentPlace?.hint,
+      }),
+    );
   }
 
   function handleCopySelection() {
@@ -1814,10 +1741,7 @@ export function ReaderView(
 
     void saveReaderState(descriptor.content_item_id, payload)
       .then((state) => {
-        const mergedSavedPlaces = mergeSavedPlaces(
-          state.view_preferences,
-          nextSavedPlaces,
-        );
+        const mergedSavedPlaces = mergeSavedPlaces(state.view_preferences, nextSavedPlaces);
         const normalizedViewPreferences = ensureSavedPlacesViewPreferences(
           state.view_preferences,
           mergedSavedPlaces,
@@ -1847,12 +1771,7 @@ export function ReaderView(
 
   if (isZenMode) {
     return (
-      <dialog
-        open
-        className="reader-zen-overlay"
-        aria-modal="true"
-        aria-label="Дзен-режим чтения"
-      >
+      <dialog open className="reader-zen-overlay" aria-modal="true" aria-label="Дзен-режим чтения">
         <div className="reader-zen-topbar">
           <ReaderZenToolbar
             fontScale={zenFontScale}
@@ -1914,7 +1833,9 @@ export function ReaderView(
         <div className="section-heading-meta reader-header-meta">
           <span>{descriptor.reader_type}</span>
           <span>{descriptor.reader_status}</span>
-          {descriptor.content ? <span>{descriptor.content.char_count.toLocaleString('ru-RU')} знаков</span> : null}
+          {descriptor.content ? (
+            <span>{descriptor.content.char_count.toLocaleString('ru-RU')} знаков</span>
+          ) : null}
           <Button
             type="button"
             variant="secondary"
@@ -1931,10 +1852,7 @@ export function ReaderView(
 
       <div className="reader-content-layout">
         <div className="stack reader-main-column">
-          <ReaderResumeBanner
-            isAtSavedPlace={isAtSavedPlace}
-            resumeTarget={resumeTarget}
-          />
+          <ReaderResumeBanner isAtSavedPlace={isAtSavedPlace} resumeTarget={resumeTarget} />
 
           <section className="reader-toolbar-panel reader-status-panel">
             <div className="stack compact-gap reader-status-heading">

@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation';
 
 import { LoginForm } from '@/components/auth/login-form';
+import { Card } from '@/components/ui/card';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
 export default async function LoginPage() {
@@ -10,13 +11,16 @@ export default async function LoginPage() {
   }
 
   return (
-    <section className="panel panel-content stack auth-page-shell">
-      <span className="kicker">auth</span>
-      <h1 className="detail-title">Войти в библиотеку</h1>
-      <p className="muted">
-        Войдите под своим логином и паролем, чтобы открыть персональный контекст чтения и, при необходимости, operator surfaces.
-      </p>
-      <LoginForm />
-    </section>
+    <Card asChild className="stack p-6 auth-page-shell">
+      <section>
+        <span className="kicker">auth</span>
+        <h1 className="detail-title">Войти в библиотеку</h1>
+        <p className="muted">
+          Войдите под своим логином и паролем, чтобы открыть персональный контекст чтения и, при
+          необходимости, operator surfaces.
+        </p>
+        <LoginForm />
+      </section>
+    </Card>
   );
 }

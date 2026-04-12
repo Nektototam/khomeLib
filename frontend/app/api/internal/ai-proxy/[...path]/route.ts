@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 import { getApiBaseUrl } from '@/lib/api/client';
 import { logServerError, logServerWarn } from '@/lib/server/logger';
@@ -11,10 +12,7 @@ type AiProxyRouteContext = {
   }>;
 };
 
-const ALLOWED_PROXY_PATHS = [
-  /^ai\/chat\/library$/,
-  /^ai\/chat\/content-items\/[^/]+$/,
-];
+const ALLOWED_PROXY_PATHS = [/^ai\/chat\/library$/, /^ai\/chat\/content-items\/[^/]+$/];
 
 function isAllowedProxyPath(pathname: string): boolean {
   return ALLOWED_PROXY_PATHS.some((pattern) => pattern.test(pathname));
@@ -25,14 +23,16 @@ function getApiUnavailableMessage(): string {
 }
 
 function buildProxyResponse(response: Response, body: string): NextResponse {
-  const nextResponse = response.status === 204 || response.status === 205 || response.status === 304
-    ? new NextResponse(null, { status: response.status })
-    : new NextResponse(body, {
-        status: response.status,
-        headers: {
-          'content-type': response.headers.get('content-type') ?? 'application/json; charset=utf-8',
-        },
-      });
+  const nextResponse =
+    response.status === 204 || response.status === 205 || response.status === 304
+      ? new NextResponse(null, { status: response.status })
+      : new NextResponse(body, {
+          status: response.status,
+          headers: {
+            'content-type':
+              response.headers.get('content-type') ?? 'application/json; charset=utf-8',
+          },
+        });
 
   const setCookie = response.headers.get('set-cookie');
   if (setCookie) {
@@ -97,16 +97,10 @@ async function proxyRequest(
       upstreamUrl,
       method: 'POST',
     });
-    return NextResponse.json(
-      { detail: getApiUnavailableMessage() },
-      { status: 502 },
-    );
+    return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  context: AiProxyRouteContext,
-) {
+export async function POST(request: NextRequest, context: AiProxyRouteContext) {
   return proxyRequest(request, context);
 }

@@ -15,6 +15,7 @@
 - continuity-friendly reader: persisted resume без cold-start reset и компактный current-context блок прямо на reader surface.
 
 Ключевая UX-граница текущего frontend slice:
+
 - `/catalog` ищет только по metadata и не делает скрытый semantic/full-text fallback;
 - results workspace каталога открывается только после выбора автора; без `author` список не рендерится и не запрашивается;
 - compact и detailed режимы каталога всегда группируют выдачу по языкам и сериям и не используют отдельную preview-колонку;
@@ -34,6 +35,25 @@
 - `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1`
 
 Если переменная не задана, используется этот же localhost URL по умолчанию.
+
+## Качество кода
+
+Во frontend теперь зафиксирована единая policy для линтинга и форматирования.
+
+Основные команды:
+
+- `npm run lint` — проверка `ESLint` для `Next.js` + `TypeScript` policy;
+- `npm run lint:fix` — автоматическое исправление безопасных lint-нарушений;
+- `npm run format:check` — проверка форматирования через `Prettier`;
+- `npm run format` — применение `Prettier` ко всему frontend-дереву;
+- `npm run typecheck` — строгая проверка TypeScript;
+- `npm run test` — прогон Vitest-набора.
+
+Практика использования:
+
+- перед коммитом запускать как минимум `npm run lint`, `npm run typecheck` и `npm run test`;
+- при массовых stylistic-изменениях сначала запускать `npm run format`, затем `npm run lint`;
+- новые файлы и правки должны следовать `.editorconfig`, `eslint.config.mjs` и `.prettierrc.json`.
 
 ### Download/export UX
 
@@ -91,6 +111,8 @@ Server-side admin actions и internal proxy также пишут structured JSO
 - `Next.js 16` + `React 19`;
 - `Tailwind CSS v4` foundation через `app/globals.css` и `postcss.config.mjs`;
 - `components.json` для `shadcn/ui`;
+- Radix-based shared primitives для `tooltip` и `dropdown-menu` в `components/ui/`;
+- shared layout/form primitives для `card` и типовых form fields в `components/ui/`;
 - базовые shared utilities и primitives в `lib/utils.ts` и `components/ui/`.
 
 Это не означает мгновенную big-bang миграцию. Текущий custom CSS/UI слой поддерживается как переходный, но новые сложные primitives, form/table infrastructure и accessibility-heavy widgets не должны разрабатываться с нуля без отдельного архитектурного решения.

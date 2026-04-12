@@ -5,15 +5,9 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { chatAboutContentItem } from '@/lib/api/ai';
 import { AuthRequiredError, buildLoginHref, redirectToLogin } from '@/lib/api/client';
-import {
-  recordLyceumTrailEntry,
-  saveLyceumTrailEntry,
-} from '@/lib/api/personalization';
+import { recordLyceumTrailEntry, saveLyceumTrailEntry } from '@/lib/api/personalization';
 import { buildLyceumBookHref, type LyceumContext } from '@/lib/lyceum';
-import {
-  buildLyceumTrailRecordInput,
-  notifyLyceumTrailUpdated,
-} from '@/lib/lyceum-trail';
+import { buildLyceumTrailRecordInput, notifyLyceumTrailUpdated } from '@/lib/lyceum-trail';
 import type { AiChatResponse } from '@/lib/types/ai';
 import type { LyceumTrailEntry } from '@/lib/types/personalization';
 
@@ -116,7 +110,8 @@ function getSourceSummary(response: AiChatResponse | null): LyceumSourceSummary[
 }
 
 function getWorkspaceViewModel(context: LyceumContext): WorkspaceViewModel {
-  const hasPassageContext = context.mode === 'passage' && Boolean(context.contentItemId && context.fragment);
+  const hasPassageContext =
+    context.mode === 'passage' && Boolean(context.contentItemId && context.fragment);
   const hasBookContext = context.mode === 'book' && Boolean(context.contentItemId);
   const bookHref = context.contentItemId
     ? buildLyceumBookHref({ contentItemId: context.contentItemId, title: context.title })
@@ -138,7 +133,8 @@ function getWorkspaceViewModel(context: LyceumContext): WorkspaceViewModel {
       hasActiveContext: true,
       isPassage: true,
       title: 'Разбор фрагмента',
-      summary: 'Ликей удерживает конкретную цитату перед глазами и отвечает в масштабе книги, а не всей библиотеки.',
+      summary:
+        'Ликей удерживает конкретную цитату перед глазами и отвечает в масштабе книги, а не всей библиотеки.',
       submitLabel: 'Разобрать фрагмент',
       textareaAriaLabel: 'Вопрос к Ликею о фрагменте',
       textareaPlaceholder: 'Например: объясни, что здесь говорится простыми словами',
@@ -154,7 +150,8 @@ function getWorkspaceViewModel(context: LyceumContext): WorkspaceViewModel {
       hasActiveContext: true,
       isPassage: false,
       title: 'Разговор о книге',
-      summary: 'Ликей отвечает по текущей книге и держит разговор в её границах — без прыжка в общий whole-library чат.',
+      summary:
+        'Ликей отвечает по текущей книге и держит разговор в её границах — без прыжка в общий whole-library чат.',
       submitLabel: 'Спросить о книге',
       textareaAriaLabel: 'Вопрос к Ликею о книге',
       textareaPlaceholder: 'Например: в чём главный тезис этой книги?',
@@ -199,7 +196,8 @@ function LyceumEntryChooser() {
           <span className="kicker">book mode</span>
           <h3 className="hub-entry-title">Вопрос по книге</h3>
           <p className="card-summary">
-            Откройте карточку материала и перейдите в Ликей, чтобы удержать разговор в масштабе одной книги.
+            Откройте карточку материала и перейдите в Ликей, чтобы удержать разговор в масштабе
+            одной книги.
           </p>
           <div className="hub-entry-actions">
             <Button asChild variant="secondary">
@@ -212,7 +210,8 @@ function LyceumEntryChooser() {
           <span className="kicker">passage mode</span>
           <h3 className="hub-entry-title">Разобрать трудный фрагмент</h3>
           <p className="card-summary">
-            Откройте reader, выделите место в тексте и отправьте его в Ликей — тогда ответ останется привязанным к цитате.
+            Откройте reader, выделите место в тексте и отправьте его в Ликей — тогда ответ останется
+            привязанным к цитате.
           </p>
           <div className="hub-entry-actions">
             <Button asChild variant="secondary">
@@ -225,7 +224,9 @@ function LyceumEntryChooser() {
   );
 }
 
-function LyceumSources({ sourceSummary }: Readonly<{ sourceSummary: LyceumSourceSummary[] | null }>) {
+function LyceumSources({
+  sourceSummary,
+}: Readonly<{ sourceSummary: LyceumSourceSummary[] | null }>) {
   if (!sourceSummary) {
     return null;
   }
@@ -246,10 +247,7 @@ function LyceumSources({ sourceSummary }: Readonly<{ sourceSummary: LyceumSource
   );
 }
 
-function LyceumContextFacts({
-  context,
-  viewModel,
-}: Readonly<LyceumContextFactsProps>) {
+function LyceumContextFacts({ context, viewModel }: Readonly<LyceumContextFactsProps>) {
   return (
     <>
       <div className="detail-fact-grid">
@@ -264,7 +262,11 @@ function LyceumContextFacts({
         {context.placeLabel ? (
           <article className="detail-fact-card">
             <span className="detail-fact-label">Точка входа</span>
-            <strong>{context.placeHint ? `${context.placeLabel} · ${context.placeHint}` : context.placeLabel}</strong>
+            <strong>
+              {context.placeHint
+                ? `${context.placeLabel} · ${context.placeHint}`
+                : context.placeLabel}
+            </strong>
           </article>
         ) : null}
       </div>
@@ -332,7 +334,10 @@ function LyceumResponseSection({
 
       {showLoginPrompt ? (
         <div className="detail-actions">
-          <span className="muted">Чтобы ответы Ликея сохранялись в БД и возвращались в интеллектуальный след, нужна авторизация.</span>
+          <span className="muted">
+            Чтобы ответы Ликея сохранялись в БД и возвращались в интеллектуальный след, нужна
+            авторизация.
+          </span>
           <Button asChild variant="secondary">
             <Link href={buildLoginHref('/lyceum')}>Войти и включить след</Link>
           </Button>
@@ -453,14 +458,7 @@ export function LyceumWorkspace({ context, isAuthenticated }: Readonly<LyceumWor
     setIsSavingTrail(false);
     setErrorMessage(null);
     setTrailErrorMessage(null);
-  }, [
-    context.contentItemId,
-    context.fragment,
-    context.mode,
-    context.placeHint,
-    context.placeLabel,
-    context.title,
-  ]);
+  }, [context]);
 
   const viewModel = useMemo(() => getWorkspaceViewModel(context), [context]);
   const sourceSummary = useMemo(() => getSourceSummary(response), [response]);
@@ -481,9 +479,7 @@ export function LyceumWorkspace({ context, isAuthenticated }: Readonly<LyceumWor
     let cancelled = false;
     setTrailErrorMessage(null);
 
-    recordLyceumTrailEntry(
-      buildLyceumTrailRecordInput(context, lastSubmittedQuestion, response),
-    )
+    recordLyceumTrailEntry(buildLyceumTrailRecordInput(context, lastSubmittedQuestion, response))
       .then((entry) => {
         if (cancelled) {
           return;
@@ -513,12 +509,7 @@ export function LyceumWorkspace({ context, isAuthenticated }: Readonly<LyceumWor
     return () => {
       cancelled = true;
     };
-  }, [
-    context,
-    isAuthenticated,
-    lastSubmittedQuestion,
-    response,
-  ]);
+  }, [context, isAuthenticated, lastSubmittedQuestion, response]);
 
   function handleClearResponse() {
     setResponse(null);

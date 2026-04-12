@@ -5,10 +5,7 @@ import {
   type LyceumMode,
 } from '@/lib/lyceum';
 import type { AiChatResponse } from '@/lib/types/ai';
-import type {
-  LyceumTrailEntry,
-  RecordLyceumTrailEntryInput,
-} from '@/lib/types/personalization';
+import type { LyceumTrailEntry, RecordLyceumTrailEntryInput } from '@/lib/types/personalization';
 
 export const LYCEUM_TRAIL_UPDATED_EVENT = 'khome:lyceum-trail-updated';
 

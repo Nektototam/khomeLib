@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
 import {
@@ -17,11 +18,13 @@ type CatalogHeroProps = {
   total?: number;
 };
 
-type CatalogResultsHeroProps = Readonly<CatalogHeroProps & {
-  activeFilters: ReturnType<typeof getActiveCatalogFilters>;
-  hasQuery: boolean;
-  totalLabel: string;
-}>;
+type CatalogResultsHeroProps = Readonly<
+  CatalogHeroProps & {
+    activeFilters: ReturnType<typeof getActiveCatalogFilters>;
+    hasQuery: boolean;
+    totalLabel: string;
+  }
+>;
 
 const suggestedQueries = [
   'мрачная короткая фантастика',
@@ -50,7 +53,9 @@ function getResultsHeroTitle(params: CatalogSearchParams, hasQuery: boolean): st
   return 'Каталог библиотеки';
 }
 
-function getResultStateHiddenFields(params: CatalogSearchParams): Array<{ name: string; value: string | number }> {
+function getResultStateHiddenFields(
+  params: CatalogSearchParams,
+): Array<{ name: string; value: string | number }> {
   const fields: Array<{ name: string; value: string | number }> = [
     { name: 'offset', value: 0 },
     { name: 'limit', value: params.limit },
@@ -101,140 +106,163 @@ function CatalogResultsHero({
   ] as const;
 
   return (
-    <section className="panel panel-content catalog-hero-compact stack compact-gap">
-      <div className="catalog-hero-compact-header">
-        <div className="stack compact-gap catalog-hero-compact-copy">
-          <div className="catalog-hero-kickers">
-            <span className="kicker">каталог</span>
+    <Card asChild className="catalog-hero-compact stack compact-gap p-6">
+      <section>
+        <div className="catalog-hero-compact-header">
+          <div className="stack compact-gap catalog-hero-compact-copy">
+            <div className="catalog-hero-kickers">
+              <span className="kicker">каталог</span>
+            </div>
+            <h1 className="catalog-hero-title">{title}</h1>
           </div>
-          <h1 className="catalog-hero-title">{title}</h1>
+
+          <div className="catalog-hero-meta-list" aria-label="Сводка каталога">
+            <span>{totalLabel}</span>
+            <span>по названию, авторам и серии</span>
+            <span>
+              {activeFilters.length > 0 ? `${activeFilters.length} уточнений` : 'без уточнений'}
+            </span>
+            <span>{getCatalogViewModeLabel(currentParams.viewMode)}</span>
+            <span>группировка по языкам и сериям</span>
+          </div>
         </div>
 
-        <div className="catalog-hero-meta-list" aria-label="Сводка каталога">
-          <span>{totalLabel}</span>
-          <span>по названию, авторам и серии</span>
-          <span>{activeFilters.length > 0 ? `${activeFilters.length} уточнений` : 'без уточнений'}</span>
-          <span>{getCatalogViewModeLabel(currentParams.viewMode)}</span>
-          <span>группировка по языкам и сериям</span>
+        <form action="/catalog" method="get" className="catalog-hero-search-row">
+          <Input
+            id="catalog-query"
+            type="search"
+            name="q"
+            defaultValue={currentParams.q}
+            className="catalog-hero-search-input"
+            placeholder="Например: Стругацкие, ISBN, философия стоиков"
+            aria-label="Поиск по локальной библиотеке"
+          />
+          {hiddenFields.map((field) => (
+            <input key={field.name} type="hidden" name={field.name} value={field.value} />
+          ))}
+          <Button type="submit" className="catalog-hero-search-button">
+            Найти
+          </Button>
+        </form>
+
+        <div className="catalog-hero-toolbar" aria-label="Управление представлением каталога">
+          <div className="catalog-workspace-control-group">
+            <span className="detail-fact-label">Как показать</span>
+            <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
+              {viewModeOptions.map((option) => (
+                <Button
+                  key={option.label}
+                  asChild
+                  size="sm"
+                  variant={option.isActive ? 'default' : 'secondary'}
+                  className={cn(
+                    'catalog-toolbar-button',
+                    option.isActive && 'catalog-toolbar-button-active',
+                  )}
+                >
+                  <Link
+                    prefetch={false}
+                    href={option.href}
+                    aria-current={option.isActive ? 'page' : undefined}
+                  >
+                    {option.label}
+                  </Link>
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="catalog-workspace-control-group">
+            <span className="detail-fact-label">Группировка</span>
+            <p className="catalog-workspace-control-note">
+              Во всех режимах выдача собрана по языкам и сериям, без отдельной preview-колонки.
+            </p>
+          </div>
         </div>
-      </div>
 
-      <form action="/catalog" method="get" className="catalog-hero-search-row">
-        <Input
-          id="catalog-query"
-          type="search"
-          name="q"
-          defaultValue={currentParams.q}
-          className="catalog-hero-search-input"
-          placeholder="Например: Стругацкие, ISBN, философия стоиков"
-          aria-label="Поиск по локальной библиотеке"
-        />
-        {hiddenFields.map((field) => (
-          <input key={field.name} type="hidden" name={field.name} value={field.value} />
-        ))}
-        <Button type="submit" className="catalog-hero-search-button">Найти</Button>
-      </form>
-
-      <div className="catalog-hero-toolbar" aria-label="Управление представлением каталога">
-        <div className="catalog-workspace-control-group">
-          <span className="detail-fact-label">Как показать</span>
-          <div className="catalog-toolbar-segmented catalog-toolbar-segmented-buttons">
-            {viewModeOptions.map((option) => (
-              <Button
-                key={option.label}
-                asChild
-                size="sm"
-                variant={option.isActive ? 'default' : 'secondary'}
-                className={cn('catalog-toolbar-button', option.isActive && 'catalog-toolbar-button-active')}
+        {activeFilters.length > 0 ? (
+          <div className="explorer-filter-pills" aria-label="Текущий выбор и уточнения каталога">
+            {activeFilters.map((filter) => (
+              <Link
+                key={filter.key}
+                prefetch={false}
+                href={buildCatalogHref(currentParams, getCatalogFilterResetChanges(filter.key))}
+                className="explorer-filter-pill explorer-filter-pill-link"
+                aria-label={`Убрать фильтр ${filter.label}: ${filter.value}`}
               >
-                <Link prefetch={false} href={option.href} aria-current={option.isActive ? 'page' : undefined}>
-                  {option.label}
-                </Link>
-              </Button>
+                {filter.label}: {filter.value}
+                <span aria-hidden="true">×</span>
+              </Link>
             ))}
           </div>
-        </div>
-        <div className="catalog-workspace-control-group">
-          <span className="detail-fact-label">Группировка</span>
-          <p className="catalog-workspace-control-note">Во всех режимах выдача собрана по языкам и сериям, без отдельной preview-колонки.</p>
-        </div>
-      </div>
-
-      {activeFilters.length > 0 ? (
-        <div className="explorer-filter-pills" aria-label="Текущий выбор и уточнения каталога">
-          {activeFilters.map((filter) => (
-            <Link
-              key={filter.key}
-              prefetch={false}
-              href={buildCatalogHref(currentParams, getCatalogFilterResetChanges(filter.key))}
-              className="explorer-filter-pill explorer-filter-pill-link"
-              aria-label={`Убрать фильтр ${filter.label}: ${filter.value}`}
-            >
-              {filter.label}: {filter.value}
-              <span aria-hidden="true">×</span>
-            </Link>
-          ))}
-        </div>
-      ) : null}
-    </section>
+        ) : null}
+      </section>
+    </Card>
   );
 }
 
-function CatalogLandingHero({ currentParams, totalLabel, hasQuery }: Readonly<CatalogHeroProps & { totalLabel: string; hasQuery: boolean }>) {
+function CatalogLandingHero({
+  currentParams,
+  totalLabel,
+  hasQuery,
+}: Readonly<CatalogHeroProps & { totalLabel: string; hasQuery: boolean }>) {
   return (
-    <section className="panel panel-content catalog-hero-compact stack compact-gap">
-      <div className="catalog-hero-compact-header">
-        <div className="stack compact-gap catalog-hero-compact-copy">
-          <div className="catalog-hero-kickers">
-            <span className="kicker">каталог</span>
+    <Card asChild className="catalog-hero-compact stack compact-gap p-6">
+      <section>
+        <div className="catalog-hero-compact-header">
+          <div className="stack compact-gap catalog-hero-compact-copy">
+            <div className="catalog-hero-kickers">
+              <span className="kicker">каталог</span>
+            </div>
+            <h1 className="catalog-hero-title">
+              {hasQuery ? `Ищем по библиотеке: «${currentParams.q}»` : 'Каталог библиотеки'}
+            </h1>
           </div>
-          <h1 className="catalog-hero-title">
-            {hasQuery ? `Ищем по библиотеке: «${currentParams.q}»` : 'Каталог библиотеки'}
-          </h1>
+
+          <div className="catalog-hero-meta-list" aria-label="Сводка каталога">
+            <span>{totalLabel}</span>
+            <span>{hasQuery ? 'по названию, авторам и серии' : 'работает без входа'}</span>
+          </div>
         </div>
 
-        <div className="catalog-hero-meta-list" aria-label="Сводка каталога">
-          <span>{totalLabel}</span>
-          <span>{hasQuery ? 'по названию, авторам и серии' : 'работает без входа'}</span>
+        <form action="/catalog" method="get" className="catalog-hero-search-row">
+          <Input
+            id="catalog-query"
+            type="search"
+            name="q"
+            defaultValue={currentParams.q}
+            className="catalog-hero-search-input"
+            placeholder="Например: философия стоиков, Roadside Picnic, PDF manuals"
+            aria-label="Поиск по локальной библиотеке"
+          />
+          <input type="hidden" name="limit" value={currentParams.limit} />
+          <Button type="submit" className="catalog-hero-search-button">
+            Найти
+          </Button>
+        </form>
+
+        <div className="catalog-hero-suggestions" aria-label="Быстрые примеры поиска">
+          {suggestedQueries.map((query) => (
+            <Link
+              key={query}
+              prefetch={false}
+              href={buildCatalogHref(currentParams, {
+                q: query,
+                offset: 0,
+                contentType: '',
+                language: '',
+                mediaFormat: '',
+                hasText: '',
+                metadataQuality: '',
+                selected: null,
+              })}
+              className="hero-suggestion-chip"
+            >
+              {query}
+            </Link>
+          ))}
         </div>
-      </div>
-
-      <form action="/catalog" method="get" className="catalog-hero-search-row">
-        <Input
-          id="catalog-query"
-          type="search"
-          name="q"
-          defaultValue={currentParams.q}
-          className="catalog-hero-search-input"
-          placeholder="Например: философия стоиков, Roadside Picnic, PDF manuals"
-          aria-label="Поиск по локальной библиотеке"
-        />
-        <input type="hidden" name="limit" value={currentParams.limit} />
-        <Button type="submit" className="catalog-hero-search-button">Найти</Button>
-      </form>
-
-      <div className="catalog-hero-suggestions" aria-label="Быстрые примеры поиска">
-        {suggestedQueries.map((query) => (
-          <Link
-            key={query}
-            prefetch={false}
-            href={buildCatalogHref(currentParams, {
-              q: query,
-              offset: 0,
-              contentType: '',
-              language: '',
-              mediaFormat: '',
-              hasText: '',
-              metadataQuality: '',
-              selected: null,
-            })}
-            className="hero-suggestion-chip"
-          >
-            {query}
-          </Link>
-        ))}
-      </div>
-    </section>
+      </section>
+    </Card>
   );
 }
 
@@ -256,5 +284,12 @@ export function CatalogHero({ currentParams, total }: Readonly<CatalogHeroProps>
     );
   }
 
-  return <CatalogLandingHero currentParams={currentParams} total={total} totalLabel={totalLabel} hasQuery={hasQuery} />;
+  return (
+    <CatalogLandingHero
+      currentParams={currentParams}
+      total={total}
+      totalLabel={totalLabel}
+      hasQuery={hasQuery}
+    />
+  );
 }

@@ -51,14 +51,27 @@ export function RegistrationForm() {
     <form onSubmit={onSubmit} className="stack auth-form" noValidate>
       <label className="stack compact-gap">
         <span className="detail-fact-label">Логин</span>
-        <Input {...register('username')} autoComplete="username" placeholder="например, aristotle" />
-        {errors.username ? <span className="muted text-red-600">{errors.username.message}</span> : null}
+        <Input
+          {...register('username')}
+          autoComplete="username"
+          placeholder="например, aristotle"
+        />
+        {errors.username ? (
+          <span className="muted text-red-600">{errors.username.message}</span>
+        ) : null}
       </label>
 
       <label className="stack compact-gap">
         <span className="detail-fact-label">Пароль</span>
-        <Input {...register('password')} type="password" autoComplete="new-password" placeholder="не менее 8 символов" />
-        {errors.password ? <span className="muted text-red-600">{errors.password.message}</span> : null}
+        <Input
+          {...register('password')}
+          type="password"
+          autoComplete="new-password"
+          placeholder="не менее 8 символов"
+        />
+        {errors.password ? (
+          <span className="muted text-red-600">{errors.password.message}</span>
+        ) : null}
       </label>
 
       {submitError ? <p className="muted text-red-600">{submitError}</p> : null}

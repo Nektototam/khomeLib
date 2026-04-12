@@ -10,18 +10,21 @@ describe('auth api client', () => {
 
   it('uses the same-origin auth proxy for registration in browser runtime', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response(JSON.stringify({
-        user: {
-          id: 'user-1',
-          username: 'owner',
-          is_admin: true,
-          is_active: true,
-          last_login_at: null,
+      new Response(
+        JSON.stringify({
+          user: {
+            id: 'user-1',
+            username: 'owner',
+            is_admin: true,
+            is_active: true,
+            last_login_at: null,
+          },
+        }),
+        {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
         },
-      }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      }),
+      ),
     );
 
     await registerAccount({ username: 'owner', password: 'supersecret' });
@@ -40,32 +43,39 @@ describe('auth api client', () => {
   });
 
   it('uses the same-origin auth proxy for login and me refresh in browser runtime', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch')
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({
-          user: {
+        new Response(
+          JSON.stringify({
+            user: {
+              id: 'user-1',
+              username: 'owner',
+              is_admin: true,
+              is_active: true,
+              last_login_at: null,
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
             id: 'user-1',
             username: 'owner',
             is_admin: true,
             is_active: true,
             last_login_at: null,
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
           },
-        }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({
-          id: 'user-1',
-          username: 'owner',
-          is_admin: true,
-          is_active: true,
-          last_login_at: null,
-        }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        ),
       );
 
     await loginAccount({ username: 'owner', password: 'supersecret' });

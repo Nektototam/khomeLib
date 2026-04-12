@@ -11,9 +11,7 @@ function fetchAiApi<T>(path: string, init?: RequestInit): Promise<T> {
   return fetchApiByUrl<T>(`${INTERNAL_AI_PROXY_PREFIX}${path}`, init);
 }
 
-export async function chatAboutLibrary(
-  payload: LibraryChatRequest,
-): Promise<AiChatResponse> {
+export async function chatAboutLibrary(payload: LibraryChatRequest): Promise<AiChatResponse> {
   return fetchAiApi<AiChatResponse>('/ai/chat/library', {
     method: 'POST',
     headers: {

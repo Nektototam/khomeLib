@@ -2,7 +2,10 @@ import type { ContentItemCardDto } from '@/lib/types/content-items';
 
 const MATCH_FIELDS = [
   { label: 'название', pick: (item: ContentItemCardDto) => [item.title] },
-  { label: 'оригинальное название', pick: (item: ContentItemCardDto) => [item.original_title ?? ''] },
+  {
+    label: 'оригинальное название',
+    pick: (item: ContentItemCardDto) => [item.original_title ?? ''],
+  },
   {
     label: 'автор',
     pick: (item: ContentItemCardDto) =>
@@ -14,7 +17,8 @@ const MATCH_FIELDS = [
   { label: 'аннотация', pick: (item: ContentItemCardDto) => [item.summary ?? ''] },
   {
     label: 'идентификатор',
-    pick: (item: ContentItemCardDto) => (item.identifiers ?? []).map((identifier) => identifier.value),
+    pick: (item: ContentItemCardDto) =>
+      (item.identifiers ?? []).map((identifier) => identifier.value),
   },
 ] as const;
 
@@ -23,7 +27,13 @@ function normalize(value: string): string {
 }
 
 function tokenize(query: string): string[] {
-  return Array.from(new Set(normalize(query).split(/\s+/).filter((token) => token.length >= 2)));
+  return Array.from(
+    new Set(
+      normalize(query)
+        .split(/\s+/)
+        .filter((token) => token.length >= 2),
+    ),
+  );
 }
 
 function matchesQuery(query: string, values: string[]): boolean {
@@ -48,8 +58,7 @@ export function buildCatalogExplainMatch(item: ContentItemCardDto, query: string
     return null;
   }
 
-  const matchedFields = MATCH_FIELDS
-    .filter((field) => matchesQuery(query, field.pick(item)))
+  const matchedFields = MATCH_FIELDS.filter((field) => matchesQuery(query, field.pick(item)))
     .map((field) => field.label)
     .slice(0, 3);
 

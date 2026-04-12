@@ -265,7 +265,9 @@ describe('content item reader smoke flow', () => {
       'href',
       '/catalog?author=Arkady+Strugatsky&series=Noon&view=comfortable',
     );
-    expect(screen.queryByLabelText('Контекст возврата в каталог недоступен')).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Контекст возврата в каталог недоступен'),
+    ).not.toBeInTheDocument();
     expect(requireAuthenticatedUser).toHaveBeenCalledWith(
       '/items/item-1/read?catalog=%2Fcatalog%3Fauthor%3DArkady%2BStrugatsky%26series%3DNoon%26view%3Dcomfortable',
     );

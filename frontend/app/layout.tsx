@@ -32,7 +32,11 @@ export default async function RootLayout({
       <body>
         <div className="app-shell">
           <header className="app-topbar panel">
-            <Link href="/" className="app-brand" aria-label="Перейти на главную страницу Аристотеля">
+            <Link
+              href="/"
+              className="app-brand"
+              aria-label="Перейти на главную страницу Аристотеля"
+            >
               <span className="app-brand-mark">Аристотель</span>
               <span className="app-brand-copy">
                 <span className="eyebrow">local-first library</span>

@@ -11,14 +11,16 @@ vi.mock('@/lib/api/content-items', () => ({
 
 import CatalogPage from '@/app/catalog/page';
 
-function buildFacets(overrides?: Partial<{
-  authors: Array<{ value: string; label: string; count: number }>;
-  series: Array<{ value: string; label: string; count: number }>;
-  genres: Array<{ value: string; label: string; count: number }>;
-  years: Array<{ value: string; label: string; count: number }>;
-  languages: Array<{ value: string; label: string; count: number }>;
-  formats: Array<{ value: string; label: string; count: number }>;
-}>) {
+function buildFacets(
+  overrides?: Partial<{
+    authors: Array<{ value: string; label: string; count: number }>;
+    series: Array<{ value: string; label: string; count: number }>;
+    genres: Array<{ value: string; label: string; count: number }>;
+    years: Array<{ value: string; label: string; count: number }>;
+    languages: Array<{ value: string; label: string; count: number }>;
+    formats: Array<{ value: string; label: string; count: number }>;
+  }>,
+) {
   return {
     authors: [],
     series: [],
@@ -46,11 +48,15 @@ describe('catalog list smoke flow', () => {
 
     expect(listContentItems).not.toHaveBeenCalled();
     expect(await screen.findByText('Сначала выберите автора')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Поиск по локальной библиотеке' })).toHaveValue('Stoic');
+    expect(screen.getByRole('searchbox', { name: 'Поиск по локальной библиотеке' })).toHaveValue(
+      'Stoic',
+    );
     expect(screen.queryByRole('heading', { name: 'English' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Быстрый просмотр')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Пагинация каталога' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('navigation', { name: 'Пагинация каталога' }),
+    ).not.toBeInTheDocument();
   });
 
   it('renders detailed mode with summary and hides author chip when author filter is set', async () => {
@@ -91,8 +97,12 @@ describe('catalog list smoke flow', () => {
 
     await renderCatalogPage({ q: 'Calmer', author: 'Quiet Author', view: 'comfortable' });
 
-    expect((await screen.findAllByRole('heading', { name: 'Результаты автора: Quiet Author' })).length).toBeGreaterThan(0);
-    expect(screen.getByText('Более спокойный режим для вдумчивого просмотра выдачи.')).toBeInTheDocument();
+    expect(
+      (await screen.findAllByRole('heading', { name: 'Результаты автора: Quiet Author' })).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByText('Более спокойный режим для вдумчивого просмотра выдачи.'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Компактный список' })).toHaveAttribute(
       'href',
       '/catalog?q=Calmer&author=Quiet+Author',
@@ -140,9 +150,13 @@ describe('catalog list smoke flow', () => {
 
     await renderCatalogPage({ q: 'Stoic', author: 'Marcus Example', view: 'table' });
 
-    expect((await screen.findAllByRole('heading', { name: 'Результаты автора: Marcus Example' })).length).toBeGreaterThan(0);
+    expect(
+      (await screen.findAllByRole('heading', { name: 'Результаты автора: Marcus Example' })).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByRole('columnheader', { name: 'Название' })).not.toBeInTheDocument();
-    expect(screen.getByText('Сравниваем записи уже в подробном режиме вместо таблицы.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Сравниваем записи уже в подробном режиме вместо таблицы.'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'English' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Stoic Cycle' })).toBeInTheDocument();
   });
@@ -297,14 +311,20 @@ describe('catalog list smoke flow', () => {
 
     expect(await screen.findByRole('heading', { name: 'Издание 1977' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Издание 1991' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Подробнее об издании Издание 1977' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Подробнее об издании Издание 1991' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Подробнее об издании Издание 1977' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: 'Подробнее об издании Издание 1991' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('2 формата')).toBeInTheDocument();
     expect(screen.getAllByText('1 пер.').length).toBeGreaterThan(0);
     expect(await screen.findByRole('link', { name: 'Picnic by the Roadside' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Выбрать вариант «Picnic by the Roadside»/)).toBeInTheDocument();
     expect(screen.getAllByText('пер. Antonina Bouis').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('link', { name: 'Roadside Picnic' }).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByRole('link', { name: 'Roadside Picnic' }).length).toBeGreaterThanOrEqual(
+      2,
+    );
 
     fireEvent.click(screen.getByLabelText(/Выбрать вариант «Picnic by the Roadside»/));
     expect(screen.getByText('Выбрано 1')).toBeInTheDocument();

@@ -83,9 +83,7 @@ export async function getContentItemFiles(contentItemId: string): Promise<Conten
 export async function getContentFileDownloadOffers(
   contentFileId: string,
 ): Promise<DownloadOfferListResponse> {
-  return fetchContentApi<DownloadOfferListResponse>(
-    `/content-files/${contentFileId}/downloads`,
-  );
+  return fetchContentApi<DownloadOfferListResponse>(`/content-files/${contentFileId}/downloads`);
 }
 
 export async function prepareContentFileExport(

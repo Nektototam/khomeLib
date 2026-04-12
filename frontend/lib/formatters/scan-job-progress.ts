@@ -84,12 +84,10 @@ export function getNumericScanJobStat(stats: ScanJobStats, key: string): number 
   return typeof value === 'number' && Number.isFinite(value) ? value : 0;
 }
 
-
 export function getTextScanJobStat(stats: ScanJobStats, key: string): string | null {
   const value = stats[key];
   return typeof value === 'string' && value.trim().length > 0 ? value : null;
 }
-
 
 export function getScanJobFailureDetails(stats: ScanJobStats): {
   reason: string | null;
@@ -110,12 +108,10 @@ export function getScanJobFailureDetails(stats: ScanJobStats): {
   };
 }
 
-
 function formatFailureCheckpoint(stats: ScanJobStats): string | null {
   const failure = getScanJobFailureDetails(stats);
   return failure.lastCompletedRelativePath ?? failure.lastCompletedArchiveMemberPath;
 }
-
 
 function formatFailureSummary(stats: ScanJobStats): string | null {
   const failure = getScanJobFailureDetails(stats);
@@ -129,7 +125,6 @@ function formatFailureSummary(stats: ScanJobStats): string | null {
   }
   return parts.length > 0 ? parts.join(' · ') : null;
 }
-
 
 function formatFailureDescription(stats: ScanJobStats): string {
   const failure = getScanJobFailureDetails(stats);
@@ -161,9 +156,11 @@ function toMetric(
 }
 
 function hasMeaningfulProgress(stats: ScanJobStats): boolean {
-  return getPrimaryScanJobMetrics(stats).some((metric) => metric.value > 0)
-    || getOutcomeScanJobMetrics(stats).some((metric) => metric.value > 0)
-    || getNumericScanJobStat(stats, 'ingestEventsCreated') > 0;
+  return (
+    getPrimaryScanJobMetrics(stats).some((metric) => metric.value > 0) ||
+    getOutcomeScanJobMetrics(stats).some((metric) => metric.value > 0) ||
+    getNumericScanJobStat(stats, 'ingestEventsCreated') > 0
+  );
 }
 
 function formatBaseProgressSentence(stats: ScanJobStats): string {
@@ -274,8 +271,8 @@ export function getScanJobHealthDiagnosis(
       tone: 'warn',
       label: failure.reasonLabel ?? 'ошибка',
       detail:
-        failure.message
-        ?? 'Job завершился с ошибкой; проверьте backend/worker logs и detail view job.',
+        failure.message ??
+        'Job завершился с ошибкой; проверьте backend/worker logs и detail view job.',
       ageSeconds: null,
     };
   }
@@ -348,7 +345,9 @@ export function getOutcomeScanJobMetrics(stats: ScanJobStats): ScanJobProgressMe
 }
 
 export function getSecondaryScanJobMetrics(stats: ScanJobStats): ScanJobProgressMetric[] {
-  return SECONDARY_METRICS.map((metric) => toMetric(stats, metric)).filter((metric) => metric.value > 0);
+  return SECONDARY_METRICS.map((metric) => toMetric(stats, metric)).filter(
+    (metric) => metric.value > 0,
+  );
 }
 
 export function summarizeScanJobStats(job: ScanJobSnapshot): string {
@@ -361,16 +360,17 @@ export function summarizeScanJobStats(job: ScanJobSnapshot): string {
   const failureSummary = formatFailureSummary(job.stats);
 
   if (visibleMetrics.length > 0 || visibleOutcomeMetrics.length > 0) {
-    const compactOutcomeMetrics = visibleOutcomeMetrics.slice(
-      0,
-      visibleMetrics.length > 0 ? 2 : 3,
-    );
+    const compactOutcomeMetrics = visibleOutcomeMetrics.slice(0, visibleMetrics.length > 0 ? 2 : 3);
     const summary = [...visibleMetrics, ...compactOutcomeMetrics]
       .map((metric) => `${metric.shortLabel} ${formatScanMetricValue(metric.value)}`)
       .join(' · ');
-    const heartbeat = lastProgressAtTs > 0 ? ` · checkpoint ${new Date(lastProgressAtTs * 1000).toLocaleTimeString('ru-RU')}` : '';
+    const heartbeat =
+      lastProgressAtTs > 0
+        ? ` · checkpoint ${new Date(lastProgressAtTs * 1000).toLocaleTimeString('ru-RU')}`
+        : '';
     const prefix = job.status === 'running' ? `${health.label} · ` : '';
-    const errorPrefix = job.status === 'error' && failureSummary ? `ошибка · ${failureSummary} · ` : '';
+    const errorPrefix =
+      job.status === 'error' && failureSummary ? `ошибка · ${failureSummary} · ` : '';
     return job.requested_action
       ? `${errorPrefix || prefix}${summary}${heartbeat} · ожидает ${job.requested_action}`
       : `${errorPrefix || prefix}${summary}${heartbeat}`;
@@ -409,9 +409,10 @@ export function getScanJobProgressNarrative(job: ScanJobSnapshot): {
     : 'Первые счётчики появятся после того, как worker завершит первый безопасный шаг.';
   const rootsHint = formatRootsHint(job.stats);
   const lastProgressAtTs = getNumericScanJobStat(job.stats, 'lastProgressAtTs');
-  const heartbeatHint = lastProgressAtTs > 0
-    ? ` Последний checkpoint backend: ${formatScanProgressTimestamp(lastProgressAtTs)}.`
-    : '';
+  const heartbeatHint =
+    lastProgressAtTs > 0
+      ? ` Последний checkpoint backend: ${formatScanProgressTimestamp(lastProgressAtTs)}.`
+      : '';
   const failureDescription = formatFailureDescription(job.stats);
 
   if (job.requested_action === 'pause') {

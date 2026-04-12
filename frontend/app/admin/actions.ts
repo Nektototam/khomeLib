@@ -124,9 +124,7 @@ export async function createStorageRootAction(formData: FormData): Promise<never
     await createStorageRoot(payload);
   } catch (error) {
     logAdminActionFailure('create_storage_root', error, { payload });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось создать storage root.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось создать storage root.';
     redirectWithError('/admin/storage-roots/new', message);
   }
 
@@ -159,9 +157,7 @@ export async function startScanAction(formData: FormData): Promise<never> {
     redirect(`/admin/scan-jobs/${response.job_id}?queued=1`);
   } catch (error) {
     logAdminActionFailure('start_scan', error, { mode, storageRootId });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось запустить scan job.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось запустить scan job.';
     redirectWithError(returnPath, message);
   }
 }
@@ -183,9 +179,10 @@ export async function startAllEnabledScanAction(formData: FormData): Promise<nev
     redirect(`/admin/scan-jobs/${response.job_id}?queued=1`);
   } catch (error) {
     logAdminActionFailure('start_all_enabled_scan', error, { mode });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось запустить scan для всех enabled sources.';
+    const message =
+      error instanceof ApiError
+        ? error.message
+        : 'Не удалось запустить scan для всех enabled sources.';
     redirectWithError(returnPath, message);
   }
 }
@@ -232,9 +229,7 @@ export async function updateStorageRootAction(formData: FormData): Promise<never
     await updateStorageRoot(storageRootId, payload);
   } catch (error) {
     logAdminActionFailure('update_storage_root', error, { storageRootId, payload });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось обновить storage root.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось обновить storage root.';
     redirectWithError(returnPath, message);
   }
 
@@ -261,9 +256,8 @@ export async function toggleStorageRootEnabledAction(formData: FormData): Promis
       storageRootId,
       nextEnabled,
     });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось обновить состояние источника.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось обновить состояние источника.';
     redirectWithError(returnPath, message);
   }
 
@@ -289,9 +283,8 @@ export async function pauseScanJobAction(formData: FormData): Promise<never> {
     await pauseScanJob(jobId);
   } catch (error) {
     logAdminActionFailure('pause_scan_job', error, { jobId });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось поставить scan job на паузу.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось поставить scan job на паузу.';
     redirectWithError(returnPath, message);
   }
 
@@ -312,9 +305,7 @@ export async function cancelScanJobAction(formData: FormData): Promise<never> {
     await cancelScanJob(jobId);
   } catch (error) {
     logAdminActionFailure('cancel_scan_job', error, { jobId });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось отменить scan job.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось отменить scan job.';
     redirectWithError(returnPath, message);
   }
 
@@ -335,9 +326,7 @@ export async function resumeScanJobAction(formData: FormData): Promise<never> {
     await resumeScanJob(jobId);
   } catch (error) {
     logAdminActionFailure('resume_scan_job', error, { jobId });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось возобновить scan job.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось возобновить scan job.';
     redirectWithError(returnPath, message);
   }
 
@@ -358,9 +347,8 @@ export async function deleteScanJobAction(formData: FormData): Promise<never> {
     await deleteScanJob(jobId);
   } catch (error) {
     logAdminActionFailure('delete_scan_job', error, { jobId });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось удалить scan job из истории.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось удалить scan job из истории.';
     redirectWithError(returnPath, message);
   }
 
@@ -386,9 +374,8 @@ export async function bulkDeleteTerminalScanJobsAction(formData: FormData): Prom
       statuses,
       storageRootId,
     });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось очистить terminal history scan jobs.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось очистить terminal history scan jobs.';
     redirectWithError(returnPath, message);
   }
 
@@ -427,9 +414,7 @@ export async function updateAdminUserAction(formData: FormData): Promise<never> 
     await updateUserAccount(userId, payload);
   } catch (error) {
     logAdminActionFailure('update_admin_user', error, { userId, payload });
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось обновить пользователя.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось обновить пользователя.';
     redirectWithError(returnPath, message);
   }
 

@@ -10,8 +10,16 @@ export const storageRootCreateFormSchema = z.object({
   root_path: z.string().trim().min(1, 'Укажите путь к источнику.'),
   scan_mode: scanModeSchema,
   trust_level: trustLevelSchema,
-  priority: z.number({ error: 'Priority должен быть числом.' }).int('Priority должен быть целым числом.').min(0, 'Priority не может быть отрицательным.'),
-  notes: z.string().trim().max(1000, 'Заметки не должны превышать 1000 символов.').optional().or(z.literal('')),
+  priority: z
+    .number({ error: 'Priority должен быть числом.' })
+    .int('Priority должен быть целым числом.')
+    .min(0, 'Priority не может быть отрицательным.'),
+  notes: z
+    .string()
+    .trim()
+    .max(1000, 'Заметки не должны превышать 1000 символов.')
+    .optional()
+    .or(z.literal('')),
 });
 
 export const storageRootUpdateFormSchema = z.object({
@@ -19,7 +27,10 @@ export const storageRootUpdateFormSchema = z.object({
   is_enabled: z.enum(['true', 'false']),
   scan_mode: scanModeSchema,
   trust_level: trustLevelSchema,
-  priority: z.number({ error: 'Priority должен быть числом.' }).int('Priority должен быть целым числом.').min(0, 'Priority не может быть отрицательным.'),
+  priority: z
+    .number({ error: 'Priority должен быть числом.' })
+    .int('Priority должен быть целым числом.')
+    .min(0, 'Priority не может быть отрицательным.'),
 });
 
 export type StorageRootCreateFormValues = z.infer<typeof storageRootCreateFormSchema>;

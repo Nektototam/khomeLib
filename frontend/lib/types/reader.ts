@@ -1,4 +1,9 @@
-export type ReaderType = 'fb2-html' | 'epub-html' | 'plain-text' | 'pdf-placeholder' | 'unavailable';
+export type ReaderType =
+  | 'fb2-html'
+  | 'epub-html'
+  | 'plain-text'
+  | 'pdf-placeholder'
+  | 'unavailable';
 export type ReaderStatus = 'ready' | 'fallback' | 'pending' | 'unavailable';
 
 export type ReaderContent = {

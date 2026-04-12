@@ -96,8 +96,13 @@ describe('admin dashboard flow', () => {
     expect(screen.getByText('enabled 1')).toBeInTheDocument();
     expect(screen.getByText('active jobs 1')).toBeInTheDocument();
     expect(screen.getByText('recent ingest errors 1')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Incremental scan всех enabled' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Incremental scan всех enabled' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Full scan всех enabled' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Открыть ingest events' })).toHaveAttribute('href', '/admin/ingest-events');
+    expect(screen.getByRole('link', { name: 'Открыть ingest events' })).toHaveAttribute(
+      'href',
+      '/admin/ingest-events',
+    );
   });
 });

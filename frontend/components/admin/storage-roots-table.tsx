@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import Link from 'next/link';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
@@ -123,14 +123,10 @@ export function StorageRootsTable({
               </Button>
             </form>
             <Button asChild variant="secondary">
-              <Link href={`/admin/scan-jobs?storage_root_id=${item.id}`}>
-                История jobs
-              </Link>
+              <Link href={`/admin/scan-jobs?storage_root_id=${item.id}`}>История jobs</Link>
             </Button>
             <Button asChild variant="secondary">
-              <Link href={`/admin/storage-roots/${item.id}`}>
-                Детали
-              </Link>
+              <Link href={`/admin/storage-roots/${item.id}`}>Детали</Link>
             </Button>
           </div>
         );
@@ -168,7 +164,8 @@ export function StorageRootsTable({
           <span className="kicker">storage roots</span>
           <h2 className="detail-title">Подключённые источники</h2>
           <p className="card-summary admin-section-summary">
-            Список активных и отключённых корней с быстрыми действиями: запустить scan, изменить статус, перейти в историю jobs или открыть детали источника.
+            Список активных и отключённых корней с быстрыми действиями: запустить scan, изменить
+            статус, перейти в историю jobs или открыть детали источника.
           </p>
         </div>
         <Button asChild>

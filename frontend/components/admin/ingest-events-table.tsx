@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 
@@ -49,11 +49,7 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
       cell: ({ row }) => {
         const status = row.original.status;
 
-        return (
-          <span className={`status-pill${status === 'error' ? ' warn' : ''}`}>
-            {status}
-          </span>
-        );
+        return <span className={`status-pill${status === 'error' ? ' warn' : ''}`}>{status}</span>;
       },
     },
     {
@@ -73,7 +69,9 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
     {
       id: 'payload',
       header: 'Payload',
-      cell: ({ row }) => <pre className="payload-preview">{formatPayload(row.original.payload_json)}</pre>,
+      cell: ({ row }) => (
+        <pre className="payload-preview">{formatPayload(row.original.payload_json)}</pre>
+      ),
     },
   ];
 
@@ -88,7 +86,9 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
       <section className="panel panel-content stack">
         <span className="kicker">ingest events</span>
         <h2 className="detail-title">Подходящих ingest events нет</h2>
-        <p className="muted">После scan или фонового импорта здесь появятся диагностические события.</p>
+        <p className="muted">
+          После scan или фонового импорта здесь появятся диагностические события.
+        </p>
       </section>
     );
   }
@@ -99,7 +99,8 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
         <span className="kicker">ingest events</span>
         <h2 className="detail-title">История ingest events</h2>
         <p className="card-summary admin-section-summary">
-          Диагностическая лента событий по импорту и разбору файлов: удобно смотреть статус, связанный файл и технический payload.
+          Диагностическая лента событий по импорту и разбору файлов: удобно смотреть статус,
+          связанный файл и технический payload.
         </p>
       </div>
       <div className="admin-table-wrapper">

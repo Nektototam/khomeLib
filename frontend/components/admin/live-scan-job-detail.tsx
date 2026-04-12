@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
@@ -35,7 +35,12 @@ export function LiveScanJobDetail({
   const [isLiveEnabled, setIsLiveEnabled] = useState(isActiveJob(initialJob.status));
 
   const refreshJob = useCallback(() => getScanJob(initialJob.id), [initialJob.id]);
-  const { data: job, errorMessage, isRefreshing, refresh } = useLiveData({
+  const {
+    data: job,
+    errorMessage,
+    isRefreshing,
+    refresh,
+  } = useLiveData({
     initialData: initialJob,
     fetcher: refreshJob,
   });

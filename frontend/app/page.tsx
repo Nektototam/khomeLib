@@ -86,7 +86,6 @@ export default async function HomePage() {
     if (error instanceof ApiError) {
       return <ErrorState title="Главная временно недоступна" description={error.message} />;
     }
-
   }
 
   return (
@@ -97,8 +96,8 @@ export default async function HomePage() {
             <span className="kicker">домашняя библиотека</span>
             <h1 className="hero-title hub-title">Домашняя библиотека без бесконечной ленты</h1>
             <p className="hero-summary">
-              Главная помогает выбрать, что делать дальше: открыть общий каталог,
-              искать по своей библиотеке или вернуться к своим книгам.
+              Главная помогает выбрать, что делать дальше: открыть общий каталог, искать по своей
+              библиотеке или вернуться к своим книгам.
             </p>
 
             <ul className="hero-feature-points" aria-label="Что можно сделать на главной">
@@ -189,7 +188,11 @@ export default async function HomePage() {
             </div>
 
             <div className="hero-meta-list">
-              <span>{typeof totalRecords === 'number' ? formatStorageUnitCount(totalRecords, 'library') : 'Каталог готов'}</span>
+              <span>
+                {typeof totalRecords === 'number'
+                  ? formatStorageUnitCount(totalRecords, 'library')
+                  : 'Каталог готов'}
+              </span>
               <span>Каталог и личный поиск теперь разведены по разным режимам</span>
             </div>
           </div>
@@ -202,13 +205,17 @@ export default async function HomePage() {
             <span className="kicker">сценарии</span>
             <h2 className="detail-title">Три нормальных способа войти в большой корпус</h2>
             <p className="card-summary section-summary-text">
-              Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться каталогом.
-              Поэтому отсюда можно перейти в общий каталог, личный поиск, рабочий режим каталога и в Ликей
-              как слой понимания текста.
+              Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться
+              каталогом. Поэтому отсюда можно перейти в общий каталог, личный поиск, рабочий режим
+              каталога и в Ликей как слой понимания текста.
             </p>
           </div>
           <div className="section-heading-meta">
-            <span>{typeof totalRecords === 'number' ? formatStorageUnitCount(totalRecords) : 'локальный индекс'}</span>
+            <span>
+              {typeof totalRecords === 'number'
+                ? formatStorageUnitCount(totalRecords)
+                : 'локальный индекс'}
+            </span>
             <span>общий каталог</span>
             <span>личный поиск и чтение</span>
             <span>ликей и понимание</span>
@@ -237,8 +244,9 @@ export default async function HomePage() {
             <span className="kicker">личное чтение</span>
             <h2 className="detail-title">Личная библиотека — отдельный слой</h2>
             <p className="card-summary section-summary-text">
-              Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним открытым книгам,
-              хранить личные копии и запускать полнотекстовый поиск только по своей библиотеке.
+              Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним
+              открытым книгам, хранить личные копии и запускать полнотекстовый поиск только по своей
+              библиотеке.
             </p>
           </div>
           <div className="section-heading-meta">
@@ -277,8 +285,8 @@ export default async function HomePage() {
             <span className="kicker">каталог</span>
             <h2 className="detail-title">Каталог теперь живёт отдельно</h2>
             <p className="card-summary section-summary-text">
-              Каталог больше не смешан со стартовым экраном: там можно фильтровать, сравнивать результаты
-              и открывать боковую панель, когда нужно посмотреть материал подробнее.
+              Каталог больше не смешан со стартовым экраном: там можно фильтровать, сравнивать
+              результаты и открывать боковую панель, когда нужно посмотреть материал подробнее.
             </p>
           </div>
           <div className="section-heading-meta">
@@ -294,7 +302,9 @@ export default async function HomePage() {
           </Button>
           <Button asChild variant="secondary">
             <Link href={currentUser?.is_admin ? '/admin' : '/register'}>
-              {currentUser?.is_admin ? 'Перейти в операторскую консоль' : 'Подготовить личный доступ'}
+              {currentUser?.is_admin
+                ? 'Перейти в операторскую консоль'
+                : 'Подготовить личный доступ'}
             </Link>
           </Button>
         </div>

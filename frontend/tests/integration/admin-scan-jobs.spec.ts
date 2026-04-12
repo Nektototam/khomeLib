@@ -88,7 +88,9 @@ describe('admin scan jobs flow', () => {
 
     expect(screen.getByRole('heading', { name: 'Корпус и persistent ingest' })).toBeInTheDocument();
     expect(
-      screen.getByText('Единиц хранения в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.'),
+      screen.getByText(
+        'Единиц хранения в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getByText(/11\s*146/)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Прогресс по видимым job' })).toBeInTheDocument();
@@ -173,7 +175,9 @@ describe('admin scan jobs flow', () => {
     expect(screen.getByRole('button', { name: 'Отменить' })).toBeInTheDocument();
     expect(screen.getByText('Файлов обработано')).toBeInTheDocument();
     expect(screen.getByText('Текстов извлечено')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Что произошло в этом проходе' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Что произошло в этом проходе' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Пропущено без изменений')).toBeInTheDocument();
     expect(screen.getByText('Файлов помечено missing')).toBeInTheDocument();
     expect(screen.getByText('Карточек восстановлено')).toBeInTheDocument();
@@ -257,7 +261,9 @@ describe('admin scan jobs flow', () => {
     expect(screen.getByText('Карточек скрыто из корпуса')).toBeInTheDocument();
     expect(screen.getByText('Карточек восстановлено')).toBeInTheDocument();
     expect(
-      screen.getByText('Блок показывает только сумму счётчиков по job из текущей видимой выборки. После archive/delete terminal history эти цифры могут уменьшаться, даже если persistent корпус уже сохранён.'),
+      screen.getByText(
+        'Блок показывает только сумму счётчиков по job из текущей видимой выборки. После archive/delete terminal history эти цифры могут уменьшаться, даже если persistent корпус уже сохранён.',
+      ),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/worker активен/i).length).toBeGreaterThan(1);
     expect(screen.getByText(/new 2/i)).toBeInTheDocument();
@@ -310,17 +316,23 @@ describe('admin scan jobs flow', () => {
       }),
     );
 
-    const failureSection = screen.getByRole('heading', { name: 'Причина ошибки' }).closest('section');
+    const failureSection = screen
+      .getByRole('heading', { name: 'Причина ошибки' })
+      .closest('section');
     expect(failureSection).not.toBeNull();
     expect(
       within(failureSection as HTMLElement).getByText('worker перестал обновлять checkpoint'),
     ).toBeInTheDocument();
-    expect(within(failureSection as HTMLElement).getByText('admin-health-reconcile')).toBeInTheDocument();
+    expect(
+      within(failureSection as HTMLElement).getByText('admin-health-reconcile'),
+    ).toBeInTheDocument();
     expect(
       within(failureSection as HTMLElement).getByText(
         'Worker stopped refreshing scan job checkpoints within the stale window.',
       ),
     ).toBeInTheDocument();
-    expect(within(failureSection as HTMLElement).getByText('batch-042/sample.fb2')).toBeInTheDocument();
+    expect(
+      within(failureSection as HTMLElement).getByText('batch-042/sample.fb2'),
+    ).toBeInTheDocument();
   });
 });

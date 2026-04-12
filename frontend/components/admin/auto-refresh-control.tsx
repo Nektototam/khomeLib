@@ -30,14 +30,17 @@ export function AutoRefreshControl({
   const [internalEnabled, setInternalEnabled] = useState(defaultEnabled);
   const enabled = isEnabled ?? internalEnabled;
 
-  const setEnabled = useCallback((nextValue: boolean) => {
-    if (onEnabledChange) {
-      onEnabledChange(nextValue);
-      return;
-    }
+  const setEnabled = useCallback(
+    (nextValue: boolean) => {
+      if (onEnabledChange) {
+        onEnabledChange(nextValue);
+        return;
+      }
 
-    setInternalEnabled(nextValue);
-  }, [onEnabledChange]);
+      setInternalEnabled(nextValue);
+    },
+    [onEnabledChange],
+  );
 
   const refresh = useCallback(() => {
     if (onRefresh) {
@@ -53,11 +56,12 @@ export function AutoRefreshControl({
       return undefined;
     }
 
-    const initialTimerId = initialRefreshDelaySeconds > 0
-      ? window.setTimeout(() => {
-        void refresh();
-      }, initialRefreshDelaySeconds * 1000)
-      : null;
+    const initialTimerId =
+      initialRefreshDelaySeconds > 0
+        ? window.setTimeout(() => {
+            void refresh();
+          }, initialRefreshDelaySeconds * 1000)
+        : null;
 
     const timerId = window.setInterval(() => {
       void refresh();

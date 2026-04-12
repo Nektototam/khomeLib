@@ -40,7 +40,8 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
               <span className="kicker">storage roots</span>
               <h1 className="detail-title">Источники и точки сканирования</h1>
               <p className="card-summary admin-page-summary">
-                Управляйте подключёнными библиотечными источниками, проверяйте их режимы и быстро запускайте новый scan без блуждания по служебным страницам.
+                Управляйте подключёнными библиотечными источниками, проверяйте их режимы и быстро
+                запускайте новый scan без блуждания по служебным страницам.
               </p>
               <div className="meta-list admin-context-list">
                 <span>всего источников {response.total}</span>
@@ -58,7 +59,9 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
               <form action={startAllEnabledScanAction}>
                 <input type="hidden" name="mode" value="full" />
                 <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                <Button type="submit" variant="secondary">Full scan всех enabled</Button>
+                <Button type="submit" variant="secondary">
+                  Full scan всех enabled
+                </Button>
               </form>
               <Button asChild>
                 <Link href="/admin/storage-roots/new">Добавить источник</Link>
@@ -74,17 +77,23 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
           <article className="admin-stat-card">
             <span className="kicker">enabled</span>
             <strong className="admin-stat-value">{enabledRoots}</strong>
-            <p className="card-summary">Источники, которые будут участвовать в следующих scan jobs.</p>
+            <p className="card-summary">
+              Источники, которые будут участвовать в следующих scan jobs.
+            </p>
           </article>
           <article className="admin-stat-card">
             <span className="kicker">disabled</span>
             <strong className="admin-stat-value">{disabledRoots}</strong>
-            <p className="card-summary">Временно отключённые источники, исключённые из массового сканирования.</p>
+            <p className="card-summary">
+              Временно отключённые источники, исключённые из массового сканирования.
+            </p>
           </article>
           <article className="admin-stat-card">
             <span className="kicker">watch mode</span>
             <strong className="admin-stat-value">{watchRoots}</strong>
-            <p className="card-summary">Источники с режимом наблюдения, где особенно важна стабильность очереди.</p>
+            <p className="card-summary">
+              Источники с режимом наблюдения, где особенно важна стабильность очереди.
+            </p>
           </article>
         </section>
 
@@ -113,9 +122,8 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
       </div>
     );
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось загрузить список storage roots.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось загрузить список storage roots.';
 
     return <ErrorState title="Storage roots недоступны" description={message} />;
   }

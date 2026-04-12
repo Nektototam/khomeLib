@@ -7,16 +7,15 @@ type NoticeBannerProps = {
   description?: string;
 };
 
-export function NoticeBanner({
-  tone = 'info',
-  title,
-  description,
-}: NoticeBannerProps) {
+export function NoticeBanner({ tone = 'info', title, description }: NoticeBannerProps) {
   const toneVariant = tone === 'error' ? 'destructive' : tone;
   const Icon = tone === 'success' ? CheckCircle2 : tone === 'error' ? AlertCircle : Info;
 
   return (
-    <Alert className="notice-banner flex items-start gap-3 panel panel-content" variant={toneVariant}>
+    <Alert
+      className="notice-banner flex items-start gap-3 panel panel-content"
+      variant={toneVariant}
+    >
       <Icon className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
       <div className="grid gap-1.5">
         <AlertTitle>{title}</AlertTitle>

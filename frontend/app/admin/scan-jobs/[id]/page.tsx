@@ -27,10 +27,7 @@ export default async function AdminScanJobDetailPage({
   const error = getSingleValue(resolvedSearchParams.error);
 
   try {
-    const [job, storageRootsResponse] = await Promise.all([
-      getScanJob(id),
-      listStorageRoots(),
-    ]);
+    const [job, storageRootsResponse] = await Promise.all([getScanJob(id), listStorageRoots()]);
 
     return (
       <LiveScanJobDetail
@@ -44,9 +41,8 @@ export default async function AdminScanJobDetailPage({
       />
     );
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось загрузить детали scan job.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось загрузить детали scan job.';
 
     return <ErrorState title="Детали scan job недоступны" description={message} />;
   }

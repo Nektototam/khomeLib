@@ -9,10 +9,12 @@ describe('useLiveData', () => {
     const initialData = { total: 1 };
     const fetcher = vi.fn().mockRejectedValue(new ApiError(0, 'API временно недоступен.'));
 
-    const { result } = renderHook(() => useLiveData({
-      initialData,
-      fetcher,
-    }));
+    const { result } = renderHook(() =>
+      useLiveData({
+        initialData,
+        fetcher,
+      }),
+    );
 
     await act(async () => {
       await result.current.refresh();
@@ -26,14 +28,17 @@ describe('useLiveData', () => {
 
   it('clears the previous error after a successful refresh', async () => {
     const initialData = { total: 1 };
-    const fetcher = vi.fn()
+    const fetcher = vi
+      .fn()
       .mockRejectedValueOnce(new ApiError(0, 'API временно недоступен.'))
       .mockResolvedValueOnce({ total: 2 });
 
-    const { result } = renderHook(() => useLiveData({
-      initialData,
-      fetcher,
-    }));
+    const { result } = renderHook(() =>
+      useLiveData({
+        initialData,
+        fetcher,
+      }),
+    );
 
     await act(async () => {
       await result.current.refresh();

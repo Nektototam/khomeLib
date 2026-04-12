@@ -28,12 +28,15 @@ describe('internal admin proxy route', () => {
       }),
     );
 
-    const request = new NextRequest('http://localhost:3000/api/internal/admin-proxy/admin/scan-jobs/job-1', {
-      method: 'DELETE',
-      headers: {
-        cookie: 'khomelib_session=token-123',
+    const request = new NextRequest(
+      'http://localhost:3000/api/internal/admin-proxy/admin/scan-jobs/job-1',
+      {
+        method: 'DELETE',
+        headers: {
+          cookie: 'khomelib_session=token-123',
+        },
       },
-    });
+    );
 
     const response = await DELETE(request, {
       params: Promise.resolve({ path: ['admin', 'scan-jobs', 'job-1'] }),

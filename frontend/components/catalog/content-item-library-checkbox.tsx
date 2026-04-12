@@ -2,14 +2,8 @@
 
 import { useState } from 'react';
 
-import {
-  addPersonalCopy,
-  deletePersonalCopy,
-} from '@/lib/api/personalization';
-import {
-  AuthRequiredError,
-  redirectToLogin,
-} from '@/lib/api/client';
+import { addPersonalCopy, deletePersonalCopy } from '@/lib/api/personalization';
+import { AuthRequiredError, redirectToLogin } from '@/lib/api/client';
 import type { PersonalCopy } from '@/lib/types/personalization';
 
 type ContentItemLibraryCheckboxProps = {
@@ -23,7 +17,9 @@ function isCopyPresent(personalCopy: PersonalCopy | null): boolean {
     return false;
   }
 
-  return personalCopy.availability_status === 'ready' || personalCopy.availability_status === 'stale';
+  return (
+    personalCopy.availability_status === 'ready' || personalCopy.availability_status === 'stale'
+  );
 }
 
 export function ContentItemLibraryCheckbox({
@@ -87,7 +83,8 @@ export function ContentItemLibraryCheckbox({
           ? 'Нужен вход в аккаунт.'
           : isSubmitting
             ? 'Сохраняем изменение…'
-            : errorMessage ?? 'Поиск по содержимому работает только для книг из вашей библиотеки.'}
+            : (errorMessage ??
+              'Поиск по содержимому работает только для книг из вашей библиотеки.')}
       </p>
     </article>
   );

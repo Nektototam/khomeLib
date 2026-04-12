@@ -2,7 +2,11 @@ import { LiveScanJobsPage } from '@/components/admin/live-scan-jobs-page';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { getStorageRootStats, listScanJobs, listStorageRoots } from '@/lib/server/admin';
-import type { ScanJobsCatalogSummary, StorageRootDto, StorageRootStatsDto } from '@/lib/types/admin';
+import type {
+  ScanJobsCatalogSummary,
+  StorageRootDto,
+  StorageRootStatsDto,
+} from '@/lib/types/admin';
 
 type ScanJobsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -58,9 +62,7 @@ function buildCatalogSummary(
   );
 
   return {
-    scopeLabel: storageRootId
-      ? (rootsInScope[0]?.name ?? 'выбранный источник')
-      : 'все источники',
+    scopeLabel: storageRootId ? (rootsInScope[0]?.name ?? 'выбранный источник') : 'все источники',
     rootsInScope: rootsInScope.length,
     entriesTotal: totals.booksTotal + totals.documentsTotal,
     booksTotal: totals.booksTotal,
@@ -125,9 +127,7 @@ export default async function AdminScanJobsPage({ searchParams }: ScanJobsPagePr
       />
     );
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось загрузить scan jobs.';
+    const message = error instanceof ApiError ? error.message : 'Не удалось загрузить scan jobs.';
 
     return <ErrorState title="Scan jobs недоступны" description={message} />;
   }

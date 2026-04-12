@@ -46,7 +46,8 @@ export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
             <span className="kicker">scan job</span>
             <h1 className="detail-title">{job.id}</h1>
             <p className="card-summary admin-page-summary">
-              Детали конкретного scan job: статус выполнения, связанный источник и накопленная статистика по обработке файлов и текстов.
+              Детали конкретного scan job: статус выполнения, связанный источник и накопленная
+              статистика по обработке файлов и текстов.
             </p>
             <div className="meta-list admin-context-list">
               <span>{job.job_type}</span>

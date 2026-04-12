@@ -24,7 +24,8 @@ export default async function AdminStorageRootNewPage({ searchParams }: StorageR
             <span className="kicker">new storage root</span>
             <h1 className="detail-title">Подключить новый источник</h1>
             <p className="card-summary admin-page-summary">
-              Добавьте новый NAS share, локальную папку или каталог документов, чтобы включить его в следующий ingest-цикл и операторские сценарии библиотеки.
+              Добавьте новый NAS share, локальную папку или каталог документов, чтобы включить его в
+              следующий ingest-цикл и операторские сценарии библиотеки.
             </p>
             <div className="meta-list admin-context-list">
               <span>поддерживаются nas, local, external, documents</span>

@@ -56,12 +56,21 @@ describe('personal library search page', () => {
     );
 
     expect(requireAuthenticatedUser).toHaveBeenCalledWith('/me/search');
-    expect(searchPersonalFullText).toHaveBeenCalledWith({ query: 'quiet road', limit: 20, offset: 0 });
-    expect(screen.getByRole('heading', { name: 'Полнотекстовый поиск в личной библиотеке' })).toBeInTheDocument();
+    expect(searchPersonalFullText).toHaveBeenCalledWith({
+      query: 'quiet road',
+      limit: 20,
+      offset: 0,
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Полнотекстовый поиск в личной библиотеке' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('1 совпадений')).toBeInTheDocument();
     expect(screen.getByText('personal-full-text')).toBeInTheDocument();
     expect(screen.getByText('Roadside Picnic')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Читать' })).toHaveAttribute('href', '/items/item-1/read');
+    expect(screen.getByRole('link', { name: 'Читать' })).toHaveAttribute(
+      'href',
+      '/items/item-1/read',
+    );
   });
 
   it('shows the handoff guidance before a query is entered', async () => {
@@ -81,6 +90,9 @@ describe('personal library search page', () => {
 
     expect(searchPersonalFullText).not.toHaveBeenCalled();
     expect(screen.getByText(/Сначала добавьте или откройте книгу/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Перейти в каталог' })).toHaveAttribute('href', '/catalog');
+    expect(screen.getByRole('link', { name: 'Перейти в каталог' })).toHaveAttribute(
+      'href',
+      '/catalog',
+    );
   });
 });

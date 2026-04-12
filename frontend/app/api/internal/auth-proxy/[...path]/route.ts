@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
 
 import { getApiBaseUrl } from '@/lib/api/client';
 import { logServerError, logServerWarn } from '@/lib/server/logger';
@@ -28,14 +29,16 @@ function getApiUnavailableMessage(): string {
 }
 
 function buildProxyResponse(response: Response, body: string): NextResponse {
-  const nextResponse = response.status === 204 || response.status === 205 || response.status === 304
-    ? new NextResponse(null, { status: response.status })
-    : new NextResponse(body, {
-        status: response.status,
-        headers: {
-          'content-type': response.headers.get('content-type') ?? 'application/json; charset=utf-8',
-        },
-      });
+  const nextResponse =
+    response.status === 204 || response.status === 205 || response.status === 304
+      ? new NextResponse(null, { status: response.status })
+      : new NextResponse(body, {
+          status: response.status,
+          headers: {
+            'content-type':
+              response.headers.get('content-type') ?? 'application/json; charset=utf-8',
+          },
+        });
 
   const setCookie = response.headers.get('set-cookie');
   if (setCookie) {
@@ -98,10 +101,7 @@ async function proxyRequest(
       upstreamUrl,
       method,
     });
-    return NextResponse.json(
-      { detail: getApiUnavailableMessage() },
-      { status: 502 },
-    );
+    return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
   }
 }
 

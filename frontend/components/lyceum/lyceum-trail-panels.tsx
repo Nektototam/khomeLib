@@ -62,14 +62,24 @@ function TrailEntryCard({
       <span className="kicker">{formatLyceumTrailMode(entry.mode)}</span>
       <h3 className="hub-entry-title">{entry.title ?? 'Ликей'}</h3>
       <p className="muted">{getEntrySubtitle(entry)}</p>
-      <p className="card-summary"><strong>Вопрос:</strong> {truncateText(entry.question, 180)}</p>
-      <p className="card-summary"><strong>Ответ:</strong> {truncateText(entry.answer, 260)}</p>
+      <p className="card-summary">
+        <strong>Вопрос:</strong> {truncateText(entry.question, 180)}
+      </p>
+      <p className="card-summary">
+        <strong>Ответ:</strong> {truncateText(entry.answer, 260)}
+      </p>
       {entry.fragment ? (
-        <blockquote className="card-summary lyceum-quote">«{truncateText(entry.fragment, 180)}»</blockquote>
+        <blockquote className="card-summary lyceum-quote">
+          «{truncateText(entry.fragment, 180)}»
+        </blockquote>
       ) : null}
       <div className="meta-list">
         <span>{formatTrailTimestamp(entry.created_at)}</span>
-        <span>{entry.source_titles.length > 0 ? `источников: ${entry.source_titles.length}` : 'без отдельных источников'}</span>
+        <span>
+          {entry.source_titles.length > 0
+            ? `источников: ${entry.source_titles.length}`
+            : 'без отдельных источников'}
+        </span>
         {isSaved ? <span>сохранено</span> : <span>recent</span>}
       </div>
       <div className="hub-entry-actions">
@@ -115,20 +125,24 @@ function TrailColumn({
       <div className="section-heading">
         <div className="stack compact-gap section-heading-copy">
           <h3 className="detail-title">{title}</h3>
-          <p className="card-summary section-summary-text">{entries.length > 0 ? description : emptyDescription}</p>
+          <p className="card-summary section-summary-text">
+            {entries.length > 0 ? description : emptyDescription}
+          </p>
         </div>
       </div>
 
       <div className="grid cards">
-        {entries.length > 0 ? entries.map((entry) => (
-          <TrailEntryCard
-            key={entry.id}
-            entry={entry}
-            isSaved={savedIds.has(entry.id)}
-            onRemove={isSavedColumn ? onRemove : undefined}
-            onSave={isSavedColumn ? undefined : onSave}
-          />
-        )) : (
+        {entries.length > 0 ? (
+          entries.map((entry) => (
+            <TrailEntryCard
+              key={entry.id}
+              entry={entry}
+              isSaved={savedIds.has(entry.id)}
+              onRemove={isSavedColumn ? onRemove : undefined}
+              onSave={isSavedColumn ? undefined : onSave}
+            />
+          ))
+        ) : (
           <article className="panel hub-entry-card stack">
             <span className="kicker">пока пусто</span>
             <h4 className="hub-entry-title">След появится после первого разговора</h4>
@@ -151,14 +165,17 @@ function applySavedEntry(snapshot: LyceumTrail, savedEntry: LyceumTrailEntry): L
 
 function removeSavedEntry(snapshot: LyceumTrail, entryId: string): LyceumTrail {
   return {
-    recent: snapshot.recent.map((entry) => (
-      entry.id === entryId ? { ...entry, saved_at: null } : entry
-    )),
+    recent: snapshot.recent.map((entry) =>
+      entry.id === entryId ? { ...entry, saved_at: null } : entry,
+    ),
     saved: snapshot.saved.filter((entry) => entry.id !== entryId),
   };
 }
 
-export function LyceumTrailPanels({ initialTrail, isAuthenticated }: Readonly<LyceumTrailPanelsProps>) {
+export function LyceumTrailPanels({
+  initialTrail,
+  isAuthenticated,
+}: Readonly<LyceumTrailPanelsProps>) {
   const [snapshot, setSnapshot] = useState<LyceumTrail>(initialTrail ?? { recent: [], saved: [] });
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -192,7 +209,10 @@ export function LyceumTrailPanels({ initialTrail, isAuthenticated }: Readonly<Ly
     };
   }, [initialTrail, isAuthenticated]);
 
-  const savedIds = useMemo(() => new Set(snapshot.saved.map((entry) => entry.id)), [snapshot.saved]);
+  const savedIds = useMemo(
+    () => new Set(snapshot.saved.map((entry) => entry.id)),
+    [snapshot.saved],
+  );
 
   async function handleSave(entry: LyceumTrailEntry) {
     const savedEntry = await saveLyceumTrailEntry(entry.id);
@@ -214,7 +234,8 @@ export function LyceumTrailPanels({ initialTrail, isAuthenticated }: Readonly<Ly
             <span className="kicker">intellectual trail</span>
             <h2 className="detail-title">Интеллектуальный след живёт в личной БД-сессии</h2>
             <p className="card-summary section-summary-text">
-              Для гостей Ликей всё ещё отвечает, но недавние разборы и сохранённые следы теперь хранятся не в браузере, а в вашем персональном пространстве.
+              Для гостей Ликей всё ещё отвечает, но недавние разборы и сохранённые следы теперь
+              хранятся не в браузере, а в вашем персональном пространстве.
             </p>
           </div>
         </div>
@@ -235,8 +256,8 @@ export function LyceumTrailPanels({ initialTrail, isAuthenticated }: Readonly<Ly
           <span className="kicker">intellectual trail</span>
           <h2 className="detail-title">Недавние разборы и сохранённые следы</h2>
           <p className="card-summary section-summary-text">
-            Ликей больше не обнуляется после одного ответа: последние объяснения остаются рядом,
-            а важные вопросы можно сохранить как собственную линию чтения.
+            Ликей больше не обнуляется после одного ответа: последние объяснения остаются рядом, а
+            важные вопросы можно сохранить как собственную линию чтения.
           </p>
         </div>
       </div>

@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import Link from 'next/link';
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
@@ -32,10 +32,7 @@ function formatDateTime(value: string | null): string {
   });
 }
 
-function getStorageRootName(
-  storageRootId: string | null,
-  storageRoots: StorageRootDto[],
-): string {
+function getStorageRootName(storageRootId: string | null, storageRoots: StorageRootDto[]): string {
   if (!storageRootId) {
     return 'несколько источников';
   }
@@ -140,7 +137,8 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
         <span className="kicker">scan jobs</span>
         <h2 className="detail-title">История scan jobs</h2>
         <p className="card-summary admin-section-summary">
-          Просматривайте поток задач по источникам, их текущий статус и понятный прогресс scan/parse прямо из списка.
+          Просматривайте поток задач по источникам, их текущий статус и понятный прогресс scan/parse
+          прямо из списка.
         </p>
       </div>
       <div className="admin-table-wrapper">

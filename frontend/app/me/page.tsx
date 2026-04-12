@@ -20,7 +20,8 @@ export default async function MePage() {
           <span className="kicker">personal library</span>
           <h1 className="detail-title">Здравствуйте, {context.user.username}</h1>
           <p className="muted">
-            Здесь живут ваши continue-reading точки, недавняя активность, личные копии и отдельный полнотекстовый поиск без смешения с другими пользователями.
+            Здесь живут ваши continue-reading точки, недавняя активность, личные копии и отдельный
+            полнотекстовый поиск без смешения с другими пользователями.
           </p>
           <div className="admin-actions-group">
             <Button asChild variant="secondary">
@@ -41,9 +42,8 @@ export default async function MePage() {
       </div>
     );
   } catch (error) {
-    const message = error instanceof ApiError
-      ? error.message
-      : 'Не удалось загрузить персональный контекст.';
+    const message =
+      error instanceof ApiError ? error.message : 'Не удалось загрузить персональный контекст.';
 
     return <ErrorState title="Личный контекст недоступен" description={message} />;
   }

@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import {
   cancelScanJobAction,
@@ -41,7 +41,13 @@ export function ScanJobControls({
   const buttonSize = compact ? 'sm' : 'default';
   const deletePath = deleteReturnPath ?? returnPath;
 
-  if (!canPause(job) && !canCancel(job) && !canResume(job) && !canDelete(job) && !job.requested_action) {
+  if (
+    !canPause(job) &&
+    !canCancel(job) &&
+    !canResume(job) &&
+    !canDelete(job) &&
+    !job.requested_action
+  ) {
     return null;
   }
 
@@ -52,28 +58,36 @@ export function ScanJobControls({
           <form action={pauseScanJobAction}>
             <input type="hidden" name="job_id" value={job.id} />
             <input type="hidden" name="return_path" value={returnPath} />
-            <Button type="submit" size={buttonSize} variant="secondary">Пауза</Button>
+            <Button type="submit" size={buttonSize} variant="secondary">
+              Пауза
+            </Button>
           </form>
         ) : null}
         {canCancel(job) ? (
           <form action={cancelScanJobAction}>
             <input type="hidden" name="job_id" value={job.id} />
             <input type="hidden" name="return_path" value={returnPath} />
-            <Button type="submit" size={buttonSize} variant="secondary">Отменить</Button>
+            <Button type="submit" size={buttonSize} variant="secondary">
+              Отменить
+            </Button>
           </form>
         ) : null}
         {canResume(job) ? (
           <form action={resumeScanJobAction}>
             <input type="hidden" name="job_id" value={job.id} />
             <input type="hidden" name="return_path" value={returnPath} />
-            <Button type="submit" size={buttonSize}>Возобновить</Button>
+            <Button type="submit" size={buttonSize}>
+              Возобновить
+            </Button>
           </form>
         ) : null}
         {canDelete(job) ? (
           <form action={deleteScanJobAction}>
             <input type="hidden" name="job_id" value={job.id} />
             <input type="hidden" name="return_path" value={deletePath} />
-            <Button type="submit" size={buttonSize} variant="secondary">Удалить</Button>
+            <Button type="submit" size={buttonSize} variant="secondary">
+              Удалить
+            </Button>
           </form>
         ) : null}
       </div>
@@ -81,7 +95,9 @@ export function ScanJobControls({
         <p className="muted text-sm">Ожидает подтверждения worker: {job.requested_action}</p>
       ) : null}
       {canDelete(job) ? (
-        <p className="muted text-sm">Удаление скрывает job из истории и не откатывает уже выполненный ingest.</p>
+        <p className="muted text-sm">
+          Удаление скрывает job из истории и не откатывает уже выполненный ingest.
+        </p>
       ) : null}
     </div>
   );

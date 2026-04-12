@@ -349,7 +349,8 @@ describe('personalization flow', () => {
             personal_copy: null,
             status_message: null,
           },
-          basePath: '/items/book-1/read?catalog=%2Fcatalog%3Fauthor%3DRoadside%2BPicnic%26selected%3Dbook-1',
+          basePath:
+            '/items/book-1/read?catalog=%2Fcatalog%3Fauthor%3DRoadside%2BPicnic%26selected%3Dbook-1',
         }),
       );
       await Promise.resolve();
@@ -671,10 +672,12 @@ describe('personalization flow', () => {
       'book-1',
       expect.objectContaining({
         view_preferences: expect.objectContaining({
-          saved_places: [expect.objectContaining({
-            label: 'road to the zone',
-            anchor_id: 'fb2-section-1',
-          })],
+          saved_places: [
+            expect.objectContaining({
+              label: 'road to the zone',
+              anchor_id: 'fb2-section-1',
+            }),
+          ],
         }),
       }),
     );
@@ -694,10 +697,12 @@ describe('personalization flow', () => {
           navigation_label: 'Chapter 2',
         }),
         view_preferences: expect.objectContaining({
-          saved_places: [expect.objectContaining({
-            label: 'road to the zone',
-            anchor_id: 'fb2-section-1',
-          })],
+          saved_places: [
+            expect.objectContaining({
+              label: 'road to the zone',
+              anchor_id: 'fb2-section-1',
+            }),
+          ],
         }),
       }),
     );
@@ -891,20 +896,22 @@ describe('personalization flow', () => {
   });
 
   it('does not let a late progress autosave wipe a freshly saved marked place', async () => {
-    let resolveStaleProgressSave: ((value: {
-      content_item_id: string;
-      content_item_title: string;
-      progress_percent: number;
-      current_locator: { anchor_id: string; navigation_mode: string };
-      current_place_label: string;
-      current_place_hint: string;
-      has_meaningful_progress: boolean;
-      first_opened_at: null;
-      last_opened_at: string;
-      completed_at: null;
-      open_count: number;
-      view_preferences: Record<string, unknown>;
-    }) => void) | null = null;
+    let resolveStaleProgressSave:
+      | ((value: {
+          content_item_id: string;
+          content_item_title: string;
+          progress_percent: number;
+          current_locator: { anchor_id: string; navigation_mode: string };
+          current_place_label: string;
+          current_place_hint: string;
+          has_meaningful_progress: boolean;
+          first_opened_at: null;
+          last_opened_at: string;
+          completed_at: null;
+          open_count: number;
+          view_preferences: Record<string, unknown>;
+        }) => void)
+      | null = null;
 
     getReaderState.mockResolvedValue({
       content_item_id: 'book-1',
@@ -924,9 +931,10 @@ describe('personalization flow', () => {
       },
     });
     saveReaderState.mockImplementationOnce(
-      () => new Promise((resolve) => {
-        resolveStaleProgressSave = resolve;
-      }),
+      () =>
+        new Promise((resolve) => {
+          resolveStaleProgressSave = resolve;
+        }),
     );
     saveReaderState.mockResolvedValueOnce({
       content_item_id: 'book-1',
@@ -1013,7 +1021,9 @@ describe('personalization flow', () => {
 
     const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
     expect(savedPlacesSection).not.toBeNull();
-    expect(await within(savedPlacesSection as HTMLElement).findByRole('link', { name: /Chapter 1/i })).toBeInTheDocument();
+    expect(
+      await within(savedPlacesSection as HTMLElement).findByRole('link', { name: /Chapter 1/i }),
+    ).toBeInTheDocument();
 
     await act(async () => {
       resolveStaleProgressSave?.({
@@ -1033,7 +1043,9 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(within(savedPlacesSection as HTMLElement).getByRole('link', { name: /Chapter 1/i })).toBeInTheDocument();
+    expect(
+      within(savedPlacesSection as HTMLElement).getByRole('link', { name: /Chapter 1/i }),
+    ).toBeInTheDocument();
   });
 
   it('hides selection popup when the reader surface scrolls', async () => {
@@ -1113,7 +1125,9 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(screen.queryByRole('dialog', { name: 'Действия для выделения' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Действия для выделения' }),
+    ).not.toBeInTheDocument();
   });
 
   it('waits for selection gesture end before showing the selection popup in zen mode', async () => {
@@ -1194,7 +1208,9 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(screen.queryByRole('dialog', { name: 'Действия для выделения' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Действия для выделения' }),
+    ).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.pointerUp(document);

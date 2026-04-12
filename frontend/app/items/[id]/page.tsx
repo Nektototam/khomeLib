@@ -17,7 +17,8 @@ type ContentItemPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const missingCatalogContextHint = 'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.';
+const missingCatalogContextHint =
+  'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.';
 
 export default async function ContentItemPage({
   params,
@@ -38,7 +39,8 @@ export default async function ContentItemPage({
     ]);
 
     const files = filesResult.status === 'fulfilled' ? filesResult.value : detail.files;
-    const personalCopy = personalCopyResult.status === 'fulfilled' ? personalCopyResult.value : null;
+    const personalCopy =
+      personalCopyResult.status === 'fulfilled' ? personalCopyResult.value : null;
 
     return (
       <div className="stack detail-page-shell">

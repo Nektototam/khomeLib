@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const {
-  cookiesMock,
-  redirectMock,
-  fetchApiByUrlMock,
-  MockApiError,
-} = vi.hoisted(() => {
+const { cookiesMock, redirectMock, fetchApiByUrlMock, MockApiError } = vi.hoisted(() => {
   class TestApiError extends Error {
     status: number;
 
@@ -91,7 +86,9 @@ describe('session helpers', () => {
   it('redirects unauthenticated access to login with return path', async () => {
     fetchApiByUrlMock.mockRejectedValue(new MockApiError(401, 'Unauthorized'));
 
-    await expect(requireAuthenticatedUser('/me')).rejects.toThrow('REDIRECT:/login?return_to=%2Fme');
+    await expect(requireAuthenticatedUser('/me')).rejects.toThrow(
+      'REDIRECT:/login?return_to=%2Fme',
+    );
     expect(redirectMock).toHaveBeenCalledWith('/login?return_to=%2Fme');
   });
 });
