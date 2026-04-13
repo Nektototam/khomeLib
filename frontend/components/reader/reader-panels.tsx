@@ -1,0 +1,649 @@
+'use client';
+
+import Link from 'next/link';
+import type { RefObject } from 'react';
+import { useLayoutEffect, useRef } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import type {
+  ReaderCurrentPlace,
+  ReaderDescriptor,
+  ReaderResumeTarget,
+  ReaderSavedPlace,
+} from '@/lib/types/reader';
+
+import type { ReaderSelectionSnapshot, ZenFontScale } from './reader-selection';
+import { buildSavedPlaceHref, getChapterHint } from './reader-state';
+
+type ReaderChapterNavigationProps = {
+  chapters: ReaderDescriptor['chapters'];
+  currentPlace: ReaderCurrentPlace | null;
+  descriptor: ReaderDescriptor;
+  onSelect: (place: ReaderCurrentPlace) => void;
+};
+
+type ReaderSavedPlacesCardProps = {
+  basePath: string;
+  currentPlace: ReaderCurrentPlace | null;
+  currentSavedPlaceId: string | null;
+  isSavingPlace: boolean;
+  readerStateHydrated: boolean;
+  savedPlaces: ReaderSavedPlace[];
+  onCaptureSelection: () => void;
+  onSaveMarkedPlace: () => void;
+};
+
+type ReaderPersonalCopyCardProps = {
+  deleteError: string | null;
+  isDeleting: boolean;
+  personalCopy: ReaderDescriptor['personal_copy'];
+  onDeleteCopy: () => void;
+};
+
+type ReaderResumeBannerProps = {
+  isAtSavedPlace: boolean;
+  resumeTarget: ReaderResumeTarget | null;
+};
+
+type ReaderLyceumCardProps = {
+  bookHref: string;
+  helperMessage: string | null;
+  isSubmitting: boolean;
+  onExplainSelection: () => void;
+};
+
+type ReaderContentProps = {
+  descriptor: ReaderDescriptor;
+  hasRenderableHtml: boolean;
+  hasRenderableText: boolean;
+  onSelectionGestureStart: () => void;
+  plainTextParagraphs: string[];
+  readerBodyRef: RefObject<HTMLElement | null>;
+};
+
+type ReaderSelectionPopoverProps = {
+  copyFeedback: string | null;
+  currentPlace: ReaderCurrentPlace | null;
+  isSavingPlace: boolean;
+  readerStateHydrated: boolean;
+  selection: ReaderSelectionSnapshot;
+  onCaptureSelection: () => void;
+  onClose: () => void;
+  onCopySelection: () => void;
+  onExplainSelection: () => void;
+  onSaveMarkedPlace: () => void;
+};
+
+type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureStart'> & {
+  currentPlace: ReaderCurrentPlace | null;
+  copyFeedback: string | null;
+  hideZenFrontMatter?: boolean;
+  isSavingPlace: boolean;
+  readerStateHydrated: boolean;
+  selectionPopover: ReaderSelectionSnapshot | null;
+  zenFontScale?: ZenFontScale;
+  zenMode?: boolean;
+  onCaptureSelection: () => void;
+  onCloseSelectionPopover: () => void;
+  onCopySelection: () => void;
+  onExplainSelection: () => void;
+  onSaveMarkedPlace: () => void;
+};
+
+export function ReaderResumeBanner({
+  isAtSavedPlace,
+  resumeTarget,
+}: Readonly<ReaderResumeBannerProps>) {
+  if (!resumeTarget) {
+    return null;
+  }
+
+  return (
+    <section className="reader-resume-banner reader-toolbar-panel">
+      <div className="stack reader-toolbar-copy compact-gap">
+        <span className="kicker">resume</span>
+        <h2 className="card-title">Вы остановились здесь</h2>
+        <p className="muted">
+          {isAtSavedPlace
+            ? 'Сейчас вы на последнем сохранённом месте чтения.'
+            : (resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.')}
+        </p>
+      </div>
+      {resumeTarget.href && !isAtSavedPlace ? (
+        <Button asChild variant="secondary">
+          {resumeTarget.href.startsWith('#') ? (
+            <a href={resumeTarget.href}>Перейти к месту</a>
+          ) : (
+            <Link href={resumeTarget.href}>Перейти к месту</Link>
+          )}
+        </Button>
+      ) : (
+        <span className="reader-resume-label">{resumeTarget.label}</span>
+      )}
+    </section>
+  );
+}
+
+function ReaderContent({
+  descriptor,
+  hasRenderableHtml,
+  hasRenderableText,
+  onSelectionGestureStart,
+  plainTextParagraphs,
+  readerBodyRef,
+}: Readonly<ReaderContentProps>) {
+  if (hasRenderableHtml) {
+    return (
+      <article
+        ref={readerBodyRef}
+        className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
+        onMouseDownCapture={onSelectionGestureStart}
+        onPointerDownCapture={onSelectionGestureStart}
+        dangerouslySetInnerHTML={{ __html: descriptor.content?.html ?? '' }}
+      />
+    );
+  }
+
+  if (hasRenderableText) {
+    return (
+      <article
+        ref={readerBodyRef}
+        className="reader-document reader-document-plain reader-body stack compact-gap"
+        onMouseDownCapture={onSelectionGestureStart}
+        onPointerDownCapture={onSelectionGestureStart}
+      >
+        {plainTextParagraphs.map((paragraph, index) => (
+          <p key={`${paragraph}-${paragraph.length}`} id={`paragraph-${index}`}>
+            {paragraph}
+          </p>
+        ))}
+      </article>
+    );
+  }
+
+  return (
+    <Card className="stack compact-gap p-6">
+      <h2 className="card-title">Материал пока недоступен</h2>
+      <p className="muted">
+        {descriptor.status_message ?? 'Открыть этот материал для чтения сейчас нельзя.'}
+      </p>
+    </Card>
+  );
+}
+
+function ReaderSelectionPopover({
+  copyFeedback,
+  currentPlace,
+  isSavingPlace,
+  readerStateHydrated,
+  selection,
+  onCaptureSelection,
+  onClose,
+  onCopySelection,
+  onExplainSelection,
+  onSaveMarkedPlace,
+}: Readonly<ReaderSelectionPopoverProps>) {
+  const canSaveSelection = Boolean(currentPlace) && readerStateHydrated;
+  const popoverRef = useRef<HTMLDialogElement | null>(null);
+
+  useLayoutEffect(() => {
+    const element = popoverRef.current;
+    if (!element) {
+      return;
+    }
+
+    if (!selection.position) {
+      element.style.removeProperty('--reader-selection-popover-top');
+      element.style.removeProperty('--reader-selection-popover-left');
+      element.dataset.placement = 'floating';
+      return;
+    }
+
+    element.style.setProperty('--reader-selection-popover-top', `${selection.position.top}px`);
+    element.style.setProperty('--reader-selection-popover-left', `${selection.position.left}px`);
+    element.dataset.placement = selection.position.placement;
+  }, [selection.position]);
+
+  return (
+    <dialog
+      open
+      ref={popoverRef}
+      className="reader-selection-popover"
+      aria-label="Действия для выделения"
+    >
+      <div className="stack compact-gap reader-selection-popover-copy">
+        <span className="kicker">выделение</span>
+        <p className="reader-selection-preview">«{selection.label}»</p>
+        <p className="muted reader-selection-helper-copy">
+          {currentPlace
+            ? `Можно сохранить пометку у места «${currentPlace.label}» или сразу разобрать фрагмент в Ликее.`
+            : 'Можно сохранить пометку или сразу разобрать фрагмент в Ликее.'}
+        </p>
+        {copyFeedback ? <p className="reader-selection-feedback">{copyFeedback}</p> : null}
+      </div>
+      <div className="reader-selection-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!canSaveSelection || isSavingPlace}
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onSaveMarkedPlace}
+        >
+          {isSavingPlace ? 'Сохраняем…' : 'Сохранить пометку'}
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onCopySelection}
+        >
+          Копировать цитату
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onExplainSelection}
+        >
+          Помощь по фрагменту
+        </Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          Скрыть
+        </Button>
+      </div>
+    </dialog>
+  );
+}
+
+export function ReaderZenToolbar({
+  fontScale,
+  hasFrontMatterToggle,
+  hideFrontMatter,
+  onExit,
+  onFontScaleChange,
+  onToggleFrontMatter,
+}: Readonly<{
+  fontScale: ZenFontScale;
+  hasFrontMatterToggle: boolean;
+  hideFrontMatter: boolean;
+  onExit: () => void;
+  onFontScaleChange: (value: ZenFontScale) => void;
+  onToggleFrontMatter: () => void;
+}>) {
+  return (
+    <div className="reader-zen-toolbar-shell">
+      <div className="reader-zen-toolbar-group" aria-label="Настройки zen-режима">
+        <span className="reader-zen-toolbar-label">Текст</span>
+        <fieldset className="reader-zen-scale-controls">
+          <legend className="reader-zen-scale-legend">Размер текста</legend>
+          <Button
+            type="button"
+            variant={fontScale === 'compact' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={fontScale === 'compact'}
+            onClick={() => {
+              onFontScaleChange('compact');
+            }}
+          >
+            A−
+          </Button>
+          <Button
+            type="button"
+            variant={fontScale === 'default' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={fontScale === 'default'}
+            onClick={() => {
+              onFontScaleChange('default');
+            }}
+          >
+            A
+          </Button>
+          <Button
+            type="button"
+            variant={fontScale === 'relaxed' ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={fontScale === 'relaxed'}
+            onClick={() => {
+              onFontScaleChange('relaxed');
+            }}
+          >
+            A+
+          </Button>
+        </fieldset>
+        {hasFrontMatterToggle ? (
+          <Button
+            type="button"
+            variant={hideFrontMatter ? 'secondary' : 'ghost'}
+            size="sm"
+            className="reader-zen-control-button"
+            aria-pressed={hideFrontMatter}
+            onClick={onToggleFrontMatter}
+          >
+            {hideFrontMatter ? 'Показать титул' : 'Скрыть титул'}
+          </Button>
+        ) : null}
+      </div>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        className="reader-zen-exit-button"
+        onClick={onExit}
+      >
+        Вернуться к обычному режиму
+      </Button>
+    </div>
+  );
+}
+
+export function ReaderReadingSurface({
+  currentPlace,
+  copyFeedback,
+  descriptor,
+  hasRenderableHtml,
+  hasRenderableText,
+  hideZenFrontMatter = false,
+  isSavingPlace,
+  plainTextParagraphs,
+  readerBodyRef,
+  readerStateHydrated,
+  selectionPopover,
+  zenFontScale = 'default',
+  zenMode = false,
+  onCaptureSelection,
+  onCloseSelectionPopover,
+  onCopySelection,
+  onExplainSelection,
+  onSaveMarkedPlace,
+}: Readonly<ReaderReadingSurfaceProps>) {
+  return (
+    <div
+      className={`reader-reading-surface${zenMode ? ' reader-reading-surface-zen' : ''}`}
+      data-zen-font-scale={zenMode ? zenFontScale : undefined}
+      data-zen-frontmatter={zenMode && hideZenFrontMatter ? 'hidden' : 'visible'}
+    >
+      <ReaderContent
+        descriptor={descriptor}
+        hasRenderableHtml={hasRenderableHtml}
+        hasRenderableText={hasRenderableText}
+        onSelectionGestureStart={onCaptureSelection}
+        plainTextParagraphs={plainTextParagraphs}
+        readerBodyRef={readerBodyRef}
+      />
+      {selectionPopover ? (
+        <ReaderSelectionPopover
+          copyFeedback={copyFeedback}
+          currentPlace={currentPlace}
+          isSavingPlace={isSavingPlace}
+          readerStateHydrated={readerStateHydrated}
+          selection={selectionPopover}
+          onCaptureSelection={onCaptureSelection}
+          onClose={onCloseSelectionPopover}
+          onCopySelection={onCopySelection}
+          onExplainSelection={onExplainSelection}
+          onSaveMarkedPlace={onSaveMarkedPlace}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export function ReaderChapterNavigation({
+  chapters,
+  currentPlace,
+  descriptor,
+  onSelect,
+}: Readonly<ReaderChapterNavigationProps>) {
+  if (chapters.length === 0) {
+    return null;
+  }
+
+  return (
+    <Card asChild className="stack reader-sidebar-card p-6">
+      <section>
+        <span className="kicker">navigation</span>
+        <h2 className="card-title">Разделы</h2>
+        <div className="reader-sidebar-list scrollable" aria-label="Навигация по разделам">
+          {chapters.map((chapter) => {
+            const isCurrent = currentPlace?.anchorId === chapter.id;
+
+            return (
+              <a
+                key={chapter.id}
+                href={`#${chapter.id}`}
+                className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
+                onClick={() => {
+                  onSelect({
+                    label: chapter.title,
+                    hint: getChapterHint(descriptor, chapter.id),
+                    anchorId: chapter.id,
+                  });
+                }}
+              >
+                <strong>{chapter.title}</strong>
+                <span className="muted">
+                  {getChapterHint(descriptor, chapter.id) ?? 'Открыть это место в тексте'}
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+    </Card>
+  );
+}
+
+function ReaderSavedPlacesList({
+  basePath,
+  currentSavedPlaceId,
+  emptyHint = 'Выделите фрагмент или сохраните текущее место, чтобы потом быстро к нему вернуться.',
+  emptyTitle = 'Пока без отметок',
+  savedPlaces,
+  scrollable = true,
+}: Readonly<{
+  basePath: string;
+  currentSavedPlaceId: string | null;
+  emptyHint?: string;
+  emptyTitle?: string;
+  savedPlaces: ReaderSavedPlace[];
+  scrollable?: boolean;
+}>) {
+  if (savedPlaces.length > 0) {
+    return (
+      <div className={`reader-sidebar-list${scrollable ? ' scrollable' : ''}`}>
+        {savedPlaces.map((place) => {
+          const href = buildSavedPlaceHref(basePath, place);
+          const isCurrent = currentSavedPlaceId === place.id;
+
+          return (
+            <a
+              key={place.id}
+              href={href}
+              className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
+            >
+              <strong>{place.label}</strong>
+              {place.hint ? (
+                <span className="muted">{place.hint}</span>
+              ) : (
+                <span className="muted">Быстрый возврат к сохранённому месту</span>
+              )}
+            </a>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="reader-sidebar-link static">
+      <strong>{emptyTitle}</strong>
+      <span className="muted">{emptyHint}</span>
+    </div>
+  );
+}
+
+export function ReaderSavedPlacesCard({
+  basePath,
+  currentPlace,
+  currentSavedPlaceId,
+  isSavingPlace,
+  readerStateHydrated,
+  savedPlaces,
+  onCaptureSelection,
+  onSaveMarkedPlace,
+}: Readonly<ReaderSavedPlacesCardProps>) {
+  return (
+    <Card asChild className="stack reader-sidebar-card p-6">
+      <section>
+        <span className="kicker">saved places</span>
+        <h2 className="card-title">Пометки</h2>
+        <p className="muted">Здесь сохраняются ваши выделения и быстрые точки возврата по книге.</p>
+        <div className="detail-actions">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={isSavingPlace || currentPlace === null || !readerStateHydrated}
+            onMouseDownCapture={onCaptureSelection}
+            onPointerDownCapture={onCaptureSelection}
+            onClick={onSaveMarkedPlace}
+          >
+            {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
+          </Button>
+        </div>
+        <ReaderSavedPlacesList
+          basePath={basePath}
+          currentSavedPlaceId={currentSavedPlaceId}
+          savedPlaces={savedPlaces}
+        />
+      </section>
+    </Card>
+  );
+}
+
+export function ReaderZenSavedPlacesCard({
+  basePath,
+  currentSavedPlaceId,
+  savedPlaces,
+}: Readonly<{
+  basePath: string;
+  currentSavedPlaceId: string | null;
+  savedPlaces: ReaderSavedPlace[];
+}>) {
+  if (savedPlaces.length === 0) {
+    return null;
+  }
+
+  return (
+    <Card asChild className="stack reader-sidebar-card reader-zen-saved-places p-6">
+      <section>
+        <span className="kicker">saved places</span>
+        <h2 className="card-title">Пометки</h2>
+        <p className="muted">Последние отмеченные места остаются под рукой и в zen-режиме.</p>
+        <ReaderSavedPlacesList
+          basePath={basePath}
+          currentSavedPlaceId={currentSavedPlaceId}
+          savedPlaces={savedPlaces}
+          scrollable={false}
+        />
+      </section>
+    </Card>
+  );
+}
+
+export function ReaderPersonalCopyCard({
+  deleteError,
+  isDeleting,
+  personalCopy,
+  onDeleteCopy,
+}: Readonly<ReaderPersonalCopyCardProps>) {
+  if (!personalCopy) {
+    return null;
+  }
+
+  return (
+    <Card className="stack reader-sidebar-card reader-copy-card p-6">
+      <span className="kicker">personal copy</span>
+      <h2 className="card-title">Личная копия</h2>
+      <p className="muted">
+        Копия готова для чтения и полнотекстового поиска в вашей личной библиотеке.
+      </p>
+      <div className="section-heading-meta">
+        <span>{personalCopy.char_count.toLocaleString('ru-RU')} знаков</span>
+        <span>{personalCopy.storage_scope}</span>
+      </div>
+      <div className="detail-actions">
+        <Button asChild variant="secondary">
+          <Link href="/me/search">Искать по моей библиотеке</Link>
+        </Button>
+        {personalCopy.deletion_supported ? (
+          <Button type="button" variant="secondary" onClick={onDeleteCopy} disabled={isDeleting}>
+            {isDeleting ? 'Удаляем…' : 'Удалить личную копию'}
+          </Button>
+        ) : null}
+      </div>
+      {deleteError ? <p className="muted">{deleteError}</p> : null}
+    </Card>
+  );
+}
+
+export function ReaderLyceumCard({
+  bookHref,
+  helperMessage,
+  isSubmitting,
+  onExplainSelection,
+}: Readonly<ReaderLyceumCardProps>) {
+  return (
+    <Card asChild className="stack reader-sidebar-card p-6">
+      <section>
+        <span className="kicker">Ликей</span>
+        <h2 className="card-title">Разобрать книгу или фрагмент</h2>
+        <p className="muted">
+          Книга уходит в book mode, а выделенное место — в passage mode. Так разговор не теряет
+          нужный масштаб.
+        </p>
+        <div className="detail-actions">
+          <Button asChild variant="secondary">
+            <Link href={bookHref}>Спросить о книге в Ликее</Link>
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={isSubmitting}
+            onClick={onExplainSelection}
+          >
+            Объяснить выделение в Ликее
+          </Button>
+        </div>
+        {helperMessage ? <p className="muted reader-selection-hint">{helperMessage}</p> : null}
+      </section>
+    </Card>
+  );
+}
