@@ -1,3 +1,4 @@
+import { AdminPageHero, AdminPageShell } from '@/components/admin/admin-shell';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { UserManagementTable } from '@/components/admin/user-management-table';
 import { updateAdminUserAction } from '@/app/admin/actions';
@@ -22,9 +23,23 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
 
   try {
     const response = await listUsers({ limit: 100, offset: 0 });
+    const adminUsers = response.items.filter((item) => item.is_admin).length;
+    const disabledUsers = response.items.filter((item) => !item.is_active).length;
 
     return (
-      <div className="stack admin-page-shell">
+      <AdminPageShell>
+        <AdminPageHero
+          kicker="users"
+          title="Пользователи и доступы"
+          summary="Управляйте ролями и состоянием аккаунтов без потери контроля над административным доступом."
+          meta={
+            <>
+              <span>всего пользователей {response.total}</span>
+              <span>admins {adminUsers}</span>
+              <span>disabled {disabledUsers}</span>
+            </>
+          }
+        />
         {updated ? (
           <NoticeBanner
             tone="success"
@@ -36,7 +51,7 @@ export default async function AdminUsersPage({ searchParams }: AdminUsersPagePro
           <NoticeBanner tone="error" title="Не удалось обновить пользователя" description={error} />
         ) : null}
         <UserManagementTable items={response.items} updateAdminUserAction={updateAdminUserAction} />
-      </div>
+      </AdminPageShell>
     );
   } catch (error) {
     const message =

@@ -1,5 +1,5 @@
+import { AdminSectionCard } from '@/components/admin/admin-shell';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -29,30 +29,20 @@ function formatDateTime(value: string | null): string {
 export function UserManagementTable({ items, updateAdminUserAction }: UserManagementTableProps) {
   if (items.length === 0) {
     return (
-      <Card asChild className="stack p-6">
-        <section>
-          <span className="kicker">users</span>
-          <h2 className="detail-title">Пока нет зарегистрированных пользователей</h2>
-          <p className="muted">
-            После первой регистрации здесь появится список аккаунтов для управления ролями и
-            доступом.
-          </p>
-        </section>
-      </Card>
+      <AdminSectionCard
+        kicker="users"
+        title="Пока нет зарегистрированных пользователей"
+        summary="После первой регистрации здесь появится список аккаунтов для управления ролями и доступом."
+      />
     );
   }
 
   return (
-    <Card asChild className="stack p-6">
-      <section>
-        <div className="stack compact-gap">
-          <span className="kicker">users</span>
-          <h2 className="detail-title">Управление аккаунтами</h2>
-          <p className="card-summary admin-section-summary">
-            Повышайте и понижайте admin-права, а также отключайте аккаунты без потери контроля над
-            последним администратором.
-          </p>
-        </div>
+    <AdminSectionCard
+      kicker="users"
+      title="Управление аккаунтами"
+      summary="Повышайте и понижайте admin-права, а также отключайте аккаунты без потери контроля над последним администратором."
+    >
         <div className="admin-table-wrapper">
           <Table className="admin-table">
             <TableHeader>
@@ -119,7 +109,6 @@ export function UserManagementTable({ items, updateAdminUserAction }: UserManage
             </TableBody>
           </Table>
         </div>
-      </section>
-    </Card>
+    </AdminSectionCard>
   );
 }

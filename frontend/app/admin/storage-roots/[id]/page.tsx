@@ -1,11 +1,11 @@
 import Link from 'next/link';
 
 import { startScanAction, updateStorageRootAction } from '@/app/admin/actions';
+import { AdminPageActions, AdminPageHero, AdminPageShell } from '@/components/admin/admin-shell';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { StorageRootEditForm } from '@/components/admin/storage-root-edit-form';
 import { StorageRootStatsPanel } from '@/components/admin/storage-root-stats-panel';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { getStorageRoot, getStorageRootStats } from '@/lib/server/admin';
@@ -34,8 +34,8 @@ export default async function AdminStorageRootDetailPage({
     const [storageRoot, stats] = await Promise.all([getStorageRoot(id), getStorageRootStats(id)]);
 
     return (
-      <div className="stack admin-page-shell">
-        <div className="admin-page-actions">
+      <AdminPageShell>
+        <AdminPageActions>
           <Button asChild variant="secondary">
             <Link href="/admin/storage-roots">← К списку источников</Link>
           </Button>
@@ -66,7 +66,7 @@ export default async function AdminStorageRootDetailPage({
           <Button asChild variant="secondary">
             <Link href={`/admin/scan-jobs?storage_root_id=${storageRoot.id}`}>История jobs</Link>
           </Button>
-        </div>
+        </AdminPageActions>
 
         {updated ? (
           <NoticeBanner
@@ -79,28 +79,26 @@ export default async function AdminStorageRootDetailPage({
           <NoticeBanner tone="error" title="Не удалось выполнить действие" description={error} />
         ) : null}
 
-        <Card asChild className="stack admin-hero p-6">
-          <section>
-            <span className="kicker">storage root</span>
-            <h1 className="detail-title">{storageRoot.name}</h1>
-            <p className="card-summary admin-page-summary">
-              Здесь собраны ключевые параметры источника, его текущий режим работы и базовая
-              статистика по уже обработанным данным.
-            </p>
-            <div className="meta-list admin-context-list">
+        <AdminPageHero
+          kicker="storage root"
+          title={storageRoot.name}
+          summary="Здесь собраны ключевые параметры источника, его текущий режим работы и базовая статистика по уже обработанным данным."
+          meta={
+            <>
               <span>{storageRoot.source_type}</span>
               <span>{storageRoot.scan_mode}</span>
               <span>{storageRoot.trust_level}</span>
               <span>priority {storageRoot.priority}</span>
               <span>{storageRoot.is_enabled ? 'enabled' : 'disabled'}</span>
-            </div>
-            <p className="muted">{storageRoot.root_path}</p>
-          </section>
-        </Card>
+            </>
+          }
+        >
+          <p className="muted">{storageRoot.root_path}</p>
+        </AdminPageHero>
 
         <StorageRootStatsPanel stats={stats} />
         <StorageRootEditForm storageRoot={storageRoot} action={updateStorageRootAction} />
-      </div>
+      </AdminPageShell>
     );
   } catch (error) {
     const message =

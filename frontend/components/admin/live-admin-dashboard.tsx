@@ -4,10 +4,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 
 import { startAllEnabledScanAction } from '@/app/admin/actions';
+import { AdminPageHero, AdminPageShell, AdminSectionCard } from '@/components/admin/admin-shell';
 import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { listIngestEvents, listScanJobs, listStorageRoots } from '@/lib/api/admin';
 import { useLiveData } from '@/lib/hooks/use-live-data';
 import type {
@@ -84,50 +84,45 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
   }, [hasActiveProcessing]);
 
   return (
-    <div className="stack admin-page-shell">
-      <Card asChild className="stack admin-hero p-6">
-        <section>
-          <div className="admin-section-header">
-            <div className="stack admin-hero-copy">
-              <span className="kicker">operator console</span>
-              <h1 className="detail-title">Панель управления библиотекой</h1>
-              <p className="card-summary admin-page-summary">
-                Контролируйте источники, очереди сканирования и ingest-события из одного спокойного
-                operator view — без ощущения, что вы случайно попали в raw SQL admin.
-              </p>
-              <div className="meta-list admin-context-list">
-                <span>источников {data.storageRoots.total}</span>
-                <span>enabled {enabledRoots}</span>
-                <span>active jobs {runningJobs + queuedJobs}</span>
-                <span>recent ingest errors {recentErrorEvents}</span>
-              </div>
-            </div>
-            <div className="admin-actions-group admin-hero-actions">
-              <form action={startAllEnabledScanAction}>
-                <input type="hidden" name="mode" value="incremental" />
-                <input type="hidden" name="return_path" value="/admin" />
-                <Button type="submit">Incremental scan всех enabled</Button>
-              </form>
-              <form action={startAllEnabledScanAction}>
-                <input type="hidden" name="mode" value="full" />
-                <input type="hidden" name="return_path" value="/admin" />
-                <Button type="submit" variant="secondary">
-                  Full scan всех enabled
-                </Button>
-              </form>
-              <Button asChild variant="secondary">
-                <Link href="/admin/users">Пользователи</Link>
+    <AdminPageShell>
+      <AdminPageHero
+        kicker="operator console"
+        title="Панель управления библиотекой"
+        summary="Контролируйте источники, очереди сканирования и ingest-события из одного спокойного operator view — без ощущения, что вы случайно попали в raw SQL admin."
+        meta={
+          <>
+            <span>источников {data.storageRoots.total}</span>
+            <span>enabled {enabledRoots}</span>
+            <span>active jobs {runningJobs + queuedJobs}</span>
+            <span>recent ingest errors {recentErrorEvents}</span>
+          </>
+        }
+        actions={
+          <>
+            <form action={startAllEnabledScanAction}>
+              <input type="hidden" name="mode" value="incremental" />
+              <input type="hidden" name="return_path" value="/admin" />
+              <Button type="submit">Incremental scan всех enabled</Button>
+            </form>
+            <form action={startAllEnabledScanAction}>
+              <input type="hidden" name="mode" value="full" />
+              <input type="hidden" name="return_path" value="/admin" />
+              <Button type="submit" variant="secondary">
+                Full scan всех enabled
               </Button>
-              <Button asChild>
-                <Link href="/admin/storage-roots/new">Добавить источник</Link>
-              </Button>
-              <Button asChild variant="secondary">
-                <Link href="/admin/storage-roots">Источники</Link>
-              </Button>
-            </div>
-          </div>
-        </section>
-      </Card>
+            </form>
+            <Button asChild variant="secondary">
+              <Link href="/admin/users">Пользователи</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/storage-roots/new">Добавить источник</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/admin/storage-roots">Источники</Link>
+            </Button>
+          </>
+        }
+      />
 
       <AutoRefreshControl
         isEnabled={isLiveEnabled}
@@ -192,45 +187,35 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
         </article>
       </section>
 
-      <Card asChild className="stack p-6">
-        <section>
-          <div className="admin-section-header">
-            <div className="stack compact-gap">
-              <span className="kicker">next actions</span>
-              <h2 className="detail-title">Быстрые действия оператора</h2>
-              <p className="card-summary admin-section-summary">
-                Самые частые шаги: запустить новый scan, перейти к источникам или открыть
-                live-очередь заданий.
-              </p>
-            </div>
-            <div className="admin-actions-group">
-              <Button asChild variant="secondary">
-                <Link href="/admin/scan-jobs">Открыть jobs</Link>
-              </Button>
-              <Button asChild variant="secondary">
-                <Link href="/admin/ingest-events">Открыть ingest events</Link>
-              </Button>
-            </div>
-          </div>
-        </section>
-      </Card>
+      <AdminSectionCard
+        kicker="next actions"
+        title="Быстрые действия оператора"
+        summary="Самые частые шаги: запустить новый scan, перейти к источникам или открыть live-очередь заданий."
+        actions={
+          <>
+            <Button asChild variant="secondary">
+              <Link href="/admin/scan-jobs">Открыть jobs</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/admin/ingest-events">Открыть ingest events</Link>
+            </Button>
+          </>
+        }
+      />
 
       <section className="grid cards admin-dashboard-columns">
-        <Card asChild className="stack p-6">
-          <article>
-            <div className="admin-section-header">
-              <div className="stack compact-gap">
-                <span className="kicker">recent jobs</span>
-                <h2 className="card-title">Последние scan jobs</h2>
-                <p className="card-summary admin-section-summary">
-                  Очередь задач в компактном виде: что стартовало, что завершилось и что требует
-                  внимания.
-                </p>
-              </div>
-              <Button asChild variant="secondary">
-                <Link href="/admin/scan-jobs">Все jobs</Link>
-              </Button>
-            </div>
+        <AdminSectionCard
+          className="stack"
+          kicker="recent jobs"
+          title="Последние scan jobs"
+          titleClassName="card-title"
+          summary="Очередь задач в компактном виде: что стартовало, что завершилось и что требует внимания."
+          actions={
+            <Button asChild variant="secondary">
+              <Link href="/admin/scan-jobs">Все jobs</Link>
+            </Button>
+          }
+        >
             {data.scanJobs.items.length > 0 ? (
               <div className="stack compact-gap">
                 {data.scanJobs.items.map((job) => (
@@ -249,24 +234,20 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
             ) : (
               <p className="muted">Jobs пока нет.</p>
             )}
-          </article>
-        </Card>
+        </AdminSectionCard>
 
-        <Card asChild className="stack p-6">
-          <article>
-            <div className="admin-section-header">
-              <div className="stack compact-gap">
-                <span className="kicker">recent ingest</span>
-                <h2 className="card-title">Последние ingest events</h2>
-                <p className="card-summary admin-section-summary">
-                  Диагностические события по парсингу и импорту — быстрый способ понять, где ingest
-                  проходит гладко, а где нет.
-                </p>
-              </div>
-              <Button asChild variant="secondary">
-                <Link href="/admin/ingest-events">Все events</Link>
-              </Button>
-            </div>
+        <AdminSectionCard
+          className="stack"
+          kicker="recent ingest"
+          title="Последние ingest events"
+          titleClassName="card-title"
+          summary="Диагностические события по парсингу и импорту — быстрый способ понять, где ingest проходит гладко, а где нет."
+          actions={
+            <Button asChild variant="secondary">
+              <Link href="/admin/ingest-events">Все events</Link>
+            </Button>
+          }
+        >
             {data.ingestEvents.items.length > 0 ? (
               <div className="stack compact-gap">
                 {data.ingestEvents.items.map((event) => (
@@ -281,9 +262,8 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
             ) : (
               <p className="muted">Ingest events пока нет.</p>
             )}
-          </article>
-        </Card>
+        </AdminSectionCard>
       </section>
-    </div>
+    </AdminPageShell>
   );
 }
