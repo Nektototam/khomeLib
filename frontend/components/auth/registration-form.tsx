@@ -2,10 +2,11 @@
 
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
+import { navigateAfterAuth, resolvePostAuthDestination } from '@/components/auth/post-auth-navigation';
 import { registerAccount } from '@/lib/api/auth';
 import type { RegisterFormValues } from '@/lib/schemas/auth';
 import { registerSchema } from '@/lib/schemas/auth';
@@ -13,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 export function RegistrationForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const [submitError, setSubmitError] = useState<string | null>(null);
   const {
@@ -33,15 +33,9 @@ export function RegistrationForm() {
 
     try {
       const response = await registerAccount(values);
-      const returnTo = searchParams.get('return_to');
-      if (returnTo) {
-        router.replace(returnTo);
-        router.refresh();
-        return;
-      }
-
-      router.replace(response.user.is_admin ? '/admin' : '/me');
-      router.refresh();
+      navigateAfterAuth(
+        resolvePostAuthDestination(searchParams.get('return_to'), response.user.is_admin),
+      );
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Не удалось создать аккаунт.');
     }
