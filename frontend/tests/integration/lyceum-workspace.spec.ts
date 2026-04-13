@@ -193,4 +193,102 @@ describe('lyceum workspace modes', () => {
 
     expect(screen.getByRole('button', { name: 'Сохранено в следе' })).toBeDisabled();
   });
+
+  it('records repeated submissions with the matching latest answer', async () => {
+    chatAboutContentItem
+      .mockResolvedValueOnce({
+        session_id: 'session-4',
+        message_id: 'message-4a',
+        content: 'Первый ответ Ликея о книге.',
+        sources: [],
+      })
+      .mockResolvedValueOnce({
+        session_id: 'session-4',
+        message_id: 'message-4b',
+        content: 'Второй ответ Ликея о книге.',
+        sources: [],
+      });
+    recordLyceumTrailEntry
+      .mockResolvedValueOnce({
+        id: 'trail-4a',
+        mode: 'book',
+        content_item_id: 'item-1',
+        title: 'Roadside Picnic',
+        fragment: null,
+        place_label: null,
+        place_hint: null,
+        question: 'Первый вопрос?',
+        answer: 'Первый ответ Ликея о книге.',
+        source_titles: [],
+        source_session_id: 'session-4',
+        source_message_id: 'message-4a',
+        created_at: '2026-04-07T10:10:00Z',
+        saved_at: null,
+      })
+      .mockResolvedValueOnce({
+        id: 'trail-4b',
+        mode: 'book',
+        content_item_id: 'item-1',
+        title: 'Roadside Picnic',
+        fragment: null,
+        place_label: null,
+        place_hint: null,
+        question: 'Второй вопрос?',
+        answer: 'Второй ответ Ликея о книге.',
+        source_titles: [],
+        source_session_id: 'session-4',
+        source_message_id: 'message-4b',
+        created_at: '2026-04-07T10:11:00Z',
+        saved_at: null,
+      });
+
+    renderWorkspace(
+      {
+        mode: 'book',
+        contentItemId: 'item-1',
+        title: 'Roadside Picnic',
+        fragment: null,
+        placeLabel: null,
+        placeHint: null,
+      },
+      true,
+    );
+
+    fireEvent.change(screen.getByLabelText('Вопрос к Ликею о книге'), {
+      target: { value: 'Первый вопрос?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Спросить о книге' }));
+
+    await screen.findByText('Первый ответ Ликея о книге.');
+
+    await waitFor(() => {
+      expect(recordLyceumTrailEntry).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          question: 'Первый вопрос?',
+          answer: 'Первый ответ Ликея о книге.',
+          source_message_id: 'message-4a',
+        }),
+      );
+    });
+
+    fireEvent.change(screen.getByLabelText('Вопрос к Ликею о книге'), {
+      target: { value: 'Второй вопрос?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Спросить о книге' }));
+
+    await screen.findByText('Второй ответ Ликея о книге.');
+
+    await waitFor(() => {
+      expect(recordLyceumTrailEntry).toHaveBeenCalledTimes(2);
+      expect(recordLyceumTrailEntry).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          question: 'Второй вопрос?',
+          answer: 'Второй ответ Ликея о книге.',
+          source_message_id: 'message-4b',
+        }),
+      );
+    });
+  });
 });
