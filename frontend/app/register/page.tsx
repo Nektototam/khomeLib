@@ -4,6 +4,8 @@ import { RegistrationForm } from '@/components/auth/registration-form';
 import { Card } from '@/components/ui/card';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
+export const dynamic = 'force-dynamic';
+
 export default async function RegisterPage() {
   const currentUser = await getCurrentSessionUser();
   if (currentUser) {

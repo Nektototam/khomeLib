@@ -14,6 +14,8 @@ import {
 import { getContentItemReaderForSession } from '@/lib/server/reader';
 import { requireAuthenticatedUser } from '@/lib/server/session';
 
+export const dynamic = 'force-dynamic';
+
 type ContentItemReaderPageProps = {
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

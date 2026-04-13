@@ -9,6 +9,8 @@ import { ApiError } from '@/lib/api/client';
 import { getPersonalContext } from '@/lib/server/personalization';
 import { requireAuthenticatedUser } from '@/lib/server/session';
 
+export const dynamic = 'force-dynamic';
+
 export default async function MePage() {
   await requireAuthenticatedUser('/me');
 

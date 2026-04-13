@@ -12,6 +12,8 @@ import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-n
 import { getPersonalCopy } from '@/lib/server/personalization';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
+export const dynamic = 'force-dynamic';
+
 type ContentItemPageProps = {
   params: Promise<{ id: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;

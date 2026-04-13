@@ -4,6 +4,8 @@ import { LoginForm } from '@/components/auth/login-form';
 import { Card } from '@/components/ui/card';
 import { getCurrentSessionUser } from '@/lib/server/session';
 
+export const dynamic = 'force-dynamic';
+
 export default async function LoginPage() {
   const currentUser = await getCurrentSessionUser();
   if (currentUser) {

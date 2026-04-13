@@ -9,6 +9,8 @@ import { getAppVersionLabel } from '@/lib/app-version';
 import { getCurrentSessionUser } from '@/lib/server/session';
 import './globals.css';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'Аристотель',
   description: 'Локальная библиотека с каталогом, reader и смысловым поиском.',
