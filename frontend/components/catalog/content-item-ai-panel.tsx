@@ -7,6 +7,7 @@ import type { AiChatResponse } from '@/lib/types/ai';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 
 type ContentItemAiPanelProps = {
@@ -133,11 +134,13 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
               <span className="detail-fact-label">Источники</span>
               <div className="grid cards">
                 {sourceSummary.map((source) => (
-                  <article key={source.id} className="panel panel-content stack compact-gap">
-                    <h3 className="card-title">{source.title}</h3>
-                    <p className="muted">{source.reason}</p>
-                    {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
-                  </article>
+                  <Card asChild key={source.id} className="stack compact-gap p-6">
+                    <article>
+                      <h3 className="card-title">{source.title}</h3>
+                      <p className="muted">{source.reason}</p>
+                      {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
+                    </article>
+                  </Card>
                 ))}
               </div>
             </div>

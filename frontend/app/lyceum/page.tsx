@@ -4,6 +4,7 @@ import { LyceumTrailPanels } from '@/components/lyceum/lyceum-trail-panels';
 import { LyceumWorkspace } from '@/components/lyceum/lyceum-workspace';
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
+import { EntryCard, PageHero, PageSection, SectionHeader } from '@/components/ui/page-shell';
 import { parseLyceumContext } from '@/lib/lyceum';
 import { getLyceumTrail } from '@/lib/server/personalization';
 import { getCurrentSessionUser } from '@/lib/server/session';
@@ -101,162 +102,148 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
 
   return (
     <div className="stack hub-shell">
-      <section className="panel panel-content hero-panel hub-panel">
-        <div className="hero-grid hub-grid">
-          <div className="stack hero-copy hub-copy">
-            <span className="kicker">школа аристотеля</span>
-            <h1 className="hero-title hub-title">Ликей</h1>
-            <p className="hero-summary">
-              Каталог помогает найти. Reader помогает читать. Ликей помогает понимать: разбирать
-              трудное место, удерживать нить книги и собирать линию автора внутри доступного
-              корпуса.
-            </p>
-
-            <ul className="hero-feature-points" aria-label="Что делает Ликей">
-              <li className="hero-feature-point">
-                Показывает понятный scope: фрагмент → книга → автор → личный контекст
-              </li>
-              <li className="hero-feature-point">
-                Отвечает только по доступному тексту и не притворяется всезнайкой
-              </li>
-              <li className="hero-feature-point">
-                Готовит место для будущих разборов, заметок и интеллектуального следа
-              </li>
-            </ul>
-
-            <div className="hub-actions-row">
-              <Button asChild>
-                <Link href="/catalog">Выбрать книгу для разговора</Link>
-              </Button>
-              <Button asChild variant="secondary">
-                <Link href={personalContextHref}>{personalContextAction}</Link>
-              </Button>
-            </div>
-          </div>
-
-          <div className="hero-search-card hub-search-card stack compact-gap">
-            <div className="section-heading">
-              <div className="stack compact-gap section-heading-copy">
-                <span className="kicker">scope ladder</span>
-                <h2 className="detail-title">Сначала понять, потом спрашивать</h2>
-                <p className="card-summary section-summary-text">
-                  Ликей не начинается с магического чата по всей библиотеке. Он двигается от малого
-                  к большому: от фрагмента к книге, от книги к автору, и только потом к личной линии
-                  чтения.
-                </p>
-              </div>
-            </div>
-
+      <PageHero
+        kicker="школа аристотеля"
+        title="Ликей"
+        summary="Каталог помогает найти. Reader помогает читать. Ликей помогает понимать: разбирать трудное место, удерживать нить книги и собирать линию автора внутри доступного корпуса."
+        features={
+          <ul className="hero-feature-points" aria-label="Что делает Ликей">
+            <li className="hero-feature-point">
+              Показывает понятный scope: фрагмент → книга → автор → личный контекст
+            </li>
+            <li className="hero-feature-point">
+              Отвечает только по доступному тексту и не притворяется всезнайкой
+            </li>
+            <li className="hero-feature-point">
+              Готовит место для будущих разборов, заметок и интеллектуального следа
+            </li>
+          </ul>
+        }
+        actions={
+          <>
+            <Button asChild>
+              <Link href="/catalog">Выбрать книгу для разговора</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href={personalContextHref}>{personalContextAction}</Link>
+            </Button>
+          </>
+        }
+        aside={
+          <div className="stack compact-gap">
+            <SectionHeader
+              kicker="scope ladder"
+              title="Сначала понять, потом спрашивать"
+              summary="Ликей не начинается с магического чата по всей библиотеке. Он двигается от малого к большому: от фрагмента к книге, от книги к автору, и только потом к личной линии чтения."
+            />
             <div className="hero-meta-list">
               <span>passage → book → author → personal library</span>
               <span>grounded AI вместо свободного философского дыма</span>
             </div>
           </div>
-        </div>
-      </section>
+        }
+        asideClassName="stack compact-gap"
+      />
 
       <LyceumWorkspace context={lyceumContext} isAuthenticated={Boolean(currentUser)} />
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">модель работы</span>
-            <h2 className="detail-title">
+      <PageSection>
+        <SectionHeader
+          kicker="модель работы"
+          title={
+            <>
               Видимая лестница scope
               <InfoTip
                 className="ml-2 inline-flex align-middle"
                 content="Ликей должен явно показывать, в каком масштабе он отвечает, чтобы не путаться с каталогом или произвольным all-library chat."
                 label="Подробнее о scope ladder"
               />
-            </h2>
-            <p className="card-summary section-summary-text">
-              Первый foundation slice делает scope понятным ещё до того, как все режимы станут fully
-              interactive.
-            </p>
-          </div>
-          <div className="section-heading-meta">
-            <span>фрагмент</span>
-            <span>книга</span>
-            <span>автор</span>
-            <span>личный контекст</span>
-          </div>
-        </div>
+            </>
+          }
+          summary="Первый foundation slice делает scope понятным ещё до того, как все режимы станут fully interactive."
+          meta={
+            <>
+              <span>фрагмент</span>
+              <span>книга</span>
+              <span>автор</span>
+              <span>личный контекст</span>
+            </>
+          }
+        />
 
         <div className="hub-entry-grid">
           {lyceumScopes.map((scope) => (
-            <article key={scope.title} className="panel hub-entry-card stack">
-              <span className="kicker">{scope.status}</span>
-              <h3 className="hub-entry-title">{scope.title}</h3>
-              <p className="card-summary">{scope.description}</p>
-            </article>
+            <EntryCard
+              key={scope.title}
+              kicker={scope.status}
+              title={scope.title}
+              summary={scope.description}
+            />
           ))}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">быстрые входы</span>
-            <h2 className="detail-title">С чего начать разговор с Ликеем</h2>
-            <p className="card-summary section-summary-text">
-              Ликей уже работает в режимах книги и фрагмента. Эта страница остаётся картой входов:
-              откуда лучше зайти, чтобы не потерять нужный масштаб разговора.
-            </p>
-          </div>
-          <div className="section-heading-meta">
-            <span>book и passage уже активны</span>
-            <span>author — следующий большой slice</span>
-          </div>
-        </div>
+      <PageSection>
+        <SectionHeader
+          kicker="быстрые входы"
+          title="С чего начать разговор с Ликеем"
+          summary="Ликей уже работает в режимах книги и фрагмента. Эта страница остаётся картой входов: откуда лучше зайти, чтобы не потерять нужный масштаб разговора."
+          meta={
+            <>
+              <span>book и passage уже активны</span>
+              <span>author — следующий большой slice</span>
+            </>
+          }
+        />
 
         <div className="hub-entry-grid">
           {lyceumModes.map((mode) => (
-            <article key={mode.title} className="panel hub-entry-card stack">
-              <span className="kicker">{mode.status}</span>
-              <h3 className="hub-entry-title">{mode.title}</h3>
-              <p className="card-summary">{mode.summary}</p>
-              <div className="hub-entry-actions">
+            <EntryCard
+              key={mode.title}
+              kicker={mode.status}
+              title={mode.title}
+              summary={mode.summary}
+              actions={
                 <Button asChild variant="secondary">
                   <Link href={mode.href}>{mode.action}</Link>
                 </Button>
-              </div>
-            </article>
+              }
+            />
           ))}
 
-          <article className="panel hub-entry-card stack">
-            <span className="kicker">личный слой</span>
-            <h3 className="hub-entry-title">Собрать свой study-context</h3>
-            <p className="card-summary">
-              Когда у вас уже есть личная библиотека и приватный контекст чтения, Ликей сможет
-              опираться на него, не превращаясь в расплывчатый whole-library assistant.
-            </p>
-            <div className="hub-entry-actions">
+          <EntryCard
+            kicker="личный слой"
+            title="Собрать свой study-context"
+            summary="Когда у вас уже есть личная библиотека и приватный контекст чтения, Ликей сможет опираться на него, не превращаясь в расплывчатый whole-library assistant."
+            actions={
               <Button asChild variant="secondary">
                 <Link href={personalContextHref}>{personalContextAction}</Link>
               </Button>
-            </div>
-          </article>
+            }
+          />
         </div>
-      </section>
+      </PageSection>
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">границы</span>
-            <h2 className="detail-title">
+      <PageSection>
+        <SectionHeader
+          kicker="границы"
+          title={
+            <>
               Что Ликей обещает и чего не обещает
               <InfoTip
                 className="ml-2 inline-flex align-middle"
                 content="Ликей должен оставаться product-grade AI слоем: показывать источник ответа, уважать границы корпуса и не маскироваться под магический all-knowing chatbot."
                 label="Подробнее о границах Ликея"
               />
-            </h2>
-          </div>
-          <div className="section-heading-meta">
-            <span>grounded ответы</span>
-            <span>никакого скрытого all-library fallback</span>
-          </div>
-        </div>
+            </>
+          }
+          meta={
+            <>
+              <span>grounded ответы</span>
+              <span>никакого скрытого all-library fallback</span>
+            </>
+          }
+        />
 
         <div className="detail-fact-grid">
           {lyceumBoundaries.map((boundary) => (
@@ -266,7 +253,7 @@ export default async function LyceumPage({ searchParams }: Readonly<LyceumPagePr
             </article>
           ))}
         </div>
-      </section>
+      </PageSection>
 
       <LyceumTrailPanels initialTrail={initialLyceumTrail} isAuthenticated={Boolean(currentUser)} />
     </div>

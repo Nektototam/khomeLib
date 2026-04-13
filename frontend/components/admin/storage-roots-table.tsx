@@ -5,6 +5,7 @@ import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tan
 
 import type { StorageRootDto } from '@/lib/types/admin';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -142,65 +143,69 @@ export function StorageRootsTable({
 
   if (items.length === 0) {
     return (
-      <section className="panel panel-content stack">
-        <span className="kicker">storage roots</span>
-        <h2 className="detail-title">Источники пока не добавлены</h2>
-        <p className="muted">
-          Сначала подключите хотя бы один NAS share или каталог документов, затем запустите scan.
-        </p>
-        <div>
-          <Button asChild>
-            <Link href="/admin/storage-roots/new">Добавить первый источник</Link>
-          </Button>
-        </div>
-      </section>
+      <Card asChild className="stack p-6">
+        <section>
+          <span className="kicker">storage roots</span>
+          <h2 className="detail-title">Источники пока не добавлены</h2>
+          <p className="muted">
+            Сначала подключите хотя бы один NAS share или каталог документов, затем запустите scan.
+          </p>
+          <div>
+            <Button asChild>
+              <Link href="/admin/storage-roots/new">Добавить первый источник</Link>
+            </Button>
+          </div>
+        </section>
+      </Card>
     );
   }
 
   return (
-    <section className="panel panel-content stack">
-      <div className="admin-section-header">
-        <div className="stack compact-gap">
-          <span className="kicker">storage roots</span>
-          <h2 className="detail-title">Подключённые источники</h2>
-          <p className="card-summary admin-section-summary">
-            Список активных и отключённых корней с быстрыми действиями: запустить scan, изменить
-            статус, перейти в историю jobs или открыть детали источника.
-          </p>
+    <Card asChild className="stack p-6">
+      <section>
+        <div className="admin-section-header">
+          <div className="stack compact-gap">
+            <span className="kicker">storage roots</span>
+            <h2 className="detail-title">Подключённые источники</h2>
+            <p className="card-summary admin-section-summary">
+              Список активных и отключённых корней с быстрыми действиями: запустить scan, изменить
+              статус, перейти в историю jobs или открыть детали источника.
+            </p>
+          </div>
+          <Button asChild>
+            <Link href="/admin/storage-roots/new">Добавить источник</Link>
+          </Button>
         </div>
-        <Button asChild>
-          <Link href="/admin/storage-roots/new">Добавить источник</Link>
-        </Button>
-      </div>
 
-      <div className="admin-table-wrapper">
-        <Table className="admin-table">
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
+        <div className="admin-table-wrapper">
+          <Table className="admin-table">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead key={header.id}>
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+    </Card>
   );
 }

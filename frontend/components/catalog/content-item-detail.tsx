@@ -4,6 +4,7 @@ import Link from 'next/link';
 
 import { ContentItemAiPanel } from '@/components/catalog/content-item-ai-panel';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { ContentItemLibraryCheckbox } from '@/components/catalog/content-item-library-checkbox';
 import { getContentTypeNoun } from '@/lib/formatters/count-phrases';
 import { buildContentItemReaderHref } from '@/lib/formatters/catalog-navigation';
@@ -127,110 +128,112 @@ export function ContentItemDetail({
   const contentTypeNoun = getContentTypeNoun(item.content_type, { capitalized: true });
 
   return (
-    <section className="panel panel-content detail-layout detail-hero">
-      <header className="detail-header detail-hero-header">
-        <div className="detail-topline">
-          <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
-        </div>
+    <Card asChild className="detail-layout detail-hero p-6">
+      <section>
+        <header className="detail-header detail-hero-header">
+          <div className="detail-topline">
+            <span className="kicker">{contentTypeLabelMap[item.content_type]}</span>
+          </div>
 
-        <h1 className="detail-title">{item.title}</h1>
+          <h1 className="detail-title">{item.title}</h1>
 
-        <p className="detail-summary-lead">
-          {item.summary
-            ? item.summary
-            : `${contentTypeNoun} уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.`}
-        </p>
-
-        <div className="detail-actions">
-          <Button asChild>
-            <Link href={buildContentItemReaderHref(item.id, catalogReturnHref)}>Читать</Link>
-          </Button>
-          <Button asChild variant="secondary">
-            <Link href={buildLyceumBookHref({ contentItemId: item.id, title: item.title })}>
-              Открыть книгу в Ликее
-            </Link>
-          </Button>
-          <Button asChild variant="secondary">
-            <Link href="#files">К файлам</Link>
-          </Button>
-        </div>
-
-        <div className="detail-fact-grid">
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Автор</span>
-            <strong>{contributorLine ?? 'Не указан'}</strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Жанры</span>
-            <strong>{item.genres.length > 0 ? item.genres.join(', ') : 'Пока не указаны'}</strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Ключевые слова</span>
-            <strong>
-              {item.keywords.length > 0 ? item.keywords.join(', ') : 'Пока не указаны'}
-            </strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Файлы</span>
-            <strong>{formatFilesCount(item.files.length)}</strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Объём</span>
-            <strong>{technicalDetails}</strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Поиск в каталоге</span>
-            <strong>{searchScopeLabel}</strong>
-          </article>
-        </div>
-
-        <div className="detail-fact-grid">
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Оригинальное название</span>
-            <strong>{item.original_title ?? 'Не указано'}</strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Серия</span>
-            <strong>{seriesLabel}</strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Издатель / язык источника</span>
-            <strong>
-              {[item.publisher, item.source_language ? `ориг. ${item.source_language}` : null]
-                .filter(Boolean)
-                .join(' · ') || 'Не указано'}
-            </strong>
-          </article>
-          <article className="detail-fact-card">
-            <span className="detail-fact-label">Идентификаторы</span>
-            <strong>{identifierLine || 'Не указаны'}</strong>
-          </article>
-          <ContentItemLibraryCheckbox
-            contentItemId={item.id}
-            personalCopy={personalCopy}
-            isAuthenticated={isAuthenticated}
-          />
-        </div>
-      </header>
-
-      <div className="detail-body-sections">
-        {narrativeSections.map((section) => (
-          <section key={section.heading} className="detail-copy-block">
-            <h2 className="detail-copy-heading">{section.heading}</h2>
-            <p className="detail-copy-text">{section.body}</p>
-          </section>
-        ))}
-
-        <section className="detail-copy-block">
-          <h2 className="detail-copy-heading">Как работает поиск</h2>
-          <p className="detail-copy-text">
-            В каталоге поиск работает по метаданным книги. Поиск по содержимому доступен отдельно —
-            после добавления книги в личную библиотеку.
+          <p className="detail-summary-lead">
+            {item.summary
+              ? item.summary
+              : `${contentTypeNoun} уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.`}
           </p>
-        </section>
 
-        <ContentItemAiPanel contentItemId={item.id} title={item.title} />
-      </div>
-    </section>
+          <div className="detail-actions">
+            <Button asChild>
+              <Link href={buildContentItemReaderHref(item.id, catalogReturnHref)}>Читать</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href={buildLyceumBookHref({ contentItemId: item.id, title: item.title })}>
+                Открыть книгу в Ликее
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="#files">К файлам</Link>
+            </Button>
+          </div>
+
+          <div className="detail-fact-grid">
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Автор</span>
+              <strong>{contributorLine ?? 'Не указан'}</strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Жанры</span>
+              <strong>{item.genres.length > 0 ? item.genres.join(', ') : 'Пока не указаны'}</strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Ключевые слова</span>
+              <strong>
+                {item.keywords.length > 0 ? item.keywords.join(', ') : 'Пока не указаны'}
+              </strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Файлы</span>
+              <strong>{formatFilesCount(item.files.length)}</strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Объём</span>
+              <strong>{technicalDetails}</strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Поиск в каталоге</span>
+              <strong>{searchScopeLabel}</strong>
+            </article>
+          </div>
+
+          <div className="detail-fact-grid">
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Оригинальное название</span>
+              <strong>{item.original_title ?? 'Не указано'}</strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Серия</span>
+              <strong>{seriesLabel}</strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Издатель / язык источника</span>
+              <strong>
+                {[item.publisher, item.source_language ? `ориг. ${item.source_language}` : null]
+                  .filter(Boolean)
+                  .join(' · ') || 'Не указано'}
+              </strong>
+            </article>
+            <article className="detail-fact-card">
+              <span className="detail-fact-label">Идентификаторы</span>
+              <strong>{identifierLine || 'Не указаны'}</strong>
+            </article>
+            <ContentItemLibraryCheckbox
+              contentItemId={item.id}
+              personalCopy={personalCopy}
+              isAuthenticated={isAuthenticated}
+            />
+          </div>
+        </header>
+
+        <div className="detail-body-sections">
+          {narrativeSections.map((section) => (
+            <section key={section.heading} className="detail-copy-block">
+              <h2 className="detail-copy-heading">{section.heading}</h2>
+              <p className="detail-copy-text">{section.body}</p>
+            </section>
+          ))}
+
+          <section className="detail-copy-block">
+            <h2 className="detail-copy-heading">Как работает поиск</h2>
+            <p className="detail-copy-text">
+              В каталоге поиск работает по метаданным книги. Поиск по содержимому доступен отдельно
+              — после добавления книги в личную библиотеку.
+            </p>
+          </section>
+
+          <ContentItemAiPanel contentItemId={item.id} title={item.title} />
+        </div>
+      </section>
+    </Card>
   );
 }

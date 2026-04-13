@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { buttonVariants } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { formatCountWithNoun } from '@/lib/formatters/count-phrases';
 import { cn } from '@/lib/utils';
 
@@ -67,48 +68,50 @@ export function AdminPagination({
   }
 
   return (
-    <nav className="panel panel-content pagination" aria-label={label}>
-      <span className="pagination-status">
-        Страница {currentPage} из {totalPages} · всего {formatCountWithNoun(total, itemNounForms)}
-      </span>
-      <div className="search-form">
-        {hasPreviousPage ? (
-          <Link
-            className={buttonVariants({ variant: 'secondary' })}
-            href={buildAdminHref(pathname, currentParams, { offset: previousOffset, limit })}
-          >
-            Назад
-          </Link>
-        ) : (
-          <span
-            className={cn(
-              buttonVariants({ variant: 'secondary' }),
-              'opacity-50 pointer-events-none',
-            )}
-            aria-disabled="true"
-          >
-            Назад
-          </span>
-        )}
-        {hasNextPage ? (
-          <Link
-            className={buttonVariants({ variant: 'secondary' })}
-            href={buildAdminHref(pathname, currentParams, { offset: nextOffset, limit })}
-          >
-            Дальше
-          </Link>
-        ) : (
-          <span
-            className={cn(
-              buttonVariants({ variant: 'secondary' }),
-              'opacity-50 pointer-events-none',
-            )}
-            aria-disabled="true"
-          >
-            Дальше
-          </span>
-        )}
-      </div>
-    </nav>
+    <Card asChild className="pagination p-6">
+      <nav aria-label={label}>
+        <span className="pagination-status">
+          Страница {currentPage} из {totalPages} · всего {formatCountWithNoun(total, itemNounForms)}
+        </span>
+        <div className="search-form">
+          {hasPreviousPage ? (
+            <Link
+              className={buttonVariants({ variant: 'secondary' })}
+              href={buildAdminHref(pathname, currentParams, { offset: previousOffset, limit })}
+            >
+              Назад
+            </Link>
+          ) : (
+            <span
+              className={cn(
+                buttonVariants({ variant: 'secondary' }),
+                'opacity-50 pointer-events-none',
+              )}
+              aria-disabled="true"
+            >
+              Назад
+            </span>
+          )}
+          {hasNextPage ? (
+            <Link
+              className={buttonVariants({ variant: 'secondary' })}
+              href={buildAdminHref(pathname, currentParams, { offset: nextOffset, limit })}
+            >
+              Дальше
+            </Link>
+          ) : (
+            <span
+              className={cn(
+                buttonVariants({ variant: 'secondary' }),
+                'opacity-50 pointer-events-none',
+              )}
+              aria-disabled="true"
+            >
+              Дальше
+            </span>
+          )}
+        </div>
+      </nav>
+    </Card>
   );
 }

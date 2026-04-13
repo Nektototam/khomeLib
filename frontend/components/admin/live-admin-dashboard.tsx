@@ -7,6 +7,7 @@ import { startAllEnabledScanAction } from '@/app/admin/actions';
 import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { listIngestEvents, listScanJobs, listStorageRoots } from '@/lib/api/admin';
 import { useLiveData } from '@/lib/hooks/use-live-data';
 import type {
@@ -84,47 +85,49 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
 
   return (
     <div className="stack admin-page-shell">
-      <section className="panel panel-content stack admin-hero">
-        <div className="admin-section-header">
-          <div className="stack admin-hero-copy">
-            <span className="kicker">operator console</span>
-            <h1 className="detail-title">Панель управления библиотекой</h1>
-            <p className="card-summary admin-page-summary">
-              Контролируйте источники, очереди сканирования и ingest-события из одного спокойного
-              operator view — без ощущения, что вы случайно попали в raw SQL admin.
-            </p>
-            <div className="meta-list admin-context-list">
-              <span>источников {data.storageRoots.total}</span>
-              <span>enabled {enabledRoots}</span>
-              <span>active jobs {runningJobs + queuedJobs}</span>
-              <span>recent ingest errors {recentErrorEvents}</span>
+      <Card asChild className="stack admin-hero p-6">
+        <section>
+          <div className="admin-section-header">
+            <div className="stack admin-hero-copy">
+              <span className="kicker">operator console</span>
+              <h1 className="detail-title">Панель управления библиотекой</h1>
+              <p className="card-summary admin-page-summary">
+                Контролируйте источники, очереди сканирования и ingest-события из одного спокойного
+                operator view — без ощущения, что вы случайно попали в raw SQL admin.
+              </p>
+              <div className="meta-list admin-context-list">
+                <span>источников {data.storageRoots.total}</span>
+                <span>enabled {enabledRoots}</span>
+                <span>active jobs {runningJobs + queuedJobs}</span>
+                <span>recent ingest errors {recentErrorEvents}</span>
+              </div>
+            </div>
+            <div className="admin-actions-group admin-hero-actions">
+              <form action={startAllEnabledScanAction}>
+                <input type="hidden" name="mode" value="incremental" />
+                <input type="hidden" name="return_path" value="/admin" />
+                <Button type="submit">Incremental scan всех enabled</Button>
+              </form>
+              <form action={startAllEnabledScanAction}>
+                <input type="hidden" name="mode" value="full" />
+                <input type="hidden" name="return_path" value="/admin" />
+                <Button type="submit" variant="secondary">
+                  Full scan всех enabled
+                </Button>
+              </form>
+              <Button asChild variant="secondary">
+                <Link href="/admin/users">Пользователи</Link>
+              </Button>
+              <Button asChild>
+                <Link href="/admin/storage-roots/new">Добавить источник</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/admin/storage-roots">Источники</Link>
+              </Button>
             </div>
           </div>
-          <div className="admin-actions-group admin-hero-actions">
-            <form action={startAllEnabledScanAction}>
-              <input type="hidden" name="mode" value="incremental" />
-              <input type="hidden" name="return_path" value="/admin" />
-              <Button type="submit">Incremental scan всех enabled</Button>
-            </form>
-            <form action={startAllEnabledScanAction}>
-              <input type="hidden" name="mode" value="full" />
-              <input type="hidden" name="return_path" value="/admin" />
-              <Button type="submit" variant="secondary">
-                Full scan всех enabled
-              </Button>
-            </form>
-            <Button asChild variant="secondary">
-              <Link href="/admin/users">Пользователи</Link>
-            </Button>
-            <Button asChild>
-              <Link href="/admin/storage-roots/new">Добавить источник</Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link href="/admin/storage-roots">Источники</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
+        </section>
+      </Card>
 
       <AutoRefreshControl
         isEnabled={isLiveEnabled}
@@ -189,91 +192,97 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
         </article>
       </section>
 
-      <section className="panel panel-content stack">
-        <div className="admin-section-header">
-          <div className="stack compact-gap">
-            <span className="kicker">next actions</span>
-            <h2 className="detail-title">Быстрые действия оператора</h2>
-            <p className="card-summary admin-section-summary">
-              Самые частые шаги: запустить новый scan, перейти к источникам или открыть live-очередь
-              заданий.
-            </p>
+      <Card asChild className="stack p-6">
+        <section>
+          <div className="admin-section-header">
+            <div className="stack compact-gap">
+              <span className="kicker">next actions</span>
+              <h2 className="detail-title">Быстрые действия оператора</h2>
+              <p className="card-summary admin-section-summary">
+                Самые частые шаги: запустить новый scan, перейти к источникам или открыть
+                live-очередь заданий.
+              </p>
+            </div>
+            <div className="admin-actions-group">
+              <Button asChild variant="secondary">
+                <Link href="/admin/scan-jobs">Открыть jobs</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/admin/ingest-events">Открыть ingest events</Link>
+              </Button>
+            </div>
           </div>
-          <div className="admin-actions-group">
-            <Button asChild variant="secondary">
-              <Link href="/admin/scan-jobs">Открыть jobs</Link>
-            </Button>
-            <Button asChild variant="secondary">
-              <Link href="/admin/ingest-events">Открыть ingest events</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
+        </section>
+      </Card>
 
       <section className="grid cards admin-dashboard-columns">
-        <article className="panel panel-content stack">
-          <div className="admin-section-header">
-            <div className="stack compact-gap">
-              <span className="kicker">recent jobs</span>
-              <h2 className="card-title">Последние scan jobs</h2>
-              <p className="card-summary admin-section-summary">
-                Очередь задач в компактном виде: что стартовало, что завершилось и что требует
-                внимания.
-              </p>
+        <Card asChild className="stack p-6">
+          <article>
+            <div className="admin-section-header">
+              <div className="stack compact-gap">
+                <span className="kicker">recent jobs</span>
+                <h2 className="card-title">Последние scan jobs</h2>
+                <p className="card-summary admin-section-summary">
+                  Очередь задач в компактном виде: что стартовало, что завершилось и что требует
+                  внимания.
+                </p>
+              </div>
+              <Button asChild variant="secondary">
+                <Link href="/admin/scan-jobs">Все jobs</Link>
+              </Button>
             </div>
-            <Button asChild variant="secondary">
-              <Link href="/admin/scan-jobs">Все jobs</Link>
-            </Button>
-          </div>
-          {data.scanJobs.items.length > 0 ? (
-            <div className="stack compact-gap">
-              {data.scanJobs.items.map((job) => (
-                <Link
-                  key={job.id}
-                  href={`/admin/scan-jobs/${job.id}`}
-                  className="dashboard-list-item"
-                >
-                  <strong>{job.id}</strong>
-                  <span className="muted">
-                    {job.status} · {job.mode} · {formatDateTime(job.started_at)}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">Jobs пока нет.</p>
-          )}
-        </article>
+            {data.scanJobs.items.length > 0 ? (
+              <div className="stack compact-gap">
+                {data.scanJobs.items.map((job) => (
+                  <Link
+                    key={job.id}
+                    href={`/admin/scan-jobs/${job.id}`}
+                    className="dashboard-list-item"
+                  >
+                    <strong>{job.id}</strong>
+                    <span className="muted">
+                      {job.status} · {job.mode} · {formatDateTime(job.started_at)}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">Jobs пока нет.</p>
+            )}
+          </article>
+        </Card>
 
-        <article className="panel panel-content stack">
-          <div className="admin-section-header">
-            <div className="stack compact-gap">
-              <span className="kicker">recent ingest</span>
-              <h2 className="card-title">Последние ingest events</h2>
-              <p className="card-summary admin-section-summary">
-                Диагностические события по парсингу и импорту — быстрый способ понять, где ingest
-                проходит гладко, а где нет.
-              </p>
+        <Card asChild className="stack p-6">
+          <article>
+            <div className="admin-section-header">
+              <div className="stack compact-gap">
+                <span className="kicker">recent ingest</span>
+                <h2 className="card-title">Последние ingest events</h2>
+                <p className="card-summary admin-section-summary">
+                  Диагностические события по парсингу и импорту — быстрый способ понять, где ingest
+                  проходит гладко, а где нет.
+                </p>
+              </div>
+              <Button asChild variant="secondary">
+                <Link href="/admin/ingest-events">Все events</Link>
+              </Button>
             </div>
-            <Button asChild variant="secondary">
-              <Link href="/admin/ingest-events">Все events</Link>
-            </Button>
-          </div>
-          {data.ingestEvents.items.length > 0 ? (
-            <div className="stack compact-gap">
-              {data.ingestEvents.items.map((event) => (
-                <div key={event.id} className="dashboard-list-item">
-                  <strong>{event.event_type}</strong>
-                  <span className="muted">
-                    {event.status} · {formatDateTime(event.created_at)}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">Ingest events пока нет.</p>
-          )}
-        </article>
+            {data.ingestEvents.items.length > 0 ? (
+              <div className="stack compact-gap">
+                {data.ingestEvents.items.map((event) => (
+                  <div key={event.id} className="dashboard-list-item">
+                    <strong>{event.event_type}</strong>
+                    <span className="muted">
+                      {event.status} · {formatDateTime(event.created_at)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">Ingest events пока нет.</p>
+            )}
+          </article>
+        </Card>
       </section>
     </div>
   );

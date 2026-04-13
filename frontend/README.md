@@ -113,6 +113,7 @@ Server-side admin actions и internal proxy также пишут structured JSO
 - `components.json` для `shadcn/ui`;
 - Radix-based shared primitives для `tooltip` и `dropdown-menu` в `components/ui/`;
 - shared layout/form primitives для `card` и типовых form fields в `components/ui/`;
+- shared page-shell primitives для hero/section/entry surfaces в `components/ui/page-shell.tsx`;
 - базовые shared utilities и primitives в `lib/utils.ts` и `components/ui/`.
 
 Это не означает мгновенную big-bang миграцию. Текущий custom CSS/UI слой поддерживается как переходный, но новые сложные primitives, form/table infrastructure и accessibility-heavy widgets не должны разрабатываться с нуля без отдельного архитектурного решения.

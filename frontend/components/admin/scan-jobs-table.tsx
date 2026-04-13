@@ -7,6 +7,7 @@ import { ScanJobControls } from '@/components/admin/scan-job-controls';
 import { summarizeScanJobStats } from '@/lib/formatters/scan-job-progress';
 import type { ScanJobDto, StorageRootDto } from '@/lib/types/admin';
 import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';
+import { Card } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -121,54 +122,58 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
 
   if (items.length === 0) {
     return (
-      <section className="panel panel-content stack">
-        <span className="kicker">scan jobs</span>
-        <h2 className="detail-title">Подходящих scan jobs нет</h2>
-        <p className="muted">
-          Запустите scan из списка источников, чтобы увидеть историю обработки библиотеки.
-        </p>
-      </section>
+      <Card asChild className="stack p-6">
+        <section>
+          <span className="kicker">scan jobs</span>
+          <h2 className="detail-title">Подходящих scan jobs нет</h2>
+          <p className="muted">
+            Запустите scan из списка источников, чтобы увидеть историю обработки библиотеки.
+          </p>
+        </section>
+      </Card>
     );
   }
 
   return (
-    <section className="panel panel-content stack">
-      <div className="stack compact-gap">
-        <span className="kicker">scan jobs</span>
-        <h2 className="detail-title">История scan jobs</h2>
-        <p className="card-summary admin-section-summary">
-          Просматривайте поток задач по источникам, их текущий статус и понятный прогресс scan/parse
-          прямо из списка.
-        </p>
-      </div>
-      <div className="admin-table-wrapper">
-        <Table className="admin-table">
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
+    <Card asChild className="stack p-6">
+      <section>
+        <div className="stack compact-gap">
+          <span className="kicker">scan jobs</span>
+          <h2 className="detail-title">История scan jobs</h2>
+          <p className="card-summary admin-section-summary">
+            Просматривайте поток задач по источникам, их текущий статус и понятный прогресс
+            scan/parse прямо из списка.
+          </p>
+        </div>
+        <div className="admin-table-wrapper">
+          <Table className="admin-table">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead key={header.id}>
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+    </Card>
   );
 }

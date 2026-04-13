@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 
 type AutoRefreshControlProps = {
   label: string;
@@ -76,26 +77,28 @@ export function AutoRefreshControl({
   }, [enabled, initialRefreshDelaySeconds, intervalSeconds, refresh]);
 
   return (
-    <section className="panel panel-content admin-live-control">
-      <div className="admin-live-copy">
-        <span className="kicker">live</span>
-        <strong>{label}</strong>
-        <span className="muted">
-          {enabled
-            ? isRefreshing
-              ? 'Идёт фоновое обновление данных без перезагрузки страницы.'
-              : `Автообновление включено: первый refresh почти сразу, затем обновление каждые ${intervalSeconds} секунд.`
-            : 'Автообновление выключено. Можно обновить экран вручную или включить live-режим.'}
-        </span>
-      </div>
-      <div className="admin-actions-group">
-        <Button type="button" variant="secondary" onClick={() => void refresh()}>
-          Обновить сейчас
-        </Button>
-        <Button type="button" variant="secondary" onClick={() => setEnabled(!enabled)}>
-          {enabled ? 'Пауза' : 'Включить live'}
-        </Button>
-      </div>
-    </section>
+    <Card asChild className="admin-live-control p-6">
+      <section>
+        <div className="admin-live-copy">
+          <span className="kicker">live</span>
+          <strong>{label}</strong>
+          <span className="muted">
+            {enabled
+              ? isRefreshing
+                ? 'Идёт фоновое обновление данных без перезагрузки страницы.'
+                : `Автообновление включено: первый refresh почти сразу, затем обновление каждые ${intervalSeconds} секунд.`
+              : 'Автообновление выключено. Можно обновить экран вручную или включить live-режим.'}
+          </span>
+        </div>
+        <div className="admin-actions-group">
+          <Button type="button" variant="secondary" onClick={() => void refresh()}>
+            Обновить сейчас
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setEnabled(!enabled)}>
+            {enabled ? 'Пауза' : 'Включить live'}
+          </Button>
+        </div>
+      </section>
+    </Card>
   );
 }

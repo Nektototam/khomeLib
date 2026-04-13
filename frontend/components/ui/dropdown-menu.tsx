@@ -18,7 +18,10 @@ const DropdownMenuContent = React.forwardRef<
     <DropdownMenuPrimitive.Content
       ref={ref}
       sideOffset={sideOffset}
-      className={cn('dropdown-menu-content panel', className)}
+      className={cn(
+        'dropdown-menu-content rounded-[var(--radius-lg)] border border-border bg-[var(--surface)] shadow-[var(--shadow)] backdrop-blur-[18px]',
+        className,
+      )}
       {...props}
     />
   </DropdownMenuPortal>

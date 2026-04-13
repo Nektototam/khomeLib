@@ -3,6 +3,7 @@
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
 
 import type { IngestEventDto } from '@/lib/types/admin';
+import { Card } from '@/components/ui/card';
 import {
   Table,
   TableBody,
@@ -83,54 +84,58 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
 
   if (items.length === 0) {
     return (
-      <section className="panel panel-content stack">
-        <span className="kicker">ingest events</span>
-        <h2 className="detail-title">Подходящих ingest events нет</h2>
-        <p className="muted">
-          После scan или фонового импорта здесь появятся диагностические события.
-        </p>
-      </section>
+      <Card asChild className="stack p-6">
+        <section>
+          <span className="kicker">ingest events</span>
+          <h2 className="detail-title">Подходящих ingest events нет</h2>
+          <p className="muted">
+            После scan или фонового импорта здесь появятся диагностические события.
+          </p>
+        </section>
+      </Card>
     );
   }
 
   return (
-    <section className="panel panel-content stack">
-      <div className="stack compact-gap">
-        <span className="kicker">ingest events</span>
-        <h2 className="detail-title">История ingest events</h2>
-        <p className="card-summary admin-section-summary">
-          Диагностическая лента событий по импорту и разбору файлов: удобно смотреть статус,
-          связанный файл и технический payload.
-        </p>
-      </div>
-      <div className="admin-table-wrapper">
-        <Table className="admin-table">
-          <TableHeader>
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow key={headerGroup.id}>
-                {headerGroup.headers.map((header) => (
-                  <TableHead key={header.id}>
-                    {header.isPlaceholder
-                      ? null
-                      : flexRender(header.column.columnDef.header, header.getContext())}
-                  </TableHead>
-                ))}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow key={row.id}>
-                {row.getVisibleCells().map((cell) => (
-                  <TableCell key={cell.id}>
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-    </section>
+    <Card asChild className="stack p-6">
+      <section>
+        <div className="stack compact-gap">
+          <span className="kicker">ingest events</span>
+          <h2 className="detail-title">История ingest events</h2>
+          <p className="card-summary admin-section-summary">
+            Диагностическая лента событий по импорту и разбору файлов: удобно смотреть статус,
+            связанный файл и технический payload.
+          </p>
+        </div>
+        <div className="admin-table-wrapper">
+          <Table className="admin-table">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <TableRow key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead key={header.id}>
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row) => (
+                <TableRow key={row.id}>
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell key={cell.id}>
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      </section>
+    </Card>
   );
 }

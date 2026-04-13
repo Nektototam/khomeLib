@@ -5,6 +5,7 @@ import { NoticeBanner } from '@/components/admin/notice-banner';
 import { StorageRootEditForm } from '@/components/admin/storage-root-edit-form';
 import { StorageRootStatsPanel } from '@/components/admin/storage-root-stats-panel';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { getStorageRoot, getStorageRootStats } from '@/lib/server/admin';
@@ -78,22 +79,24 @@ export default async function AdminStorageRootDetailPage({
           <NoticeBanner tone="error" title="Не удалось выполнить действие" description={error} />
         ) : null}
 
-        <section className="panel panel-content stack admin-hero">
-          <span className="kicker">storage root</span>
-          <h1 className="detail-title">{storageRoot.name}</h1>
-          <p className="card-summary admin-page-summary">
-            Здесь собраны ключевые параметры источника, его текущий режим работы и базовая
-            статистика по уже обработанным данным.
-          </p>
-          <div className="meta-list admin-context-list">
-            <span>{storageRoot.source_type}</span>
-            <span>{storageRoot.scan_mode}</span>
-            <span>{storageRoot.trust_level}</span>
-            <span>priority {storageRoot.priority}</span>
-            <span>{storageRoot.is_enabled ? 'enabled' : 'disabled'}</span>
-          </div>
-          <p className="muted">{storageRoot.root_path}</p>
-        </section>
+        <Card asChild className="stack admin-hero p-6">
+          <section>
+            <span className="kicker">storage root</span>
+            <h1 className="detail-title">{storageRoot.name}</h1>
+            <p className="card-summary admin-page-summary">
+              Здесь собраны ключевые параметры источника, его текущий режим работы и базовая
+              статистика по уже обработанным данным.
+            </p>
+            <div className="meta-list admin-context-list">
+              <span>{storageRoot.source_type}</span>
+              <span>{storageRoot.scan_mode}</span>
+              <span>{storageRoot.trust_level}</span>
+              <span>priority {storageRoot.priority}</span>
+              <span>{storageRoot.is_enabled ? 'enabled' : 'disabled'}</span>
+            </div>
+            <p className="muted">{storageRoot.root_path}</p>
+          </section>
+        </Card>
 
         <StorageRootStatsPanel stats={stats} />
         <StorageRootEditForm storageRoot={storageRoot} action={updateStorageRootAction} />

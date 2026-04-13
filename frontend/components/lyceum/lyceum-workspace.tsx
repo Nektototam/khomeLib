@@ -13,6 +13,8 @@ import type { LyceumTrailEntry } from '@/lib/types/personalization';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { EntryCard, PageSection, SectionHeader } from '@/components/ui/page-shell';
 import { Textarea } from '@/components/ui/textarea';
 
 type LyceumWorkspaceProps = {
@@ -179,48 +181,37 @@ function getWorkspaceViewModel(context: LyceumContext): WorkspaceViewModel {
 
 function LyceumEntryChooser() {
   return (
-    <section className="panel panel-content stack" aria-label="Режимы Ликея">
-      <div className="section-heading">
-        <div className="stack compact-gap section-heading-copy">
-          <span className="kicker">workspace</span>
-          <h2 className="detail-title">Выберите точку входа</h2>
-          <p className="card-summary section-summary-text">
-            Ликей уже умеет работать в двух ясных режимах: по книге и по выделенному фрагменту.
-            Важно зайти к нему из правильного контекста, а не звать в пустоту.
-          </p>
-        </div>
-      </div>
+    <PageSection aria-label="Режимы Ликея">
+      <SectionHeader
+        kicker="workspace"
+        title="Выберите точку входа"
+        summary="Ликей уже умеет работать в двух ясных режимах: по книге и по выделенному фрагменту. Важно зайти к нему из правильного контекста, а не звать в пустоту."
+      />
 
       <div className="hub-entry-grid">
-        <article className="panel hub-entry-card stack">
-          <span className="kicker">book mode</span>
-          <h3 className="hub-entry-title">Вопрос по книге</h3>
-          <p className="card-summary">
-            Откройте карточку материала и перейдите в Ликей, чтобы удержать разговор в масштабе
-            одной книги.
-          </p>
-          <div className="hub-entry-actions">
+        <EntryCard
+          kicker="book mode"
+          title="Вопрос по книге"
+          summary="Откройте карточку материала и перейдите в Ликей, чтобы удержать разговор в масштабе одной книги."
+          actions={
             <Button asChild variant="secondary">
               <Link href="/catalog">Выбрать книгу</Link>
             </Button>
-          </div>
-        </article>
+          }
+        />
 
-        <article className="panel hub-entry-card stack">
-          <span className="kicker">passage mode</span>
-          <h3 className="hub-entry-title">Разобрать трудный фрагмент</h3>
-          <p className="card-summary">
-            Откройте reader, выделите место в тексте и отправьте его в Ликей — тогда ответ останется
-            привязанным к цитате.
-          </p>
-          <div className="hub-entry-actions">
+        <EntryCard
+          kicker="passage mode"
+          title="Разобрать трудный фрагмент"
+          summary="Откройте reader, выделите место в тексте и отправьте его в Ликей — тогда ответ останется привязанным к цитате."
+          actions={
             <Button asChild variant="secondary">
               <Link href="/catalog">Открыть книгу для чтения</Link>
             </Button>
-          </div>
-        </article>
+          }
+        />
       </div>
-    </section>
+    </PageSection>
   );
 }
 
@@ -236,11 +227,13 @@ function LyceumSources({
       <span className="detail-fact-label">Источники</span>
       <div className="grid cards">
         {sourceSummary.map((source) => (
-          <article key={source.id} className="panel panel-content stack compact-gap">
-            <h3 className="card-title">{source.title}</h3>
-            <p className="muted">{source.reason}</p>
-            {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
-          </article>
+          <Card asChild key={source.id} className="stack compact-gap p-6">
+            <article>
+              <h3 className="card-title">{source.title}</h3>
+              <p className="muted">{source.reason}</p>
+              {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
+            </article>
+          </Card>
         ))}
       </div>
     </div>
@@ -272,10 +265,12 @@ function LyceumContextFacts({ context, viewModel }: Readonly<LyceumContextFactsP
       </div>
 
       {viewModel.isPassage && context.fragment ? (
-        <article className="panel panel-content stack compact-gap">
-          <span className="detail-fact-label">Выбранный фрагмент</span>
-          <blockquote className="card-summary lyceum-quote">«{context.fragment}»</blockquote>
-        </article>
+        <Card asChild className="stack compact-gap p-6">
+          <article>
+            <span className="detail-fact-label">Выбранный фрагмент</span>
+            <blockquote className="card-summary lyceum-quote">«{context.fragment}»</blockquote>
+          </article>
+        </Card>
       ) : null}
     </>
   );
@@ -369,18 +364,18 @@ function LyceumActiveWorkspace({
   const canSubmit = Boolean(context.contentItemId) && message.trim().length > 0 && !isSubmitting;
 
   return (
-    <section className="panel panel-content stack" aria-label="Активный режим Ликея">
-      <div className="section-heading">
-        <div className="stack compact-gap section-heading-copy">
-          <span className="kicker">{viewModel.topKicker}</span>
-          <h2 className="detail-title">{viewModel.title}</h2>
-          <p className="card-summary section-summary-text">{viewModel.summary}</p>
-        </div>
-        <div className="section-heading-meta">
-          <span>{viewModel.isPassage ? 'scope: фрагмент' : 'scope: книга'}</span>
-          {context.title ? <span>{context.title}</span> : null}
-        </div>
-      </div>
+    <PageSection aria-label="Активный режим Ликея">
+      <SectionHeader
+        kicker={viewModel.topKicker}
+        title={viewModel.title}
+        summary={viewModel.summary}
+        meta={
+          <>
+            <span>{viewModel.isPassage ? 'scope: фрагмент' : 'scope: книга'}</span>
+            {context.title ? <span>{context.title}</span> : null}
+          </>
+        }
+      />
 
       <LyceumContextFacts context={context} viewModel={viewModel} />
 
@@ -434,7 +429,7 @@ function LyceumActiveWorkspace({
         sourceSummary={sourceSummary}
         trailErrorMessage={trailErrorMessage}
       />
-    </section>
+    </PageSection>
   );
 }
 

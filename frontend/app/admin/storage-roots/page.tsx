@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { StorageRootsTable } from '@/components/admin/storage-roots-table';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { listStorageRoots } from '@/lib/server/admin';
@@ -34,44 +35,46 @@ export default async function AdminStorageRootsPage({ searchParams }: StorageRoo
 
     return (
       <div className="stack admin-page-shell">
-        <section className="panel panel-content stack admin-hero">
-          <div className="admin-section-header">
-            <div className="stack admin-hero-copy">
-              <span className="kicker">storage roots</span>
-              <h1 className="detail-title">Источники и точки сканирования</h1>
-              <p className="card-summary admin-page-summary">
-                Управляйте подключёнными библиотечными источниками, проверяйте их режимы и быстро
-                запускайте новый scan без блуждания по служебным страницам.
-              </p>
-              <div className="meta-list admin-context-list">
-                <span>всего источников {response.total}</span>
-                <span>enabled {enabledRoots}</span>
-                <span>disabled {disabledRoots}</span>
-                <span>watch mode {watchRoots}</span>
+        <Card asChild className="stack admin-hero p-6">
+          <section>
+            <div className="admin-section-header">
+              <div className="stack admin-hero-copy">
+                <span className="kicker">storage roots</span>
+                <h1 className="detail-title">Источники и точки сканирования</h1>
+                <p className="card-summary admin-page-summary">
+                  Управляйте подключёнными библиотечными источниками, проверяйте их режимы и быстро
+                  запускайте новый scan без блуждания по служебным страницам.
+                </p>
+                <div className="meta-list admin-context-list">
+                  <span>всего источников {response.total}</span>
+                  <span>enabled {enabledRoots}</span>
+                  <span>disabled {disabledRoots}</span>
+                  <span>watch mode {watchRoots}</span>
+                </div>
+              </div>
+              <div className="admin-actions-group admin-hero-actions">
+                <form action={startAllEnabledScanAction}>
+                  <input type="hidden" name="mode" value="incremental" />
+                  <input type="hidden" name="return_path" value="/admin/storage-roots" />
+                  <Button type="submit">Incremental scan всех enabled</Button>
+                </form>
+                <form action={startAllEnabledScanAction}>
+                  <input type="hidden" name="mode" value="full" />
+                  <input type="hidden" name="return_path" value="/admin/storage-roots" />
+                  <Button type="submit" variant="secondary">
+                    Full scan всех enabled
+                  </Button>
+                </form>
+                <Button asChild>
+                  <Link href="/admin/storage-roots/new">Добавить источник</Link>
+                </Button>
+                <Button asChild variant="secondary">
+                  <Link href="/admin">Dashboard</Link>
+                </Button>
               </div>
             </div>
-            <div className="admin-actions-group admin-hero-actions">
-              <form action={startAllEnabledScanAction}>
-                <input type="hidden" name="mode" value="incremental" />
-                <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                <Button type="submit">Incremental scan всех enabled</Button>
-              </form>
-              <form action={startAllEnabledScanAction}>
-                <input type="hidden" name="mode" value="full" />
-                <input type="hidden" name="return_path" value="/admin/storage-roots" />
-                <Button type="submit" variant="secondary">
-                  Full scan всех enabled
-                </Button>
-              </form>
-              <Button asChild>
-                <Link href="/admin/storage-roots/new">Добавить источник</Link>
-              </Button>
-              <Button asChild variant="secondary">
-                <Link href="/admin">Dashboard</Link>
-              </Button>
-            </div>
-          </div>
-        </section>
+          </section>
+        </Card>
 
         <section className="admin-stat-grid admin-summary-grid">
           <article className="admin-stat-card">

@@ -8,6 +8,7 @@ import { CatalogLoadingShell } from '@/components/catalog/catalog-loading-shell'
 import { CatalogPagination } from '@/components/catalog/catalog-pagination';
 import { SemanticSearchResults } from '@/components/catalog/semantic-search-results';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -186,43 +187,45 @@ function CatalogExplorerContent({
       <section className="explorer-layout" aria-label="Каталог">
         <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
 
-        <section className="panel panel-content explorer-results explorer-results-panel">
-          <div className="explorer-results-header">
-            <div className="explorer-results-title-row">
-              <span className="kicker">выдача</span>
-              <InfoTip
-                content={resultsDescriptor.summary}
-                label="Подробнее о текущем режиме выдачи"
-              />
-            </div>
+        <Card asChild className="explorer-results explorer-results-panel p-6">
+          <section>
+            <div className="explorer-results-header">
+              <div className="explorer-results-title-row">
+                <span className="kicker">выдача</span>
+                <InfoTip
+                  content={resultsDescriptor.summary}
+                  label="Подробнее о текущем режиме выдачи"
+                />
+              </div>
 
-            <h2 className="explorer-results-title">{resultsDescriptor.title}</h2>
+              <h2 className="explorer-results-title">{resultsDescriptor.title}</h2>
 
-            <div className="explorer-results-meta" aria-label="Сводка текущей выдачи каталога">
-              <span className="explorer-results-meta-item">
-                {formatStorageUnitCount(response.total)}
-              </span>
-              <span className="explorer-results-meta-item">
-                {currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}
-              </span>
-              <span className="explorer-results-meta-item">
-                {activeFilters.length > 0
-                  ? `${activeFilters.length} условий`
-                  : 'без дополнительных условий'}
-              </span>
-              {resultsDescriptor.seriesSummary ? (
+              <div className="explorer-results-meta" aria-label="Сводка текущей выдачи каталога">
                 <span className="explorer-results-meta-item">
-                  {resultsDescriptor.seriesSummary}
+                  {formatStorageUnitCount(response.total)}
                 </span>
-              ) : null}
-              <span className="explorer-results-meta-item">
-                {getCatalogViewModeLabel(currentParams.viewMode)}
-              </span>
+                <span className="explorer-results-meta-item">
+                  {currentParams.q ? `по запросу «${currentParams.q}»` : 'без поискового запроса'}
+                </span>
+                <span className="explorer-results-meta-item">
+                  {activeFilters.length > 0
+                    ? `${activeFilters.length} условий`
+                    : 'без дополнительных условий'}
+                </span>
+                {resultsDescriptor.seriesSummary ? (
+                  <span className="explorer-results-meta-item">
+                    {resultsDescriptor.seriesSummary}
+                  </span>
+                ) : null}
+                <span className="explorer-results-meta-item">
+                  {getCatalogViewModeLabel(currentParams.viewMode)}
+                </span>
+              </div>
             </div>
-          </div>
 
-          <CatalogList items={response.items} currentParams={currentParams} />
-        </section>
+            <CatalogList items={response.items} currentParams={currentParams} />
+          </section>
+        </Card>
       </section>
 
       <CatalogPagination

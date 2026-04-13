@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { Input } from '@/components/ui/input';
+import { EntryCard, PageHero, PageSection, SectionHeader } from '@/components/ui/page-shell';
 import { listContentItems } from '@/lib/api/content-items';
 import { ApiError } from '@/lib/api/client';
 import { formatStorageUnitCount } from '@/lib/formatters/count-phrases';
@@ -90,48 +91,42 @@ export default async function HomePage() {
 
   return (
     <div className="stack hub-shell">
-      <section className="panel panel-content hero-panel hub-panel">
-        <div className="hero-grid hub-grid">
-          <div className="stack hero-copy hub-copy">
-            <span className="kicker">домашняя библиотека</span>
-            <h1 className="hero-title hub-title">Домашняя библиотека без бесконечной ленты</h1>
-            <p className="hero-summary">
-              Главная помогает выбрать, что делать дальше: открыть общий каталог, искать по своей
-              библиотеке или вернуться к своим книгам.
-            </p>
-
-            <ul className="hero-feature-points" aria-label="Что можно сделать на главной">
-              <li className="hero-feature-point">Открыть общий каталог</li>
-              <li className="hero-feature-point">Искать по своей библиотеке</li>
-              <li className="hero-feature-point">Вернуться к тому, что уже читаете</li>
-            </ul>
-
-            <div className="hub-actions-row">
-              {currentUser ? (
-                <>
-                  <Button asChild>
-                    <Link href="/me">Моё чтение</Link>
-                  </Button>
-                  {currentUser.is_admin ? (
-                    <Button asChild variant="secondary">
-                      <Link href="/admin">Операторская консоль</Link>
-                    </Button>
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <Button asChild>
-                    <Link href="/register">Создать аккаунт</Link>
-                  </Button>
-                  <Button asChild variant="secondary">
-                    <Link href="/login">Войти</Link>
-                  </Button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="hero-search-card hub-search-card">
+      <PageHero
+        kicker="домашняя библиотека"
+        title="Домашняя библиотека без бесконечной ленты"
+        summary="Главная помогает выбрать, что делать дальше: открыть общий каталог, искать по своей библиотеке или вернуться к своим книгам."
+        features={
+          <ul className="hero-feature-points" aria-label="Что можно сделать на главной">
+            <li className="hero-feature-point">Открыть общий каталог</li>
+            <li className="hero-feature-point">Искать по своей библиотеке</li>
+            <li className="hero-feature-point">Вернуться к тому, что уже читаете</li>
+          </ul>
+        }
+        actions={
+          currentUser ? (
+            <>
+              <Button asChild>
+                <Link href="/me">Моё чтение</Link>
+              </Button>
+              {currentUser.is_admin ? (
+                <Button asChild variant="secondary">
+                  <Link href="/admin">Операторская консоль</Link>
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <Button asChild>
+                <Link href="/register">Создать аккаунт</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href="/login">Войти</Link>
+              </Button>
+            </>
+          )
+        }
+        aside={
+          <>
             <form action="/catalog" method="get" className="stack hero-search-form">
               <label className="hero-search-label" htmlFor="home-catalog-query">
                 С чего начнём?
@@ -195,66 +190,59 @@ export default async function HomePage() {
               </span>
               <span>Каталог и личный поиск теперь разведены по разным режимам</span>
             </div>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">сценарии</span>
-            <h2 className="detail-title">Три нормальных способа войти в большой корпус</h2>
-            <p className="card-summary section-summary-text">
-              Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться
-              каталогом. Поэтому отсюда можно перейти в общий каталог, личный поиск, рабочий режим
-              каталога и в Ликей как слой понимания текста.
-            </p>
-          </div>
-          <div className="section-heading-meta">
-            <span>
-              {typeof totalRecords === 'number'
-                ? formatStorageUnitCount(totalRecords)
-                : 'локальный индекс'}
-            </span>
-            <span>общий каталог</span>
-            <span>личный поиск и чтение</span>
-            <span>ликей и понимание</span>
-          </div>
-        </div>
+      <PageSection>
+        <SectionHeader
+          kicker="сценарии"
+          title="Три нормальных способа войти в большой корпус"
+          summary="Для огромной библиотеки главная должна помогать выбрать сценарий, а не притворяться каталогом. Поэтому отсюда можно перейти в общий каталог, личный поиск, рабочий режим каталога и в Ликей как слой понимания текста."
+          meta={
+            <>
+              <span>
+                {typeof totalRecords === 'number'
+                  ? formatStorageUnitCount(totalRecords)
+                  : 'локальный индекс'}
+              </span>
+              <span>общий каталог</span>
+              <span>личный поиск и чтение</span>
+              <span>ликей и понимание</span>
+            </>
+          }
+        />
 
         <div className="hub-entry-grid">
           {discoveryRoutes.map((route) => (
-            <article key={route.title} className="panel hub-entry-card stack">
-              <span className="kicker">раздел</span>
-              <h3 className="hub-entry-title">{route.title}</h3>
-              <p className="card-summary">{route.description}</p>
-              <div className="hub-entry-actions">
+            <EntryCard
+              key={route.title}
+              kicker="раздел"
+              title={route.title}
+              summary={route.description}
+              actions={
                 <Button asChild variant="secondary">
                   <Link href={route.href}>{route.action}</Link>
                 </Button>
-              </div>
-            </article>
+              }
+            />
           ))}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">личное чтение</span>
-            <h2 className="detail-title">Личная библиотека — отдельный слой</h2>
-            <p className="card-summary section-summary-text">
-              Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним
-              открытым книгам, хранить личные копии и запускать полнотекстовый поиск только по своей
-              библиотеке.
-            </p>
-          </div>
-          <div className="section-heading-meta">
-            <span>вход в аккаунт</span>
-            <span>продолжить чтение</span>
-            <span>поиск по своей библиотеке</span>
-          </div>
-        </div>
+      <PageSection>
+        <SectionHeader
+          kicker="личное чтение"
+          title="Личная библиотека — отдельный слой"
+          summary="Регистрация и вход добавляют приватный контекст чтения: можно вернуться к последним открытым книгам, хранить личные копии и запускать полнотекстовый поиск только по своей библиотеке."
+          meta={
+            <>
+              <span>вход в аккаунт</span>
+              <span>продолжить чтение</span>
+              <span>поиск по своей библиотеке</span>
+            </>
+          }
+        />
 
         <div className="hub-actions-row">
           {currentUser ? (
@@ -277,24 +265,21 @@ export default async function HomePage() {
             </>
           )}
         </div>
-      </section>
+      </PageSection>
 
-      <section className="panel panel-content stack">
-        <div className="section-heading">
-          <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">каталог</span>
-            <h2 className="detail-title">Каталог теперь живёт отдельно</h2>
-            <p className="card-summary section-summary-text">
-              Каталог больше не смешан со стартовым экраном: там можно фильтровать, сравнивать
-              результаты и открывать боковую панель, когда нужно посмотреть материал подробнее.
-            </p>
-          </div>
-          <div className="section-heading-meta">
-            <span>отдельный экран каталога</span>
-            <span>сравнение и быстрый просмотр</span>
-            <span>операторская часть отдельно</span>
-          </div>
-        </div>
+      <PageSection>
+        <SectionHeader
+          kicker="каталог"
+          title="Каталог теперь живёт отдельно"
+          summary="Каталог больше не смешан со стартовым экраном: там можно фильтровать, сравнивать результаты и открывать боковую панель, когда нужно посмотреть материал подробнее."
+          meta={
+            <>
+              <span>отдельный экран каталога</span>
+              <span>сравнение и быстрый просмотр</span>
+              <span>операторская часть отдельно</span>
+            </>
+          }
+        />
 
         <div className="hub-actions-row">
           <Button asChild>
@@ -308,7 +293,7 @@ export default async function HomePage() {
             </Link>
           </Button>
         </div>
-      </section>
+      </PageSection>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { ScanJobDto } from '@/lib/types/admin';
+import { Card } from '@/components/ui/card';
 import {
   formatScanMetricValue,
   formatScanProgressTimestamp,
@@ -48,64 +49,66 @@ export function ScanJobProgressPanel({ job }: ScanJobProgressPanelProps) {
   const secondaryMetrics = getSecondaryScanJobMetrics(job.stats);
 
   return (
-    <section className="panel panel-content stack">
-      <div className="stack compact-gap">
-        <span className="kicker">progress</span>
-        <h2 className="detail-title">Прогресс scan и парсинга</h2>
-        <p className="card-summary admin-section-summary">
-          <strong>{narrative.title}.</strong> {narrative.description}
-        </p>
-        <div className="meta-list">
-          <span className={getHealthBadgeClassName(diagnosis.tone)}>{diagnosis.label}</span>
-          <span className="muted">{diagnosis.detail}</span>
-        </div>
-      </div>
-
-      <section className="admin-stat-grid">
-        {primaryMetrics.map((metric) => (
-          <article key={metric.key} className="admin-stat-card">
-            <span className="kicker">metric</span>
-            <strong className="admin-stat-value">{formatScanMetricValue(metric.value)}</strong>
-            <p className="card-summary">{metric.label}</p>
-          </article>
-        ))}
-      </section>
-
-      <section className="stack compact-gap">
+    <Card asChild className="stack p-6">
+      <section>
         <div className="stack compact-gap">
-          <span className="kicker">incremental breakdown</span>
-          <h3 className="card-title">Что произошло в этом проходе</h3>
+          <span className="kicker">progress</span>
+          <h2 className="detail-title">Прогресс scan и парсинга</h2>
           <p className="card-summary admin-section-summary">
-            Отдельный breakdown по new / updated / skipped / missing / restored помогает читать
-            incremental scan без гадания по raw stats.
+            <strong>{narrative.title}.</strong> {narrative.description}
           </p>
+          <div className="meta-list">
+            <span className={getHealthBadgeClassName(diagnosis.tone)}>{diagnosis.label}</span>
+            <span className="muted">{diagnosis.detail}</span>
+          </div>
         </div>
+
         <section className="admin-stat-grid">
-          {outcomeMetrics.map((metric) => (
+          {primaryMetrics.map((metric) => (
             <article key={metric.key} className="admin-stat-card">
-              <span className="kicker">outcome</span>
+              <span className="kicker">metric</span>
               <strong className="admin-stat-value">{formatScanMetricValue(metric.value)}</strong>
               <p className="card-summary">{metric.label}</p>
             </article>
           ))}
         </section>
-      </section>
 
-      {secondaryMetrics.length > 0 ? (
-        <div className="definition-list two-columns-grid">
-          {secondaryMetrics.map((metric) => (
-            <div key={metric.key} className="definition-row">
-              <dt>{metric.label}</dt>
-              <dd>
-                {metric.key === 'lastProgressAtTs'
-                  ? formatScanProgressTimestamp(metric.value)
-                  : formatScanMetricValue(metric.value)}
-              </dd>
-            </div>
-          ))}
-        </div>
-      ) : null}
-    </section>
+        <section className="stack compact-gap">
+          <div className="stack compact-gap">
+            <span className="kicker">incremental breakdown</span>
+            <h3 className="card-title">Что произошло в этом проходе</h3>
+            <p className="card-summary admin-section-summary">
+              Отдельный breakdown по new / updated / skipped / missing / restored помогает читать
+              incremental scan без гадания по raw stats.
+            </p>
+          </div>
+          <section className="admin-stat-grid">
+            {outcomeMetrics.map((metric) => (
+              <article key={metric.key} className="admin-stat-card">
+                <span className="kicker">outcome</span>
+                <strong className="admin-stat-value">{formatScanMetricValue(metric.value)}</strong>
+                <p className="card-summary">{metric.label}</p>
+              </article>
+            ))}
+          </section>
+        </section>
+
+        {secondaryMetrics.length > 0 ? (
+          <div className="definition-list two-columns-grid">
+            {secondaryMetrics.map((metric) => (
+              <div key={metric.key} className="definition-row">
+                <dt>{metric.label}</dt>
+                <dd>
+                  {metric.key === 'lastProgressAtTs'
+                    ? formatScanProgressTimestamp(metric.value)
+                    : formatScanMetricValue(metric.value)}
+                </dd>
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </section>
+    </Card>
   );
 }
 
