@@ -34,6 +34,7 @@ describe('auth api client', () => {
       expect.objectContaining({
         method: 'POST',
         cache: 'no-store',
+        credentials: 'same-origin',
         headers: expect.objectContaining({
           Accept: 'application/json',
           'Content-Type': 'application/json',
@@ -84,13 +85,14 @@ describe('auth api client', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
       '/api/internal/auth-proxy/auth/login',
-      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({ method: 'POST', credentials: 'same-origin' }),
     );
     expect(fetchMock).toHaveBeenNthCalledWith(
       2,
       '/api/internal/auth-proxy/auth/me',
       expect.objectContaining({
         cache: 'no-store',
+        credentials: 'same-origin',
         headers: expect.objectContaining({
           Accept: 'application/json',
         }),

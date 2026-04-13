@@ -6,7 +6,11 @@ import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
-import { navigateAfterAuth, resolvePostAuthDestination } from '@/components/auth/post-auth-navigation';
+import {
+  navigateAfterAuth,
+  resolvePostAuthDestination,
+  waitForAuthenticatedSession,
+} from '@/components/auth/post-auth-navigation';
 import { loginAccount } from '@/lib/api/auth';
 import type { LoginFormValues } from '@/lib/schemas/auth';
 import { loginSchema } from '@/lib/schemas/auth';
@@ -33,6 +37,7 @@ export function LoginForm() {
 
     try {
       const response = await loginAccount(values);
+      await waitForAuthenticatedSession();
       navigateAfterAuth(
         resolvePostAuthDestination(searchParams.get('return_to'), response.user.is_admin),
       );

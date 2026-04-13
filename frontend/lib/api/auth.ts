@@ -24,6 +24,7 @@ async function fetchAuthApi<T>(path: string, init?: RequestInit): Promise<T> {
   if (isBrowserRuntime()) {
     return fetchApiByUrl<T>(getAuthProxyUrl(path), {
       ...init,
+      credentials: init?.credentials ?? 'same-origin',
       headers: {
         ...(init?.headers ?? {}),
       },
@@ -37,6 +38,7 @@ async function fetchSessionAuthApi<T>(path: string, init?: RequestInit): Promise
   if (isBrowserRuntime()) {
     return fetchAuthenticatedApiByUrl<T>(getAuthProxyUrl(path), {
       ...init,
+      credentials: init?.credentials ?? 'same-origin',
       headers: {
         ...(init?.headers ?? {}),
       },

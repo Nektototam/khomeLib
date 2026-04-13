@@ -11,11 +11,13 @@ const {
   registerAccountMock,
   navigateAfterAuthMock,
   searchParamsGetMock,
+  waitForAuthenticatedSessionMock,
 } = vi.hoisted(() => ({
   loginAccountMock: vi.fn(),
   registerAccountMock: vi.fn(),
   navigateAfterAuthMock: vi.fn(),
   searchParamsGetMock: vi.fn(),
+  waitForAuthenticatedSessionMock: vi.fn(),
 }));
 
 vi.mock('next/navigation', async () => {
@@ -42,6 +44,7 @@ vi.mock('@/components/auth/post-auth-navigation', async () => {
   return {
     ...actual,
     navigateAfterAuth: navigateAfterAuthMock,
+    waitForAuthenticatedSession: waitForAuthenticatedSessionMock,
   };
 });
 
@@ -49,6 +52,7 @@ describe('auth form navigation', () => {
   afterEach(() => {
     vi.clearAllMocks();
     searchParamsGetMock.mockReturnValue(null);
+    waitForAuthenticatedSessionMock.mockResolvedValue(undefined);
   });
 
   it('navigates to return_to after successful login via full-page navigation helper', async () => {
@@ -82,6 +86,7 @@ describe('auth form navigation', () => {
       });
     });
 
+    expect(waitForAuthenticatedSessionMock).toHaveBeenCalledTimes(1);
     expect(navigateAfterAuthMock).toHaveBeenCalledWith('/catalog');
   });
 
@@ -113,6 +118,37 @@ describe('auth form navigation', () => {
       });
     });
 
+    expect(waitForAuthenticatedSessionMock).toHaveBeenCalledTimes(1);
     expect(navigateAfterAuthMock).toHaveBeenCalledWith('/me');
+  });
+
+  it('shows a visible error when login succeeds but the session is still unavailable', async () => {
+    loginAccountMock.mockResolvedValue({
+      user: {
+        id: 'user-1',
+        username: 'reader',
+        is_admin: false,
+        is_active: true,
+        last_login_at: null,
+      },
+    });
+    waitForAuthenticatedSessionMock.mockRejectedValue(
+      new Error('Логин принят, но браузер не подтвердил сессию.'),
+    );
+
+    render(React.createElement(LoginForm));
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Логин' }), {
+      target: { value: 'reader' },
+    });
+    fireEvent.change(screen.getByLabelText('Пароль'), {
+      target: { value: 'supersecret' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
+
+    expect(
+      await screen.findByText('Логин принят, но браузер не подтвердил сессию.'),
+    ).toBeInTheDocument();
+    expect(navigateAfterAuthMock).not.toHaveBeenCalled();
   });
 });
