@@ -3,7 +3,8 @@
 import { useState } from 'react';
 
 import { addPersonalCopy, deletePersonalCopy } from '@/lib/api/personalization';
-import { AuthRequiredError, redirectToLogin } from '@/lib/api/client';
+import { redirectToLogin } from '@/lib/api/client';
+import { useAsyncAction } from '@/lib/hooks/use-async-action';
 import type { PersonalCopy } from '@/lib/types/personalization';
 
 type ContentItemLibraryCheckboxProps = {
@@ -28,37 +29,42 @@ export function ContentItemLibraryCheckbox({
   isAuthenticated,
 }: ContentItemLibraryCheckboxProps) {
   const [isInLibrary, setIsInLibrary] = useState(isCopyPresent(personalCopy));
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { errorMessage, isSubmitting, run } = useAsyncAction({
+    onAuthRequired: (error) => {
+      redirectToLogin(error.returnTo);
+    },
+  });
 
   async function handleChange(nextChecked: boolean) {
-    setErrorMessage(null);
-    setIsSubmitting(true);
+    const result = nextChecked
+      ? await run(
+          async () => {
+            await addPersonalCopy(contentItemId);
+          },
+          {
+            getErrorMessage: (error) =>
+              error instanceof Error ? error.message : 'Не удалось добавить в личную библиотеку.',
+          },
+        )
+      : await run(
+          async () => {
+            await deletePersonalCopy(contentItemId);
+          },
+          {
+            getErrorMessage: (error) =>
+              error instanceof Error
+                ? error.message
+                : 'Не удалось убрать из личной библиотеки.',
+          },
+        );
 
-    try {
+    if (result.status === 'success') {
       if (nextChecked) {
-        await addPersonalCopy(contentItemId);
         setIsInLibrary(true);
         return;
       }
 
-      await deletePersonalCopy(contentItemId);
       setIsInLibrary(false);
-    } catch (error) {
-      if (error instanceof AuthRequiredError) {
-        redirectToLogin(error.returnTo);
-        return;
-      }
-
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : nextChecked
-            ? 'Не удалось добавить в личную библиотеку.'
-            : 'Не удалось убрать из личной библиотеки.',
-      );
-    } finally {
-      setIsSubmitting(false);
     }
   }
 

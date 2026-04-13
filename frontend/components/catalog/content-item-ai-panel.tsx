@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 
 import { chatAboutContentItem } from '@/lib/api/ai';
+import { useAsyncAction } from '@/lib/hooks/use-async-action';
 import type { AiChatResponse } from '@/lib/types/ai';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -19,8 +20,12 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
   const [message, setMessage] = useState('');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [response, setResponse] = useState<AiChatResponse | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const { clearError, errorMessage, isSubmitting, run } = useAsyncAction({
+    getErrorMessage: (error) =>
+      error instanceof Error
+        ? error.message
+        : 'Не удалось получить ответ Ликея по этому материалу.',
+  });
 
   const trimmedMessage = message.trim();
   const canSubmit = trimmedMessage.length > 0 && !isSubmitting;
@@ -44,25 +49,17 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
       return;
     }
 
-    setIsSubmitting(true);
-    setErrorMessage(null);
-
-    try {
-      const nextResponse = await chatAboutContentItem(contentItemId, {
+    const result = await run(() =>
+      chatAboutContentItem(contentItemId, {
         message: trimmedMessage,
         session_id: sessionId,
-      });
+      }),
+    );
 
+    if (result.status === 'success') {
+      const nextResponse = result.result;
       setSessionId(nextResponse.session_id);
       setResponse(nextResponse);
-    } catch (error) {
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : 'Не удалось получить ответ Ликея по этому материалу.',
-      );
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
@@ -101,7 +98,7 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
               variant="secondary"
               onClick={() => {
                 setResponse(null);
-                setErrorMessage(null);
+                clearError();
               }}
             >
               Очистить ответ
