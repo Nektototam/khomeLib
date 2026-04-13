@@ -32,6 +32,13 @@ type EntryCardProps = {
   summaryClassName?: string;
 };
 
+type CardGridProps = React.ComponentPropsWithoutRef<'div'>;
+
+type StackCardProps = React.HTMLAttributes<HTMLElement> & {
+  as?: 'article' | 'section' | 'div';
+  cardClassName?: string;
+};
+
 type PageHeroProps = Omit<React.ComponentPropsWithoutRef<'section'>, 'className'> & {
   kicker?: React.ReactNode;
   title: React.ReactNode;
@@ -108,6 +115,26 @@ function EntryCard({
   );
 }
 
+function CardGrid({ className, ...props }: CardGridProps) {
+  return <div className={cn('grid cards', className)} {...props} />;
+}
+
+function StackCard({
+  as: Element = 'div',
+  cardClassName,
+  className,
+  children,
+  ...props
+}: StackCardProps) {
+  return (
+    <Card className={cn('stack compact-gap p-6', cardClassName)}>
+      <Element className={className} {...props}>
+        {children}
+      </Element>
+    </Card>
+  );
+}
+
 function PageHero({
   kicker,
   title,
@@ -143,4 +170,4 @@ function PageHero({
   );
 }
 
-export { EntryCard, PageHero, PageSection, SectionHeader };
+export { CardGrid, EntryCard, PageHero, PageSection, SectionHeader, StackCard };

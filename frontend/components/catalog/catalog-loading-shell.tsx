@@ -1,6 +1,7 @@
 import { CatalogExplorerSidebar } from '@/components/catalog/catalog-explorer-sidebar';
 import { CatalogHero } from '@/components/catalog/catalog-hero';
 import { Card } from '@/components/ui/card';
+import { PageSection, SectionHeader, StackCard } from '@/components/ui/page-shell';
 import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
 
 type CatalogLoadingShellProps = {
@@ -30,57 +31,44 @@ export function CatalogLoadingShell({
       {includeHero ? <CatalogHero currentParams={currentParams} /> : null}
 
       {showSemanticHint ? (
-        <Card asChild className="stack semantic-panel p-6">
-          <section aria-busy="true">
-            <div className="section-heading">
-              <div className="stack compact-gap section-heading-copy semantic-header">
-                <span className="kicker">каталог</span>
-                <h2 className="detail-title">Уточняем поиск</h2>
-                <p className="card-summary semantic-summary">
-                  Сначала показываем основную выдачу, а дополнительные подсказки подтягиваются
-                  следом и не мешают работе с каталогом.
-                </p>
-              </div>
-            </div>
-          </section>
-        </Card>
+        <PageSection className="semantic-panel" aria-busy="true">
+          <SectionHeader
+            kicker="каталог"
+            title="Уточняем поиск"
+            summary="Сначала показываем основную выдачу, а дополнительные подсказки подтягиваются следом и не мешают работе с каталогом."
+            copyClassName="semantic-header"
+            summaryClassName="semantic-summary"
+          />
+        </PageSection>
       ) : null}
       {includeExplorer ? (
         <>
           <section className="explorer-layout" aria-label="Каталог" aria-busy="true">
             <CatalogExplorerSidebar currentParams={currentParams} facets={emptyFacets} isLoading />
 
-            <Card asChild className="stack explorer-results p-6">
-              <section>
-                <div className="section-heading">
-                  <div className="stack compact-gap section-heading-copy">
-                    <span className="kicker">выдача</span>
-                    <h2 className="detail-title">Загружаем каталог</h2>
-                    <p className="card-summary section-summary-text">
-                      Страница уже готова: скоро появятся основной выбор, уточнения и список
-                      найденных материалов.
-                    </p>
-                  </div>
-                  <div className="section-heading-meta">
+            <PageSection className="explorer-results">
+              <SectionHeader
+                kicker="выдача"
+                title="Загружаем каталог"
+                summary="Страница уже готова: скоро появятся основной выбор, уточнения и список найденных материалов."
+                meta={
+                  <>
                     <span>загружаем выдачу</span>
                     <span>выбор и уточнения</span>
-                  </div>
-                </div>
+                  </>
+                }
+              />
 
-                <Card asChild className="grid gap-3 p-6 py-[30px]">
-                  <section>
-                    <span className="kicker">каталог</span>
-                    <h3 className="text-[clamp(1.5rem,3vw,2rem)] font-semibold leading-tight">
-                      Получаем первую страницу каталога
-                    </h3>
-                    <p className="max-w-[60ch] text-muted leading-relaxed">
-                      Панель выбора уже видна; список и уточнения появятся сразу после загрузки
-                      данных.
-                    </p>
-                  </section>
-                </Card>
-              </section>
-            </Card>
+              <StackCard as="section" cardClassName="gap-3 py-[30px]">
+                <span className="kicker">каталог</span>
+                <h3 className="text-[clamp(1.5rem,3vw,2rem)] font-semibold leading-tight">
+                  Получаем первую страницу каталога
+                </h3>
+                <p className="max-w-[60ch] text-muted leading-relaxed">
+                  Панель выбора уже видна; список и уточнения появятся сразу после загрузки данных.
+                </p>
+              </StackCard>
+            </PageSection>
           </section>
 
           <Card asChild className="pagination p-6">

@@ -7,7 +7,7 @@ import type { AiChatResponse } from '@/lib/types/ai';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { CardGrid, SectionHeader, StackCard } from '@/components/ui/page-shell';
 import { Textarea } from '@/components/ui/textarea';
 
 type ContentItemAiPanelProps = {
@@ -71,16 +71,13 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
       className="detail-copy-block stack compact-gap"
       aria-label={`Ликей о материале ${title}`}
     >
-      <div className="section-heading">
-        <div className="stack compact-gap section-heading-copy">
-          <span className="kicker">Ликей</span>
-          <h2 className="detail-copy-heading">Спросить о материале</h2>
-          <p className="detail-copy-text">
-            Ликей отвечает только по доступному контексту карточки и найденным источникам. Если
-            данных мало, он честно это скажет — без литературного шаманства.
-          </p>
-        </div>
-      </div>
+      <SectionHeader
+        kicker="Ликей"
+        title="Спросить о материале"
+        titleClassName="detail-copy-heading"
+        summary="Ликей отвечает только по доступному контексту карточки и найденным источникам. Если данных мало, он честно это скажет — без литературного шаманства."
+        summaryClassName="detail-copy-text"
+      />
 
       <form className="stack compact-gap" onSubmit={handleSubmit}>
         <Textarea
@@ -132,17 +129,15 @@ export function ContentItemAiPanel({ contentItemId, title }: ContentItemAiPanelP
           {sourceSummary ? (
             <div className="stack compact-gap" aria-label="Источники ответа Ликея">
               <span className="detail-fact-label">Источники</span>
-              <div className="grid cards">
+              <CardGrid>
                 {sourceSummary.map((source) => (
-                  <Card asChild key={source.id} className="stack compact-gap p-6">
-                    <article>
-                      <h3 className="card-title">{source.title}</h3>
-                      <p className="muted">{source.reason}</p>
-                      {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
-                    </article>
-                  </Card>
+                  <StackCard key={source.id} as="article">
+                    <h3 className="card-title">{source.title}</h3>
+                    <p className="muted">{source.reason}</p>
+                    {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
+                  </StackCard>
                 ))}
-              </div>
+              </CardGrid>
             </div>
           ) : null}
         </div>

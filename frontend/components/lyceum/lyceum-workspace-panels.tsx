@@ -5,8 +5,13 @@ import type { SyntheticEvent } from 'react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { EntryCard, PageSection, SectionHeader } from '@/components/ui/page-shell';
+import {
+  CardGrid,
+  EntryCard,
+  PageSection,
+  SectionHeader,
+  StackCard,
+} from '@/components/ui/page-shell';
 import { Textarea } from '@/components/ui/textarea';
 import { buildLoginHref } from '@/lib/api/client';
 import type { AiChatResponse } from '@/lib/types/ai';
@@ -94,17 +99,15 @@ function LyceumSources({
   return (
     <div className="stack compact-gap" aria-label="Источники ответа Ликея">
       <span className="detail-fact-label">Источники</span>
-      <div className="grid cards">
+      <CardGrid>
         {sourceSummary.map((source) => (
-          <Card asChild key={source.id} className="stack compact-gap p-6">
-            <article>
-              <h3 className="card-title">{source.title}</h3>
-              <p className="muted">{source.reason}</p>
-              {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
-            </article>
-          </Card>
+          <StackCard key={source.id} as="article">
+            <h3 className="card-title">{source.title}</h3>
+            <p className="muted">{source.reason}</p>
+            {source.snippet ? <p className="card-summary">{source.snippet}</p> : null}
+          </StackCard>
         ))}
-      </div>
+      </CardGrid>
     </div>
   );
 }
@@ -134,12 +137,10 @@ function LyceumContextFacts({ context, viewModel }: Readonly<LyceumContextFactsP
       </div>
 
       {viewModel.isPassage && context.fragment ? (
-        <Card asChild className="stack compact-gap p-6">
-          <article>
-            <span className="detail-fact-label">Выбранный фрагмент</span>
-            <blockquote className="card-summary lyceum-quote">«{context.fragment}»</blockquote>
-          </article>
-        </Card>
+        <StackCard as="article">
+          <span className="detail-fact-label">Выбранный фрагмент</span>
+          <blockquote className="card-summary lyceum-quote">«{context.fragment}»</blockquote>
+        </StackCard>
       ) : null}
     </>
   );
