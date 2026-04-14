@@ -218,6 +218,29 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 
 - `uv run alembic upgrade head`
 
+### Дамп и восстановление БД
+
+Для операторских backup/recovery сценариев backend теперь поддерживает отдельный CLI.
+
+- создать dump в runtime-каталог по умолчанию:
+  - `uv run python -m app.db_admin dump`
+- создать dump в явный файл:
+  - `uv run python -m app.db_admin dump --output ..\data\runtime\db-backups\manual.dump`
+- восстановить БД из dump-файла:
+  - `uv run python -m app.db_admin restore ..\data\runtime\db-backups\manual.dump --force`
+
+Упрощённые команды из корня репозитория:
+
+- `task backend:db-dump`
+- `task backend:db-restore FILE=backend\..\data\runtime\db-backups\manual.dump`
+
+Поведение по backend database engine:
+
+- PostgreSQL: используется `pg_dump` / `pg_restore`, поэтому утилиты PostgreSQL должны быть доступны в `PATH`;
+- SQLite: используется встроенный `sqlite3` Python runtime, dump сохраняется как SQL script.
+
+Restore — операция разрушающая текущее содержимое БД, поэтому CLI требует явный флаг `--force`.
+
 ### Создание новой миграции
 
 - `uv run alembic revision -m "describe change"`

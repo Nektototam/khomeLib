@@ -216,6 +216,10 @@ class Settings(BaseSettings):
         default=Path("data/runtime"),
         alias="KHOMELIB_RUNTIME_DATA_DIR",
     )
+    database_backup_dir: Path = Field(
+        default=Path("data/runtime/db-backups"),
+        alias="KHOMELIB_DATABASE_BACKUP_DIR",
+    )
     export_cache_dir: Path = Field(
         default=Path("data/runtime/exports"),
         alias="KHOMELIB_EXPORT_CACHE_DIR",
@@ -279,6 +283,12 @@ class Settings(BaseSettings):
         if self.runtime_data_dir.is_absolute():
             return self.runtime_data_dir
         return Path(__file__).resolve().parents[3] / self.runtime_data_dir
+
+    @property
+    def resolved_database_backup_dir(self) -> Path:
+        if self.database_backup_dir.is_absolute():
+            return self.database_backup_dir
+        return Path(__file__).resolve().parents[3] / self.database_backup_dir
 
     @property
     def resolved_export_cache_dir(self) -> Path:
