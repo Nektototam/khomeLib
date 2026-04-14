@@ -236,7 +236,10 @@ Backend root endpoint `/` и health endpoints `/api/v1/health/live`, `/api/v1/he
 
 Поведение по backend database engine:
 
-- PostgreSQL: используется `pg_dump` / `pg_restore`, поэтому утилиты PostgreSQL должны быть доступны в `PATH`;
+- PostgreSQL:
+  - если локальные `pg_dump` / `pg_restore` доступны в `PATH`, backend использует их напрямую;
+  - если локальных утилит нет, но база указывает на локальный project runtime (`127.0.0.1`, `localhost`, `postgres` или `khomelib-postgres`) и в `PATH` есть `podman` или `docker`, backend автоматически пробует выполнить `pg_dump` / `pg_restore` внутри контейнера `khomelib-postgres`, стримя dump через CLI без требования шарить host path внутрь контейнера;
+  - для внешних PostgreSQL-хостов автоматический container fallback намеренно не включается, чтобы не получить dump «не той» БД по неявной магии;
 - SQLite: используется встроенный `sqlite3` Python runtime, dump сохраняется как SQL script.
 
 Restore — операция разрушающая текущее содержимое БД, поэтому CLI требует явный флаг `--force`.

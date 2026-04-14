@@ -76,6 +76,214 @@ def test_build_postgres_restore_plan_uses_pg_restore(tmp_path: Path) -> None:
     }
 
 
+def test_build_postgres_container_dump_plan_streams_stdout(
+    tmp_path: Path,
+) -> None:
+    target = db_backups.resolve_database_target(
+        "postgresql+psycopg://khomelib:change-me@127.0.0.1:5432/khomelib"
+    )
+
+    plan = db_backups.build_postgres_container_dump_plan(
+        "podman",
+        target,
+        tmp_path / "backup.dump",
+    )
+
+    assert plan.command == [
+        "podman",
+        "exec",
+        "-i",
+        db_backups.POSTGRES_CONTAINER_NAME,
+        "pg_dump",
+        "--format=custom",
+        "--no-owner",
+        "--no-privileges",
+        "--username",
+        "khomelib",
+        "--dbname",
+        "khomelib",
+    ]
+    assert plan.stdout_path == tmp_path / "backup.dump"
+    assert plan.stdin_path is None
+
+
+def test_build_postgres_container_restore_plan_streams_stdin(
+    tmp_path: Path,
+) -> None:
+    target = db_backups.resolve_database_target(
+        "postgresql+psycopg://khomelib:change-me@localhost:5432/khomelib"
+    )
+
+    plan = db_backups.build_postgres_container_restore_plan(
+        "docker",
+        target,
+        tmp_path / "backup.dump",
+    )
+
+    assert plan.command == [
+        "docker",
+        "exec",
+        "-i",
+        db_backups.POSTGRES_CONTAINER_NAME,
+        "pg_restore",
+        "--clean",
+        "--if-exists",
+        "--no-owner",
+        "--no-privileges",
+        "--username",
+        "khomelib",
+        "--dbname",
+        "khomelib",
+    ]
+    assert plan.stdin_path == tmp_path / "backup.dump"
+    assert plan.stdout_path is None
+
+
+def test_dump_database_uses_container_fallback_when_pg_dump_missing(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    settings = SimpleNamespace(
+        database_url=(
+            "postgresql+psycopg://khomelib:change-me@127.0.0.1:5432/khomelib"
+        ),
+        resolved_database_backup_dir=tmp_path / "backups",
+    )
+    output_path = tmp_path / "backup.dump"
+    seen: dict[str, db_backups.ExternalCommandPlan] = {}
+
+    def _fake_is_command_available(command_name: str) -> bool:
+        return command_name == "podman"
+
+    def _fake_run(
+        plan: db_backups.ExternalCommandPlan,
+        *,
+        action: str,
+    ) -> None:
+        seen["plan"] = plan
+        seen["action"] = action
+        assert plan.stdout_path == output_path
+
+    monkeypatch.setattr(
+        db_backups,
+        "_is_command_available",
+        _fake_is_command_available,
+    )
+    monkeypatch.setattr(db_backups, "_run_external_command", _fake_run)
+
+    result = db_backups.dump_database(settings, output_path=output_path)
+
+    assert result.backend == "postgresql"
+    assert result.output_path == output_path
+    assert seen["action"] == db_backups.ACTION_DUMP_DATABASE
+    assert seen["plan"].command[:5] == [
+        "podman",
+        "exec",
+        "-i",
+        db_backups.POSTGRES_CONTAINER_NAME,
+        "pg_dump",
+    ]
+
+
+def test_restore_database_uses_container_fallback_when_pg_restore_missing(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    dump_path = tmp_path / "backup.dump"
+    dump_path.write_bytes(b"PGDMP")
+    settings = SimpleNamespace(
+        database_url=(
+            "postgresql+psycopg://khomelib:change-me@localhost:5432/khomelib"
+        ),
+        resolved_database_backup_dir=tmp_path / "backups",
+    )
+    seen: dict[str, db_backups.ExternalCommandPlan] = {}
+
+    def _fake_is_command_available(command_name: str) -> bool:
+        return command_name == "docker"
+
+    def _fake_run(
+        plan: db_backups.ExternalCommandPlan,
+        *,
+        action: str,
+    ) -> None:
+        seen["plan"] = plan
+        seen["action"] = action
+        assert plan.stdin_path == dump_path
+
+    monkeypatch.setattr(
+        db_backups,
+        "_is_command_available",
+        _fake_is_command_available,
+    )
+    monkeypatch.setattr(db_backups, "_run_external_command", _fake_run)
+
+    result = db_backups.restore_database(dump_path, settings, force=True)
+
+    assert result.backend == "postgresql"
+    assert result.input_path == dump_path
+    assert seen["action"] == db_backups.ACTION_RESTORE_DATABASE
+    assert seen["plan"].command[:5] == [
+        "docker",
+        "exec",
+        "-i",
+        db_backups.POSTGRES_CONTAINER_NAME,
+        "pg_restore",
+    ]
+
+
+def test_dump_database_reports_container_runtime_requirement_when_needed(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    settings = SimpleNamespace(
+        database_url=(
+            "postgresql+psycopg://khomelib:change-me@127.0.0.1:5432/khomelib"
+        ),
+        resolved_database_backup_dir=tmp_path / "backups",
+    )
+
+    monkeypatch.setattr(
+        db_backups,
+        "_is_command_available",
+        lambda *_args: False,
+    )
+
+    with pytest.raises(db_backups.DatabaseBackupError) as exc_info:
+        db_backups.dump_database(
+            settings,
+            output_path=tmp_path / "backup.dump",
+        )
+
+    assert "podman or docker" in str(exc_info.value)
+
+
+def test_dump_database_does_not_offer_container_fallback_for_remote_host(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    settings = SimpleNamespace(
+        database_url=(
+            "postgresql+psycopg://khomelib:change-me@db.internal:5432/khomelib"
+        ),
+        resolved_database_backup_dir=tmp_path / "backups",
+    )
+
+    monkeypatch.setattr(
+        db_backups,
+        "_is_command_available",
+        lambda *_args: False,
+    )
+
+    with pytest.raises(db_backups.DatabaseBackupError) as exc_info:
+        db_backups.dump_database(
+            settings,
+            output_path=tmp_path / "backup.dump",
+        )
+
+    assert "local khomeLib PostgreSQL container target" in str(exc_info.value)
+
+
 def test_dump_and_restore_sqlite_database_round_trip(tmp_path: Path) -> None:
     sqlite_path = tmp_path / "library.db"
     backup_dir = tmp_path / "backups"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import sqlite3
 import subprocess
 from dataclasses import dataclass
@@ -16,6 +17,16 @@ SupportedDatabaseBackend = Literal["postgresql", "sqlite"]
 POSTGRES_PASSWORD_ENV_VAR = "PGPASSWORD"
 ACTION_DUMP_DATABASE = "dump the database"
 ACTION_RESTORE_DATABASE = "restore the database"
+POSTGRES_CONTAINER_NAME = "khomelib-postgres"
+CONTAINER_RUNTIME_CANDIDATES = ("podman", "docker")
+LOCAL_POSTGRES_FALLBACK_HOSTS = frozenset(
+    {
+        "127.0.0.1",
+        "localhost",
+        "postgres",
+        POSTGRES_CONTAINER_NAME,
+    }
+)
 
 
 class DatabaseBackupError(RuntimeError):
@@ -46,6 +57,8 @@ class DatabaseTarget:
 class ExternalCommandPlan:
     command: list[str]
     environment: dict[str, str]
+    stdin_path: Path | None = None
+    stdout_path: Path | None = None
 
 
 @dataclass(frozen=True)
@@ -141,6 +154,17 @@ def _build_postgres_connection_arguments(target: DatabaseTarget) -> list[str]:
     ]
 
 
+def _build_postgres_container_connection_arguments(
+    target: DatabaseTarget,
+) -> list[str]:
+    return [
+        "--username",
+        _require_postgres_connection_value(target.url.username, "username"),
+        "--dbname",
+        target.database_name,
+    ]
+
+
 def _build_postgres_environment(target: DatabaseTarget) -> dict[str, str]:
     environment: dict[str, str] = {}
     if target.url.password:
@@ -184,7 +208,213 @@ def build_postgres_restore_plan(
     )
 
 
+def _is_command_available(command_name: str) -> bool:
+    return shutil.which(command_name) is not None
+
+
+def _select_container_runtime() -> str | None:
+    for runtime in CONTAINER_RUNTIME_CANDIDATES:
+        if _is_command_available(runtime):
+            return runtime
+    return None
+
+
+def _can_use_local_postgres_container_fallback(target: DatabaseTarget) -> bool:
+    host = (target.url.host or "").strip().lower()
+    return host in LOCAL_POSTGRES_FALLBACK_HOSTS
+
+
+def build_postgres_container_dump_plan(
+    runtime: str,
+    target: DatabaseTarget,
+    output_path: Path,
+) -> ExternalCommandPlan:
+    return ExternalCommandPlan(
+        command=[
+            runtime,
+            "exec",
+            "-i",
+            POSTGRES_CONTAINER_NAME,
+            "pg_dump",
+            "--format=custom",
+            "--no-owner",
+            "--no-privileges",
+            *_build_postgres_container_connection_arguments(target),
+        ],
+        environment=_build_postgres_environment(target),
+        stdout_path=output_path,
+    )
+
+
+def build_postgres_container_restore_plan(
+    runtime: str,
+    target: DatabaseTarget,
+    input_path: Path,
+) -> ExternalCommandPlan:
+    return ExternalCommandPlan(
+        command=[
+            runtime,
+            "exec",
+            "-i",
+            POSTGRES_CONTAINER_NAME,
+            "pg_restore",
+            "--clean",
+            "--if-exists",
+            "--no-owner",
+            "--no-privileges",
+            *_build_postgres_container_connection_arguments(target),
+        ],
+        environment=_build_postgres_environment(target),
+        stdin_path=input_path,
+    )
+
+
+def _build_missing_postgres_tool_message(
+    tool_name: str,
+    *,
+    action: str,
+    target: DatabaseTarget,
+) -> str:
+    message = (
+        f"Required external tool '{tool_name}' was not found in PATH "
+        f"while trying to {action}."
+    )
+    if not _can_use_local_postgres_container_fallback(target):
+        return (
+            message
+            + " Automatic container fallback is available only for the "
+            + "local khomeLib PostgreSQL container target."
+        )
+
+    runtime = _select_container_runtime()
+    if runtime is None:
+        return (
+            message
+            + " Automatic container fallback also requires podman or docker "
+            + "to be available in PATH."
+        )
+
+    return message
+
+
+def _normalize_external_command_error_output(
+    output: str | bytes | None,
+) -> str:
+    if output is None:
+        return ""
+    if isinstance(output, bytes):
+        return output.decode("utf-8", errors="replace").strip()
+    return output.strip()
+
+
+def _raise_external_command_error(
+    message: str,
+    *,
+    action: str,
+    cause: Exception | None = None,
+) -> None:
+    if action == ACTION_RESTORE_DATABASE:
+        raise DatabaseRestoreError(message) from cause
+    raise DatabaseBackupError(message) from cause
+
+
+def _run_external_command_with_stdout_path(
+    plan: ExternalCommandPlan,
+    *,
+    action: str,
+) -> None:
+    env = os.environ.copy()
+    env.update(plan.environment)
+    assert plan.stdout_path is not None
+
+    plan.stdout_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with plan.stdout_path.open("wb") as output_handle:
+            completed = subprocess.run(
+                plan.command,
+                check=False,
+                stdout=output_handle,
+                stderr=subprocess.PIPE,
+                env=env,
+            )
+    except FileNotFoundError as exc:
+        missing_tool = Path(plan.command[0]).name
+        if plan.stdout_path.exists():
+            plan.stdout_path.unlink(missing_ok=True)
+        _raise_external_command_error(
+            (
+                f"Required external tool '{missing_tool}' was not found "
+                "in PATH "
+                f"while trying to {action}."
+            ),
+            action=action,
+            cause=exc,
+        )
+
+    if completed.returncode == 0:
+        return
+
+    if plan.stdout_path.exists():
+        plan.stdout_path.unlink(missing_ok=True)
+    error_output = _normalize_external_command_error_output(completed.stderr)
+    message = error_output or (
+        f"External command exited with code {completed.returncode}."
+    )
+    _raise_external_command_error(message, action=action)
+
+
+def _run_external_command_with_stdin_path(
+    plan: ExternalCommandPlan,
+    *,
+    action: str,
+) -> None:
+    env = os.environ.copy()
+    env.update(plan.environment)
+    assert plan.stdin_path is not None
+
+    try:
+        with plan.stdin_path.open("rb") as input_handle:
+            completed = subprocess.run(
+                plan.command,
+                check=False,
+                stdin=input_handle,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                env=env,
+            )
+    except FileNotFoundError as exc:
+        missing_tool = Path(plan.command[0]).name
+        _raise_external_command_error(
+            (
+                f"Required external tool '{missing_tool}' was not found "
+                "in PATH "
+                f"while trying to {action}."
+            ),
+            action=action,
+            cause=exc,
+        )
+
+    if completed.returncode == 0:
+        return
+
+    error_output = _normalize_external_command_error_output(
+        completed.stderr or completed.stdout
+    )
+    message = error_output or (
+        f"External command exited with code {completed.returncode}."
+    )
+    _raise_external_command_error(message, action=action)
+
+
 def _run_external_command(plan: ExternalCommandPlan, *, action: str) -> None:
+    if plan.stdout_path is not None:
+        _run_external_command_with_stdout_path(plan, action=action)
+        return
+
+    if plan.stdin_path is not None:
+        _run_external_command_with_stdin_path(plan, action=action)
+        return
+
     env = os.environ.copy()
     env.update(plan.environment)
     try:
@@ -197,24 +427,26 @@ def _run_external_command(plan: ExternalCommandPlan, *, action: str) -> None:
         )
     except FileNotFoundError as exc:
         missing_tool = Path(plan.command[0]).name
-        message = (
-            f"Required external tool '{missing_tool}' was not found in PATH "
-            f"while trying to {action}."
+        _raise_external_command_error(
+            (
+                f"Required external tool '{missing_tool}' was not found "
+                "in PATH "
+                f"while trying to {action}."
+            ),
+            action=action,
+            cause=exc,
         )
-        if action == ACTION_RESTORE_DATABASE:
-            raise DatabaseRestoreError(message) from exc
-        raise DatabaseBackupError(message) from exc
 
     if completed.returncode == 0:
         return
 
-    error_output = (completed.stderr or completed.stdout or "").strip()
+    error_output = _normalize_external_command_error_output(
+        completed.stderr or completed.stdout
+    )
     message = error_output or (
         f"External command exited with code {completed.returncode}."
     )
-    if action == ACTION_RESTORE_DATABASE:
-        raise DatabaseRestoreError(message)
-    raise DatabaseBackupError(message)
+    _raise_external_command_error(message, action=action)
 
 
 def _dump_sqlite_database(source_path: Path, output_path: Path) -> None:
@@ -232,13 +464,15 @@ def _dump_sqlite_database(source_path: Path, output_path: Path) -> None:
 def _reset_sqlite_database(connection: sqlite3.Connection) -> None:
     connection.execute("PRAGMA foreign_keys = OFF")
     views = connection.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'view' AND name NOT LIKE 'sqlite_%'"
+        "SELECT name FROM sqlite_master "
+        "WHERE type = 'view' AND name NOT LIKE 'sqlite_%'"
     ).fetchall()
     for (view_name,) in views:
         connection.execute(f'DROP VIEW IF EXISTS "{view_name}"')
 
     tables = connection.execute(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        "SELECT name FROM sqlite_master "
+        "WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     ).fetchall()
     for (table_name,) in tables:
         connection.execute(f'DROP TABLE IF EXISTS "{table_name}"')
@@ -278,7 +512,26 @@ def dump_database(
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     if target.backend == "postgresql":
-        plan = build_postgres_dump_plan(target, destination)
+        if _is_command_available("pg_dump"):
+            plan = build_postgres_dump_plan(target, destination)
+        else:
+            runtime = _select_container_runtime()
+            if (
+                runtime is None
+                or not _can_use_local_postgres_container_fallback(target)
+            ):
+                raise DatabaseBackupError(
+                    _build_missing_postgres_tool_message(
+                        "pg_dump",
+                        action=ACTION_DUMP_DATABASE,
+                        target=target,
+                    )
+                )
+            plan = build_postgres_container_dump_plan(
+                runtime,
+                target,
+                destination,
+            )
         _run_external_command(plan, action=ACTION_DUMP_DATABASE)
     else:
         assert target.sqlite_path is not None
@@ -306,7 +559,26 @@ def restore_database(
         raise DatabaseRestoreError(f"Dump file was not found: {source}")
 
     if target.backend == "postgresql":
-        plan = build_postgres_restore_plan(target, source)
+        if _is_command_available("pg_restore"):
+            plan = build_postgres_restore_plan(target, source)
+        else:
+            runtime = _select_container_runtime()
+            if (
+                runtime is None
+                or not _can_use_local_postgres_container_fallback(target)
+            ):
+                raise DatabaseRestoreError(
+                    _build_missing_postgres_tool_message(
+                        "pg_restore",
+                        action=ACTION_RESTORE_DATABASE,
+                        target=target,
+                    )
+                )
+            plan = build_postgres_container_restore_plan(
+                runtime,
+                target,
+                source,
+            )
         _run_external_command(plan, action=ACTION_RESTORE_DATABASE)
     else:
         assert target.sqlite_path is not None
