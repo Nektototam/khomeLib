@@ -51,6 +51,7 @@ export type StorageRootCreateInput = {
 
 export type StorageRootUpdateInput = {
   name?: string;
+  root_path?: string;
   is_enabled?: boolean;
   scan_mode?: StorageRootScanMode;
   trust_level?: StorageRootTrustLevel;

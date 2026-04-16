@@ -27,7 +27,9 @@ type StorageRootEditFormProps = {
   action: (formData: FormData) => void | Promise<void>;
 };
 
-export function StorageRootEditForm({ storageRoot, action }: StorageRootEditFormProps) {
+export function StorageRootEditForm(
+  { storageRoot, action }: Readonly<StorageRootEditFormProps>,
+) {
   const [isPending, startTransition] = useTransition();
   const {
     register,
@@ -37,6 +39,7 @@ export function StorageRootEditForm({ storageRoot, action }: StorageRootEditForm
     resolver: zodResolver(storageRootUpdateFormSchema),
     defaultValues: {
       name: storageRoot.name,
+      root_path: storageRoot.root_path,
       is_enabled: String(storageRoot.is_enabled) as 'true' | 'false',
       scan_mode: storageRoot.scan_mode,
       trust_level: storageRoot.trust_level,
@@ -49,6 +52,7 @@ export function StorageRootEditForm({ storageRoot, action }: StorageRootEditForm
     formData.set('storage_root_id', storageRoot.id);
     formData.set('return_path', `/admin/storage-roots/${storageRoot.id}`);
     formData.set('name', values.name);
+    formData.set('root_path', values.root_path);
     formData.set('is_enabled', values.is_enabled);
     formData.set('scan_mode', values.scan_mode);
     formData.set('trust_level', values.trust_level);
@@ -65,8 +69,8 @@ export function StorageRootEditForm({ storageRoot, action }: StorageRootEditForm
         <span className="kicker">storage root settings</span>
         <h2 className="card-title">Настройки источника</h2>
         <p className="card-summary admin-section-summary">
-          Меняйте режим работы, статус и приоритет источника без потери его истории и накопленной
-          статистики.
+          Меняйте режим работы, путь, статус и приоритет источника без потери его истории и
+          накопленной статистики.
         </p>
 
         <FormGrid columns="two">
@@ -151,14 +155,14 @@ export function StorageRootEditForm({ storageRoot, action }: StorageRootEditForm
           <FormField fullWidth>
             <FormLabel>Путь</FormLabel>
             <Input
-              className="bg-[rgba(247,245,241,0.95)]"
               type="text"
-              value={storageRoot.root_path}
-              readOnly
+              aria-invalid={errors.root_path ? 'true' : 'false'}
+              {...register('root_path')}
             />
             <FormHint>
-              Путь зафиксирован для этого источника и нужен как стабильная точка сканирования.
+              Можно исправить путь после переноса NAS mount, восстановления БД или смены хоста.
             </FormHint>
+            {errors.root_path ? <FormError>{errors.root_path.message}</FormError> : null}
           </FormField>
         </FormGrid>
 

@@ -100,7 +100,10 @@ def test_reader_descriptor_ready_for_fb2_returns_rich_html_content(
             source_file_id=content_file.id,
             extraction_method="fb2-body",
             language="en",
-            full_text="The road to the zone was quiet.\n\nRed knew better than to trust the silence.",
+            full_text=(
+                "The road to the zone was quiet.\n\n"
+                "Red knew better than to trust the silence."
+            ),
             char_count=75,
             token_estimate=16,
         )
@@ -179,7 +182,9 @@ def test_reader_descriptor_falls_back_to_plain_text_for_pdf_with_persisted_text(
     assert payload["content"]["text"] == "Control what you can control."
     assert payload["chapters"] == []
     assert payload["personal_copy"]["storage_scope"] == "user-library"
-    assert payload["status_message"] == "Используется личная текстовая копия материала из вашей области чтения."
+    assert payload["status_message"] == (
+        "Используется личная текстовая копия материала из вашей области чтения."
+    )
 
 
 def test_reader_descriptor_reports_pending_when_text_layer_is_missing(
@@ -309,6 +314,82 @@ def test_reader_descriptor_recovers_fb2_with_misdeclared_cp1251_encoding(
     assert payload["content"]["mime_type"] == "text/html"
     assert "Глава 1" in payload["content"]["html"]
     assert "В Зоне было тихо." in payload["content"]["html"]
+
+
+def test_reader_descriptor_uses_storage_root_path_when_absolute_cache_is_stale(
+    client,
+    db_session: Session,
+    tmp_path,
+) -> None:
+    _register_reader_user(client)
+    root_dir = tmp_path / "restored-library"
+    root_dir.mkdir()
+    fb2_path = root_dir / "restored-book.fb2"
+    fb2_path.write_text(
+        """<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\">
+    <description>
+        <title-info>
+            <book-title>Restored Book</book-title>
+            <lang>en</lang>
+        </title-info>
+    </description>
+    <body>
+        <section>
+            <title><p>Recovered chapter</p></title>
+            <p>Filesystem roots can move between hosts.</p>
+        </section>
+    </body>
+</FictionBook>
+""",
+        encoding="utf-8",
+    )
+
+    storage_root = StorageRoot(
+        name="Restored NAS Root",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Restored Book",
+        has_text=False,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+
+    db_session.add(
+        ContentFile(
+            content_item_id=item.id,
+            storage_root_id=storage_root.id,
+            relative_path="restored-book.fb2",
+            absolute_path_cache=r"\\nas61423c\libs\fb2.Flibusta.Net\restored-book.fb2",
+            file_name="restored-book.fb2",
+            extension=".fb2",
+            media_format="fb2",
+            mime_type="application/x-fictionbook+xml",
+            is_primary=True,
+            is_available=True,
+            extract_status="indexed",
+        )
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-items/{item.id}/read")
+    assert response.status_code == 200
+    payload = response.json()
+
+    assert payload["reader_type"] == "fb2-html"
+    assert payload["reader_status"] == "ready"
+    assert payload["content"]["mime_type"] == "text/html"
+    assert "Recovered chapter" in payload["content"]["html"]
+    assert "Filesystem roots can move between hosts." in payload["content"]["text"]
+    assert payload["personal_copy"]["storage_scope"] == "user-library"
 
 
 def test_reader_descriptor_decodes_cp1251_plain_text_source(

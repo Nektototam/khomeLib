@@ -191,6 +191,7 @@ export async function updateStorageRootAction(formData: FormData): Promise<never
   const storageRootId = getStringValue(formData, 'storage_root_id');
   const returnPath = getStringValue(formData, 'return_path') || '/admin/storage-roots';
   const name = getStringValue(formData, 'name');
+  const rootPath = getStringValue(formData, 'root_path');
   const scanMode = getStringValue(formData, 'scan_mode');
   const trustLevel = getStringValue(formData, 'trust_level');
   const priorityRaw = getStringValue(formData, 'priority');
@@ -204,6 +205,9 @@ export async function updateStorageRootAction(formData: FormData): Promise<never
   const payload: StorageRootUpdateInput = {};
   if (name) {
     payload.name = name;
+  }
+  if (rootPath) {
+    payload.root_path = rootPath;
   }
   if (scanMode) {
     payload.scan_mode = scanMode as StorageRootUpdateInput['scan_mode'];

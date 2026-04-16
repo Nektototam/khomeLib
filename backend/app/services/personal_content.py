@@ -16,8 +16,8 @@ from app.models.content_text import ContentText
 from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
 from app.schemas.personalization import PersonalCopyDto
-from app.services.ingestion import extract_text_on_demand
 from app.services import reader_formats
+from app.services.ingestion import extract_text_on_demand
 
 PERSONAL_COPY_FILE_NAME = "content.txt"
 PERSONAL_COPY_HTML_FILE_NAME = "content.html"
@@ -96,7 +96,9 @@ def ensure_personal_copy(
         db.flush()
 
     extracted = extract_text_on_demand(source_file) if source_file is not None else None
-    full_text = (extracted.full_text if extracted is not None else None) or preferred_text.full_text if preferred_text is not None else None
+    extracted_full_text = extracted.full_text if extracted is not None else None
+    preferred_full_text = preferred_text.full_text if preferred_text is not None else None
+    full_text = extracted_full_text or preferred_full_text
     extraction_method = (
         extracted.extraction_method if extracted is not None and extracted.has_text else None
     ) or (preferred_text.extraction_method if preferred_text is not None else None)
@@ -116,7 +118,9 @@ def ensure_personal_copy(
                 content_item_id=content_item.id,
                 source_file_id=source_file.id if source_file is not None else None,
                 storage_path=str(storage_path),
-                source_signature=source_file.content_signature if source_file is not None else None,
+                source_signature=(
+                    source_file.content_signature if source_file is not None else None
+                ),
                 media_format=source_file.media_format if source_file is not None else None,
                 mime_type=source_file.mime_type if source_file is not None else None,
                 language=language,
@@ -144,7 +148,9 @@ def ensure_personal_copy(
             content_item_id=content_item.id,
             source_file_id=source_file.id if source_file is not None else None,
             storage_path=str(storage_path),
-            source_signature=source_file.content_signature if source_file is not None else None,
+            source_signature=(
+                source_file.content_signature if source_file is not None else None
+            ),
             media_format=source_file.media_format if source_file is not None else None,
             mime_type=source_file.mime_type if source_file is not None else None,
             language=language,
@@ -158,7 +164,9 @@ def ensure_personal_copy(
     else:
         existing.source_file_id = source_file.id if source_file is not None else None
         existing.storage_path = str(storage_path)
-        existing.source_signature = source_file.content_signature if source_file is not None else None
+        existing.source_signature = (
+            source_file.content_signature if source_file is not None else None
+        )
         existing.media_format = source_file.media_format if source_file is not None else None
         existing.mime_type = source_file.mime_type if source_file is not None else None
         existing.language = language
@@ -251,7 +259,9 @@ def read_personal_copy_html(personal_copy: UserContentArtifact | None) -> str:
         return ""
 
 
-def read_personal_copy_search_segments(personal_copy: UserContentArtifact | None) -> list[dict[str, object]]:
+def read_personal_copy_search_segments(
+    personal_copy: UserContentArtifact | None,
+) -> list[dict[str, object]]:
     if personal_copy is None:
         return []
     storage_path = Path(personal_copy.storage_path)

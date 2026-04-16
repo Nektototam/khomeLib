@@ -49,3 +49,4 @@ ollama-data/
 .dolt/
 *.db
 .beads-credential-key
+data/*.dump

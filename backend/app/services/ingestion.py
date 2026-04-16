@@ -485,7 +485,10 @@ def run_basic_scan(
                 checkpoint=checkpoint,
                 force=True,
             )
-            mark_scan_job_heartbeat_persisted(heartbeat_state, scan_job.heartbeat_at or datetime.now(UTC))
+            mark_scan_job_heartbeat_persisted(
+                heartbeat_state,
+                scan_job.heartbeat_at or datetime.now(UTC),
+            )
             if root_checkpoint is not None:
                 resume_checkpoint = None
             continue
@@ -1660,7 +1663,8 @@ def upsert_content_text_metadata(
             source_file_id=content_file.id,
             extraction_method=extracted_text.extraction_method,
             language=extracted_text.language or content_item.language,
-            full_text=None,  # raw text is never persisted; runtime artifacts are materialized on demand
+            # raw text is never persisted; runtime artifacts are materialized on demand
+            full_text=None,
             char_count=len(full_text),
             token_estimate=token_estimate,
         )
@@ -1773,9 +1777,21 @@ def build_fb2_metadata_from_tree(
 
     book_title = find_xml_text(tree, ".//{*}book-title")
     annotation_parts = [
-        normalize_text(" ".join(text.strip() for text in element.itertext() if text and text.strip()))
+        normalize_text(
+            " ".join(
+                text.strip()
+                for text in element.itertext()
+                if text and text.strip()
+            )
+        )
         for element in tree.findall(".//{*}annotation/{*}p")
-        if normalize_text(" ".join(text.strip() for text in element.itertext() if text and text.strip()))
+        if normalize_text(
+            " ".join(
+                text.strip()
+                for text in element.itertext()
+                if text and text.strip()
+            )
+        )
     ]
     language = find_xml_text(tree, ".//{*}lang")
     source_language = find_xml_text(tree, ".//{*}src-lang")
@@ -2054,17 +2070,25 @@ def extract_text_on_demand(content_file: ContentFile) -> ExtractedText:
     without persisting raw text in PostgreSQL.
     Returns an empty ExtractedText when the file is unavailable or unsupported.
     """
-    if not content_file.absolute_path_cache:
+    from app.services import content_files as content_files_service
+
+    download_target = content_files_service.resolve_download_target(content_file)
+    if download_target is None:
         return ExtractedText()
-    source_path = Path(content_file.absolute_path_cache)
-    if not source_path.exists():
-        return ExtractedText()
+
+    source_path = download_target.path
     extension = (content_file.extension or "").lower()
     archive_relative_path, archive_member_path = resolve_content_file_archive_reference(
         content_file
     )
+    if download_target.kind == "archive-member" and download_target.member_path:
+        archive_member_path = download_target.member_path
 
-    stem_source = archive_member_path if isinstance(archive_member_path, str) else content_file.file_name
+    stem_source = (
+        archive_member_path
+        if isinstance(archive_member_path, str)
+        else content_file.file_name
+    )
     discovered = DiscoveredFile(
         source_path=source_path,
         relative_path=content_file.relative_path,

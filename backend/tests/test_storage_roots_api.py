@@ -52,11 +52,16 @@ def test_update_storage_root(client) -> None:
 
     update_response = client.patch(
         f"/api/v1/storage-roots/{storage_root_id}",
-        json={"name": "Research Docs", "is_enabled": False},
+        json={
+            "name": "Research Docs",
+            "root_path": "/srv/docs/research",
+            "is_enabled": False,
+        },
     )
     assert update_response.status_code == 200
     updated = update_response.json()
     assert updated["name"] == "Research Docs"
+    assert updated["root_path"] == "/srv/docs/research"
     assert updated["is_enabled"] is False
 
 

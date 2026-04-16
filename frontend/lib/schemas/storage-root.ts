@@ -24,6 +24,7 @@ export const storageRootCreateFormSchema = z.object({
 
 export const storageRootUpdateFormSchema = z.object({
   name: z.string().trim().min(1, 'Укажите название источника.'),
+  root_path: z.string().trim().min(1, 'Укажите путь к источнику.'),
   is_enabled: z.enum(['true', 'false']),
   scan_mode: scanModeSchema,
   trust_level: trustLevelSchema,

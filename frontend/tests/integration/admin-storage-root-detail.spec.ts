@@ -44,7 +44,7 @@ describe('admin storage root detail flow', () => {
       last_scan_at: '2026-04-02T10:00:00Z',
     });
 
-    render(
+    const { container } = render(
       await AdminStorageRootDetailPage({
         params: Promise.resolve({ id: 'root-1' }),
         searchParams: Promise.resolve({ updated: '1' }),
@@ -59,5 +59,9 @@ describe('admin storage root detail flow', () => {
     expect(screen.getByRole('button', { name: 'Сохранить настройки' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Запустить incremental scan' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Запустить full scan' })).toBeInTheDocument();
+    const rootPathInput = container.querySelector('input[name="root_path"]');
+    expect(rootPathInput).not.toBeNull();
+    expect(rootPathInput).toHaveValue('Z:\\fb2.Flibusta.Net\\');
+    expect(rootPathInput).not.toHaveAttribute('readonly');
   });
 });

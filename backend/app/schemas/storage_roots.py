@@ -33,6 +33,7 @@ class StorageRootCreate(BaseModel):
 
 class StorageRootUpdate(BaseModel):
     name: str | None = None
+    root_path: str | None = None
     is_enabled: bool | None = None
     scan_mode: ScanMode | None = None
     trust_level: TrustLevel | None = None

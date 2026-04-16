@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 
 from app.models.content_file import ContentFile
+from app.services import content_files as content_files_service
 from app.services.ingestion import (
     DiscoveredFile,
     parse_fb2_tree,
@@ -56,31 +57,43 @@ def render_rich_reader_document(content_file: ContentFile | None) -> RichReaderD
 
 
 def _to_discovered_file(content_file: ContentFile) -> DiscoveredFile | None:
-    if not content_file.absolute_path_cache:
+    download_target = content_files_service.resolve_download_target(content_file)
+    if download_target is None:
         return None
 
-    source_path = Path(content_file.absolute_path_cache)
-    if not source_path.exists():
-        return None
+    source_path = download_target.path
 
     archive_relative_path, archive_member_path = resolve_content_file_archive_reference(
         content_file
     )
+    if download_target.kind == "archive-member" and download_target.member_path:
+        archive_member_path = download_target.member_path
 
-    stem_source = archive_member_path if isinstance(archive_member_path, str) else content_file.file_name
+    stem_source = (
+        archive_member_path
+        if isinstance(archive_member_path, str)
+        else content_file.file_name
+    )
     return DiscoveredFile(
         source_path=source_path,
         relative_path=content_file.relative_path,
         file_name=content_file.file_name,
         suffix=(content_file.extension or "").lower(),
         stem=Path(stem_source).stem,
-        archive_relative_path=(archive_relative_path if isinstance(archive_relative_path, str) else None),
-        archive_member_path=(archive_member_path if isinstance(archive_member_path, str) else None),
+        archive_relative_path=(
+            archive_relative_path if isinstance(archive_relative_path, str) else None
+        ),
+        archive_member_path=(
+            archive_member_path if isinstance(archive_member_path, str) else None
+        ),
     )
 
 
 def _render_body(body, section_counter: list[int]) -> str:
-    content = "".join(_render_block(child, depth=1, section_counter=section_counter) for child in body)
+    content = "".join(
+        _render_block(child, depth=1, section_counter=section_counter)
+        for child in body
+    )
     if not content.strip():
         return ""
     return f'<div class="fb2-body">{content}</div>'
@@ -103,13 +116,34 @@ def _render_block(node, *, depth: int, section_counter: list[int]) -> str:
         text = _render_inline(node).strip()
         return f"<p>{text}</p>" if text else ""
     if name in {"epigraph", "cite"}:
-        content = "".join(_render_block(child, depth=depth + 1, section_counter=section_counter) for child in node)
+        content = "".join(
+            _render_block(
+                child,
+                depth=depth + 1,
+                section_counter=section_counter,
+            )
+            for child in node
+        )
         return f'<blockquote class="fb2-quote">{content}</blockquote>' if content.strip() else ""
     if name == "poem":
-        content = "".join(_render_block(child, depth=depth + 1, section_counter=section_counter) for child in node)
+        content = "".join(
+            _render_block(
+                child,
+                depth=depth + 1,
+                section_counter=section_counter,
+            )
+            for child in node
+        )
         return f'<div class="fb2-poem">{content}</div>' if content.strip() else ""
     if name == "stanza":
-        content = "".join(_render_block(child, depth=depth + 1, section_counter=section_counter) for child in node)
+        content = "".join(
+            _render_block(
+                child,
+                depth=depth + 1,
+                section_counter=section_counter,
+            )
+            for child in node
+        )
         return f'<div class="fb2-stanza">{content}</div>' if content.strip() else ""
     if name == "v":
         text = _render_inline(node).strip()
@@ -122,7 +156,10 @@ def _render_block(node, *, depth: int, section_counter: list[int]) -> str:
     if name == "image":
         return ""
 
-    content = "".join(_render_block(child, depth=depth, section_counter=section_counter) for child in node)
+    content = "".join(
+        _render_block(child, depth=depth, section_counter=section_counter)
+        for child in node
+    )
     return content
 
 
