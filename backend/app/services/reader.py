@@ -169,8 +169,6 @@ def build_html_chapters(html: str) -> list[ReaderChapterDto]:
         flags=re.IGNORECASE | re.DOTALL,
     )
     for chapter_match in chapter_matches:
-        if len(chapters) >= 12:
-            break
         chapter_id, section_attrs, heading_level, title_html = chapter_match.groups()
         title = re.sub(r"<[^>]+>", " ", title_html)
         title = " ".join(title.split()).strip()
