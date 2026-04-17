@@ -234,6 +234,101 @@ def test_reader_descriptor_keeps_multi_book_chapters(
     assert "Book Two Chapter 1" in chapter_titles
 
 
+def test_reader_descriptor_keeps_long_fb2_table_of_contents(
+    client,
+    db_session: Session,
+    tmp_path,
+) -> None:
+    _register_reader_user(client)
+    storage_root = StorageRoot(
+        name="Reader Root",
+        source_type="nas",
+        root_path=r"\\nas\reader",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+
+    chapter_count = 15
+    chapter_sections = "\n".join(
+        (
+            "        <section>"
+            f"<title><p>Chapter {chapter_number}</p></title>"
+            f"<p>Long TOC section {chapter_number}.</p>"
+            "</section>"
+        )
+        for chapter_number in range(1, chapter_count + 1)
+    )
+
+    fb2_path = tmp_path / "long-toc.fb2"
+    fb2_path.write_text(
+        f"""<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\">
+    <description>
+        <title-info>
+            <book-title>Long TOC</book-title>
+            <lang>en</lang>
+        </title-info>
+    </description>
+    <body>
+{chapter_sections}
+    </body>
+</FictionBook>
+""",
+        encoding="utf-8",
+    )
+
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title="Long TOC",
+        has_text=True,
+        ingest_status="indexed",
+    )
+    db_session.add(item)
+    db_session.flush()
+
+    content_file = ContentFile(
+        content_item_id=item.id,
+        storage_root_id=storage_root.id,
+        relative_path="long-toc.fb2",
+        absolute_path_cache=str(fb2_path),
+        file_name="long-toc.fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        is_primary=True,
+        is_available=True,
+        extract_status="indexed",
+    )
+    db_session.add(content_file)
+    db_session.flush()
+
+    db_session.add(
+        ContentText(
+            content_item_id=item.id,
+            source_file_id=content_file.id,
+            extraction_method="fb2-body",
+            language="en",
+            full_text="\n\n".join(
+                f"Long TOC section {chapter_number}."
+                for chapter_number in range(1, chapter_count + 1)
+            ),
+            char_count=420,
+            token_estimate=90,
+        )
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-items/{item.id}/read")
+    assert response.status_code == 200
+    payload = response.json()
+
+    chapter_titles = [chapter["title"] for chapter in payload["chapters"]]
+
+    assert len(chapter_titles) == chapter_count
+    assert chapter_titles[0] == "Chapter 1"
+    assert chapter_titles[-1] == f"Chapter {chapter_count}"
+
+
 def test_reader_descriptor_falls_back_to_plain_text_for_pdf_with_persisted_text(
     client,
     db_session: Session,
