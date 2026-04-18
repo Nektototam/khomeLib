@@ -130,6 +130,18 @@ tasks:
     cmds:
       - npm run test
 
+  graphify:components:
+    desc: Построить отдельные knowledge graphs по основным компонентам
+    cmds:
+      - uvx --from graphifyy python scripts/graphify/build_component_graphs.py
+
+  graphify:component:
+    desc: Построить graphify knowledge graph для одного компонента (task graphify:component COMPONENT=frontend-app)
+    requires:
+      vars: [COMPONENT]
+    cmds:
+      - 'uvx --from graphifyy python scripts/graphify/build_component_graphs.py "{{.COMPONENT}}"'
+
   version:show:
     desc: Показать текущую продуктовую версию и version surfaces
     dir: '{{.BACKEND_DIR}}'
