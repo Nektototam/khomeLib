@@ -1,9 +1,14 @@
+from pathlib import Path
+
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.storage_root import StorageRoot
+from app.models.user_content_artifact import UserContentArtifact
 
 PASSWORD = "password123"
 DEFAULT_READER_ROOT_PATH = r"\\nas\reader"
@@ -809,3 +814,91 @@ def test_opening_reader_does_not_create_reader_state_until_explicit_progress(
         f"/api/v1/me/content-items/{item.id}/reader-state"
     )
     assert state_response.status_code == 404
+
+
+def test_reader_personal_copy_is_isolated_from_repo_runtime_dir(
+    client,
+    db_session: Session,
+    tmp_path,
+) -> None:
+    _register_reader_user(client)
+    storage_root = _create_storage_root(
+        db_session,
+        name="Reader Root",
+        source_type="nas",
+        root_path=DEFAULT_READER_ROOT_PATH,
+    )
+
+    fb2_path = tmp_path / "isolated-reader.fb2"
+    fb2_path.write_text(
+        """<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<FictionBook xmlns=\"http://www.gribuser.ru/xml/fictionbook/2.0\">
+    <description>
+        <title-info>
+            <book-title>Isolated Reader</book-title>
+            <lang>en</lang>
+        </title-info>
+    </description>
+    <body>
+        <section>
+            <title><p>Chapter 1</p></title>
+            <p>Runtime artifacts must stay inside pytest temp space.</p>
+        </section>
+    </body>
+</FictionBook>
+""",
+        encoding="utf-8",
+    )
+
+    item = _create_content_item(
+        db_session,
+        storage_root=storage_root,
+        content_type="book",
+        title="Isolated Reader",
+        has_text=True,
+        ingest_status="indexed",
+    )
+
+    content_file = _create_primary_file(
+        db_session,
+        item=item,
+        storage_root=storage_root,
+        relative_path="isolated-reader.fb2",
+        absolute_path_cache=str(fb2_path),
+        file_name="isolated-reader.fb2",
+        media_format="fb2",
+        mime_type="application/x-fictionbook+xml",
+        extract_status="indexed",
+    )
+
+    _add_content_text(
+        db_session,
+        item=item,
+        content_file=content_file,
+        extraction_method="fb2-body",
+        language="en",
+        full_text="Runtime artifacts must stay inside pytest temp space.",
+        char_count=53,
+        token_estimate=9,
+    )
+    db_session.commit()
+
+    response = client.get(f"/api/v1/content-items/{item.id}/read")
+    assert response.status_code == 200
+
+    artifact = db_session.scalar(
+        select(UserContentArtifact).where(
+            UserContentArtifact.user_id.is_not(None),
+            UserContentArtifact.content_item_id == item.id,
+        )
+    )
+    assert artifact is not None
+
+    settings = get_settings()
+    repo_runtime_dir = Path(__file__).resolve().parents[2] / "data" / "runtime"
+    storage_path = Path(artifact.storage_path)
+
+    assert settings.resolved_runtime_data_dir != repo_runtime_dir
+    assert storage_path.is_relative_to(settings.resolved_runtime_data_dir)
+    assert not storage_path.is_relative_to(repo_runtime_dir)
+    assert storage_path.exists()

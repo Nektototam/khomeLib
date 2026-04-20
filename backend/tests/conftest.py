@@ -43,7 +43,11 @@ class FakeRedis:
 
 
 @pytest.fixture(autouse=True)
-def isolate_settings(monkeypatch) -> Generator[None, None, None]:
+def isolate_settings(
+    monkeypatch,
+    tmp_path_factory: pytest.TempPathFactory,
+) -> Generator[None, None, None]:
+    runtime_data_dir = tmp_path_factory.mktemp("runtime-data")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "template")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.2")
@@ -54,7 +58,10 @@ def isolate_settings(monkeypatch) -> Generator[None, None, None]:
     monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "15m")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_ENABLED", "false")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS", "15")
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv(
+        "KHOMELIB_OPENROUTER_BASE_URL",
+        "https://openrouter.ai/api/v1",
+    )
     monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "")
     monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_URL", "")
     monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_NAME", "")
@@ -62,9 +69,13 @@ def isolate_settings(monkeypatch) -> Generator[None, None, None]:
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_MODEL", "local-hash-v2")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS", "15")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_PROVIDER", "none")
-    monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MODEL", "cohere/rerank-4-fast")
+    monkeypatch.setenv(
+        "KHOMELIB_SEMANTIC_RERANK_MODEL",
+        "cohere/rerank-4-fast",
+    )
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS", "15")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS", "20")
+    monkeypatch.setenv("KHOMELIB_RUNTIME_DATA_DIR", str(runtime_data_dir))
     get_settings.cache_clear()
     try:
         yield
@@ -129,7 +140,3 @@ def process_single_queued_scan(db_session: Session):
         return scan_worker.process_scan_payload(db_session, payload)
 
     return _process_single_queued_scan
-
-
-
-
