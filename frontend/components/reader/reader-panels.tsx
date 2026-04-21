@@ -284,15 +284,19 @@ export function ReaderZenToolbar({
   fontScale,
   hasFrontMatterToggle,
   hideFrontMatter,
+  isSavedPlacesOpen,
   onExit,
   onFontScaleChange,
+  onToggleSavedPlaces,
   onToggleFrontMatter,
 }: Readonly<{
   fontScale: ZenFontScale;
   hasFrontMatterToggle: boolean;
   hideFrontMatter: boolean;
+  isSavedPlacesOpen: boolean;
   onExit: () => void;
   onFontScaleChange: (value: ZenFontScale) => void;
+  onToggleSavedPlaces: () => void;
   onToggleFrontMatter: () => void;
 }>) {
   return (
@@ -350,6 +354,16 @@ export function ReaderZenToolbar({
             {hideFrontMatter ? 'Показать титул' : 'Скрыть титул'}
           </Button>
         ) : null}
+        <Button
+          type="button"
+          variant={isSavedPlacesOpen ? 'secondary' : 'ghost'}
+          size="sm"
+          className="reader-zen-control-button"
+          aria-pressed={isSavedPlacesOpen}
+          onClick={onToggleSavedPlaces}
+        >
+          {isSavedPlacesOpen ? 'Скрыть пометки' : 'Показать пометки'}
+        </Button>
       </div>
       <Button
         type="button"
@@ -550,26 +564,45 @@ export function ReaderSavedPlacesCard({
 
 export function ReaderZenSavedPlacesCard({
   basePath,
+  currentPlace,
   currentSavedPlaceId,
+  isSavingPlace,
+  onCaptureSelection,
+  onSaveMarkedPlace,
+  readerStateHydrated,
   savedPlaces,
 }: Readonly<{
   basePath: string;
+  currentPlace: ReaderCurrentPlace | null;
   currentSavedPlaceId: string | null;
+  isSavingPlace: boolean;
+  onCaptureSelection: () => void;
+  onSaveMarkedPlace: () => void;
+  readerStateHydrated: boolean;
   savedPlaces: ReaderSavedPlace[];
 }>) {
-  if (savedPlaces.length === 0) {
-    return null;
-  }
-
   return (
     <Card asChild className="stack reader-sidebar-card reader-zen-saved-places p-6">
       <section>
         <span className="kicker">saved places</span>
         <h2 className="card-title">Пометки</h2>
-        <p className="muted">Последние отмеченные места остаются под рукой и в zen-режиме.</p>
+        <p className="muted">Последние отмеченные места и выделения доступны и в zen-режиме.</p>
+        <div className="detail-actions">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={isSavingPlace || currentPlace === null || !readerStateHydrated}
+            onMouseDownCapture={onCaptureSelection}
+            onPointerDownCapture={onCaptureSelection}
+            onClick={onSaveMarkedPlace}
+          >
+            {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
+          </Button>
+        </div>
         <ReaderSavedPlacesList
           basePath={basePath}
           currentSavedPlaceId={currentSavedPlaceId}
+          emptyHint="Выделите фрагмент или отметьте текущее место, чтобы видеть эти точки возврата и в zen-режиме."
           savedPlaces={savedPlaces}
           scrollable={false}
         />

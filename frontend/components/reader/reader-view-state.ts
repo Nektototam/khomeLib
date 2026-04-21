@@ -60,6 +60,7 @@ export function useReaderViewState({
   const router = useRouter();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isZenMode, setIsZenMode] = useState(false);
+  const [isZenSavedPlacesOpen, setIsZenSavedPlacesOpen] = useState(false);
   const [zenFontScale, setZenFontScale] = useState<ZenFontScale>('default');
   const [hideZenFrontMatter, setHideZenFrontMatter] = useState(false);
   const [zenFrontMatterAvailable, setZenFrontMatterAvailable] = useState(false);
@@ -69,6 +70,7 @@ export function useReaderViewState({
   const [selectionFeedback, setSelectionFeedback] = useState<string | null>(null);
   const [lyceumMessage, setLyceumMessage] = useState<string | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<ReaderSelectionSnapshot | null>(null);
+  const [surfaceAnchorId, setSurfaceAnchorId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
     getDefaultCurrentPlace(descriptor),
   );
@@ -139,7 +141,12 @@ export function useReaderViewState({
   );
 
   useTrackHtmlActiveSection(descriptor, setActiveSection);
-  useResumeAnchorScroll(descriptor.content?.mime_type, readerStateHydrated, resumeTarget?.anchorId);
+  useResumeAnchorScroll(
+    descriptor.content?.mime_type,
+    readerStateHydrated,
+    surfaceAnchorId,
+    isZenMode ? 'zen-surface' : 'default-surface',
+  );
   usePersistReaderProgress({
     catalogReturnHref,
     contentItemId: descriptor.content_item_id,
@@ -186,13 +193,21 @@ export function useReaderViewState({
 
   const openZenMode = useCallback(() => {
     dismissSelectionPopover(true);
+    setSurfaceAnchorId(currentPlace?.anchorId ?? resumeTarget?.anchorId ?? null);
+    setIsZenSavedPlacesOpen(false);
     setIsZenMode(true);
-  }, [dismissSelectionPopover]);
+  }, [currentPlace?.anchorId, dismissSelectionPopover, resumeTarget?.anchorId]);
 
   const closeZenMode = useCallback(() => {
     dismissSelectionPopover(true);
+    setSurfaceAnchorId(currentPlace?.anchorId ?? resumeTarget?.anchorId ?? null);
+    setIsZenSavedPlacesOpen(false);
     setIsZenMode(false);
-  }, [dismissSelectionPopover]);
+  }, [currentPlace?.anchorId, dismissSelectionPopover, resumeTarget?.anchorId]);
+
+  const toggleZenSavedPlaces = useCallback(() => {
+    setIsZenSavedPlacesOpen((currentValue) => !currentValue);
+  }, []);
 
   const toggleZenFrontMatter = useCallback(() => {
     setHideZenFrontMatter((currentValue) => !currentValue);
@@ -247,17 +262,14 @@ export function useReaderViewState({
       });
   }, [readPendingSelection]);
 
-  const handleSaveMarkedPlace = useCallback(() => {
+  const persistSavedPlace = useCallback((selection: ReaderSelectionSnapshot | null) => {
     if (!currentPlace) {
       return;
     }
 
-    const selectionLabel = readPendingSelection()?.label ?? null;
-    dismissSelectionPopover(true);
-
     const nextSavedPlaces = sanitizeSavedPlaces([
       ...savedPlaces,
-      buildSavedPlaceFromSelection(currentPlace, selectionLabel),
+      buildSavedPlaceFromSelection(currentPlace, selection),
     ]);
     const previousSavedPlaces = savedPlaces;
     const payload = buildReaderStatePayload(
@@ -293,7 +305,30 @@ export function useReaderViewState({
       .finally(() => {
         setIsSavingPlace(false);
       });
-  }, [catalogReturnHref, currentPlace, descriptor, dismissSelectionPopover, persistedViewPreferences, readPendingSelection, savedPlaces, setPersistedReaderState, setSavedPlaces]);
+  }, [catalogReturnHref, currentPlace, descriptor, persistedViewPreferences, savedPlaces, setPersistedReaderState, setSavedPlaces]);
+
+  const handleSaveMarkedPlace = useCallback(() => {
+    const selection = readPendingSelection();
+    dismissSelectionPopover(true);
+    persistSavedPlace(selection);
+  }, [dismissSelectionPopover, persistSavedPlace, readPendingSelection]);
+
+  const handleSaveCurrentPlace = useCallback(() => {
+    dismissSelectionPopover(true);
+    persistSavedPlace(null);
+  }, [dismissSelectionPopover, persistSavedPlace]);
+
+  useEffect(() => {
+    setSurfaceAnchorId(null);
+  }, [descriptor.content_item_id]);
+
+  useEffect(() => {
+    if (!readerStateHydrated || surfaceAnchorId !== null) {
+      return;
+    }
+
+    setSurfaceAnchorId(resumeTarget?.anchorId ?? null);
+  }, [readerStateHydrated, resumeTarget?.anchorId, surfaceAnchorId]);
 
   useEffect(() => {
     if (globalThis.document === undefined) {
@@ -438,6 +473,7 @@ export function useReaderViewState({
     handleCopySelection,
     handleDeleteCopy,
     handleExplainSelectionInLyceum,
+    handleSaveCurrentPlace,
     handleSaveMarkedPlace,
     hasRenderableHtml,
     hasRenderableText,
@@ -446,6 +482,7 @@ export function useReaderViewState({
     isDeleting,
     isSavingPlace,
     isZenMode,
+    isZenSavedPlacesOpen,
     lastOpenedAt: persistedReaderState?.last_opened_at ?? null,
     lyceumBookHref,
     lyceumMessage,
@@ -461,6 +498,7 @@ export function useReaderViewState({
     setActiveSection,
     setZenFontScale,
     toggleZenFrontMatter,
+    toggleZenSavedPlaces,
     zenFontScale,
     zenFrontMatterAvailable,
     captureSelectionSnapshot,

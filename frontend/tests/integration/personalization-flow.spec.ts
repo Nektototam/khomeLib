@@ -425,6 +425,7 @@ describe('personalization flow', () => {
     expect(screen.getByRole('dialog', { name: 'Дзен-режим чтения' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Вернуться к обычному режиму' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Разделы' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Показать пометки' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
 
     await act(async () => {
@@ -434,6 +435,100 @@ describe('personalization flow', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Дзен-режим чтения' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Разделы' })).toBeInTheDocument();
+  });
+
+  it('toggles zen saved places popover on demand and lets the reader collapse it again', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 42,
+      current_locator: { anchor_id: 'fb2-section-1', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 1',
+      current_place_hint: 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {
+        saved_places: [
+          {
+            id: 'anchor:fb2-section-1',
+            label: 'road to the zone',
+            hint: 'Chapter 1 · Раздел 1',
+            anchor_id: 'fb2-section-1',
+            created_at: '2026-04-06T10:00:00Z',
+          },
+        ],
+      },
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    expect(within(zenDialog).getByRole('button', { name: 'Показать пометки' })).toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать пометки' }));
+      await Promise.resolve();
+    });
+
+    expect(within(zenDialog).getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
+    expect(within(zenDialog).getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
+    expect(within(zenDialog).getByRole('button', { name: 'Скрыть пометки' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Скрыть пометки' }));
+      await Promise.resolve();
+    });
+
+    expect(within(zenDialog).queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('link', { name: /road to the zone/i })).not.toBeInTheDocument();
   });
 
   it('offers zen controls for font size and frontmatter visibility', async () => {
@@ -509,6 +604,333 @@ describe('personalization flow', () => {
 
     expect(zenSurface).toHaveAttribute('data-zen-frontmatter', 'visible');
     expect(screen.getByText('Аркадий и Борис Стругацкие')).toBeVisible();
+  });
+
+  it('repositions zen mode at the saved chapter instead of restarting from the top', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 50,
+      current_locator: { anchor_id: 'fb2-section-2', navigation_mode: 'chapters' },
+      current_place_label: 'Chapter 2',
+      current_place_hint: 'Раздел 2',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Прогресс 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Chapter 2').length).toBeGreaterThan(0);
+    });
+
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+
+    try {
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      });
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: originalScrollIntoView,
+      });
+    }
+  });
+
+  it('offers the same current-place mark action inside zen mode and keeps the mark after returning', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: JSON.parse(JSON.stringify(payload.current_locator)),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Chapter 1',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: JSON.parse(JSON.stringify(payload.view_preferences ?? {})),
+    }));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать пометки' }));
+      await Promise.resolve();
+    });
+
+    const markButton = within(zenDialog).getByRole('button', { name: 'Отметить текущее место' });
+
+    await act(async () => {
+      fireEvent.click(markButton);
+      await Promise.resolve();
+    });
+
+    expect(
+      await within(zenDialog).findByRole('link', { name: /^Chapter 1\s+Раздел 1$/i }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Вернуться к обычному режиму' }));
+      await Promise.resolve();
+    });
+
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    expect(savedPlacesSection).not.toBeNull();
+    expect(
+      within(savedPlacesSection as HTMLElement).getByRole('link', {
+        name: /^Chapter 1\s+Раздел 1$/i,
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps current-place marks and selected fragment marks as separate entries across reading modes', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: JSON.parse(JSON.stringify(payload.current_locator)),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Chapter 1',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: JSON.parse(JSON.stringify(payload.view_preferences ?? {})),
+    }));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Отметить текущее место' }));
+      await Promise.resolve();
+    });
+
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    expect(savedPlacesSection).not.toBeNull();
+    expect(
+      await within(savedPlacesSection as HTMLElement).findByRole('link', {
+        name: /^Chapter 1\s+Раздел 1$/i,
+      }),
+    ).toBeInTheDocument();
+
+    const paragraph = screen.getByText('The road to the zone was quiet.');
+    const textNode = paragraph.firstChild;
+
+    vi.spyOn(globalThis, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: false,
+      toString: () => 'road to the zone',
+      getRangeAt: () => ({
+        commonAncestorContainer: textNode,
+        getBoundingClientRect: () => ({
+          top: 140,
+          left: 80,
+          bottom: 168,
+          right: 220,
+          width: 140,
+          height: 28,
+        }),
+      }),
+      anchorNode: textNode,
+      focusNode: textNode,
+    } as unknown as Selection);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить пометку' }));
+      await Promise.resolve();
+    });
+
+    expect(
+      await within(savedPlacesSection as HTMLElement).findByRole('link', {
+        name: /^Chapter 1\s+Раздел 1$/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      await within(savedPlacesSection as HTMLElement).findByRole('link', {
+        name: /^road to the zone\s+Chapter 1\s+·\s+Раздел 1$/i,
+      }),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать пометки' }));
+      await Promise.resolve();
+    });
+    expect(
+      within(zenDialog).getByRole('link', { name: /^Chapter 1\s+Раздел 1$/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(zenDialog).getByRole('link', {
+        name: /^road to the zone\s+Chapter 1\s+·\s+Раздел 1$/i,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('saves selected text as a marked place and preserves it during later progress updates', async () => {
@@ -891,6 +1313,12 @@ describe('personalization flow', () => {
     });
 
     const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать пометки' }));
+      await Promise.resolve();
+    });
+
     expect(within(zenDialog).getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
     expect(within(zenDialog).getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
   });

@@ -12,6 +12,8 @@ import type {
   ReaderSavedPlace,
 } from '@/lib/types/reader';
 
+import type { ReaderSelectionSnapshot } from './reader-selection';
+
 export function formatDateTime(value: string | null): string {
   if (!value) {
     return 'ещё нет активности';
@@ -132,11 +134,22 @@ export function buildSavedPlaceId(currentPlace: ReaderCurrentPlace): string {
   return currentPlace.anchorId ? `anchor:${currentPlace.anchorId}` : `label:${currentPlace.label}`;
 }
 
+function buildSelectionSavedPlaceId(
+  currentPlace: ReaderCurrentPlace,
+  selection: Pick<ReaderSelectionSnapshot, 'fullText' | 'fragment'>,
+): string {
+  const baseId = buildSavedPlaceId(currentPlace);
+  const selectionKey = encodeURIComponent(
+    selection.fullText.trim() || selection.fragment.trim() || currentPlace.label,
+  ).slice(0, 160);
+  return `selection:${baseId}:${selectionKey}`;
+}
+
 export function buildSavedPlaceFromSelection(
   currentPlace: ReaderCurrentPlace,
-  selectionLabel: string | null,
+  selection: Pick<ReaderSelectionSnapshot, 'label' | 'fragment' | 'fullText'> | null,
 ): ReaderSavedPlace {
-  if (!selectionLabel || selectionLabel === currentPlace.label) {
+  if (!selection) {
     return {
       id: buildSavedPlaceId(currentPlace),
       label: currentPlace.label,
@@ -153,8 +166,8 @@ export function buildSavedPlaceFromSelection(
   );
 
   return {
-    id: buildSavedPlaceId(currentPlace),
-    label: selectionLabel,
+    id: buildSelectionSavedPlaceId(currentPlace, selection),
+    label: selection.label,
     hint: hintParts.length > 0 ? hintParts.join(' · ') : null,
     anchorId: currentPlace.anchorId,
     chunkOffset: null,
@@ -166,12 +179,22 @@ export function buildSavedPlaceFromSelection(
 export function sanitizeSavedPlaces(places: ReaderSavedPlace[]): ReaderSavedPlace[] {
   const uniquePlaces = new Map<string, ReaderSavedPlace>();
 
+  function buildSemanticPlaceKey(place: ReaderSavedPlace): string {
+    return [
+      place.anchorId ?? '',
+      place.label.trim().toLocaleLowerCase(),
+      place.hint?.trim().toLocaleLowerCase() ?? '',
+      place.chunkOffset ?? '',
+      place.chunkLimit ?? '',
+    ].join('::');
+  }
+
   for (const place of places) {
     if (!place.id.trim()) {
       continue;
     }
 
-    uniquePlaces.set(place.id, place);
+    uniquePlaces.set(buildSemanticPlaceKey(place), place);
   }
 
   return Array.from(uniquePlaces.values())
@@ -200,8 +223,16 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
       typeof rawPlace.anchor_id === 'string' && rawPlace.anchor_id.trim()
         ? rawPlace.anchor_id.trim()
         : null;
-    const chunkOffset = Number(rawPlace.chunk_offset);
-    const chunkLimit = Number(rawPlace.chunk_limit);
+    const rawChunkOffset = rawPlace.chunk_offset;
+    const rawChunkLimit = rawPlace.chunk_limit;
+    const chunkOffset =
+      rawChunkOffset === null || rawChunkOffset === undefined || rawChunkOffset === ''
+        ? null
+        : Number(rawChunkOffset);
+    const chunkLimit =
+      rawChunkLimit === null || rawChunkLimit === undefined || rawChunkLimit === ''
+        ? null
+        : Number(rawChunkLimit);
 
     if (!id || !label) {
       return [];
@@ -213,8 +244,12 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
         label,
         hint,
         anchorId,
-        chunkOffset: Number.isFinite(chunkOffset) ? chunkOffset : null,
-        chunkLimit: Number.isFinite(chunkLimit) && chunkLimit > 0 ? chunkLimit : null,
+        chunkOffset:
+          typeof chunkOffset === 'number' && Number.isFinite(chunkOffset) ? chunkOffset : null,
+        chunkLimit:
+          typeof chunkLimit === 'number' && Number.isFinite(chunkLimit) && chunkLimit > 0
+            ? chunkLimit
+            : null,
         createdAt,
       } satisfies ReaderSavedPlace,
     ];
@@ -224,7 +259,7 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
 }
 
 function hasOwnViewPreference(viewPreferences: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(viewPreferences, key);
+  return Object.hasOwn(viewPreferences, key);
 }
 
 export function serializeSavedPlaces(places: ReaderSavedPlace[]): Array<Record<string, unknown>> {
@@ -475,13 +510,21 @@ export function useResumeAnchorScroll(
   contentMimeType: string | undefined,
   readerStateHydrated: boolean,
   anchorId: string | null | undefined,
+  scrollKey = 'default',
 ) {
+  const lastScrollKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!readerStateHydrated || contentMimeType !== 'text/html') {
       return;
     }
 
-    if (globalThis.window === undefined || globalThis.window.location.hash || !anchorId) {
+    if (globalThis.window === undefined || !anchorId) {
+      return;
+    }
+
+    const nextScrollKey = `${scrollKey}:${anchorId}`;
+    if (lastScrollKeyRef.current === nextScrollKey) {
       return;
     }
 
@@ -491,7 +534,8 @@ export function useResumeAnchorScroll(
     }
 
     target.scrollIntoView({ block: 'start', behavior: 'auto' });
-  }, [anchorId, contentMimeType, readerStateHydrated]);
+    lastScrollKeyRef.current = nextScrollKey;
+  }, [anchorId, contentMimeType, readerStateHydrated, scrollKey]);
 }
 
 export function usePersistReaderProgress({

@@ -36,6 +36,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     handleCopySelection,
     handleDeleteCopy,
     handleExplainSelectionInLyceum,
+    handleSaveCurrentPlace,
     handleSaveMarkedPlace,
     hasRenderableHtml,
     hasRenderableText,
@@ -44,6 +45,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     isDeleting,
     isSavingPlace,
     isZenMode,
+    isZenSavedPlacesOpen,
     lastOpenedAt,
     lyceumBookHref,
     lyceumMessage,
@@ -59,6 +61,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     setActiveSection,
     setZenFontScale,
     toggleZenFrontMatter,
+    toggleZenSavedPlaces,
     zenFontScale,
     zenFrontMatterAvailable,
     captureSelectionSnapshot,
@@ -75,17 +78,26 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
             fontScale={zenFontScale}
             hasFrontMatterToggle={zenFrontMatterAvailable}
             hideFrontMatter={hideZenFrontMatter}
+            isSavedPlacesOpen={isZenSavedPlacesOpen}
             onExit={closeZenMode}
             onFontScaleChange={setZenFontScale}
+            onToggleSavedPlaces={toggleZenSavedPlaces}
             onToggleFrontMatter={toggleZenFrontMatter}
           />
         </div>
         <div className="reader-zen-stage">
-          <ReaderZenSavedPlacesCard
-            basePath={basePath}
-            currentSavedPlaceId={currentSavedPlaceId}
-            savedPlaces={savedPlaces}
-          />
+          {isZenSavedPlacesOpen ? (
+            <ReaderZenSavedPlacesCard
+              basePath={basePath}
+              currentPlace={currentPlace}
+              currentSavedPlaceId={currentSavedPlaceId}
+              isSavingPlace={isSavingPlace}
+              onCaptureSelection={captureSelectionSnapshot}
+              onSaveMarkedPlace={handleSaveCurrentPlace}
+              readerStateHydrated={readerStateHydrated}
+              savedPlaces={savedPlaces}
+            />
+          ) : null}
           <ReaderReadingSurface
             currentPlace={currentPlace}
             copyFeedback={selectionFeedback}
@@ -191,7 +203,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
               readerStateHydrated={readerStateHydrated}
               savedPlaces={savedPlaces}
               onCaptureSelection={captureSelectionSnapshot}
-              onSaveMarkedPlace={handleSaveMarkedPlace}
+              onSaveMarkedPlace={handleSaveCurrentPlace}
             />
 
             <ReaderLyceumCard
