@@ -92,7 +92,8 @@ function buildResultsDescriptor(
       .filter((value): value is string => Boolean(value)),
   ).size;
   const standaloneCount = response.items.filter((item) => !item.series_name?.trim()).length;
-  const groupingSummary = `${languageCount} языков · ${seriesCount} серий${standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : ''}`;
+  const standaloneSummary = standaloneCount > 0 ? ` · ${standaloneCount} вне серий` : '';
+  const groupingSummary = `${languageCount} языков · ${seriesCount} серий${standaloneSummary}`;
 
   if (currentParams.author.trim()) {
     return {
@@ -258,9 +259,12 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
   const currentParams = normalizeCatalogSearchParams((await searchParams) ?? {});
   const activeFilters = getActiveCatalogFilters(currentParams);
   const hasActiveConstraints = Boolean(currentParams.q) || activeFilters.length > 0;
-  const hasAuthorFilter = currentParams.author.trim().length > 0;
+  const hasMainSelection =
+    currentParams.q.trim().length > 0 ||
+    currentParams.author.trim().length > 0 ||
+    currentParams.series.trim().length > 0;
 
-  if (!hasAuthorFilter) {
+  if (!hasMainSelection) {
     return (
       <div className="stack">
         <CatalogHero currentParams={currentParams} />
@@ -269,8 +273,8 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
           <CatalogExplorerSidebar currentParams={currentParams} facets={emptyCatalogFacets} />
 
           <EmptyState
-            title="Сначала выберите автора"
-            description="Без фильтра по автору список каталога не показывается. После выбора автора можно дополнительно уточнить серию, жанр, язык и другие параметры."
+            title="Сначала задайте поиск, автора или серию"
+            description="Список каталога открывается, когда задано название, автор или серия. После этого можно дополнительно уточнить выдачу по жанру, языку и другим параметрам."
             action={
               hasActiveConstraints ? (
                 <Button asChild variant="secondary">

@@ -49,12 +49,12 @@ describe('catalog explorer sidebar', () => {
     vi.useRealTimers();
   });
 
-  it('syncs author and series inputs when url-backed params change', () => {
+  it('syncs title, author and series inputs when url-backed params change', () => {
     const { rerender } = render(
       React.createElement(CatalogExplorerSidebar, {
         currentParams: {
           ...getDefaultCatalogSearchParams(),
-          q: 'Stoic',
+          q: 'Roadside',
           author: 'Author One',
           series: 'Series One',
         },
@@ -62,6 +62,7 @@ describe('catalog explorer sidebar', () => {
       }),
     );
 
+    expect(screen.getByRole('searchbox', { name: 'Название' })).toHaveValue('Roadside');
     expect(screen.getByRole('textbox', { name: 'Автор' })).toHaveValue('Author One');
     expect(screen.getByRole('textbox', { name: 'Серия' })).toHaveValue('Series One');
 
@@ -69,7 +70,7 @@ describe('catalog explorer sidebar', () => {
       React.createElement(CatalogExplorerSidebar, {
         currentParams: {
           ...getDefaultCatalogSearchParams(),
-          q: 'Stoic',
+          q: 'Picnic',
           author: 'Author Two',
           series: 'Series Two',
         },
@@ -77,6 +78,7 @@ describe('catalog explorer sidebar', () => {
       }),
     );
 
+    expect(screen.getByRole('searchbox', { name: 'Название' })).toHaveValue('Picnic');
     expect(screen.getByRole('textbox', { name: 'Автор' })).toHaveValue('Author Two');
     expect(screen.getByRole('textbox', { name: 'Серия' })).toHaveValue('Series Two');
   });
@@ -130,6 +132,43 @@ describe('catalog explorer sidebar', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
+  it('applies title search reactively without requiring an author', () => {
+    const { rerender } = render(
+      React.createElement(CatalogExplorerSidebar, {
+        currentParams: {
+          ...getDefaultCatalogSearchParams(),
+          language: 'ru',
+        },
+        facets: buildFacets(),
+      }),
+    );
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Название' }), {
+      target: { value: 'Roadside Picnic' },
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent('Обновляем подборку…');
+
+    act(() => {
+      vi.advanceTimersByTime(350);
+    });
+
+    expect(replaceMock).toHaveBeenCalledWith('/catalog?q=Roadside+Picnic&language=ru');
+
+    rerender(
+      React.createElement(CatalogExplorerSidebar, {
+        currentParams: {
+          ...getDefaultCatalogSearchParams(),
+          q: 'Roadside Picnic',
+          language: 'ru',
+        },
+        facets: buildFacets(),
+      }),
+    );
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
   it('hides all refinements until a main selection is applied', () => {
     render(
       React.createElement(CatalogExplorerSidebar, {
@@ -141,5 +180,21 @@ describe('catalog explorer sidebar', () => {
     expect(screen.getAllByText('Появится после основного выбора.')).toHaveLength(6);
     expect(screen.queryByRole('link', { name: /Author One · 2/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /essay · 3/i })).not.toBeInTheDocument();
+  });
+
+  it('shows refinements after a title query is applied', () => {
+    render(
+      React.createElement(CatalogExplorerSidebar, {
+        currentParams: {
+          ...getDefaultCatalogSearchParams(),
+          q: 'Picnic',
+        },
+        facets: buildFacets(),
+      }),
+    );
+
+    expect(screen.queryByText('Появится после основного выбора.')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Author One · 2/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /essay · 3/i })).toBeInTheDocument();
   });
 });

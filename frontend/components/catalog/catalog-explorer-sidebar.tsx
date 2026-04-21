@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 
-import type { ContentItemsFacetsDto } from '@/lib/types/content-items';
+import type { ContentItemsFacetsDto, FacetBucketDto } from '@/lib/types/content-items';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -23,14 +23,75 @@ type CatalogExplorerSidebarProps = {
   isLoading?: boolean;
 };
 
+type CatalogRefinementCardProps = {
+  title: string;
+  infoContent: string;
+  infoLabel: string;
+  hasAppliedMainSelection: boolean;
+  entries: FacetBucketDto[];
+  getHref: (entry: FacetBucketDto) => string;
+  isActive: (entry: FacetBucketDto) => boolean;
+  emptyMessage?: string;
+};
+
+function CatalogRefinementCard({
+  title,
+  infoContent,
+  infoLabel,
+  hasAppliedMainSelection,
+  entries,
+  getHref,
+  isActive,
+  emptyMessage = 'Нет данных',
+}: Readonly<CatalogRefinementCardProps>) {
+  return (
+    <article className="explorer-summary-card">
+      <div className="inline-with-info">
+        <strong>{title}</strong>
+        <InfoTip content={infoContent} label={infoLabel} />
+      </div>
+      {hasAppliedMainSelection ? (
+        <ul>
+          {entries.length > 0 ? (
+            entries.map((entry) => {
+              const active = isActive(entry);
+
+              return (
+                <li key={entry.value}>
+                  <Link
+                    prefetch={false}
+                    href={getHref(entry)}
+                    className={['explorer-facet-link', active ? 'explorer-facet-link-active' : '']
+                      .join(' ')
+                      .trim()}
+                    aria-current={active ? 'true' : undefined}
+                  >
+                    {entry.label} · {entry.count}
+                  </Link>
+                </li>
+              );
+            })
+          ) : (
+            <li>{emptyMessage}</li>
+          )}
+        </ul>
+      ) : (
+        <p className="muted">Появится после основного выбора.</p>
+      )}
+    </article>
+  );
+}
+
 export function CatalogExplorerSidebar({
   currentParams,
   facets,
   isLoading = false,
 }: Readonly<CatalogExplorerSidebarProps>) {
   const {
+    queryFilterValue,
     authorFilterValue,
     seriesFilterValue,
+    setQueryFilterValue,
     setAuthorFilterValue,
     setSeriesFilterValue,
     handleMainSelectionSubmit,
@@ -38,7 +99,9 @@ export function CatalogExplorerSidebar({
   } = useCatalogExplorerSidebarState({ currentParams });
 
   const activeFilters = getActiveCatalogFilters(currentParams);
-  const hasAppliedMainSelection = Boolean(currentParams.author.trim());
+  const hasAppliedMainSelection = Boolean(
+    currentParams.q.trim() || currentParams.author.trim() || currentParams.series.trim(),
+  );
   const authorSummary = facets.authors;
   const seriesSummary = facets.series;
   const genreSummary = facets.genres;
@@ -70,7 +133,7 @@ export function CatalogExplorerSidebar({
           <div className="inline-with-info">
             <h2 className="card-title explorer-section-title">Сузить выдачу</h2>
             <InfoTip
-              content="Сначала выберите автора. После этого можно дополнительно сузить уже найденное по серии, жанру, году, языку и формату."
+              content="Начните с названия, автора или серии. После этого можно дополнительно сузить уже найденное по жанру, году, языку и формату."
               label="Подробнее о фильтрах каталога"
             />
           </div>
@@ -100,7 +163,7 @@ export function CatalogExplorerSidebar({
           <div className="inline-with-info">
             <span className="detail-fact-label">Сначала выберите</span>
             <InfoTip
-              content="Автор обязателен и применяется автоматически после короткой паузы. Серию можно указать дополнительно; жанр, год, язык и формат работают ниже как уточнения по уже выбранной авторской выдаче."
+              content="Можно начать с названия, автора или серии — любой из этих параметров применяется автоматически после короткой паузы. Жанр, год, язык и формат работают ниже как уточнения по уже выбранной выдаче."
               label="Подробнее об основном выборе"
             />
           </div>
@@ -110,11 +173,21 @@ export function CatalogExplorerSidebar({
             className="explorer-filter-form"
             onSubmit={handleMainSelectionSubmit}
           >
-            {currentParams.q ? <input type="hidden" name="q" value={currentParams.q} /> : null}
             <input type="hidden" name="limit" value={currentParams.limit} />
             {currentParams.viewMode === 'compact' ? null : (
               <input type="hidden" name="view" value={currentParams.viewMode} />
             )}
+
+            <FormField>
+              <FormLabel>Название</FormLabel>
+              <Input
+                type="search"
+                name="q"
+                value={queryFilterValue}
+                onChange={(event) => setQueryFilterValue(event.target.value)}
+                placeholder="Пикник на обочине, Picnic"
+              />
+            </FormField>
 
             <FormField>
               <FormLabel>Автор</FormLabel>
@@ -172,290 +245,98 @@ export function CatalogExplorerSidebar({
             </article>
           ) : (
             <div className="explorer-summary-list">
-              <article className="explorer-summary-card">
-                <div className="inline-with-info">
-                  <strong>Авторы</strong>
-                  <InfoTip
-                    content="Это уточнение по уже применённому основному выбору: показываем только тех авторов, которые доступны в текущей выборке."
-                    label="Подробнее об уточнении по авторам"
-                  />
-                </div>
-                {hasAppliedMainSelection ? (
-                  <ul>
-                    {authorSummary.length > 0 ? (
-                      authorSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              author: entry.label,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.author.trim().toLowerCase() === entry.value
-                                ? 'explorer-facet-link-active'
-                                : '',
-                            ]
-                              .join(' ')
-                              .trim()}
-                            aria-current={
-                              currentParams.author.trim().toLowerCase() === entry.value
-                                ? 'true'
-                                : undefined
-                            }
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    ) : (
-                      <li>
-                        {authorSummary.length > 0
-                          ? 'Нет совпадений в текущей выдаче'
-                          : 'Нет данных'}
-                      </li>
-                    )}
-                  </ul>
-                ) : (
-                  <p className="muted">Появится после основного выбора.</p>
-                )}
-              </article>
-              <article className="explorer-summary-card">
-                <div className="inline-with-info">
-                  <strong>Серии</strong>
-                  <InfoTip
-                    content="Это уточнение по уже применённому основному выбору: показываем только те циклы, которые доступны в текущей выборке."
-                    label="Подробнее об уточнении по сериям"
-                  />
-                </div>
-                {hasAppliedMainSelection ? (
-                  <ul>
-                    {seriesSummary.length > 0 ? (
-                      seriesSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              series: entry.label,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.series.trim().toLowerCase() === entry.value
-                                ? 'explorer-facet-link-active'
-                                : '',
-                            ]
-                              .join(' ')
-                              .trim()}
-                            aria-current={
-                              currentParams.series.trim().toLowerCase() === entry.value
-                                ? 'true'
-                                : undefined
-                            }
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    ) : (
-                      <li>
-                        {seriesSummary.length > 0
-                          ? 'Нет совпадений в текущей выдаче'
-                          : 'Нет данных'}
-                      </li>
-                    )}
-                  </ul>
-                ) : (
-                  <p className="muted">Появится после основного выбора.</p>
-                )}
-              </article>
-              <article className="explorer-summary-card">
-                <div className="inline-with-info">
-                  <strong>Жанры</strong>
-                  <InfoTip
-                    content="Жанры работают как уточнение по текущей выборке, а не как отдельный текстовый поиск."
-                    label="Подробнее об уточнении по жанрам"
-                  />
-                </div>
-                {hasAppliedMainSelection ? (
-                  <ul>
-                    {genreSummary.length > 0 ? (
-                      genreSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              genre: entry.label,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.genre.trim().toLowerCase() === entry.value
-                                ? 'explorer-facet-link-active'
-                                : '',
-                            ]
-                              .join(' ')
-                              .trim()}
-                            aria-current={
-                              currentParams.genre.trim().toLowerCase() === entry.value
-                                ? 'true'
-                                : undefined
-                            }
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    ) : (
-                      <li>Нет данных</li>
-                    )}
-                  </ul>
-                ) : (
-                  <p className="muted">Появится после основного выбора.</p>
-                )}
-              </article>
-              <article className="explorer-summary-card">
-                <div className="inline-with-info">
-                  <strong>Годы</strong>
-                  <InfoTip
-                    content="Годы показывают, какие издания доступны внутри уже выбранного набора результатов."
-                    label="Подробнее об уточнении по годам"
-                  />
-                </div>
-                {hasAppliedMainSelection ? (
-                  <ul>
-                    {yearSummary.length > 0 ? (
-                      yearSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              publicationYear: entry.value,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.publicationYear.trim() === entry.value
-                                ? 'explorer-facet-link-active'
-                                : '',
-                            ]
-                              .join(' ')
-                              .trim()}
-                            aria-current={
-                              currentParams.publicationYear.trim() === entry.value
-                                ? 'true'
-                                : undefined
-                            }
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    ) : (
-                      <li>Нет данных</li>
-                    )}
-                  </ul>
-                ) : (
-                  <p className="muted">Появится после основного выбора.</p>
-                )}
-              </article>
-              <article className="explorer-summary-card">
-                <div className="inline-with-info">
-                  <strong>Языки</strong>
-                  <InfoTip
-                    content="Языки уточняют текущую выборку и помогают быстро сузить смешанные результаты."
-                    label="Подробнее об уточнении по языкам"
-                  />
-                </div>
-                {hasAppliedMainSelection ? (
-                  <ul>
-                    {languageSummary.length > 0 ? (
-                      languageSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              language: entry.value,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.language.trim().toLowerCase() === entry.value
-                                ? 'explorer-facet-link-active'
-                                : '',
-                            ]
-                              .join(' ')
-                              .trim()}
-                            aria-current={
-                              currentParams.language.trim().toLowerCase() === entry.value
-                                ? 'true'
-                                : undefined
-                            }
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    ) : (
-                      <li>Нет данных</li>
-                    )}
-                  </ul>
-                ) : (
-                  <p className="muted">Появится после основного выбора.</p>
-                )}
-              </article>
-              <article className="explorer-summary-card">
-                <div className="inline-with-info">
-                  <strong>Форматы</strong>
-                  <InfoTip
-                    content="Форматы тоже работают как уточнение по выборке: удобно отделять fb2, epub и pdf внутри текущих результатов."
-                    label="Подробнее об уточнении по форматам"
-                  />
-                </div>
-                {hasAppliedMainSelection ? (
-                  <ul>
-                    {formatSummary.length > 0 ? (
-                      formatSummary.map((entry) => (
-                        <li key={entry.value}>
-                          <Link
-                            prefetch={false}
-                            href={buildCatalogHref(currentParams, {
-                              mediaFormat: entry.value,
-                              offset: 0,
-                              selected: null,
-                            })}
-                            className={[
-                              'explorer-facet-link',
-                              currentParams.mediaFormat.trim().toLowerCase() === entry.value
-                                ? 'explorer-facet-link-active'
-                                : '',
-                            ]
-                              .join(' ')
-                              .trim()}
-                            aria-current={
-                              currentParams.mediaFormat.trim().toLowerCase() === entry.value
-                                ? 'true'
-                                : undefined
-                            }
-                          >
-                            {entry.label} · {entry.count}
-                          </Link>
-                        </li>
-                      ))
-                    ) : (
-                      <li>Нет данных</li>
-                    )}
-                  </ul>
-                ) : (
-                  <p className="muted">Появится после основного выбора.</p>
-                )}
-              </article>
+              <CatalogRefinementCard
+                title="Авторы"
+                infoContent="Это уточнение по уже применённому основному выбору: показываем только тех авторов, которые доступны в текущей выборке по названию, автору или серии."
+                infoLabel="Подробнее об уточнении по авторам"
+                hasAppliedMainSelection={hasAppliedMainSelection}
+                entries={authorSummary}
+                getHref={(entry) =>
+                  buildCatalogHref(currentParams, {
+                    author: entry.label,
+                    offset: 0,
+                    selected: null,
+                  })
+                }
+                isActive={(entry) => currentParams.author.trim().toLowerCase() === entry.value}
+              />
+              <CatalogRefinementCard
+                title="Серии"
+                infoContent="Это уточнение по уже применённому основному выбору: показываем только те циклы, которые доступны в текущей выборке по названию, автору или серии."
+                infoLabel="Подробнее об уточнении по сериям"
+                hasAppliedMainSelection={hasAppliedMainSelection}
+                entries={seriesSummary}
+                getHref={(entry) =>
+                  buildCatalogHref(currentParams, {
+                    series: entry.label,
+                    offset: 0,
+                    selected: null,
+                  })
+                }
+                isActive={(entry) => currentParams.series.trim().toLowerCase() === entry.value}
+              />
+              <CatalogRefinementCard
+                title="Жанры"
+                infoContent="Жанры работают как уточнение по текущей выборке, а не как отдельный текстовый поиск."
+                infoLabel="Подробнее об уточнении по жанрам"
+                hasAppliedMainSelection={hasAppliedMainSelection}
+                entries={genreSummary}
+                getHref={(entry) =>
+                  buildCatalogHref(currentParams, {
+                    genre: entry.label,
+                    offset: 0,
+                    selected: null,
+                  })
+                }
+                isActive={(entry) => currentParams.genre.trim().toLowerCase() === entry.value}
+              />
+              <CatalogRefinementCard
+                title="Годы"
+                infoContent="Годы показывают, какие издания доступны внутри уже выбранного набора результатов."
+                infoLabel="Подробнее об уточнении по годам"
+                hasAppliedMainSelection={hasAppliedMainSelection}
+                entries={yearSummary}
+                getHref={(entry) =>
+                  buildCatalogHref(currentParams, {
+                    publicationYear: entry.value,
+                    offset: 0,
+                    selected: null,
+                  })
+                }
+                isActive={(entry) => currentParams.publicationYear.trim() === entry.value}
+              />
+              <CatalogRefinementCard
+                title="Языки"
+                infoContent="Языки уточняют текущую выборку и помогают быстро сузить смешанные результаты."
+                infoLabel="Подробнее об уточнении по языкам"
+                hasAppliedMainSelection={hasAppliedMainSelection}
+                entries={languageSummary}
+                getHref={(entry) =>
+                  buildCatalogHref(currentParams, {
+                    language: entry.value,
+                    offset: 0,
+                    selected: null,
+                  })
+                }
+                isActive={(entry) => currentParams.language.trim().toLowerCase() === entry.value}
+              />
+              <CatalogRefinementCard
+                title="Форматы"
+                infoContent="Форматы тоже работают как уточнение по выборке: удобно отделять fb2, epub и pdf внутри текущих результатов."
+                infoLabel="Подробнее об уточнении по форматам"
+                hasAppliedMainSelection={hasAppliedMainSelection}
+                entries={formatSummary}
+                getHref={(entry) =>
+                  buildCatalogHref(currentParams, {
+                    mediaFormat: entry.value,
+                    offset: 0,
+                    selected: null,
+                  })
+                }
+                isActive={(entry) =>
+                  currentParams.mediaFormat.trim().toLowerCase() === entry.value
+                }
+              />
 
               <article className="explorer-summary-card">
                 <strong>Действия</strong>
