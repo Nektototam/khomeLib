@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import {
   ReaderChapterNavigation,
   ReaderLyceumCard,
+  ReaderPageControls,
   ReaderPersonalCopyCard,
   ReaderReadingSurface,
   ReaderResumeBanner,
@@ -29,8 +30,12 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
   const {
     closeZenMode,
     currentPlace,
-    currentProgress,
+    currentProgressLabel,
+    normalModeProgressLabel,
+    normalModeSecondaryProgressLabel,
     currentSavedPlaceId,
+    canGoToNextPage,
+    canGoToPreviousPage,
     deleteError,
     handleCloseSelectionPopover,
     handleCopySelection,
@@ -38,6 +43,8 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     handleExplainSelectionInLyceum,
     handleSaveCurrentPlace,
     handleSaveMarkedPlace,
+    goToNextPage,
+    goToPreviousPage,
     hasRenderableHtml,
     hasRenderableText,
     hideZenFrontMatter,
@@ -81,6 +88,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
             isSavedPlacesOpen={isZenSavedPlacesOpen}
             onExit={closeZenMode}
             onFontScaleChange={setZenFontScale}
+            readingProgressLabel={currentProgressLabel}
             onToggleSavedPlaces={toggleZenSavedPlaces}
             onToggleFrontMatter={toggleZenFrontMatter}
           />
@@ -106,6 +114,8 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
             hasRenderableText={hasRenderableText}
             hideZenFrontMatter={hideZenFrontMatter}
             isSavingPlace={isSavingPlace}
+            onGoToNextPage={goToNextPage}
+            onGoToPreviousPage={goToPreviousPage}
             plainTextParagraphs={plainTextParagraphs}
             readerBodyRef={readerBodyRef}
             readerStateHydrated={readerStateHydrated}
@@ -160,8 +170,15 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
                 <span className="kicker">current context</span>
                 <h2 className="card-title">Где вы сейчас</h2>
               </div>
+              <ReaderPageControls
+                canGoToNextPage={canGoToNextPage}
+                canGoToPreviousPage={canGoToPreviousPage}
+                currentProgressLabel={normalModeProgressLabel}
+                secondaryProgressLabel={normalModeSecondaryProgressLabel}
+                onGoToNextPage={goToNextPage}
+                onGoToPreviousPage={goToPreviousPage}
+              />
               <div className="meta-list reader-meta-list reader-context-meta">
-                <span>Прогресс {currentProgress}%</span>
                 <span>{currentPlace?.label ?? 'Холодный старт'}</span>
                 {currentPlace?.hint ? <span>{currentPlace.hint}</span> : null}
                 <span>Последний вход: {formatDateTime(lastOpenedAt)}</span>
@@ -175,6 +192,8 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
               hasRenderableHtml={hasRenderableHtml}
               hasRenderableText={hasRenderableText}
               isSavingPlace={isSavingPlace}
+              onGoToNextPage={goToNextPage}
+              onGoToPreviousPage={goToPreviousPage}
               plainTextParagraphs={plainTextParagraphs}
               readerBodyRef={readerBodyRef}
               readerStateHydrated={readerStateHydrated}

@@ -1,6 +1,964 @@
-"""Metadata and text extraction helpers for ingestion decomposition.
+"""Format-specific metadata and text extraction logic.
 
-This module is introduced by spec 016 as the target home for format-specific
-metadata/text extraction logic currently concentrated in
-`app.services.ingestion`.
+Covers FB2, EPUB, PDF, TXT parsers, encoding detection, XML helpers,
+searchable-labels builders, and ingest-event constructors.
 """
+
+from __future__ import annotations
+
+import codecs
+import logging
+import re
+import zipfile
+from html import unescape
+from pathlib import Path
+from typing import Any
+from xml.etree import ElementTree
+
+from charset_normalizer import from_bytes
+
+from app.models.content_file import ContentFile
+from app.models.ingest_event import IngestEvent
+from app.models.storage_root import StorageRoot
+from app.services.ingestion._models import DiscoveredFile, ExtractedMetadata, ExtractedText
+
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Encoding constants
+# ---------------------------------------------------------------------------
+
+COMMON_TEXT_ENCODINGS = (
+    "utf_8_sig",
+    "utf_8",
+    "cp1251",
+    "windows_1251",
+    "koi8_r",
+    "cp866",
+    "utf_16",
+    "utf_16_le",
+    "utf_16_be",
+)
+XML_ENCODING_PATTERN = re.compile(
+    rb"^\s*<\?xml[^>]*encoding=[\"']\s*([A-Za-z0-9._-]+)\s*[\"']",
+    flags=re.IGNORECASE,
+)
+HTML_META_CHARSET_PATTERN = re.compile(
+    rb"<meta[^>]+charset=[\"']?\s*([A-Za-z0-9._-]+)",
+    flags=re.IGNORECASE,
+)
+TEXT_ENCODING_ALIASES = {
+    "utf8": ("utf_8", "utf_8_sig"),
+    "utf_8": ("utf_8", "utf_8_sig"),
+    "utf_8_sig": ("utf_8_sig", "utf_8"),
+    "windows1251": ("windows_1251", "cp1251"),
+    "windows_1251": ("windows_1251", "cp1251"),
+    "cp1251": ("cp1251", "windows_1251"),
+    "koi8r": ("koi8_r",),
+    "koi8_r": ("koi8_r",),
+    "cp866": ("cp866",),
+    "utf16": ("utf_16", "utf_16_le", "utf_16_be"),
+    "utf_16": ("utf_16", "utf_16_le", "utf_16_be"),
+    "utf_16_le": ("utf_16_le", "utf_16"),
+    "utf_16_be": ("utf_16_be", "utf_16"),
+}
+
+# ---------------------------------------------------------------------------
+# Metadata size constants
+# ---------------------------------------------------------------------------
+
+METADATA_SUMMARY_MAX_CHARS = 4096
+SEARCHABLE_METADATA_LABEL_MAX_CHARS = 512
+SEARCHABLE_METADATA_TEXT_MAX_CHARS = 8192
+
+# ---------------------------------------------------------------------------
+# General utilities
+# ---------------------------------------------------------------------------
+
+
+def summarize_exception(exc: BaseException) -> str:
+    message = str(exc).strip()
+    if not message:
+        return exc.__class__.__name__
+    return f"{exc.__class__.__name__}: {message}"
+
+
+def normalize_text(value: str) -> str:
+    collapsed = re.sub(r"\s+", " ", unescape(value or "")).strip()
+    return collapsed
+
+
+def strip_markup(value: str) -> str:
+    without_tags = re.sub(r"<[^>]+>", " ", value)
+    return normalize_text(without_tags)
+
+
+def estimate_tokens(value: str) -> int:
+    return max(1, len(value.split())) if value else 0
+
+
+def clamp_metadata_text(value: str | None, *, max_chars: int) -> str | None:
+    if not isinstance(value, str):
+        return None
+
+    normalized = normalize_text(value)
+    if not normalized:
+        return None
+    if len(normalized) <= max_chars:
+        return normalized
+
+    truncated = normalized[: max_chars - 1].rstrip()
+    return f"{truncated}…" if truncated else normalized[:max_chars]
+
+
+def infer_content_type(storage_root: StorageRoot, file_path: DiscoveredFile) -> str:
+    if storage_root.source_type == "documents" or file_path.suffix.lower() in {".pdf", ".txt"}:
+        return "document"
+    return "book"
+
+
+def humanize_title(stem: str) -> str:
+    normalized = stem.replace("_", " ").replace("-", " ").strip()
+    return normalized.title() if normalized else stem
+
+
+# ---------------------------------------------------------------------------
+# Encoding utilities
+# ---------------------------------------------------------------------------
+
+
+def normalize_encoding_name(value: str | None) -> str | None:
+    if not value:
+        return None
+
+    normalized = value.strip().strip("\"'").replace("-", "_").casefold()
+    return normalized or None
+
+
+def expand_encoding_aliases(value: str | None) -> list[str]:
+    normalized = normalize_encoding_name(value)
+    if normalized is None:
+        return []
+
+    aliases = TEXT_ENCODING_ALIASES.get(normalized, (normalized,))
+    unique_aliases: list[str] = []
+    for alias in aliases:
+        if alias not in unique_aliases:
+            unique_aliases.append(alias)
+    return unique_aliases
+
+
+def extract_declared_encoding(raw_bytes: bytes) -> str | None:
+    sample = raw_bytes[:2048]
+
+    xml_match = XML_ENCODING_PATTERN.search(sample)
+    if xml_match is not None:
+        return normalize_encoding_name(xml_match.group(1).decode("ascii", errors="ignore"))
+
+    html_match = HTML_META_CHARSET_PATTERN.search(sample)
+    if html_match is not None:
+        return normalize_encoding_name(html_match.group(1).decode("ascii", errors="ignore"))
+
+    return None
+
+
+def try_decode_bytes(raw_bytes: bytes, encoding: str | None) -> str | None:
+    if encoding is None:
+        return None
+
+    try:
+        codecs.lookup(encoding)
+    except LookupError:
+        return None
+
+    try:
+        return raw_bytes.decode(encoding)
+    except UnicodeDecodeError:
+        return None
+
+
+def detect_text_encoding(raw_bytes: bytes, declared_encoding: str | None) -> str | None:
+    isolated_encodings = list(
+        dict.fromkeys([
+            *expand_encoding_aliases(declared_encoding),
+            *COMMON_TEXT_ENCODINGS,
+        ])
+    )
+    match = from_bytes(
+        raw_bytes,
+        cp_isolation=isolated_encodings,
+        preemptive_behaviour=True,
+    ).best()
+    if match is None:
+        return None
+
+    return normalize_encoding_name(match.encoding)
+
+
+def decode_text_bytes(raw_bytes: bytes) -> tuple[str, str | None]:
+    declared_encoding = extract_declared_encoding(raw_bytes)
+    preferred_encodings = list(
+        dict.fromkeys([
+            *expand_encoding_aliases(declared_encoding),
+            "utf_8_sig",
+            "utf_8",
+        ])
+    )
+
+    for encoding in preferred_encodings:
+        decoded = try_decode_bytes(raw_bytes, encoding)
+        if decoded is not None:
+            return decoded, encoding
+
+    detected_encoding = detect_text_encoding(raw_bytes, declared_encoding)
+    detected_aliases = expand_encoding_aliases(detected_encoding)
+    for encoding in detected_aliases:
+        decoded = try_decode_bytes(raw_bytes, encoding)
+        if decoded is not None:
+            return decoded, encoding
+
+    fallback_encodings = list(
+        dict.fromkeys([
+            *COMMON_TEXT_ENCODINGS,
+            *expand_encoding_aliases(declared_encoding),
+            *detected_aliases,
+        ])
+    )
+    for encoding in fallback_encodings:
+        decoded = try_decode_bytes(raw_bytes, encoding)
+        if decoded is not None:
+            return decoded, encoding
+
+    return raw_bytes.decode("utf-8", errors="replace"), None
+
+
+# ---------------------------------------------------------------------------
+# XML utilities
+# ---------------------------------------------------------------------------
+
+
+def strip_xml_declaration(value: str) -> str:
+    return re.sub(r"^\ufeff?\s*<\?xml[^>]+\?>\s*", "", value, count=1)
+
+
+def parse_xml_bytes(raw_bytes: bytes) -> ElementTree.ElementTree:
+    try:
+        root = ElementTree.fromstring(raw_bytes)
+        return ElementTree.ElementTree(root)
+    except ElementTree.ParseError:
+        decoded_text, _ = decode_text_bytes(raw_bytes)
+        sanitized_text = strip_xml_declaration(decoded_text)
+        root = ElementTree.fromstring(sanitized_text)
+        return ElementTree.ElementTree(root)
+
+
+def read_text_file_with_detected_encoding(file_path: Path) -> str:
+    raw_bytes = file_path.read_bytes()
+    decoded_text, _ = decode_text_bytes(raw_bytes)
+    return decoded_text
+
+
+def find_xml_text(
+    document: ElementTree.ElementTree | ElementTree.Element,
+    query: str,
+) -> str | None:
+    if isinstance(document, ElementTree.ElementTree):
+        element = document.find(query)
+    else:
+        element = document.find(query)
+    if element is None or element.text is None:
+        return None
+    text = element.text.strip()
+    return text or None
+
+
+# ---------------------------------------------------------------------------
+# PDF helper
+# ---------------------------------------------------------------------------
+
+
+def decode_pdf_string(value: bytes) -> str:
+    return value.decode("latin-1", errors="replace").replace("\\)", ")").replace("\\(", "(")
+
+
+# ---------------------------------------------------------------------------
+# Numeric helpers
+# ---------------------------------------------------------------------------
+
+
+def extract_year(text: str | None) -> int | None:
+    if not text:
+        return None
+    match = re.search(r"(19|20)\d{2}", text)
+    return int(match.group(0)) if match else None
+
+
+def extract_float(text: str | None) -> float | None:
+    if not text:
+        return None
+
+    normalized = text.strip().replace(",", ".")
+    if not normalized:
+        return None
+
+    try:
+        return float(normalized)
+    except ValueError:
+        return None
+
+
+# ---------------------------------------------------------------------------
+# FB2 XML helpers
+# ---------------------------------------------------------------------------
+
+
+def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
+    try:
+        if file_path.archive_member_bytes is not None:
+            return parse_xml_bytes(file_path.archive_member_bytes)
+        if file_path.is_archive_member:
+            with zipfile.ZipFile(file_path.source_path) as archive:
+                content = archive.read(file_path.archive_member_path or "")
+            return parse_xml_bytes(content)
+        return parse_xml_bytes(file_path.source_path.read_bytes())
+    except (ElementTree.ParseError, OSError, KeyError, zipfile.BadZipFile) as exc:
+        logger.warning(
+            (
+                "Failed to parse FB2 relative_path=%s archive_member=%s "
+                "source_path=%s error=%s"
+            ),
+            file_path.relative_path,
+            file_path.archive_member_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return None
+
+
+def extract_fb2_people(
+    tree: ElementTree.ElementTree,
+    query: str,
+    role: str,
+) -> list[dict[str, str]]:
+    people: list[dict[str, str]] = []
+    for person_element in tree.findall(query):
+        display_name = " ".join(
+            part
+            for part in [
+                find_xml_text(person_element, "./{*}first-name"),
+                find_xml_text(person_element, "./{*}middle-name"),
+                find_xml_text(person_element, "./{*}last-name"),
+            ]
+            if part
+        ).strip() or find_xml_text(person_element, "./{*}nickname")
+        if display_name:
+            people.append({"displayName": display_name, "role": role})
+    return people
+
+
+def dedupe_contributors(contributors: list[dict[str, str]]) -> list[dict[str, str]]:
+    deduped: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for contributor in contributors:
+        display_name = contributor.get("displayName", "").strip()
+        role = contributor.get("role", "author").strip() or "author"
+        key = (display_name.casefold(), role.casefold())
+        if not display_name or key in seen:
+            continue
+        seen.add(key)
+        deduped.append({"displayName": display_name, "role": role})
+    return deduped
+
+
+def extract_fb2_genres(tree: ElementTree.ElementTree) -> list[dict[str, str | None]]:
+    genres: list[dict[str, str | None]] = []
+    seen: set[tuple[str | None, str]] = set()
+    for genre_element in tree.findall(".//{*}title-info/{*}genre"):
+        label = normalize_text(
+            " ".join(text.strip() for text in genre_element.itertext() if text and text.strip())
+        )
+        code = genre_element.attrib.get("match") or None
+        key = (code.casefold() if isinstance(code, str) else None, label.casefold())
+        if not label or key in seen:
+            continue
+        seen.add(key)
+        genres.append({"code": code, "label": label})
+    return genres
+
+
+def extract_fb2_keywords(tree: ElementTree.ElementTree) -> list[str]:
+    keywords_text = find_xml_text(tree, ".//{*}title-info/{*}keywords")
+    if keywords_text is None:
+        return []
+
+    keywords: list[str] = []
+    seen: set[str] = set()
+    for raw_keyword in re.split(r"[,;\n]+", keywords_text):
+        keyword = normalize_text(raw_keyword)
+        folded = keyword.casefold()
+        if not keyword or folded in seen:
+            continue
+        seen.add(folded)
+        keywords.append(keyword)
+    return keywords
+
+
+def extract_fb2_identifiers(tree: ElementTree.ElementTree) -> list[dict[str, str]]:
+    identifiers: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    isbn = find_xml_text(tree, ".//{*}publish-info/{*}isbn")
+    if isbn:
+        identifiers.append({"scheme": "isbn", "value": isbn})
+        seen.add(("isbn", isbn.casefold()))
+
+    for custom_info in tree.findall(".//{*}custom-info"):
+        scheme = (custom_info.attrib.get("info-type") or "custom").strip() or "custom"
+        value = normalize_text(
+            " ".join(text.strip() for text in custom_info.itertext() if text and text.strip())
+        )
+        key = (scheme.casefold(), value.casefold())
+        if not value or key in seen:
+            continue
+        seen.add(key)
+        identifiers.append({"scheme": scheme, "value": value})
+
+    return identifiers
+
+
+def extract_fb2_document_info(tree: ElementTree.ElementTree) -> dict[str, Any]:
+    document_info: dict[str, Any] = {}
+    program_used = find_xml_text(tree, ".//{*}document-info/{*}program-used")
+    if program_used:
+        document_info["programUsed"] = program_used
+
+    source_urls = [
+        normalize_text(
+            " ".join(text.strip() for text in element.itertext() if text and text.strip())
+        )
+        for element in tree.findall(".//{*}document-info/{*}src-url")
+    ]
+    source_urls = [value for value in source_urls if value]
+    if source_urls:
+        document_info["sourceUrls"] = source_urls
+
+    document_id = find_xml_text(tree, ".//{*}document-info/{*}id")
+    if document_id:
+        document_info["documentId"] = document_id
+
+    version = find_xml_text(tree, ".//{*}document-info/{*}version")
+    if version:
+        document_info["version"] = version
+
+    return document_info
+
+
+# ---------------------------------------------------------------------------
+# Searchable-labels builders
+# ---------------------------------------------------------------------------
+
+
+def build_searchable_labels(
+    *,
+    title: str | None,
+    summary: str | None,
+    annotation: str | None,
+    description: str | None,
+    raw_metadata: dict[str, Any],
+) -> list[str]:
+    labels: list[str] = []
+    seen: set[str] = set()
+
+    def append_label(value: Any) -> None:
+        if not isinstance(value, str):
+            return
+        normalized = clamp_metadata_text(
+            value,
+            max_chars=SEARCHABLE_METADATA_LABEL_MAX_CHARS,
+        )
+        if not normalized:
+            return
+        folded = normalized.casefold()
+        if folded in seen:
+            return
+        seen.add(folded)
+        labels.append(normalized)
+
+    append_label(title)
+    append_label(summary)
+    append_label(annotation)
+    append_label(description)
+
+    bibliographic = raw_metadata.get("bibliographic") if isinstance(raw_metadata, dict) else None
+    if isinstance(bibliographic, dict):
+        titles = bibliographic.get("titles")
+        if isinstance(titles, dict):
+            append_label(titles.get("original"))
+
+        contributors = bibliographic.get("contributors")
+        if isinstance(contributors, list):
+            for contributor in contributors:
+                if isinstance(contributor, dict):
+                    append_label(contributor.get("displayName"))
+
+        series = bibliographic.get("series")
+        if isinstance(series, dict):
+            append_label(series.get("name"))
+
+        genres = bibliographic.get("genres")
+        if isinstance(genres, list):
+            for genre in genres:
+                if isinstance(genre, dict):
+                    append_label(genre.get("label"))
+                    append_label(genre.get("code"))
+                else:
+                    append_label(genre)
+
+        keywords = bibliographic.get("keywords")
+        if isinstance(keywords, list):
+            for keyword in keywords:
+                append_label(keyword)
+
+        languages = bibliographic.get("languages")
+        if isinstance(languages, dict):
+            append_label(languages.get("source"))
+
+        append_label(bibliographic.get("publisher"))
+
+        identifiers = bibliographic.get("identifiers")
+        if isinstance(identifiers, list):
+            for identifier in identifiers:
+                if isinstance(identifier, dict):
+                    append_label(identifier.get("scheme"))
+                    append_label(identifier.get("value"))
+
+    return labels
+
+
+def build_searchable_metadata_text(
+    *,
+    title: str | None,
+    summary: str | None,
+    annotation: str | None,
+    description: str | None,
+    raw_metadata: dict[str, Any],
+) -> str | None:
+    labels = build_searchable_labels(
+        title=title,
+        summary=summary,
+        annotation=annotation,
+        description=description,
+        raw_metadata=raw_metadata,
+    )
+    if not labels:
+        return None
+    return clamp_metadata_text(
+        "\n".join(labels),
+        max_chars=SEARCHABLE_METADATA_TEXT_MAX_CHARS,
+    )
+
+
+# ---------------------------------------------------------------------------
+# FB2 extraction
+# ---------------------------------------------------------------------------
+
+
+def extract_fb2_content(file_path: DiscoveredFile) -> tuple[ExtractedMetadata, ExtractedText]:
+    tree = parse_fb2_tree(file_path)
+    return build_fb2_metadata_from_tree(tree), build_fb2_text_from_tree(tree)
+
+
+def extract_fb2_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
+    return build_fb2_metadata_from_tree(parse_fb2_tree(file_path))
+
+
+def build_fb2_metadata_from_tree(
+    tree: ElementTree.ElementTree | None,
+) -> ExtractedMetadata:
+    if tree is None:
+        return ExtractedMetadata(content_type="book")
+
+    book_title = find_xml_text(tree, ".//{*}book-title")
+    annotation_parts = [
+        normalize_text(
+            " ".join(
+                text.strip()
+                for text in element.itertext()
+                if text and text.strip()
+            )
+        )
+        for element in tree.findall(".//{*}annotation/{*}p")
+        if normalize_text(
+            " ".join(
+                text.strip()
+                for text in element.itertext()
+                if text and text.strip()
+            )
+        )
+    ]
+    language = find_xml_text(tree, ".//{*}lang")
+    source_language = find_xml_text(tree, ".//{*}src-lang")
+    date_text = find_xml_text(tree, ".//{*}date")
+    publication_year = extract_year(date_text)
+    has_cover = bool(tree.findall(".//{*}coverpage/{*}image"))
+    authors = extract_fb2_people(tree, ".//{*}title-info/{*}author", "author")
+    translators = extract_fb2_people(tree, ".//{*}title-info/{*}translator", "translator")
+    contributors = dedupe_contributors([*authors, *translators])
+    original_title = find_xml_text(tree, ".//{*}src-title-info/{*}book-title")
+    genres = extract_fb2_genres(tree)
+    keywords = extract_fb2_keywords(tree)
+    publisher = find_xml_text(tree, ".//{*}publish-info/{*}publisher")
+    identifiers = extract_fb2_identifiers(tree)
+    document_info = extract_fb2_document_info(tree)
+
+    sequence = tree.find(".//{*}title-info/{*}sequence")
+    series_name = sequence.attrib.get("name", "").strip() if sequence is not None else None
+    series_position = extract_float(sequence.attrib.get("number")) if sequence is not None else None
+    summary = clamp_metadata_text(
+        " ".join(annotation_parts) or None,
+        max_chars=METADATA_SUMMARY_MAX_CHARS,
+    )
+    bibliographic_metadata = {
+        "titles": {"original": original_title},
+        "contributors": contributors,
+        "series": {"name": series_name, "position": series_position},
+        "genres": genres,
+        "keywords": keywords,
+        "languages": {
+            "current": language,
+            "source": source_language,
+        },
+        "publication": {
+            "year": publication_year,
+            "rawDate": date_text,
+        },
+        "publisher": publisher,
+        "identifiers": identifiers,
+        "documentInfo": document_info,
+    }
+    bibliographic_metadata["searchableLabels"] = build_searchable_labels(
+        title=book_title,
+        summary=summary,
+        annotation=summary,
+        description=None,
+        raw_metadata={"bibliographic": bibliographic_metadata},
+    )
+
+    return ExtractedMetadata(
+        title=book_title,
+        summary=summary,
+        language=language,
+        publication_year=publication_year,
+        content_type="book",
+        has_cover=has_cover,
+        raw_metadata={
+            "sourceFormat": "fb2",
+            "authors": authors,
+            "translators": translators,
+            "seriesName": series_name,
+            "seriesPosition": series_position,
+            "originalTitle": original_title,
+            "genres": [genre["label"] for genre in genres if genre.get("label")],
+            "keywords": keywords,
+            "sourceLanguage": source_language,
+            "rawPublicationDate": date_text,
+            "publisher": publisher,
+            "identifiers": identifiers,
+            "bibliographic": bibliographic_metadata,
+        },
+    )
+
+
+def extract_fb2_text(file_path: DiscoveredFile) -> ExtractedText:
+    return build_fb2_text_from_tree(parse_fb2_tree(file_path))
+
+
+def build_fb2_text_from_tree(tree: ElementTree.ElementTree | None) -> ExtractedText:
+    if tree is None:
+        return ExtractedText(extraction_method="fb2-body")
+
+    body_parts = []
+    for element in tree.findall(".//{*}body//{*}p"):
+        if element.text and element.text.strip():
+            body_parts.append(element.text.strip())
+    full_text = normalize_text("\n\n".join(body_parts))
+    return ExtractedText(
+        full_text=full_text or None,
+        extraction_method="fb2-body",
+    )
+
+
+# ---------------------------------------------------------------------------
+# EPUB extraction
+# ---------------------------------------------------------------------------
+
+
+def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
+    try:
+        with zipfile.ZipFile(file_path.source_path) as archive:
+            container_xml = archive.read("META-INF/container.xml")
+            container_root = parse_xml_bytes(container_xml).getroot()
+            rootfile = container_root.find(".//{*}rootfile")
+            rootfile_path = rootfile.attrib.get("full-path") if rootfile is not None else None
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        logger.warning(
+            "Failed to read EPUB container relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return ExtractedMetadata(content_type="book")
+
+    if rootfile_path is None:
+        return ExtractedMetadata(content_type="book")
+
+    try:
+        with zipfile.ZipFile(file_path.source_path) as archive:
+            package_root = parse_xml_bytes(archive.read(rootfile_path)).getroot()
+    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+        logger.warning(
+            "Failed to parse EPUB package relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return ExtractedMetadata(content_type="book")
+
+    title = find_xml_text(package_root, ".//{*}title")
+    language = find_xml_text(package_root, ".//{*}language")
+    summary = clamp_metadata_text(
+        find_xml_text(package_root, ".//{*}description"),
+        max_chars=METADATA_SUMMARY_MAX_CHARS,
+    )
+    publication_year = extract_year(find_xml_text(package_root, ".//{*}date"))
+    has_cover = any(
+        item.attrib.get("properties") == "cover-image" or item.attrib.get("id") == "cover"
+        for item in package_root.findall(".//{*}manifest/{*}item")
+    )
+    return ExtractedMetadata(
+        title=title,
+        summary=summary,
+        language=language,
+        publication_year=publication_year,
+        content_type="book",
+        has_cover=has_cover,
+        raw_metadata={"sourceFormat": "epub"},
+    )
+
+
+def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
+    try:
+        with zipfile.ZipFile(file_path.source_path) as archive:
+            html_entries = [
+                name
+                for name in archive.namelist()
+                if name.lower().endswith((".xhtml", ".html", ".htm"))
+            ]
+            html_parts = [
+                strip_markup(decode_text_bytes(archive.read(name))[0])
+                for name in html_entries
+            ]
+    except (OSError, zipfile.BadZipFile) as exc:
+        logger.warning(
+            "Failed to extract EPUB text relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return ExtractedText(extraction_method="epub-html")
+
+    full_text = normalize_text("\n\n".join(part for part in html_parts if part))
+    return ExtractedText(
+        full_text=full_text or None,
+        extraction_method="epub-html",
+    )
+
+
+# ---------------------------------------------------------------------------
+# PDF extraction
+# ---------------------------------------------------------------------------
+
+
+def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
+    try:
+        content = file_path.source_path.read_bytes()
+    except OSError as exc:
+        logger.warning(
+            "Failed to read PDF metadata relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
+
+    title_match = re.search(rb"/Title\s*\((.*?)\)", content, re.DOTALL)
+    subject_match = re.search(rb"/Subject\s*\((.*?)\)", content, re.DOTALL)
+    creation_match = re.search(rb"/CreationDate\s*\((.*?)\)", content, re.DOTALL)
+    return ExtractedMetadata(
+        title=decode_pdf_string(title_match.group(1)) if title_match else None,
+        summary=clamp_metadata_text(
+            decode_pdf_string(subject_match.group(1)) if subject_match else None,
+            max_chars=METADATA_SUMMARY_MAX_CHARS,
+        ),
+        publication_year=extract_year(
+            decode_pdf_string(creation_match.group(1)) if creation_match else None
+        ),
+        content_type=infer_content_type(storage_root, file_path),
+        raw_metadata={"sourceFormat": "pdf"},
+    )
+
+
+def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
+    try:
+        content = file_path.source_path.read_bytes()
+    except OSError as exc:
+        logger.warning(
+            "Failed to read PDF text relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return ExtractedText(extraction_method="pdf-basic")
+
+    strings = [decode_pdf_string(match) for match in re.findall(rb"\(([^\)]{5,})\)", content)]
+    filtered = [text for text in strings if not text.startswith("D:")]
+    full_text = normalize_text("\n".join(filtered))
+    return ExtractedText(
+        full_text=full_text or None,
+        extraction_method="pdf-basic",
+        language=None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# TXT extraction
+# ---------------------------------------------------------------------------
+
+
+def extract_txt_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
+    try:
+        first_line = next(
+            (
+                line.strip()
+                for line in read_text_file_with_detected_encoding(
+                    file_path.source_path
+                ).splitlines()
+                if line.strip()
+            ),
+            None,
+        )
+    except OSError as exc:
+        logger.warning(
+            "Failed to read TXT metadata relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        first_line = None
+    return ExtractedMetadata(
+        title=first_line,
+        content_type=infer_content_type(storage_root, file_path),
+        raw_metadata={"sourceFormat": "txt"},
+    )
+
+
+def extract_txt_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
+    try:
+        full_text = read_text_file_with_detected_encoding(file_path.source_path)
+    except OSError as exc:
+        logger.warning(
+            "Failed to read TXT text relative_path=%s source_path=%s error=%s",
+            file_path.relative_path,
+            file_path.source_path,
+            summarize_exception(exc),
+        )
+        return ExtractedText(extraction_method="txt-plain")
+    normalized = normalize_text(full_text)
+    return ExtractedText(
+        full_text=normalized or None,
+        extraction_method="txt-plain",
+        language=None,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Dispatcher
+# ---------------------------------------------------------------------------
+
+
+def extract_metadata_and_text(
+    file_path: DiscoveredFile,
+    storage_root: StorageRoot,
+) -> tuple[ExtractedMetadata, ExtractedText]:
+    suffix = file_path.suffix.lower()
+    if suffix == ".fb2":
+        return extract_fb2_content(file_path)
+    return extract_metadata(file_path, storage_root), extract_text(file_path, storage_root)
+
+
+def extract_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
+    suffix = file_path.suffix.lower()
+    if suffix == ".fb2":
+        return extract_fb2_text(file_path)
+    if suffix == ".epub":
+        return extract_epub_text(file_path)
+    if suffix == ".pdf" and not file_path.is_archive_member:
+        return extract_pdf_text(file_path, storage_root)
+    if suffix == ".txt" and not file_path.is_archive_member:
+        return extract_txt_text(file_path, storage_root)
+    return ExtractedText()
+
+
+def extract_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
+    suffix = file_path.suffix.lower()
+    if suffix == ".fb2":
+        return extract_fb2_metadata(file_path)
+    if suffix == ".epub":
+        return extract_epub_metadata(file_path)
+    if suffix == ".pdf" and not file_path.is_archive_member:
+        return extract_pdf_metadata(file_path, storage_root)
+    if suffix == ".txt" and not file_path.is_archive_member:
+        return extract_txt_metadata(file_path, storage_root)
+    return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
+
+
+# ---------------------------------------------------------------------------
+# Ingest event builders
+# ---------------------------------------------------------------------------
+
+
+def build_ingest_summary_event_payload(content_file: ContentFile) -> dict[str, Any]:
+    raw_metadata = (
+        content_file.raw_metadata_json
+        if isinstance(content_file.raw_metadata_json, dict)
+        else {}
+    )
+    content_item = content_file.content_item
+    return {
+        "relative_path": content_file.relative_path,
+        "media_format": content_file.media_format,
+        "metadata": {
+            "extracted": bool(raw_metadata.get("metadataExtracted")),
+            "title": content_item.title,
+            "language": content_item.language,
+            "publication_year": content_item.publication_year,
+        },
+        "text": {
+            "extracted": bool(raw_metadata.get("textExtracted")),
+            "char_count": int(raw_metadata.get("charCount", 0) or 0),
+        },
+    }
+
+
+def build_ingest_summary_event(content_file: ContentFile) -> IngestEvent:
+    payload_json = build_ingest_summary_event_payload(content_file)
+    status = (
+        "completed"
+        if payload_json["metadata"]["extracted"] and payload_json["text"]["extracted"]
+        else "partial"
+    )
+    return IngestEvent(
+        content_file_id=content_file.id,
+        event_type="ingest_file",
+        status=status,
+        payload_json=payload_json,
+    )

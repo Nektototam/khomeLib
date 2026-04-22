@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -33,6 +33,20 @@ vi.mock('@/lib/api/personalization', () => ({
 }));
 
 import ContentItemReaderPage from '@/app/items/[id]/read/page';
+
+function makeRect(top: number, bottom: number): DOMRect {
+  return {
+    x: 0,
+    y: top,
+    width: 720,
+    height: bottom - top,
+    top,
+    right: 720,
+    bottom,
+    left: 0,
+    toJSON: () => '',
+  } as DOMRect;
+}
 
 async function renderReaderPage(element: ReactNode) {
   await act(async () => {
@@ -158,6 +172,153 @@ describe('content item reader smoke flow', () => {
     expect(screen.getByText('Control what you can control.')).toBeInTheDocument();
     expect(getReaderState).toHaveBeenCalledWith('item-1');
     expect(saveReaderState).not.toHaveBeenCalled();
+  });
+
+  it('supports normal-mode page controls and reconciles page status after manual scroll', async () => {
+    const plainText = ['А'.repeat(900), 'Б'.repeat(900), 'В'.repeat(900), 'Г'.repeat(900)].join(
+      '\n\n',
+    );
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '3 600 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '3 600 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 3600,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(screen.queryByText('Прогресс 0%')).not.toBeInTheDocument();
+    expect(screen.getByText('← → · PgUp / PgDn')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Предыдущая страница' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'ArrowLeft PageUp',
+    );
+    expect(screen.getByRole('button', { name: 'Следующая страница' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Следующая страница' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'ArrowRight PageDown',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Следующая страница' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
+    });
+
+    expect(saveReaderState).toHaveBeenCalledWith(
+      'item-1',
+      expect.objectContaining({
+        current_locator: expect.objectContaining({
+          paragraph_index: 2,
+          char_offset: 1800,
+          chunk_offset: 1800,
+          chunk_limit: 1800,
+        }),
+        progress_percent: 50,
+      }),
+    );
+
+    const readerBody = screen.getByRole('article');
+    Object.defineProperty(readerBody, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(0, 520),
+    });
+    Object.defineProperty(readerBody, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: 0,
+    });
+
+    const paragraphRects = [
+      makeRect(20, 320),
+      makeRect(340, 640),
+      makeRect(660, 960),
+      makeRect(980, 1280),
+    ];
+
+    paragraphRects.forEach((rect, index) => {
+      const paragraph = document.getElementById(`paragraph-${index}`);
+      expect(paragraph).not.toBeNull();
+      Object.defineProperty(paragraph, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => rect,
+      });
+    });
+
+    await act(async () => {
+      fireEvent.scroll(readerBody);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+      expect(screen.queryByText('Прогресс 0%')).not.toBeInTheDocument();
+    });
   });
 
   it('renders a resume banner when a meaningful saved place exists', async () => {

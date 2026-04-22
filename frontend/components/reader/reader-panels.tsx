@@ -16,6 +16,10 @@ import type {
 import type { ReaderSelectionSnapshot, ZenFontScale } from './reader-selection';
 import { buildSavedPlaceHref, getChapterHint } from './reader-state';
 
+const READER_PAGE_NAVIGATION_HINT = '← → · PgUp / PgDn';
+const READER_PREVIOUS_PAGE_SHORTCUTS = 'ArrowLeft PageUp';
+const READER_NEXT_PAGE_SHORTCUTS = 'ArrowRight PageDown';
+
 type ReaderChapterNavigationProps = {
   chapters: ReaderDescriptor['chapters'];
   currentPlace: ReaderCurrentPlace | null;
@@ -80,6 +84,8 @@ type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureSta
   copyFeedback: string | null;
   hideZenFrontMatter?: boolean;
   isSavingPlace: boolean;
+  onGoToNextPage?: () => void;
+  onGoToPreviousPage?: () => void;
   readerStateHydrated: boolean;
   selectionPopover: ReaderSelectionSnapshot | null;
   zenFontScale?: ZenFontScale;
@@ -90,6 +96,58 @@ type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureSta
   onExplainSelection: () => void;
   onSaveMarkedPlace: () => void;
 };
+
+export function ReaderPageControls({
+  canGoToNextPage,
+  canGoToPreviousPage,
+  currentProgressLabel,
+  secondaryProgressLabel,
+  onGoToNextPage,
+  onGoToPreviousPage,
+}: Readonly<{
+  canGoToNextPage: boolean;
+  canGoToPreviousPage: boolean;
+  currentProgressLabel: string;
+  secondaryProgressLabel?: string | null;
+  onGoToNextPage: () => void;
+  onGoToPreviousPage: () => void;
+}>) {
+  return (
+    <div className="reader-pagination" aria-label="Навигация по страницам">
+      <div className="reader-pagination-copy">
+        <span className="reader-zen-progress reader-page-status-chip">{currentProgressLabel}</span>
+        {secondaryProgressLabel ? (
+          <span className="reader-pagination-secondary">{secondaryProgressLabel}</span>
+        ) : null}
+        <span className="reader-pagination-hint">{READER_PAGE_NAVIGATION_HINT}</span>
+      </div>
+      <div className="reader-pagination-actions">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-keyshortcuts={READER_PREVIOUS_PAGE_SHORTCUTS}
+          disabled={!canGoToPreviousPage}
+          onClick={onGoToPreviousPage}
+          title="← / PageUp"
+        >
+          Предыдущая страница
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-keyshortcuts={READER_NEXT_PAGE_SHORTCUTS}
+          disabled={!canGoToNextPage}
+          onClick={onGoToNextPage}
+          title="→ / PageDown"
+        >
+          Следующая страница
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 export function ReaderResumeBanner({
   isAtSavedPlace,
@@ -287,6 +345,7 @@ export function ReaderZenToolbar({
   isSavedPlacesOpen,
   onExit,
   onFontScaleChange,
+  readingProgressLabel,
   onToggleSavedPlaces,
   onToggleFrontMatter,
 }: Readonly<{
@@ -296,6 +355,7 @@ export function ReaderZenToolbar({
   isSavedPlacesOpen: boolean;
   onExit: () => void;
   onFontScaleChange: (value: ZenFontScale) => void;
+  readingProgressLabel: string;
   onToggleSavedPlaces: () => void;
   onToggleFrontMatter: () => void;
 }>) {
@@ -303,6 +363,8 @@ export function ReaderZenToolbar({
     <div className="reader-zen-toolbar-shell">
       <div className="reader-zen-toolbar-group" aria-label="Настройки zen-режима">
         <span className="reader-zen-toolbar-label">Текст</span>
+        <span className="reader-zen-progress">{readingProgressLabel}</span>
+        <span className="reader-zen-toolbar-hint">{READER_PAGE_NAVIGATION_HINT}</span>
         <fieldset className="reader-zen-scale-controls">
           <legend className="reader-zen-scale-legend">Размер текста</legend>
           <Button
@@ -386,6 +448,8 @@ export function ReaderReadingSurface({
   hasRenderableText,
   hideZenFrontMatter = false,
   isSavingPlace,
+  onGoToNextPage,
+  onGoToPreviousPage,
   plainTextParagraphs,
   readerBodyRef,
   readerStateHydrated,
@@ -404,6 +468,42 @@ export function ReaderReadingSurface({
       data-zen-font-scale={zenMode ? zenFontScale : undefined}
       data-zen-frontmatter={zenMode && hideZenFrontMatter ? 'hidden' : 'visible'}
     >
+      {zenMode ? (
+        <>
+          <button
+            type="button"
+            className="reader-zen-page-zone reader-zen-page-zone-prev"
+            aria-label="Предыдущая страница"
+            aria-keyshortcuts={READER_PREVIOUS_PAGE_SHORTCUTS}
+            title="← / PageUp"
+            onMouseDown={(event) => {
+              event.preventDefault();
+            }}
+            onPointerDown={(event) => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              onGoToPreviousPage?.();
+            }}
+          />
+          <button
+            type="button"
+            className="reader-zen-page-zone reader-zen-page-zone-next"
+            aria-label="Следующая страница"
+            aria-keyshortcuts={READER_NEXT_PAGE_SHORTCUTS}
+            title="→ / PageDown"
+            onMouseDown={(event) => {
+              event.preventDefault();
+            }}
+            onPointerDown={(event) => {
+              event.preventDefault();
+            }}
+            onClick={() => {
+              onGoToNextPage?.();
+            }}
+          />
+        </>
+      ) : null}
       <ReaderContent
         descriptor={descriptor}
         hasRenderableHtml={hasRenderableHtml}

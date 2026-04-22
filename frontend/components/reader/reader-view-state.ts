@@ -18,14 +18,23 @@ import { buildLyceumBookHref, buildLyceumPassageHref } from '@/lib/lyceum';
 import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 
 import {
+  annotateReaderParagraphElements,
+  buildAdjacentReaderPositionMetrics,
+  buildChapterReaderPositionMetrics,
+  buildPreciseReaderLocator,
+  buildReaderPositionMetrics,
+  buildReaderProgressLabel,
   buildLocationSignature,
   buildReaderStatePayload,
   buildResumeTarget,
   buildSavedPlaceFromSelection,
   buildSavedPlaceId,
-  computeProgressPercent,
+  findReaderParagraphByCharOffset,
+  findVisibleReaderParagraph,
+  formatReaderPageLabel,
   getDefaultCurrentPlace,
   mergeSavedPlaces,
+  mergePreciseReaderLocator,
   sanitizeSavedPlaces,
   serializeSavedPlaces,
   splitPlainText,
@@ -49,6 +58,18 @@ type ReaderViewStateParams = {
   basePath: string;
 };
 
+function isInteractiveReaderShortcutTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+
+  return Boolean(
+    target.closest(
+      'button, a, input, textarea, select, summary, [role="button"], [contenteditable="true"]',
+    ),
+  );
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
@@ -70,13 +91,20 @@ export function useReaderViewState({
   const [selectionFeedback, setSelectionFeedback] = useState<string | null>(null);
   const [lyceumMessage, setLyceumMessage] = useState<string | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<ReaderSelectionSnapshot | null>(null);
-  const [surfaceAnchorId, setSurfaceAnchorId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<ReaderCurrentPlace | null>(
     getDefaultCurrentPlace(descriptor),
   );
+  const [liveReadingPosition, setLiveReadingPosition] = useState<ReturnType<
+    typeof buildReaderPositionMetrics
+  > | null>(null);
+  const [sectionReadingPosition, setSectionReadingPosition] = useState<ReturnType<
+    typeof buildReaderPositionMetrics
+  > | null>(null);
   const pendingSelectionRef = useRef<ReaderSelectionSnapshot | null>(null);
   const isSelectionGestureActiveRef = useRef(false);
   const readerBodyRef = useRef<HTMLElement | null>(null);
+  const savedScrollTopRef = useRef<number>(0);
+  const didSaveScrollTopRef = useRef<boolean>(false);
   const {
     persistedReaderState,
     readerStateHydrated,
@@ -95,17 +123,35 @@ export function useReaderViewState({
     descriptor.content?.mime_type === 'text/plain' && plainTextParagraphs.length > 0;
   const defaultCurrentPlace = useMemo(() => getDefaultCurrentPlace(descriptor), [descriptor]);
   const currentPlace = activeSection ?? defaultCurrentPlace;
+  const persistedReadingPosition = useMemo(
+    () =>
+      buildReaderPositionMetrics(
+        descriptor,
+        persistedReaderState?.current_locator,
+        persistedReaderState?.progress_percent ?? null,
+      ),
+    [descriptor, persistedReaderState],
+  );
+  const readingPosition = liveReadingPosition ?? persistedReadingPosition;
+  const defaultReadingPosition = useMemo(
+    () => buildReaderPositionMetrics(descriptor, null, 0),
+    [descriptor],
+  );
   const defaultLocationSignature = useMemo(
-    () => buildLocationSignature(defaultCurrentPlace),
-    [defaultCurrentPlace],
+    () => buildLocationSignature(defaultCurrentPlace, defaultReadingPosition),
+    [defaultCurrentPlace, defaultReadingPosition],
   );
   const resumeTarget = useMemo(
     () => buildResumeTarget(basePath, descriptor, persistedReaderState),
     [basePath, descriptor, persistedReaderState],
   );
+  const currentLocator = useMemo(
+    () => buildPreciseReaderLocator(readingPosition),
+    [readingPosition],
+  );
   const currentLocationSignature = useMemo(
-    () => buildLocationSignature(currentPlace),
-    [currentPlace],
+    () => buildLocationSignature(currentPlace, readingPosition),
+    [currentPlace, readingPosition],
   );
   const currentSavedPlaceId = useMemo(
     () => (currentPlace ? buildSavedPlaceId(currentPlace) : null),
@@ -139,19 +185,47 @@ export function useReaderViewState({
       currentPlace?.anchorId &&
       resumeTarget.anchorId === currentPlace.anchorId,
   );
-
-  useTrackHtmlActiveSection(descriptor, setActiveSection);
-  useResumeAnchorScroll(
-    descriptor.content?.mime_type,
-    readerStateHydrated,
-    surfaceAnchorId,
-    isZenMode ? 'zen-surface' : 'default-surface',
+  const currentPageLabel = useMemo(
+    () => formatReaderPageLabel(readingPosition.pageNumber, readingPosition.totalPages),
+    [readingPosition.pageNumber, readingPosition.totalPages],
   );
+  const currentProgressLabel = useMemo(
+    () => buildReaderProgressLabel(readingPosition),
+    [readingPosition],
+  );
+  const hasSectionScopedProgress = useMemo(
+    () =>
+      Boolean(
+        sectionReadingPosition &&
+          (sectionReadingPosition.pageNumber !== readingPosition.pageNumber ||
+            sectionReadingPosition.totalPages !== readingPosition.totalPages ||
+            sectionReadingPosition.progressPercent !== readingPosition.progressPercent),
+      ),
+    [readingPosition.pageNumber, readingPosition.progressPercent, readingPosition.totalPages, sectionReadingPosition],
+  );
+  const normalModeProgressLabel = useMemo(() => {
+    if (!hasSectionScopedProgress || !sectionReadingPosition) {
+      return currentProgressLabel;
+    }
+
+    return `В разделе: ${buildReaderProgressLabel(sectionReadingPosition)}`;
+  }, [currentProgressLabel, hasSectionScopedProgress, sectionReadingPosition]);
+  const normalModeSecondaryProgressLabel = useMemo(
+    () => (hasSectionScopedProgress ? `По книге: ${currentProgressLabel}` : null),
+    [currentProgressLabel, hasSectionScopedProgress],
+  );
+  const canGoToPreviousPage = readingPosition.pageNumber > 1;
+  const canGoToNextPage = readingPosition.pageNumber < readingPosition.totalPages;
+
+  useTrackHtmlActiveSection(descriptor, setActiveSection, isZenMode);
+  useResumeAnchorScroll(readerStateHydrated, persistedReaderState?.current_locator, 'reader-surface');
   usePersistReaderProgress({
     catalogReturnHref,
     contentItemId: descriptor.content_item_id,
+    currentLocator,
     currentLocationSignature,
     currentPlace,
+    currentProgressPercent: readingPosition.progressPercent,
     defaultLocationSignature,
     descriptor,
     persistedReaderState,
@@ -161,6 +235,102 @@ export function useReaderViewState({
     setPersistedReaderState,
     setSavedPlaces,
   });
+
+  useEffect(() => {
+    setLiveReadingPosition(null);
+  }, [descriptor.content_item_id]);
+
+  useLayoutEffect(() => {
+    const readerBodyElement = readerBodyRef.current;
+    if (!readerBodyElement) {
+      setSectionReadingPosition(null);
+      return;
+    }
+
+    const paragraphs = annotateReaderParagraphElements(readerBodyElement);
+    const nextSectionReadingPosition = buildChapterReaderPositionMetrics(
+      descriptor,
+      currentPlace,
+      readingPosition,
+      readerBodyElement,
+      paragraphs,
+    );
+
+    setSectionReadingPosition((currentValue) => {
+      if (!currentValue && !nextSectionReadingPosition) {
+        return currentValue;
+      }
+
+      if (
+        currentValue &&
+        nextSectionReadingPosition &&
+        currentValue.paragraphIndex === nextSectionReadingPosition.paragraphIndex &&
+        currentValue.charOffset === nextSectionReadingPosition.charOffset &&
+        currentValue.chunkOffset === nextSectionReadingPosition.chunkOffset &&
+        currentValue.chunkLimit === nextSectionReadingPosition.chunkLimit &&
+        currentValue.pageNumber === nextSectionReadingPosition.pageNumber &&
+        currentValue.totalPages === nextSectionReadingPosition.totalPages &&
+        currentValue.progressPercent === nextSectionReadingPosition.progressPercent
+      ) {
+        return currentValue;
+      }
+
+      return nextSectionReadingPosition;
+    });
+  }, [currentPlace, descriptor, readingPosition]);
+
+  useLayoutEffect(() => {
+    const readerBodyElement = readerBodyRef.current;
+    if (!readerBodyElement || !readerStateHydrated) {
+      return;
+    }
+
+    const paragraphs = annotateReaderParagraphElements(readerBodyElement);
+    if (paragraphs.length === 0) {
+      return;
+    }
+
+    const updateReadingPosition = () => {
+      const paragraph = findVisibleReaderParagraph(readerBodyElement, paragraphs);
+      if (!paragraph) {
+        return;
+      }
+
+      const nextReadingPosition = buildReaderPositionMetrics(
+        descriptor,
+        {
+          paragraph_index: paragraph.paragraphIndex,
+          char_offset: paragraph.charOffset,
+          chunk_offset: paragraph.charOffset,
+          chunk_limit: readingPosition.chunkLimit,
+        },
+        persistedReaderState?.progress_percent ?? null,
+      );
+
+      setLiveReadingPosition((currentValue) => {
+        if (
+          currentValue !== null &&
+          currentValue.paragraphIndex === nextReadingPosition.paragraphIndex &&
+          currentValue.charOffset === nextReadingPosition.charOffset &&
+          currentValue.chunkOffset === nextReadingPosition.chunkOffset &&
+          currentValue.chunkLimit === nextReadingPosition.chunkLimit &&
+          currentValue.pageNumber === nextReadingPosition.pageNumber &&
+          currentValue.totalPages === nextReadingPosition.totalPages &&
+          currentValue.progressPercent === nextReadingPosition.progressPercent
+        ) {
+          return currentValue;
+        }
+
+        return nextReadingPosition;
+      });
+    };
+
+    readerBodyElement.addEventListener('scroll', updateReadingPosition);
+
+    return () => {
+      readerBodyElement.removeEventListener('scroll', updateReadingPosition);
+    };
+  }, [descriptor, isZenMode, persistedReaderState?.progress_percent, readerStateHydrated, readingPosition.chunkLimit]);
 
   const dismissSelectionPopover = useCallback((clearSelection = false) => {
     pendingSelectionRef.current = null;
@@ -192,18 +362,20 @@ export function useReaderViewState({
   }, [dismissSelectionPopover]);
 
   const openZenMode = useCallback(() => {
+    savedScrollTopRef.current = readerBodyRef.current?.scrollTop ?? 0;
+    didSaveScrollTopRef.current = true;
     dismissSelectionPopover(true);
-    setSurfaceAnchorId(currentPlace?.anchorId ?? resumeTarget?.anchorId ?? null);
     setIsZenSavedPlacesOpen(false);
     setIsZenMode(true);
-  }, [currentPlace?.anchorId, dismissSelectionPopover, resumeTarget?.anchorId]);
+  }, [dismissSelectionPopover]);
 
   const closeZenMode = useCallback(() => {
+    savedScrollTopRef.current = readerBodyRef.current?.scrollTop ?? 0;
+    didSaveScrollTopRef.current = true;
     dismissSelectionPopover(true);
-    setSurfaceAnchorId(currentPlace?.anchorId ?? resumeTarget?.anchorId ?? null);
     setIsZenSavedPlacesOpen(false);
     setIsZenMode(false);
-  }, [currentPlace?.anchorId, dismissSelectionPopover, resumeTarget?.anchorId]);
+  }, [dismissSelectionPopover]);
 
   const toggleZenSavedPlaces = useCallback(() => {
     setIsZenSavedPlacesOpen((currentValue) => !currentValue);
@@ -212,6 +384,50 @@ export function useReaderViewState({
   const toggleZenFrontMatter = useCallback(() => {
     setHideZenFrontMatter((currentValue) => !currentValue);
   }, []);
+
+  const navigateReaderPage = useCallback(
+    (direction: -1 | 1) => {
+      const readerBodyElement = readerBodyRef.current;
+      if (!readerBodyElement) {
+        return false;
+      }
+
+      const paragraphs = annotateReaderParagraphElements(readerBodyElement);
+      if (paragraphs.length === 0) {
+        return false;
+      }
+
+      const targetParagraph = findReaderParagraphByCharOffset(
+        paragraphs,
+        readingPosition.chunkOffset + direction * readingPosition.chunkLimit,
+      );
+      const nextReadingPosition = buildAdjacentReaderPositionMetrics(
+        descriptor,
+        readingPosition,
+        direction,
+        targetParagraph,
+      );
+
+      if (!nextReadingPosition) {
+        return false;
+      }
+
+      dismissSelectionPopover(true);
+      setLiveReadingPosition(nextReadingPosition);
+
+      if (targetParagraph?.element && typeof targetParagraph.element.scrollIntoView === 'function') {
+        targetParagraph.element.scrollIntoView({ block: 'start', behavior: 'auto' });
+      } else {
+        readerBodyElement.scrollTop = nextReadingPosition.chunkOffset;
+      }
+
+      return true;
+    },
+    [descriptor, dismissSelectionPopover, readingPosition],
+  );
+
+  const goToNextPage = useCallback(() => navigateReaderPage(1), [navigateReaderPage]);
+  const goToPreviousPage = useCallback(() => navigateReaderPage(-1), [navigateReaderPage]);
 
   const handleDeleteCopy = useCallback(() => {
     setDeleteError(null);
@@ -278,6 +494,8 @@ export function useReaderViewState({
       nextSavedPlaces,
       persistedViewPreferences,
       catalogReturnHref,
+      currentLocator,
+      readingPosition.progressPercent,
     );
 
     setIsSavingPlace(true);
@@ -288,6 +506,7 @@ export function useReaderViewState({
         const mergedSavedPlaces = mergeSavedPlaces(state.view_preferences, nextSavedPlaces);
         setPersistedReaderState({
           ...state,
+          current_locator: mergePreciseReaderLocator(state.current_locator, currentLocator),
           view_preferences: {
             ...state.view_preferences,
             saved_places: serializeSavedPlaces(mergedSavedPlaces),
@@ -305,7 +524,7 @@ export function useReaderViewState({
       .finally(() => {
         setIsSavingPlace(false);
       });
-  }, [catalogReturnHref, currentPlace, descriptor, persistedViewPreferences, savedPlaces, setPersistedReaderState, setSavedPlaces]);
+  }, [catalogReturnHref, currentLocator, currentPlace, descriptor, persistedViewPreferences, readingPosition.progressPercent, savedPlaces, setPersistedReaderState, setSavedPlaces]);
 
   const handleSaveMarkedPlace = useCallback(() => {
     const selection = readPendingSelection();
@@ -317,18 +536,6 @@ export function useReaderViewState({
     dismissSelectionPopover(true);
     persistSavedPlace(null);
   }, [dismissSelectionPopover, persistSavedPlace]);
-
-  useEffect(() => {
-    setSurfaceAnchorId(null);
-  }, [descriptor.content_item_id]);
-
-  useEffect(() => {
-    if (!readerStateHydrated || surfaceAnchorId !== null) {
-      return;
-    }
-
-    setSurfaceAnchorId(resumeTarget?.anchorId ?? null);
-  }, [readerStateHydrated, resumeTarget?.anchorId, surfaceAnchorId]);
 
   useEffect(() => {
     if (globalThis.document === undefined) {
@@ -442,32 +649,80 @@ export function useReaderViewState({
   }, [currentLocationSignature, selectionPopover]);
 
   useEffect(() => {
-    if (!isZenMode || globalThis.window === undefined) {
+    if (globalThis.window === undefined) {
       return;
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        closeZenMode();
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+        return;
       }
+
+      if (isInteractiveReaderShortcutTarget(event.target)) {
+        return;
+      }
+
+      if (isZenMode && event.key === 'Escape') {
+        event.preventDefault();
+        closeZenMode();
+        return;
+      }
+
+      const isSpaceKey = event.key === ' ' || event.key === 'Spacebar';
+      const shouldGoBackward =
+        event.key === 'ArrowLeft' ||
+        event.key === 'PageUp' ||
+        (isZenMode && isSpaceKey && event.shiftKey);
+      const shouldGoForward =
+        event.key === 'ArrowRight' ||
+        event.key === 'PageDown' ||
+        (isZenMode && isSpaceKey && !event.shiftKey);
+
+      if (!shouldGoBackward && !shouldGoForward) {
+        return;
+      }
+
+      event.preventDefault();
+      if (shouldGoBackward) {
+        goToPreviousPage();
+        return;
+      }
+
+      goToNextPage();
     };
 
     globalThis.addEventListener('keydown', handleKeyDown);
     return () => {
       globalThis.removeEventListener('keydown', handleKeyDown);
     };
-  }, [closeZenMode, isZenMode]);
+  }, [closeZenMode, goToNextPage, goToPreviousPage, isZenMode]);
+
+  useLayoutEffect(() => {
+    if (!didSaveScrollTopRef.current) {
+      return;
+    }
+    didSaveScrollTopRef.current = false;
+    const body = readerBodyRef.current;
+    if (!body) {
+      return;
+    }
+    body.scrollTop = savedScrollTopRef.current;
+  }, [isZenMode]);
 
   const personalCopy = copyRemoved ? null : descriptor.personal_copy;
-  const currentProgress = Math.round(
-    persistedReaderState?.progress_percent ?? computeProgressPercent(descriptor, currentPlace),
-  );
+  const currentProgress = readingPosition.progressPercent;
 
   return {
     closeZenMode,
     currentPlace,
+    currentPageLabel,
     currentProgress,
+    currentProgressLabel,
+    normalModeProgressLabel,
+    normalModeSecondaryProgressLabel,
     currentSavedPlaceId,
+    canGoToNextPage,
+    canGoToPreviousPage,
     deleteError,
     handleCloseSelectionPopover,
     handleCopySelection,
@@ -475,6 +730,8 @@ export function useReaderViewState({
     handleExplainSelectionInLyceum,
     handleSaveCurrentPlace,
     handleSaveMarkedPlace,
+    goToNextPage,
+    goToPreviousPage,
     hasRenderableHtml,
     hasRenderableText,
     hideZenFrontMatter,

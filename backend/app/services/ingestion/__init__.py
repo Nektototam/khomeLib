@@ -39,3 +39,12 @@ for _name in dir(_legacy):
 	globals()[_name] = getattr(_legacy, _name)
 
 __all__ = [name for name in dir(_legacy) if not name.startswith("_")]
+
+# Phase 1: dataclass models are now canonical in _models submodule.
+# Re-export them directly so callers can import without going through legacy shim.
+from app.services.ingestion._models import (  # noqa: E402, F401
+	DiscoveredFile,
+	ExtractedMetadata,
+	ExtractedText,
+	IncrementalArchiveSkipResult,
+)
