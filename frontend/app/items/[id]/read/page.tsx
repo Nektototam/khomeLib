@@ -11,6 +11,7 @@ import {
   buildContentItemReaderHref,
   getCatalogReturnHrefFromSearchParams,
 } from '@/lib/formatters/catalog-navigation';
+import { getLatestReaderPreferenceSeed } from '@/lib/server/personalization';
 import { getContentItemReaderForSession } from '@/lib/server/reader';
 import { requireAuthenticatedUser } from '@/lib/server/session';
 
@@ -35,7 +36,10 @@ export default async function ContentItemReaderPage({
   await requireAuthenticatedUser(readerHref);
 
   try {
-    const descriptor = await getContentItemReaderForSession(id);
+    const [descriptor, preferenceSeed] = await Promise.all([
+      getContentItemReaderForSession(id),
+      getLatestReaderPreferenceSeed(id),
+    ]);
 
     return (
       <div className="stack reader-page-shell">
@@ -55,7 +59,7 @@ export default async function ContentItemReaderPage({
             )}
           </div>
         </div>
-        <ReaderView descriptor={descriptor} basePath={readerHref} />
+        <ReaderView descriptor={descriptor} basePath={readerHref} preferenceSeed={preferenceSeed} />
       </div>
     );
   } catch (error) {

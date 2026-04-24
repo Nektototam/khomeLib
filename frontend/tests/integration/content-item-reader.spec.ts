@@ -12,6 +12,10 @@ const { requireAuthenticatedUser } = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
 }));
 
+const { getLatestReaderPreferenceSeed } = vi.hoisted(() => ({
+  getLatestReaderPreferenceSeed: vi.fn(),
+}));
+
 const { saveReaderState, deletePersonalCopy, getReaderState } = vi.hoisted(() => ({
   saveReaderState: vi.fn(),
   deletePersonalCopy: vi.fn(),
@@ -24,6 +28,10 @@ vi.mock('@/lib/server/reader', () => ({
 
 vi.mock('@/lib/server/session', () => ({
   requireAuthenticatedUser,
+}));
+
+vi.mock('@/lib/server/personalization', () => ({
+  getLatestReaderPreferenceSeed,
 }));
 
 vi.mock('@/lib/api/personalization', () => ({
@@ -80,6 +88,7 @@ describe('content item reader smoke flow', () => {
     });
     deletePersonalCopy.mockResolvedValue(undefined);
     getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+    getLatestReaderPreferenceSeed.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -327,6 +336,298 @@ describe('content item reader smoke flow', () => {
     await waitFor(() => {
       expect(screen.getByText('Совпадений нет')).toBeInTheDocument();
       expect(screen.getByText('Страница 1 из 1 · 0%')).toBeInTheDocument();
+    });
+  });
+
+  it('applies reader preferences immediately and persists them without dropping active search or saved places', async () => {
+    const plainText = [
+      'Вступление без ключевого слова.',
+      'Зона появляется в первом совпадении.',
+      'Потом зона возвращается ещё раз.',
+      'В финале зона всё ещё рядом.',
+    ].join('\n\n');
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {
+        saved_places: [
+          {
+            id: 'selection:anchor:paragraph-1:zone',
+            label: 'Место про зону',
+            hint: 'Полный текст · Первая находка',
+            anchor_id: 'paragraph-1',
+            created_at: '2026-04-24T09:00:00Z',
+          },
+        ],
+        reader_preferences_v1: {
+          theme: 'light',
+          font_family: 'serif',
+          text_scale: 'default',
+          line_height: 'normal',
+          content_width: 'standard',
+        },
+      },
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-24T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 1200,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'зона' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1 из 3 совпадений')).toBeInTheDocument();
+    });
+
+    const readingSurface = document.querySelector('.reader-reading-surface');
+    expect(readingSurface).not.toBeNull();
+    expect(readingSurface).toHaveAttribute('data-reader-theme', 'light');
+    expect(screen.getByRole('link', { name: /Место про зону/i })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Тема чтения' }), {
+        target: { value: 'dark' },
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(readingSurface).toHaveAttribute('data-reader-theme', 'dark');
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('combobox', { name: 'Шрифт' }), {
+        target: { value: 'sans' },
+      });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Размер текста' }), {
+        target: { value: 'relaxed' },
+      });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Интерлиньяж' }), {
+        target: { value: 'relaxed' },
+      });
+      fireEvent.change(screen.getByRole('combobox', { name: 'Ширина текста' }), {
+        target: { value: 'wide' },
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(readingSurface).toHaveAttribute('data-reader-font-family', 'sans');
+      expect(readingSurface).toHaveAttribute('data-reader-text-scale', 'relaxed');
+      expect(readingSurface).toHaveAttribute('data-reader-line-height', 'relaxed');
+      expect(readingSurface).toHaveAttribute('data-reader-content-width', 'wide');
+    });
+
+    expect(screen.getByDisplayValue('зона')).toBeInTheDocument();
+    expect(screen.getByText('1 из 3 совпадений')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Место про зону/i })).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(saveReaderState).toHaveBeenLastCalledWith(
+        'item-1',
+        expect.objectContaining({
+          view_preferences: expect.objectContaining({
+            saved_places: expect.arrayContaining([
+              expect.objectContaining({
+                label: 'Место про зону',
+              }),
+            ]),
+            reader_preferences_v1: expect.objectContaining({
+              theme: 'dark',
+              font_family: 'sans',
+              text_scale: 'relaxed',
+              line_height: 'relaxed',
+              content_width: 'wide',
+            }),
+          }),
+        }),
+      );
+    });
+  });
+
+  it('seeds first-open reader preferences from the latest personal defaults when the current book has no saved state', async () => {
+    getLatestReaderPreferenceSeed.mockResolvedValue({
+      theme: 'sepia',
+      font_family: 'sans',
+      text_scale: 'compact',
+      line_height: 'relaxed',
+      content_width: 'wide',
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: 'The road to the zone was quiet.',
+        char_count: 31,
+        language: 'en',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    const readingSurface = document.querySelector('.reader-reading-surface');
+    expect(readingSurface).not.toBeNull();
+    expect(getLatestReaderPreferenceSeed).toHaveBeenCalledWith('item-1');
+    expect(readingSurface).toHaveAttribute('data-reader-theme', 'sepia');
+    expect(readingSurface).toHaveAttribute('data-reader-font-family', 'sans');
+    expect(readingSurface).toHaveAttribute('data-reader-text-scale', 'compact');
+    expect(readingSurface).toHaveAttribute('data-reader-line-height', 'relaxed');
+    expect(readingSurface).toHaveAttribute('data-reader-content-width', 'wide');
+  });
+
+  it('prefers the current-book preference payload over seeded user defaults on reopen', async () => {
+    getLatestReaderPreferenceSeed.mockResolvedValue({
+      theme: 'sepia',
+      font_family: 'sans',
+      text_scale: 'compact',
+      line_height: 'relaxed',
+      content_width: 'wide',
+    });
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 24,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '31 знак',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-24T12:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {
+        reader_preferences_v1: {
+          theme: 'dark',
+          font_family: 'serif',
+          text_scale: 'relaxed',
+          line_height: 'compact',
+          content_width: 'narrow',
+        },
+      },
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: 'The road to the zone was quiet.',
+        char_count: 31,
+        language: 'en',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    const readingSurface = document.querySelector('.reader-reading-surface');
+    expect(readingSurface).not.toBeNull();
+
+    await waitFor(() => {
+      expect(readingSurface).toHaveAttribute('data-reader-theme', 'dark');
+      expect(readingSurface).toHaveAttribute('data-reader-font-family', 'serif');
+      expect(readingSurface).toHaveAttribute('data-reader-text-scale', 'relaxed');
+      expect(readingSurface).toHaveAttribute('data-reader-line-height', 'compact');
+      expect(readingSurface).toHaveAttribute('data-reader-content-width', 'narrow');
     });
   });
 

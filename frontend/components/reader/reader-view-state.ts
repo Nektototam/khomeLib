@@ -15,11 +15,13 @@ import { AuthRequiredError, redirectToLogin } from '@/lib/api/client';
 import { deletePersonalCopy, saveReaderState } from '@/lib/api/personalization';
 import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
 import { buildLyceumBookHref, buildLyceumPassageHref } from '@/lib/lyceum';
+import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 
 import {
   activateReaderSearchResult,
   annotateReaderParagraphElements,
+  areReaderPreferencesEqual,
   areReaderSearchSessionsEquivalent,
   buildAdjacentReaderPositionMetrics,
   buildChapterReaderPositionMetrics,
@@ -45,10 +47,12 @@ import {
   getChapterHint,
   getDefaultCurrentPlace,
   markActiveReaderSearchResult,
+  mergeReaderPreferencesIntoViewPreferences,
   mergeSavedPlaces,
   mergePreciseReaderLocator,
   moveReaderSearchSelection,
   normalizeReaderSearchQuery,
+  resolveEffectiveReaderPreferencesV1,
   scrollReaderTargetIntoView,
   sanitizeSavedPlaces,
   setReaderSearchVisibility,
@@ -67,12 +71,13 @@ import {
   readSelectionSnapshotFromElement,
   syncZenFrontMatterVisibility,
 } from './reader-selection';
-import type { ReaderSelectionSnapshot, ZenFontScale } from './reader-selection';
+import type { ReaderSelectionSnapshot } from './reader-selection';
 import type { ReaderSearchSession as ReaderSearchSessionState } from './reader-state';
 
 type ReaderViewStateParams = {
   descriptor: ReaderDescriptor;
   basePath: string;
+  preferenceSeed?: Partial<ReaderPreferencesV1> | null;
 };
 
 function isInteractiveReaderShortcutTarget(target: EventTarget | null): boolean {
@@ -94,12 +99,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export function useReaderViewState({
   descriptor,
   basePath,
+  preferenceSeed = null,
 }: Readonly<ReaderViewStateParams>) {
   const router = useRouter();
   const [isDeleting, startDeleteTransition] = useTransition();
   const [isZenMode, setIsZenMode] = useState(false);
   const [isZenSavedPlacesOpen, setIsZenSavedPlacesOpen] = useState(false);
-  const [zenFontScale, setZenFontScale] = useState<ZenFontScale>('default');
+  const [readerPreferences, setReaderPreferences] = useState<ReaderPreferencesV1>(() =>
+    resolveEffectiveReaderPreferencesV1({}, preferenceSeed),
+  );
   const [hideZenFrontMatter, setHideZenFrontMatter] = useState(false);
   const [zenFrontMatterAvailable, setZenFrontMatterAvailable] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -190,6 +198,10 @@ export function useReaderViewState({
       isRecord(persistedReaderState?.view_preferences) ? persistedReaderState.view_preferences : {},
     [persistedReaderState],
   );
+  const effectivePersistedReaderPreferences = useMemo(
+    () => resolveEffectiveReaderPreferencesV1(persistedViewPreferences, preferenceSeed),
+    [persistedViewPreferences, preferenceSeed],
+  );
   const catalogReturnHref = useMemo(() => {
     const [, search = ''] = basePath.split('?');
     if (!search) {
@@ -240,6 +252,14 @@ export function useReaderViewState({
     () => buildReaderSearchPresentationState(readerSearchSession),
     [readerSearchSession],
   );
+
+  useEffect(() => {
+    setReaderPreferences((currentValue) =>
+      areReaderPreferencesEqual(currentValue, effectivePersistedReaderPreferences)
+        ? currentValue
+        : effectivePersistedReaderPreferences,
+    );
+  }, [effectivePersistedReaderPreferences]);
 
   useTrackHtmlActiveSection(descriptor, setActiveSection, isZenMode);
   useResumeAnchorScroll(readerStateHydrated, persistedReaderState?.current_locator, 'reader-surface');
@@ -354,7 +374,17 @@ export function useReaderViewState({
     return () => {
       readerBodyElement.removeEventListener('scroll', updateReadingPosition);
     };
-  }, [descriptor, isZenMode, persistedReaderState?.progress_percent, readerStateHydrated, readingPosition.chunkLimit]);
+  }, [
+    descriptor,
+    isZenMode,
+    persistedReaderState?.progress_percent,
+    readerPreferences.content_width,
+    readerPreferences.font_family,
+    readerPreferences.line_height,
+    readerPreferences.text_scale,
+    readerStateHydrated,
+    readingPosition.chunkLimit,
+  ]);
 
   const syncReaderSearchHighlights = useCallback(
     (results: ReaderSearchSessionState['results'], showHighlights: boolean) => {
@@ -416,6 +446,135 @@ export function useReaderViewState({
       clearBrowserSelection();
     }
   }, []);
+
+  const persistReaderPreferences = useCallback(
+    (patch: Partial<ReaderPreferencesV1>) => {
+      const nextPreferences = resolveEffectiveReaderPreferencesV1(
+        {
+          reader_preferences_v1: {
+            ...readerPreferences,
+            ...patch,
+          },
+        },
+        preferenceSeed,
+      );
+
+      if (areReaderPreferencesEqual(readerPreferences, nextPreferences)) {
+        return;
+      }
+
+      const previousPreferences = readerPreferences;
+      const previousPersistedReaderState = persistedReaderState;
+      const nextViewPreferences = mergeReaderPreferencesIntoViewPreferences(
+        persistedViewPreferences,
+        nextPreferences,
+      );
+      const payload = buildReaderStatePayload(
+        descriptor,
+        currentPlace,
+        savedPlaces,
+        nextViewPreferences,
+        catalogReturnHref,
+        currentLocator,
+        readingPosition.progressPercent,
+      );
+
+      dismissSelectionPopover(true);
+      setReaderPreferences(nextPreferences);
+      if (previousPersistedReaderState) {
+        setPersistedReaderState({
+          ...previousPersistedReaderState,
+          current_locator: mergePreciseReaderLocator(
+            previousPersistedReaderState.current_locator,
+            currentLocator,
+          ),
+          view_preferences: nextViewPreferences,
+        });
+      }
+
+      void saveReaderState(descriptor.content_item_id, payload)
+        .then((state) => {
+          const mergedSavedPlaces = mergeSavedPlaces(state.view_preferences, savedPlaces);
+          const normalizedViewPreferences = mergeReaderPreferencesIntoViewPreferences(
+            {
+              ...state.view_preferences,
+              saved_places: serializeSavedPlaces(mergedSavedPlaces),
+            },
+            resolveEffectiveReaderPreferencesV1(state.view_preferences, nextPreferences),
+          );
+
+          setPersistedReaderState({
+            ...state,
+            current_locator: mergePreciseReaderLocator(state.current_locator, currentLocator),
+            view_preferences: normalizedViewPreferences,
+          });
+          setSavedPlaces(mergedSavedPlaces);
+          setReaderPreferences(
+            resolveEffectiveReaderPreferencesV1(normalizedViewPreferences, preferenceSeed),
+          );
+        })
+        .catch((error) => {
+          setReaderPreferences(previousPreferences);
+          if (previousPersistedReaderState) {
+            setPersistedReaderState(previousPersistedReaderState);
+          }
+
+          if (error instanceof AuthRequiredError) {
+            redirectToLogin(error.returnTo);
+          }
+        });
+    },
+    [
+      catalogReturnHref,
+      currentLocator,
+      currentPlace,
+      descriptor,
+      dismissSelectionPopover,
+      persistedReaderState,
+      persistedViewPreferences,
+      preferenceSeed,
+      readerPreferences,
+      readingPosition.progressPercent,
+      savedPlaces,
+      setPersistedReaderState,
+      setSavedPlaces,
+    ],
+  );
+
+  const handleReaderThemeChange = useCallback(
+    (theme: ReaderPreferencesV1['theme']) => {
+      persistReaderPreferences({ theme });
+    },
+    [persistReaderPreferences],
+  );
+
+  const handleReaderFontFamilyChange = useCallback(
+    (fontFamily: ReaderPreferencesV1['font_family']) => {
+      persistReaderPreferences({ font_family: fontFamily });
+    },
+    [persistReaderPreferences],
+  );
+
+  const handleReaderTextScaleChange = useCallback(
+    (textScale: ReaderPreferencesV1['text_scale']) => {
+      persistReaderPreferences({ text_scale: textScale });
+    },
+    [persistReaderPreferences],
+  );
+
+  const handleReaderLineHeightChange = useCallback(
+    (lineHeight: ReaderPreferencesV1['line_height']) => {
+      persistReaderPreferences({ line_height: lineHeight });
+    },
+    [persistReaderPreferences],
+  );
+
+  const handleReaderContentWidthChange = useCallback(
+    (contentWidth: ReaderPreferencesV1['content_width']) => {
+      persistReaderPreferences({ content_width: contentWidth });
+    },
+    [persistReaderPreferences],
+  );
 
   const readPendingSelection = useCallback(
     () =>
@@ -719,10 +878,13 @@ export function useReaderViewState({
     descriptor.content?.html,
     hideZenFrontMatter,
     isZenMode,
+    readerPreferences.content_width,
+    readerPreferences.font_family,
+    readerPreferences.line_height,
     readerSearchSession.status,
     readerSearchSession.submittedQuery,
     recomputeReaderSearchSession,
-    zenFontScale,
+    readerPreferences.text_scale,
   ]);
 
   const handleDeleteCopy = useCallback(() => {
@@ -1051,6 +1213,7 @@ export function useReaderViewState({
     personalCopy,
     plainTextParagraphs,
     readerBodyRef,
+    readerPreferences,
     readerSearchPresentation,
     readerSearchSession,
     readerStateHydrated,
@@ -1059,10 +1222,14 @@ export function useReaderViewState({
     selectionFeedback,
     selectionPopover,
     setActiveSection,
-    setZenFontScale,
+    setZenFontScale: handleReaderTextScaleChange,
+    handleReaderContentWidthChange,
+    handleReaderFontFamilyChange,
+    handleReaderLineHeightChange,
+    handleReaderThemeChange,
     toggleZenFrontMatter,
     toggleZenSavedPlaces,
-    zenFontScale,
+    zenFontScale: readerPreferences.text_scale,
     zenFrontMatterAvailable,
     captureSelectionSnapshot,
   };

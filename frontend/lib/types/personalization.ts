@@ -1,5 +1,19 @@
 import type { UserSummary } from '@/lib/types/auth';
 
+export type ReaderTheme = 'light' | 'sepia' | 'dark';
+export type ReaderFontFamily = 'serif' | 'sans';
+export type ReaderTextScale = 'compact' | 'default' | 'relaxed';
+export type ReaderLineHeight = 'compact' | 'normal' | 'relaxed';
+export type ReaderContentWidth = 'narrow' | 'standard' | 'wide';
+
+export type ReaderPreferencesV1 = {
+  theme: ReaderTheme;
+  font_family: ReaderFontFamily;
+  text_scale: ReaderTextScale;
+  line_height: ReaderLineHeight;
+  content_width: ReaderContentWidth;
+};
+
 export type ReaderLocator = {
   anchor_id?: string | null;
   navigation_mode?: string | null;

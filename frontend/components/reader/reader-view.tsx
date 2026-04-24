@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type { ReaderDescriptor } from '@/lib/types/reader';
 
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import {
   ReaderLyceumCard,
   ReaderPageControls,
   ReaderPersonalCopyCard,
+  ReaderPreferencesControls,
   ReaderReadingSurface,
   ReaderResumeBanner,
   ReaderSearchControls,
@@ -25,9 +27,10 @@ import { useReaderViewState } from './reader-view-state';
 type ReaderViewProps = {
   descriptor: ReaderDescriptor;
   basePath: string;
+  preferenceSeed?: Partial<ReaderPreferencesV1> | null;
 };
 
-export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) {
+export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Readonly<ReaderViewProps>) {
   const {
     closeZenMode,
     currentPlace,
@@ -46,7 +49,11 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     handleGoToNextReaderSearchMatch,
     handleGoToPreviousReaderSearchMatch,
     handleHideReaderSearch,
+    handleReaderContentWidthChange,
+    handleReaderFontFamilyChange,
     handleReaderSearchInputChange,
+    handleReaderLineHeightChange,
+    handleReaderThemeChange,
     handleSaveCurrentPlace,
     handleSaveMarkedPlace,
     handleSelectReaderSearchResult,
@@ -69,6 +76,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     personalCopy,
     plainTextParagraphs,
     readerBodyRef,
+    readerPreferences,
     readerSearchPresentation,
     readerSearchSession,
     readerStateHydrated,
@@ -86,11 +94,22 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
   } = useReaderViewState({
     descriptor,
     basePath,
+    preferenceSeed,
   });
 
   if (isZenMode) {
     return (
-      <dialog open className="reader-zen-overlay" aria-modal="true" aria-label="Дзен-режим чтения">
+      <dialog
+        open
+        className="reader-zen-overlay"
+        aria-modal="true"
+        aria-label="Дзен-режим чтения"
+        data-reader-theme={readerPreferences.theme}
+        data-reader-font-family={readerPreferences.font_family}
+        data-reader-text-scale={readerPreferences.text_scale}
+        data-reader-line-height={readerPreferences.line_height}
+        data-reader-content-width={readerPreferences.content_width}
+      >
         <div className="reader-zen-topbar">
           <ReaderZenToolbar
             fontScale={zenFontScale}
@@ -121,6 +140,17 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
             onShow={handleShowReaderSearch}
             onSubmit={handleSubmitReaderSearch}
           />
+          <ReaderPreferencesControls
+            className="reader-preferences-panel-zen"
+            title="Настройки чтения"
+            description="Zen-режим использует тот же comfort profile, что и обычная читалка — изменения применяются сразу и сохраняются без расхождения между режимами."
+            preferences={readerPreferences}
+            onContentWidthChange={handleReaderContentWidthChange}
+            onFontFamilyChange={handleReaderFontFamilyChange}
+            onLineHeightChange={handleReaderLineHeightChange}
+            onTextScaleChange={setZenFontScale}
+            onThemeChange={handleReaderThemeChange}
+          />
           {isZenSavedPlacesOpen ? (
             <ReaderZenSavedPlacesCard
               basePath={basePath}
@@ -145,6 +175,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
             onGoToPreviousPage={goToPreviousPage}
             plainTextParagraphs={plainTextParagraphs}
             readerBodyRef={readerBodyRef}
+            readerPreferences={readerPreferences}
             readerStateHydrated={readerStateHydrated}
             selectionPopover={selectionPopover}
             zenFontScale={zenFontScale}
@@ -162,7 +193,13 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
 
   return (
     <Card asChild className="stack reader-shell p-6">
-      <section>
+      <section
+        data-reader-theme={readerPreferences.theme}
+        data-reader-font-family={readerPreferences.font_family}
+        data-reader-text-scale={readerPreferences.text_scale}
+        data-reader-line-height={readerPreferences.line_height}
+        data-reader-content-width={readerPreferences.content_width}
+      >
         <div className="section-heading reader-header">
           <div className="stack compact-gap section-heading-copy">
             <span className="kicker">reader</span>
@@ -208,6 +245,15 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
               onSubmit={handleSubmitReaderSearch}
             />
 
+            <ReaderPreferencesControls
+              preferences={readerPreferences}
+              onContentWidthChange={handleReaderContentWidthChange}
+              onFontFamilyChange={handleReaderFontFamilyChange}
+              onLineHeightChange={handleReaderLineHeightChange}
+              onTextScaleChange={setZenFontScale}
+              onThemeChange={handleReaderThemeChange}
+            />
+
             <section className="reader-toolbar-panel reader-status-panel">
               <div className="stack compact-gap reader-status-heading">
                 <span className="kicker">current context</span>
@@ -239,6 +285,7 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
               onGoToPreviousPage={goToPreviousPage}
               plainTextParagraphs={plainTextParagraphs}
               readerBodyRef={readerBodyRef}
+              readerPreferences={readerPreferences}
               readerStateHydrated={readerStateHydrated}
               selectionPopover={selectionPopover}
               onCaptureSelection={captureSelectionSnapshot}

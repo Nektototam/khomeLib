@@ -179,6 +179,87 @@ def test_reader_state_update_preserves_saved_places_with_partial_view_preference
     ]
 
 
+def test_reader_state_update_merges_nested_reader_preferences_v1_field_by_field(
+    client, db_session: Session
+) -> None:
+    item = _create_content_item(db_session)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "owner", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+    initial_save = client.put(
+        f"/api/v1/me/content-items/{item.id}/reader-state",
+        json={
+            "current_locator": {
+                "anchor_id": "chapter-1",
+                "navigation_mode": "chapters",
+                "navigation_label": "Глава 1",
+            },
+            "progress_percent": 24,
+            "view_preferences": {
+                "saved_places": [
+                    {
+                        "id": "anchor:chapter-1",
+                        "label": "Выделенный фрагмент",
+                        "hint": "Глава 1 · Важная мысль",
+                        "anchor_id": "chapter-1",
+                        "created_at": "2026-04-06T10:00:00Z",
+                    }
+                ],
+                "reader_preferences_v1": {
+                    "theme": "sepia",
+                    "font_family": "serif",
+                    "text_scale": "default",
+                    "line_height": "normal",
+                    "content_width": "standard",
+                },
+            },
+        },
+    )
+    assert initial_save.status_code == 200
+
+    follow_up_save = client.put(
+        f"/api/v1/me/content-items/{item.id}/reader-state",
+        json={
+            "current_locator": {
+                "anchor_id": "chapter-2",
+                "navigation_mode": "chapters",
+                "navigation_label": "Глава 2",
+            },
+            "progress_percent": 51,
+            "view_preferences": {
+                "reader_preferences_v1": {
+                    "theme": "dark",
+                    "content_width": "wide",
+                },
+                "reader_type": "fb2-html",
+            },
+        },
+    )
+    assert follow_up_save.status_code == 200
+    payload = follow_up_save.json()
+
+    assert payload["view_preferences"]["reader_type"] == "fb2-html"
+    assert payload["view_preferences"]["saved_places"] == [
+        {
+            "id": "anchor:chapter-1",
+            "label": "Выделенный фрагмент",
+            "hint": "Глава 1 · Важная мысль",
+            "anchor_id": "chapter-1",
+            "created_at": "2026-04-06T10:00:00Z",
+        }
+    ]
+    assert payload["view_preferences"]["reader_preferences_v1"] == {
+        "theme": "dark",
+        "font_family": "serif",
+        "text_scale": "default",
+        "line_height": "normal",
+        "content_width": "wide",
+    }
+
+
 def test_completed_book_can_restart_after_meaningful_update(client, db_session: Session) -> None:
     item = _create_content_item(db_session)
     response = client.post(

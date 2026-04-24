@@ -190,7 +190,15 @@ def _merge_view_preferences(
     incoming_view_preferences: dict[str, Any] | None,
 ) -> dict[str, Any]:
     merged: dict[str, Any] = dict(existing_view_preferences or {})
-    merged.update(incoming_view_preferences or {})
+
+    for key, value in (incoming_view_preferences or {}).items():
+        existing_value = merged.get(key)
+        if isinstance(existing_value, dict) and isinstance(value, dict):
+            merged[key] = _merge_view_preferences(existing_value, value)
+            continue
+
+        merged[key] = value
+
     return merged
 
 

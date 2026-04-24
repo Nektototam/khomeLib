@@ -2041,6 +2041,121 @@ textarea {
   gap: 22px;
 }
 
+.reader-shell,
+.reader-zen-overlay,
+.reader-reading-surface {
+  --reader-theme-background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.98),
+    rgba(255, 252, 248, 0.92)
+  );
+  --reader-theme-foreground: var(--foreground);
+  --reader-theme-muted: var(--muted);
+  --reader-theme-border: var(--border);
+  --reader-theme-panel: var(--surface-soft);
+  --reader-theme-card: var(--surface-strong);
+  --reader-theme-chip-background: rgba(47, 111, 94, 0.08);
+  --reader-theme-chip-border: rgba(47, 111, 94, 0.14);
+  --reader-theme-search-panel: rgba(255, 255, 255, 0.84);
+  --reader-zen-overlay-background:
+    radial-gradient(circle at top, rgba(255, 250, 245, 0.98), rgba(247, 243, 238, 1) 42%),
+    linear-gradient(180deg, rgba(248, 244, 239, 1), rgba(244, 239, 233, 1));
+  --reader-font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
+  --reader-font-size: 1.08rem;
+  --reader-line-height-value: 1.9;
+  --reader-content-width-value: 68ch;
+  --reader-zen-font-size: clamp(1.12rem, 1.04rem + 0.28vw, 1.3rem);
+  --reader-zen-line-height-value: 2.08;
+  --reader-zen-content-width-value: 74ch;
+}
+
+[data-reader-theme='sepia'] {
+  --reader-theme-background: linear-gradient(
+    180deg,
+    rgba(249, 243, 232, 0.98),
+    rgba(241, 232, 214, 0.94)
+  );
+  --reader-theme-foreground: #342b22;
+  --reader-theme-muted: #6c5d4d;
+  --reader-theme-border: rgba(92, 74, 52, 0.16);
+  --reader-theme-panel: rgba(247, 239, 227, 0.92);
+  --reader-theme-card: rgba(252, 247, 239, 0.96);
+  --reader-theme-chip-background: rgba(132, 95, 48, 0.1);
+  --reader-theme-chip-border: rgba(132, 95, 48, 0.18);
+  --reader-theme-search-panel: rgba(250, 244, 235, 0.9);
+  --reader-zen-overlay-background:
+    radial-gradient(circle at top, rgba(249, 243, 232, 0.98), rgba(241, 232, 214, 1) 42%),
+    linear-gradient(180deg, rgba(245, 236, 222, 1), rgba(238, 229, 213, 1));
+}
+
+[data-reader-theme='dark'] {
+  --reader-theme-background: linear-gradient(
+    180deg,
+    rgba(26, 28, 34, 0.98),
+    rgba(20, 22, 28, 0.94)
+  );
+  --reader-theme-foreground: #e8e4dc;
+  --reader-theme-muted: #b8b1a8;
+  --reader-theme-border: rgba(232, 228, 220, 0.14);
+  --reader-theme-panel: rgba(29, 32, 38, 0.92);
+  --reader-theme-card: rgba(34, 36, 43, 0.94);
+  --reader-theme-chip-background: rgba(125, 182, 167, 0.14);
+  --reader-theme-chip-border: rgba(125, 182, 167, 0.24);
+  --reader-theme-search-panel: rgba(31, 34, 40, 0.92);
+  --reader-zen-overlay-background:
+    radial-gradient(circle at top, rgba(30, 33, 39, 0.98), rgba(20, 22, 28, 1) 42%),
+    linear-gradient(180deg, rgba(22, 25, 31, 1), rgba(16, 18, 24, 1));
+}
+
+[data-reader-font-family='sans'] {
+  --reader-font-family: 'Segoe UI', 'SF Pro Display', 'Helvetica Neue', sans-serif;
+}
+
+[data-reader-text-scale='compact'] {
+  --reader-font-size: 1rem;
+  --reader-zen-font-size: clamp(1.02rem, 0.98rem + 0.16vw, 1.14rem);
+}
+
+[data-reader-text-scale='default'] {
+  --reader-font-size: 1.08rem;
+  --reader-zen-font-size: clamp(1.12rem, 1.04rem + 0.28vw, 1.3rem);
+}
+
+[data-reader-text-scale='relaxed'] {
+  --reader-font-size: 1.16rem;
+  --reader-zen-font-size: clamp(1.2rem, 1.1rem + 0.36vw, 1.42rem);
+}
+
+[data-reader-line-height='compact'] {
+  --reader-line-height-value: 1.72;
+  --reader-zen-line-height-value: 1.94;
+}
+
+[data-reader-line-height='normal'] {
+  --reader-line-height-value: 1.9;
+  --reader-zen-line-height-value: 2.08;
+}
+
+[data-reader-line-height='relaxed'] {
+  --reader-line-height-value: 2.04;
+  --reader-zen-line-height-value: 2.16;
+}
+
+[data-reader-content-width='narrow'] {
+  --reader-content-width-value: 62ch;
+  --reader-zen-content-width-value: 66ch;
+}
+
+[data-reader-content-width='standard'] {
+  --reader-content-width-value: 68ch;
+  --reader-zen-content-width-value: 74ch;
+}
+
+[data-reader-content-width='wide'] {
+  --reader-content-width-value: 78ch;
+  --reader-zen-content-width-value: 86ch;
+}
+
 .reader-reading-surface {
   position: relative;
   align-content: start;
@@ -2064,7 +2179,7 @@ textarea {
 .reader-hero-summary {
   margin: 0;
   max-width: 60ch;
-  color: var(--muted);
+  color: var(--reader-theme-muted);
   line-height: 1.72;
 }
 
@@ -2082,6 +2197,44 @@ textarea {
   align-content: start;
 }
 
+.reader-preferences-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.reader-preferences-panel-zen {
+  position: sticky;
+  top: 12px;
+  z-index: 2;
+  width: min(74ch, 100%);
+  margin: 0 auto 18px;
+  background: var(--reader-theme-search-panel);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.reader-preferences-heading {
+  gap: 8px;
+}
+
+.reader-preferences-grid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.reader-preferences-field {
+  display: grid;
+  gap: 6px;
+}
+
+.reader-preferences-field > span {
+  color: var(--reader-theme-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
 .reader-stat-grid {
   display: grid;
   gap: 12px;
@@ -2092,8 +2245,9 @@ textarea {
   gap: 8px;
   padding: 14px 16px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-strong);
+  border: 1px solid var(--reader-theme-border);
+  background: var(--reader-theme-card);
+  color: var(--reader-theme-foreground);
 }
 
 .reader-content-layout {
@@ -2115,14 +2269,15 @@ textarea {
 
 .reader-context-meta {
   align-self: start;
-  color: var(--muted);
+  color: var(--reader-theme-muted);
 }
 
 .reader-toolbar-panel {
   padding: 16px 18px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-soft);
+  border: 1px solid var(--reader-theme-border);
+  background: var(--reader-theme-panel);
+  color: var(--reader-theme-foreground);
 }
 
 .reader-search-panel {
@@ -2136,7 +2291,7 @@ textarea {
   z-index: 2;
   width: min(74ch, 100%);
   margin: 0 auto 18px;
-  background: rgba(255, 255, 255, 0.84);
+  background: var(--reader-theme-search-panel);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
@@ -2168,7 +2323,7 @@ textarea {
 }
 
 .reader-search-status-label {
-  color: var(--muted);
+  color: var(--reader-theme-muted);
   font-size: 0.88rem;
   line-height: 1.4;
 }
@@ -2189,9 +2344,9 @@ textarea {
   width: 100%;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.82);
-  color: var(--foreground);
+  border: 1px solid var(--reader-theme-border);
+  background: var(--reader-theme-card);
+  color: var(--reader-theme-foreground);
   text-align: left;
   transition:
     transform 0.15s ease,
@@ -2232,7 +2387,7 @@ textarea {
 }
 
 .reader-search-result-text {
-  color: var(--foreground);
+  color: var(--reader-theme-foreground);
   line-height: 1.55;
 }
 
@@ -2290,7 +2445,7 @@ textarea {
 }
 
 .reader-pagination-secondary {
-  color: var(--muted);
+  color: var(--reader-theme-muted);
   font-size: 0.84rem;
   line-height: 1.4;
 }
@@ -2303,7 +2458,7 @@ textarea {
 
 .reader-pagination-hint,
 .reader-zen-toolbar-hint {
-  color: var(--muted);
+  color: var(--reader-theme-muted);
   font-size: 0.8rem;
   line-height: 1.35;
   letter-spacing: 0.02em;
@@ -2314,8 +2469,8 @@ textarea {
 }
 
 .reader-page-status-chip {
-  background: rgba(47, 111, 94, 0.08);
-  border-color: rgba(47, 111, 94, 0.14);
+  background: var(--reader-theme-chip-background);
+  border-color: var(--reader-theme-chip-border);
 }
 
 .reader-pagination-actions [data-slot='button'][aria-keyshortcuts] {
@@ -2328,10 +2483,12 @@ textarea {
   gap: 22px;
   padding: 36px;
   border-radius: var(--radius-lg);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 252, 248, 0.92));
-  border: 1px solid var(--border);
-  line-height: 1.9;
-  font-size: 1.08rem;
+  background: var(--reader-theme-background);
+  border: 1px solid var(--reader-theme-border);
+  color: var(--reader-theme-foreground);
+  font-family: var(--reader-font-family);
+  line-height: var(--reader-line-height-value);
+  font-size: var(--reader-font-size);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
@@ -2353,7 +2510,7 @@ textarea {
 
 .reader-body p {
   margin: 0;
-  max-width: 68ch;
+  max-width: var(--reader-content-width-value);
 }
 
 .reader-search-match {
@@ -2384,7 +2541,7 @@ textarea {
 }
 
 .reader-rich-content > * {
-  max-width: 68ch;
+  max-width: var(--reader-content-width-value);
 }
 
 .reader-rich-content h2,
@@ -2394,7 +2551,7 @@ textarea {
 .reader-rich-content h6 {
   margin: 0;
   line-height: 1.35;
-  color: var(--foreground);
+  color: var(--reader-theme-foreground);
 }
 
 .reader-rich-content h2 {
@@ -2404,14 +2561,14 @@ textarea {
 
 .reader-rich-content h3 {
   font-size: 1.2rem;
-  color: color-mix(in srgb, var(--foreground) 86%, var(--muted) 14%);
+  color: color-mix(in srgb, var(--reader-theme-foreground) 86%, var(--reader-theme-muted) 14%);
 }
 
 .reader-rich-content blockquote {
   margin: 0;
   padding-left: 18px;
   border-left: 3px solid rgba(47, 111, 94, 0.22);
-  color: var(--muted);
+  color: var(--reader-theme-muted);
 }
 
 .reader-rich-content .fb2-section {
@@ -2436,7 +2593,7 @@ textarea {
 }
 
 .reader-rich-content .fb2-attribution {
-  color: var(--muted);
+  color: var(--reader-theme-muted);
   font-style: italic;
 }
 
@@ -2455,7 +2612,7 @@ textarea {
 }
 
 .reader-chunk-index {
-  color: var(--muted);
+  color: var(--reader-theme-muted);
   font-size: 0.92rem;
 }
 
@@ -2489,8 +2646,8 @@ textarea {
   gap: 4px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  background: var(--surface-strong);
+  border: 1px solid var(--reader-theme-border);
+  background: var(--reader-theme-card);
   transition:
     transform 0.15s ease,
     border-color 0.15s ease,
@@ -2528,9 +2685,9 @@ textarea {
   gap: 12px;
   width: min(360px, calc(100vw - 24px));
   padding: 14px 16px;
-  border: 1px solid rgba(47, 111, 94, 0.18);
+  border: 1px solid var(--reader-theme-border);
   border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--reader-theme-card);
   box-shadow: 0 18px 42px rgba(35, 31, 32, 0.16);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
@@ -2554,7 +2711,7 @@ textarea {
 
 .reader-selection-preview {
   margin: 0;
-  color: var(--foreground);
+  color: var(--reader-theme-foreground);
   font-size: 0.98rem;
   font-weight: 650;
   line-height: 1.5;
@@ -2594,9 +2751,7 @@ textarea {
   gap: 0;
   padding: 0;
   overflow: hidden;
-  background:
-    radial-gradient(circle at top, rgba(255, 250, 245, 0.98), rgba(247, 243, 238, 1) 42%),
-    linear-gradient(180deg, rgba(248, 244, 239, 1), rgba(244, 239, 233, 1));
+  background: var(--reader-zen-overlay-background);
   -webkit-backdrop-filter: blur(24px);
   backdrop-filter: blur(24px);
 }
@@ -2651,7 +2806,7 @@ textarea {
 }
 
 .reader-zen-toolbar-label {
-  color: rgba(64, 58, 56, 0.82);
+  color: color-mix(in srgb, var(--reader-theme-foreground) 78%, var(--reader-theme-muted) 22%);
   font-size: 0.82rem;
   font-weight: 600;
   letter-spacing: 0.04em;
@@ -2664,9 +2819,9 @@ textarea {
   min-height: 34px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(35, 31, 32, 0.08);
-  color: rgba(41, 37, 38, 0.92);
+  background: var(--reader-theme-card);
+  border: 1px solid var(--reader-theme-border);
+  color: var(--reader-theme-foreground);
   font-size: 0.88rem;
   font-weight: 600;
   white-space: nowrap;
@@ -2713,7 +2868,7 @@ textarea {
   background: rgba(255, 255, 255, 0.58);
   border-color: rgba(35, 31, 32, 0.08);
   box-shadow: 0 8px 24px rgba(35, 31, 32, 0.04);
-  color: rgba(41, 37, 38, 0.92);
+  color: var(--reader-theme-foreground);
 }
 
 .reader-zen-stage {
@@ -2808,7 +2963,7 @@ textarea {
   z-index: 2;
   width: min(74ch, 100%);
   margin: 0 auto 18px;
-  background: rgba(255, 255, 255, 0.84);
+  background: var(--reader-theme-search-panel);
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }
@@ -2818,16 +2973,16 @@ textarea {
 }
 
 .reader-reading-surface-zen .reader-body {
-  width: min(74ch, 100%);
+  width: min(var(--reader-zen-content-width-value), 100%);
   margin: 0 auto;
   padding: 22px 0 0;
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: rgba(35, 31, 32, 0.96);
-  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', serif;
-  font-size: clamp(1.12rem, 1.04rem + 0.28vw, 1.3rem);
-  line-height: 2.08;
+  color: var(--reader-theme-foreground);
+  font-family: var(--reader-font-family);
+  font-size: var(--reader-zen-font-size);
+  line-height: var(--reader-zen-line-height-value);
   letter-spacing: 0.002em;
   box-shadow: none;
   text-rendering: optimizeLegibility;
@@ -3148,6 +3303,11 @@ textarea {
   }
 
   .reader-zen-saved-places {
+    top: 8px;
+    width: 100%;
+  }
+
+  .reader-preferences-panel-zen {
     top: 8px;
     width: 100%;
   }

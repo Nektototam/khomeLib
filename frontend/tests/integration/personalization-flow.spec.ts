@@ -973,6 +973,164 @@ describe('personalization flow', () => {
     expect(screen.getByText('Аркадий и Борис Стругацкие')).toBeVisible();
   });
 
+  it('lets the reader change the full comfort profile inside zen mode and keeps it after returning', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Трудно быть богом',
+      progress_percent: 18,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '160 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-24T12:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {
+        reader_preferences_v1: {
+          theme: 'light',
+          font_family: 'serif',
+          text_scale: 'default',
+          line_height: 'normal',
+          content_width: 'standard',
+        },
+      },
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'book-1',
+      content_item_title: 'Трудно быть богом',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '160 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-24T12:10:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+
+    const { container } = render(
+      createElement(ReaderView, {
+        descriptor: {
+          content_item_id: 'book-1',
+          title: 'Трудно быть богом',
+          reader_type: 'fb2-html',
+          reader_status: 'ready',
+          source_file_id: 'file-1',
+          source_format: 'fb2',
+          has_text: true,
+          content_text_id: 'text-1',
+          content: {
+            mime_type: 'text/html',
+            text: 'Аркадий и Борис Стругацкие Трудно быть богом Пролог Анка бросила рулевое весло и оглянулась. Солнце уже поднялось над лесом.',
+            html: '<p>Аркадий и Борис Стругацкие</p><h2>Трудно быть богом</h2><blockquote><p>«То были дни, когда я познал...»</p></blockquote><p>Анка бросила рулевое весло и оглянулась. Солнце уже поднялось над лесом, и всё было голубое, зелёное и золотое.</p>',
+            char_count: 160,
+            language: 'ru',
+            extraction_method: 'fb2-body',
+          },
+          chapters: [],
+          personal_copy: null,
+          status_message: null,
+        },
+        basePath: '/items/book-1/read',
+      }),
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    const zenSurface = container.querySelector('.reader-reading-surface-zen');
+    expect(zenSurface).not.toBeNull();
+
+    await act(async () => {
+      fireEvent.change(within(zenDialog).getByRole('combobox', { name: 'Тема чтения' }), {
+        target: { value: 'dark' },
+      });
+      fireEvent.change(within(zenDialog).getByRole('combobox', { name: 'Шрифт' }), {
+        target: { value: 'sans' },
+      });
+      fireEvent.change(within(zenDialog).getByRole('combobox', { name: 'Размер текста' }), {
+        target: { value: 'relaxed' },
+      });
+      fireEvent.change(within(zenDialog).getByRole('combobox', { name: 'Интерлиньяж' }), {
+        target: { value: 'compact' },
+      });
+      fireEvent.change(within(zenDialog).getByRole('combobox', { name: 'Ширина текста' }), {
+        target: { value: 'wide' },
+      });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(zenDialog).toHaveAttribute('data-reader-theme', 'dark');
+      expect(zenDialog).toHaveAttribute('data-reader-font-family', 'sans');
+      expect(zenDialog).toHaveAttribute('data-reader-text-scale', 'relaxed');
+      expect(zenDialog).toHaveAttribute('data-reader-line-height', 'compact');
+      expect(zenDialog).toHaveAttribute('data-reader-content-width', 'wide');
+      expect(zenSurface).toHaveAttribute('data-reader-theme', 'dark');
+      expect(zenSurface).toHaveAttribute('data-reader-font-family', 'sans');
+      expect(zenSurface).toHaveAttribute('data-reader-text-scale', 'relaxed');
+      expect(zenSurface).toHaveAttribute('data-reader-line-height', 'compact');
+      expect(zenSurface).toHaveAttribute('data-reader-content-width', 'wide');
+      expect(zenSurface).toHaveAttribute('data-zen-font-scale', 'relaxed');
+    });
+
+    await waitFor(() => {
+      expect(saveReaderState).toHaveBeenLastCalledWith(
+        'book-1',
+        expect.objectContaining({
+          view_preferences: expect.objectContaining({
+            reader_preferences_v1: expect.objectContaining({
+              theme: 'dark',
+              font_family: 'sans',
+              text_scale: 'relaxed',
+              line_height: 'compact',
+              content_width: 'wide',
+            }),
+          }),
+        }),
+      );
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Вернуться к обычному режиму' }));
+      await Promise.resolve();
+    });
+
+    const normalSurface = document.querySelector('.reader-reading-surface');
+    expect(normalSurface).not.toBeNull();
+
+    await waitFor(() => {
+      expect(normalSurface).toHaveAttribute('data-reader-theme', 'dark');
+      expect(normalSurface).toHaveAttribute('data-reader-font-family', 'sans');
+      expect(normalSurface).toHaveAttribute('data-reader-text-scale', 'relaxed');
+      expect(normalSurface).toHaveAttribute('data-reader-line-height', 'compact');
+      expect(normalSurface).toHaveAttribute('data-reader-content-width', 'wide');
+    });
+  });
+
   it('preserves scroll position when switching to zen mode and back', async () => {
     getReaderState.mockResolvedValue({
       content_item_id: 'book-1',

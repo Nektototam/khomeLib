@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type {
   ReaderCurrentPlace,
   ReaderDescriptor,
@@ -68,6 +69,18 @@ type ReaderSearchControlsProps = {
   zenMode?: boolean;
 };
 
+type ReaderPreferencesControlsProps = {
+  className?: string;
+  description?: string;
+  preferences: ReaderPreferencesV1;
+  title?: string;
+  onContentWidthChange: (value: ReaderPreferencesV1['content_width']) => void;
+  onFontFamilyChange: (value: ReaderPreferencesV1['font_family']) => void;
+  onLineHeightChange: (value: ReaderPreferencesV1['line_height']) => void;
+  onTextScaleChange: (value: ReaderPreferencesV1['text_scale']) => void;
+  onThemeChange: (value: ReaderPreferencesV1['theme']) => void;
+};
+
 type ReaderLyceumCardProps = {
   bookHref: string;
   helperMessage: string | null;
@@ -104,6 +117,7 @@ type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureSta
   isSavingPlace: boolean;
   onGoToNextPage?: () => void;
   onGoToPreviousPage?: () => void;
+  readerPreferences: ReaderPreferencesV1;
   readerStateHydrated: boolean;
   selectionPopover: ReaderSelectionSnapshot | null;
   zenFontScale?: ZenFontScale;
@@ -346,6 +360,114 @@ export function ReaderSearchControls({
           ))}
         </div>
       ) : null}
+    </section>
+  );
+}
+
+export function ReaderPreferencesControls({
+  className,
+  description =
+    'Меняйте тему и типографику прямо в процессе чтения — без отдельного экрана и без перезапуска книги.',
+  preferences,
+  title = 'Настройки чтения',
+  onContentWidthChange,
+  onFontFamilyChange,
+  onLineHeightChange,
+  onTextScaleChange,
+  onThemeChange,
+}: Readonly<ReaderPreferencesControlsProps>) {
+  const panelClassName = ['reader-toolbar-panel', 'reader-preferences-panel', className]
+    .filter(Boolean)
+    .join(' ');
+
+  return (
+    <section className={panelClassName} aria-label={title}>
+      <div className="stack compact-gap reader-preferences-heading">
+        <span className="kicker">comfort</span>
+        <h2 className="card-title">{title}</h2>
+        <p className="muted">{description}</p>
+      </div>
+
+      <div className="reader-preferences-grid">
+        <label className="reader-preferences-field">
+          <span>Тема чтения</span>
+          <select
+            className="reader-inline-input"
+            aria-label="Тема чтения"
+            value={preferences.theme}
+            onChange={(event) => {
+              onThemeChange(event.target.value as ReaderPreferencesV1['theme']);
+            }}
+          >
+            <option value="light">Светлая</option>
+            <option value="sepia">Сепия</option>
+            <option value="dark">Тёмная</option>
+          </select>
+        </label>
+
+        <label className="reader-preferences-field">
+          <span>Шрифт</span>
+          <select
+            className="reader-inline-input"
+            aria-label="Шрифт"
+            value={preferences.font_family}
+            onChange={(event) => {
+              onFontFamilyChange(event.target.value as ReaderPreferencesV1['font_family']);
+            }}
+          >
+            <option value="serif">Serif</option>
+            <option value="sans">Sans</option>
+          </select>
+        </label>
+
+        <label className="reader-preferences-field">
+          <span>Размер текста</span>
+          <select
+            className="reader-inline-input"
+            aria-label="Размер текста"
+            value={preferences.text_scale}
+            onChange={(event) => {
+              onTextScaleChange(event.target.value as ReaderPreferencesV1['text_scale']);
+            }}
+          >
+            <option value="compact">Компактный</option>
+            <option value="default">Стандартный</option>
+            <option value="relaxed">Свободный</option>
+          </select>
+        </label>
+
+        <label className="reader-preferences-field">
+          <span>Интерлиньяж</span>
+          <select
+            className="reader-inline-input"
+            aria-label="Интерлиньяж"
+            value={preferences.line_height}
+            onChange={(event) => {
+              onLineHeightChange(event.target.value as ReaderPreferencesV1['line_height']);
+            }}
+          >
+            <option value="compact">Плотный</option>
+            <option value="normal">Обычный</option>
+            <option value="relaxed">Воздушный</option>
+          </select>
+        </label>
+
+        <label className="reader-preferences-field">
+          <span>Ширина текста</span>
+          <select
+            className="reader-inline-input"
+            aria-label="Ширина текста"
+            value={preferences.content_width}
+            onChange={(event) => {
+              onContentWidthChange(event.target.value as ReaderPreferencesV1['content_width']);
+            }}
+          >
+            <option value="narrow">Узкая</option>
+            <option value="standard">Стандартная</option>
+            <option value="wide">Широкая</option>
+          </select>
+        </label>
+      </div>
     </section>
   );
 }
@@ -619,6 +741,7 @@ export function ReaderReadingSurface({
   onGoToPreviousPage,
   plainTextParagraphs,
   readerBodyRef,
+  readerPreferences,
   readerStateHydrated,
   selectionPopover,
   zenFontScale = 'default',
@@ -632,6 +755,11 @@ export function ReaderReadingSurface({
   return (
     <div
       className={`reader-reading-surface${zenMode ? ' reader-reading-surface-zen' : ''}`}
+      data-reader-theme={readerPreferences.theme}
+      data-reader-font-family={readerPreferences.font_family}
+      data-reader-text-scale={readerPreferences.text_scale}
+      data-reader-line-height={readerPreferences.line_height}
+      data-reader-content-width={readerPreferences.content_width}
       data-zen-font-scale={zenMode ? zenFontScale : undefined}
       data-zen-frontmatter={zenMode && hideZenFrontMatter ? 'hidden' : 'visible'}
     >

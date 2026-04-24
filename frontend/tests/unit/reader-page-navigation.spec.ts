@@ -7,13 +7,17 @@ import {
   buildSearchableReaderBlocks,
   buildAdjacentReaderPositionMetrics,
   buildChapterReaderPositionMetrics,
+  DEFAULT_READER_PREFERENCES_V1,
   buildReaderPositionMetrics,
   createReaderSearchSession,
   findReaderParagraphByCharOffset,
   findReaderSearchMatches,
+  mergeReaderPreferencesIntoViewPreferences,
   markActiveReaderSearchResult,
   moveReaderSearchSelection,
   normalizeReaderSearchQuery,
+  normalizeReaderPreferencesV1,
+  resolveEffectiveReaderPreferencesV1,
   type MatchResult,
   type ReaderParagraphElement,
 } from '@/components/reader/reader-state';
@@ -124,9 +128,8 @@ describe('reader page navigation helpers', () => {
     const firstTarget = markActiveReaderSearchResult(root, matches[0] ?? null);
     expect(firstTarget).not.toBeNull();
     expect(
-      root.querySelector('[data-reader-search-active-match-id]')?.getAttribute(
-        'data-reader-search-active-match-id',
-      ),
+      root.querySelector<HTMLElement>('[data-reader-search-active-match-id]')?.dataset
+        .readerSearchActiveMatchId,
     ).toBe(matches[0]?.id);
 
     const secondTarget = markActiveReaderSearchResult(root, matches[1] ?? null);
@@ -134,9 +137,8 @@ describe('reader page navigation helpers', () => {
     expect(secondTarget).not.toBe(firstTarget);
     expect(root.querySelectorAll('[data-reader-search-active-match-id]')).toHaveLength(1);
     expect(
-      root.querySelector('[data-reader-search-active-match-id]')?.getAttribute(
-        'data-reader-search-active-match-id',
-      ),
+      root.querySelector<HTMLElement>('[data-reader-search-active-match-id]')?.dataset
+        .readerSearchActiveMatchId,
     ).toBe(matches[1]?.id);
     expect(root.textContent).toContain('Зона у входа');
     expect(root.textContent).toContain('зона у выхода');
@@ -308,5 +310,94 @@ describe('reader page navigation helpers', () => {
     expect(chapterMetrics?.pageNumber).toBe(1);
     expect(chapterMetrics?.totalPages).toBe(2);
     expect(chapterMetrics?.progressPercent).toBe(0);
+  });
+
+  it('normalizes reader preferences from canonical and legacy fields with safe fallbacks', () => {
+    expect(
+      normalizeReaderPreferencesV1({
+        reader_preferences_v1: {
+          theme: 'dark',
+          font_family: 'sans',
+          text_scale: 'relaxed',
+          line_height: 'relaxed',
+          content_width: 'wide',
+        },
+      }),
+    ).toEqual({
+      theme: 'dark',
+      font_family: 'sans',
+      text_scale: 'relaxed',
+      line_height: 'relaxed',
+      content_width: 'wide',
+    });
+
+    expect(
+      normalizeReaderPreferencesV1({
+        theme: 'sepia',
+        font_family: 'sans',
+        text_scale: 'compact',
+        line_height: 'way-too-loose',
+        content_width: 'ultra-wide',
+      }),
+    ).toEqual({
+      ...DEFAULT_READER_PREFERENCES_V1,
+      theme: 'sepia',
+      font_family: 'sans',
+      text_scale: 'compact',
+    });
+  });
+
+  it('prefers current-book preferences over user defaults and preserves unrelated view-preference fields', () => {
+    const effectivePreferences = resolveEffectiveReaderPreferencesV1(
+      {
+        reader_preferences_v1: {
+          theme: 'dark',
+          text_scale: 'relaxed',
+        },
+      },
+      {
+        theme: 'sepia',
+        font_family: 'sans',
+        text_scale: 'compact',
+        line_height: 'relaxed',
+        content_width: 'wide',
+      },
+    );
+
+    expect(effectivePreferences).toEqual({
+      theme: 'dark',
+      font_family: 'sans',
+      text_scale: 'relaxed',
+      line_height: 'relaxed',
+      content_width: 'wide',
+    });
+
+    expect(
+      mergeReaderPreferencesIntoViewPreferences(
+        {
+          saved_places: [
+            {
+              id: 'anchor:chapter-1',
+              label: 'Важное место',
+              anchor_id: 'chapter-1',
+              created_at: '2026-04-24T10:00:00Z',
+            },
+          ],
+          catalog_return_href: '/catalog?selected=book-1',
+        },
+        effectivePreferences,
+      ),
+    ).toEqual({
+      saved_places: [
+        {
+          id: 'anchor:chapter-1',
+          label: 'Важное место',
+          anchor_id: 'chapter-1',
+          created_at: '2026-04-24T10:00:00Z',
+        },
+      ],
+      catalog_return_href: '/catalog?selected=book-1',
+      reader_preferences_v1: effectivePreferences,
+    });
   });
 });
