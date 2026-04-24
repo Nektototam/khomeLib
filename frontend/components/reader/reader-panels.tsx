@@ -71,9 +71,13 @@ type ReaderSearchControlsProps = {
 
 type ReaderPreferencesControlsProps = {
   className?: string;
+  collapsed?: boolean;
+  compactSummary?: string;
   description?: string;
   preferences: ReaderPreferencesV1;
   title?: string;
+  onHide?: () => void;
+  onShow?: () => void;
   onContentWidthChange: (value: ReaderPreferencesV1['content_width']) => void;
   onFontFamilyChange: (value: ReaderPreferencesV1['font_family']) => void;
   onLineHeightChange: (value: ReaderPreferencesV1['line_height']) => void;
@@ -86,6 +90,13 @@ type ReaderLyceumCardProps = {
   helperMessage: string | null;
   isSubmitting: boolean;
   onExplainSelection: () => void;
+};
+
+type ReaderUtilityToolbarProps = {
+  isPreferencesOpen: boolean;
+  isSearchOpen: boolean;
+  onTogglePreferences: () => void;
+  onToggleSearch: () => void;
 };
 
 type ReaderContentProps = {
@@ -181,11 +192,44 @@ export function ReaderPageControls({
   );
 }
 
+export function ReaderUtilityToolbar({
+  isPreferencesOpen,
+  isSearchOpen,
+  onTogglePreferences,
+  onToggleSearch,
+}: Readonly<ReaderUtilityToolbarProps>) {
+  return (
+    <div className="reader-utility-toolbar" role="toolbar" aria-label="Инструменты чтения">
+      <span className="reader-utility-toolbar-label">Инструменты</span>
+      <div className="reader-utility-actions">
+        <Button
+          type="button"
+          variant={isSearchOpen ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-pressed={isSearchOpen}
+          onClick={onToggleSearch}
+        >
+          {isSearchOpen ? 'Скрыть поиск' : 'Показать поиск'}
+        </Button>
+        <Button
+          type="button"
+          variant={isPreferencesOpen ? 'secondary' : 'ghost'}
+          size="sm"
+          aria-pressed={isPreferencesOpen}
+          onClick={onTogglePreferences}
+        >
+          {isPreferencesOpen ? 'Скрыть настройки' : 'Показать настройки чтения'}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function ReaderResumeBanner({
   isAtSavedPlace,
   resumeTarget,
 }: Readonly<ReaderResumeBannerProps>) {
-  if (!resumeTarget) {
+  if (!resumeTarget || isAtSavedPlace) {
     return null;
   }
 
@@ -195,12 +239,10 @@ export function ReaderResumeBanner({
         <span className="kicker">resume</span>
         <h2 className="card-title">Вы остановились здесь</h2>
         <p className="muted">
-          {isAtSavedPlace
-            ? 'Сейчас вы на последнем сохранённом месте чтения.'
-            : (resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.')}
+          {resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.'}
         </p>
       </div>
-      {resumeTarget.href && !isAtSavedPlace ? (
+      {resumeTarget.href ? (
         <Button asChild variant="secondary">
           {resumeTarget.href.startsWith('#') ? (
             <a href={resumeTarget.href}>Перейти к месту</a>
@@ -232,19 +274,17 @@ export function ReaderSearchControls({
   zenMode = false,
 }: Readonly<ReaderSearchControlsProps>) {
   const hasSearchState = Boolean(query.trim() || submittedQuery);
+  const collapsedSummary = submittedQuery
+    ? `Запрос «${submittedQuery}» сохранён${presentation.countLabel ? ` · ${presentation.countLabel}` : presentation.statusLabel ? ` · ${presentation.statusLabel}` : ''}`
+    : 'Открыть поиск по текущему тексту и быстро перейти к нужному месту.';
 
   if (!isOpen) {
     return (
       <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
-        <div className="reader-search-collapsed">
-          <div className="stack compact-gap reader-search-heading">
-            <span className="kicker">search</span>
-            <h2 className="card-title">Поиск по книге</h2>
-            <p className="muted">
-              {submittedQuery
-                ? 'Поиск скрыт, но текущее состояние сохранено — можно вернуться без потери совпадений.'
-                : 'Панель поиска скрыта — откройте её, когда понадобится быстрый переход по книге.'}
-            </p>
+        <div className="reader-toolbar-collapsed">
+          <div className="reader-toolbar-collapsed-copy">
+            <span className="reader-toolbar-collapsed-title">Поиск по книге</span>
+            <span className="reader-toolbar-collapsed-summary">{collapsedSummary}</span>
           </div>
           <Button type="button" variant="secondary" size="sm" onClick={onShow}>
             Показать поиск
@@ -366,10 +406,14 @@ export function ReaderSearchControls({
 
 export function ReaderPreferencesControls({
   className,
+  collapsed = false,
+  compactSummary = 'Открыть тему, типографику и ширину строки для спокойного чтения.',
   description =
     'Меняйте тему и типографику прямо в процессе чтения — без отдельного экрана и без перезапуска книги.',
   preferences,
   title = 'Настройки чтения',
+  onHide,
+  onShow,
   onContentWidthChange,
   onFontFamilyChange,
   onLineHeightChange,
@@ -380,12 +424,35 @@ export function ReaderPreferencesControls({
     .filter(Boolean)
     .join(' ');
 
+  if (collapsed && onShow) {
+    return (
+      <section className={panelClassName} aria-label={title}>
+        <div className="reader-toolbar-collapsed">
+          <div className="reader-toolbar-collapsed-copy">
+            <span className="reader-toolbar-collapsed-title">{title}</span>
+            <span className="reader-toolbar-collapsed-summary">{compactSummary}</span>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={onShow}>
+            Показать настройки чтения
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className={panelClassName} aria-label={title}>
-      <div className="stack compact-gap reader-preferences-heading">
-        <span className="kicker">comfort</span>
-        <h2 className="card-title">{title}</h2>
-        <p className="muted">{description}</p>
+      <div className="reader-panel-heading-row">
+        <div className="stack compact-gap reader-preferences-heading">
+          <span className="kicker">comfort</span>
+          <h2 className="card-title">{title}</h2>
+          <p className="muted">{description}</p>
+        </div>
+        {onHide ? (
+          <Button type="button" variant="ghost" size="sm" onClick={onHide}>
+            Скрыть настройки
+          </Button>
+        ) : null}
       </div>
 
       <div className="reader-preferences-grid">

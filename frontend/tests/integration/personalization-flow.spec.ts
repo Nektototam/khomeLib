@@ -206,7 +206,7 @@ describe('personalization flow', () => {
     expect(saveReaderState).not.toHaveBeenCalled();
   });
 
-  it('persists a meaningful chapter move and shows the saved resume context', async () => {
+  it('persists a meaningful chapter move without showing a redundant resume banner at the restored place', async () => {
     getReaderState.mockResolvedValue({
       content_item_id: 'book-1',
       content_item_title: 'Roadside Picnic',
@@ -277,7 +277,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByRole('heading', { name: 'Вы остановились здесь' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Вы остановились здесь' })).not.toBeInTheDocument();
     expect(saveReaderState).not.toHaveBeenCalled();
 
     await act(async () => {
@@ -451,6 +451,70 @@ describe('personalization flow', () => {
 
     expect(screen.queryByRole('dialog', { name: 'Дзен-режим чтения' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Разделы' })).toBeInTheDocument();
+  });
+
+  it('keeps the utility toolbar compact before the reading surface in normal mode', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const article = screen.getByRole('article');
+    const utilityToolbar = screen.getByRole('toolbar', { name: 'Инструменты чтения' });
+    const showSearchButton = screen.getByRole('button', { name: 'Показать поиск' });
+    const showPreferencesButton = screen.getByRole('button', { name: 'Показать настройки чтения' });
+
+    expect(
+      utilityToolbar.compareDocumentPosition(article) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(showSearchButton).toBeInTheDocument();
+    expect(showPreferencesButton).toBeInTheDocument();
+    expect(
+      screen.queryByText('Быстрый переход по словам и фразам без постоянной панели.'),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Поиск по книге' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Тема чтения' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Поиск по книге' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Настройки чтения' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Где вы сейчас' })).not.toBeInTheDocument();
   });
 
   it('navigates zen mode page-by-page with keyboard shortcuts and tap zones', async () => {
@@ -1573,6 +1637,11 @@ describe('personalization flow', () => {
     });
 
     await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Показать поиск' }));
+      await Promise.resolve();
+    });
+
+    await act(async () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
         target: { value: 'зона' },
       });
@@ -1677,6 +1746,11 @@ describe('personalization flow', () => {
           basePath: '/items/book-1/read',
         }),
       );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Показать поиск' }));
       await Promise.resolve();
     });
 

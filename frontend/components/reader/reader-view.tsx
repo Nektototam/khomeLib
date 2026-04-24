@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type { ReaderDescriptor } from '@/lib/types/reader';
 
@@ -16,6 +18,7 @@ import {
   ReaderResumeBanner,
   ReaderSearchControls,
   ReaderSavedPlacesCard,
+  ReaderUtilityToolbar,
   ReaderZenSavedPlacesCard,
   ReaderZenToolbar,
 } from './reader-panels';
@@ -31,6 +34,7 @@ type ReaderViewProps = {
 };
 
 export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Readonly<ReaderViewProps>) {
+  const [isPreferencesOpen, setIsPreferencesOpen] = useState(false);
   const {
     closeZenMode,
     currentPlace,
@@ -229,36 +233,7 @@ export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Read
           <div className="stack reader-main-column">
             <ReaderResumeBanner isAtSavedPlace={isAtSavedPlace} resumeTarget={resumeTarget} />
 
-            <ReaderSearchControls
-              isOpen={readerSearchSession.isOpen}
-              presentation={readerSearchPresentation}
-              query={readerSearchSession.query}
-              results={readerSearchSession.results}
-              submittedQuery={readerSearchSession.submittedQuery}
-              onClear={handleClearReaderSearch}
-              onGoToNextMatch={handleGoToNextReaderSearchMatch}
-              onGoToPreviousMatch={handleGoToPreviousReaderSearchMatch}
-              onHide={handleHideReaderSearch}
-              onQueryChange={handleReaderSearchInputChange}
-              onSelectResult={handleSelectReaderSearchResult}
-              onShow={handleShowReaderSearch}
-              onSubmit={handleSubmitReaderSearch}
-            />
-
-            <ReaderPreferencesControls
-              preferences={readerPreferences}
-              onContentWidthChange={handleReaderContentWidthChange}
-              onFontFamilyChange={handleReaderFontFamilyChange}
-              onLineHeightChange={handleReaderLineHeightChange}
-              onTextScaleChange={setZenFontScale}
-              onThemeChange={handleReaderThemeChange}
-            />
-
-            <section className="reader-toolbar-panel reader-status-panel">
-              <div className="stack compact-gap reader-status-heading">
-                <span className="kicker">current context</span>
-                <h2 className="card-title">Где вы сейчас</h2>
-              </div>
+            <section className="reader-toolbar-panel reader-inline-status-panel" aria-label="Текущий контекст чтения">
               <ReaderPageControls
                 canGoToNextPage={canGoToNextPage}
                 canGoToPreviousPage={canGoToPreviousPage}
@@ -267,12 +242,56 @@ export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Read
                 onGoToNextPage={goToNextPage}
                 onGoToPreviousPage={goToPreviousPage}
               />
-              <div className="meta-list reader-meta-list reader-context-meta">
+              <div className="meta-list reader-meta-list reader-inline-status-meta">
                 <span>{currentPlace?.label ?? 'Холодный старт'}</span>
                 {currentPlace?.hint ? <span>{currentPlace.hint}</span> : null}
                 <span>Последний вход: {formatDateTime(lastOpenedAt)}</span>
               </div>
             </section>
+
+            <ReaderUtilityToolbar
+              isPreferencesOpen={isPreferencesOpen}
+              isSearchOpen={readerSearchSession.isOpen}
+              onTogglePreferences={() => setIsPreferencesOpen((currentValue) => !currentValue)}
+              onToggleSearch={() => {
+                if (readerSearchSession.isOpen) {
+                  handleHideReaderSearch();
+                  return;
+                }
+
+                handleShowReaderSearch();
+              }}
+            />
+
+            {readerSearchSession.isOpen ? (
+              <ReaderSearchControls
+                isOpen={readerSearchSession.isOpen}
+                presentation={readerSearchPresentation}
+                query={readerSearchSession.query}
+                results={readerSearchSession.results}
+                submittedQuery={readerSearchSession.submittedQuery}
+                onClear={handleClearReaderSearch}
+                onGoToNextMatch={handleGoToNextReaderSearchMatch}
+                onGoToPreviousMatch={handleGoToPreviousReaderSearchMatch}
+                onHide={handleHideReaderSearch}
+                onQueryChange={handleReaderSearchInputChange}
+                onSelectResult={handleSelectReaderSearchResult}
+                onShow={handleShowReaderSearch}
+                onSubmit={handleSubmitReaderSearch}
+              />
+            ) : null}
+
+            {isPreferencesOpen ? (
+              <ReaderPreferencesControls
+                preferences={readerPreferences}
+                onHide={() => setIsPreferencesOpen(false)}
+                onContentWidthChange={handleReaderContentWidthChange}
+                onFontFamilyChange={handleReaderFontFamilyChange}
+                onLineHeightChange={handleReaderLineHeightChange}
+                onTextScaleChange={setZenFontScale}
+                onThemeChange={handleReaderThemeChange}
+              />
+            ) : null}
 
             <ReaderReadingSurface
               currentPlace={currentPlace}

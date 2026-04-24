@@ -63,6 +63,30 @@ async function renderReaderPage(element: ReactNode) {
   });
 }
 
+async function showReaderSearchIfCollapsed() {
+  const trigger = screen.queryByRole('button', { name: 'Показать поиск' });
+  if (!trigger) {
+    return;
+  }
+
+  await act(async () => {
+    fireEvent.click(trigger);
+    await Promise.resolve();
+  });
+}
+
+async function showReaderPreferencesIfCollapsed() {
+  const trigger = screen.queryByRole('button', { name: 'Показать настройки чтения' });
+  if (!trigger) {
+    return;
+  }
+
+  await act(async () => {
+    fireEvent.click(trigger);
+    await Promise.resolve();
+  });
+}
+
 describe('content item reader smoke flow', () => {
   beforeEach(() => {
     requireAuthenticatedUser.mockResolvedValue({
@@ -259,6 +283,8 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
+    await showReaderSearchIfCollapsed();
+
     const searchInput = screen.getByRole('textbox', { name: 'Поиск по книге' });
     await act(async () => {
       fireEvent.change(searchInput, { target: { value: 'зона' } });
@@ -324,6 +350,8 @@ describe('content item reader smoke flow', () => {
         params: Promise.resolve({ id: 'item-1' }),
       }),
     );
+
+    await showReaderSearchIfCollapsed();
 
     await act(async () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
@@ -432,6 +460,8 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
+    await showReaderSearchIfCollapsed();
+
     await act(async () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
         target: { value: 'зона' },
@@ -448,6 +478,8 @@ describe('content item reader smoke flow', () => {
     expect(readingSurface).not.toBeNull();
     expect(readingSurface).toHaveAttribute('data-reader-theme', 'light');
     expect(screen.getByRole('link', { name: /Место про зону/i })).toBeInTheDocument();
+
+    await showReaderPreferencesIfCollapsed();
 
     await act(async () => {
       fireEvent.change(screen.getByRole('combobox', { name: 'Тема чтения' }), {
@@ -687,6 +719,8 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
+    await showReaderSearchIfCollapsed();
+
     await act(async () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
         target: { value: 'to the zone' },
@@ -777,6 +811,8 @@ describe('content item reader smoke flow', () => {
         params: Promise.resolve({ id: 'item-1' }),
       }),
     );
+
+    await showReaderSearchIfCollapsed();
 
     await act(async () => {
       fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
@@ -901,6 +937,8 @@ describe('content item reader smoke flow', () => {
         params: Promise.resolve({ id: 'item-1' }),
       }),
     );
+
+    await showReaderSearchIfCollapsed();
 
     const readerBody = screen.getByRole('article');
     let currentScrollTop = 0;
@@ -1106,7 +1144,7 @@ describe('content item reader smoke flow', () => {
     });
   });
 
-  it('renders a resume banner when a meaningful saved place exists', async () => {
+  it('does not render a redundant resume banner when already restored to the saved place', async () => {
     getReaderState.mockResolvedValue({
       content_item_id: 'item-1',
       content_item_title: 'Roadside Picnic',
@@ -1158,10 +1196,10 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
-    expect(screen.getByRole('heading', { name: 'Вы остановились здесь' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Вы остановились здесь' })).not.toBeInTheDocument();
     expect(
-      screen.getByText('Сейчас вы на последнем сохранённом месте чтения.'),
-    ).toBeInTheDocument();
+      screen.queryByText('Сейчас вы на последнем сохранённом месте чтения.'),
+    ).not.toBeInTheDocument();
     expect(saveReaderState).not.toHaveBeenCalled();
   });
 

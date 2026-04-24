@@ -64,6 +64,34 @@ export default async function RootLayout({
             </header>
           </Card>
           <main className="app-main">{children}</main>
+          <Card asChild className="app-footer">
+            <footer aria-label="Подвал приложения">
+              <div className="app-footer-grid">
+                <div className="app-footer-copy">
+                  <span className="eyebrow">library workspace</span>
+                  <strong className="app-footer-title">Аристотель</strong>
+                  <p className="app-footer-summary">
+                    Локальная библиотека для чтения, каталога и semantic-поиска.
+                  </p>
+                </div>
+
+                <nav className="app-footer-nav" aria-label="Навигация в подвале">
+                  <Link href="/catalog">Каталог</Link>
+                  <Link href="/lyceum">Ликей</Link>
+                  {currentUser ? <Link href="/me/search">Личный поиск</Link> : null}
+                </nav>
+
+                <div className="app-footer-meta">
+                  <span className="app-version-badge">{appVersionLabel}</span>
+                  <p>
+                    Reader, каталог и личные артефакты остаются внутри вашей локальной рабочей
+                    области — footer отмечает границу страницы и даёт быстрый путь назад в основные
+                    режимы.
+                  </p>
+                </div>
+              </div>
+            </footer>
+          </Card>
         </div>
       </body>
     </html>

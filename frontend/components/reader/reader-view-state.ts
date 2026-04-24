@@ -126,7 +126,7 @@ export function useReaderViewState({
     typeof buildReaderPositionMetrics
   > | null>(null);
   const [readerSearchSession, setReaderSearchSession] = useState(() =>
-    createIdleReaderSearchSession(),
+    createIdleReaderSearchSession('', false),
   );
   const pendingSelectionRef = useRef<ReaderSelectionSnapshot | null>(null);
   const isSelectionGestureActiveRef = useRef(false);
@@ -282,7 +282,7 @@ export function useReaderViewState({
 
   useEffect(() => {
     setLiveReadingPosition(null);
-    setReaderSearchSession(createIdleReaderSearchSession());
+    setReaderSearchSession(createIdleReaderSearchSession('', false));
   }, [descriptor.content_item_id]);
 
   useLayoutEffect(() => {
@@ -788,7 +788,7 @@ export function useReaderViewState({
     const normalizedQuery = normalizeReaderSearchQuery(query);
 
     if (!normalizedQuery) {
-      setReaderSearchSession(createIdleReaderSearchSession(query));
+      setReaderSearchSession(createIdleReaderSearchSession(query, true));
       return;
     }
 
@@ -810,7 +810,9 @@ export function useReaderViewState({
   }, [activateReaderSearchMatch, readerSearchSession.query]);
 
   const handleClearReaderSearch = useCallback(() => {
-    setReaderSearchSession(createIdleReaderSearchSession());
+    setReaderSearchSession((currentValue) =>
+      createIdleReaderSearchSession('', currentValue.isOpen),
+    );
   }, []);
 
   const handleHideReaderSearch = useCallback(() => {
