@@ -174,6 +174,490 @@ describe('content item reader smoke flow', () => {
     expect(saveReaderState).not.toHaveBeenCalled();
   });
 
+  it('executes explicit plain-text search, shows match count, and jumps to the first result', async () => {
+    const plainText = [
+      `В первой части ${'а'.repeat(1905)} ничего важного не происходит.`,
+      'Зона появляется только дальше по книге.',
+      'Во второй части зона становится главным словом.',
+      'И ещё одна зона подтверждает результат.',
+    ].join('\n\n');
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '3 600 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '3 600 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 3600,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    const searchInput = screen.getByRole('textbox', { name: 'Поиск по книге' });
+    await act(async () => {
+      fireEvent.change(searchInput, { target: { value: 'зона' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1 из 3 совпадений')).toBeInTheDocument();
+      expect(document.querySelector('.reader-search-match-active')).not.toBeNull();
+    });
+
+    expect(document.querySelector('.reader-search-match-active')?.textContent).toContain(
+      'Зона появляется только дальше по книге.',
+    );
+  });
+
+  it('shows a calm zero-results state without moving the current reading position', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: 'Тихая глава без нужного слова.',
+        char_count: 1200,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'зона' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Совпадений нет')).toBeInTheDocument();
+      expect(screen.getByText('Страница 1 из 1 · 0%')).toBeInTheDocument();
+    });
+  });
+
+  it('finds a rich-text phrase that spans inline markup inside one paragraph', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Chapter 1',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'fb2-html',
+      reader_status: 'ready',
+      source_file_id: 'file-1',
+      source_format: 'fb2',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/html',
+        text: 'The road to the zone was quiet.',
+        html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to <em>the zone</em> was quiet.</p></section>',
+        char_count: 1200,
+        language: 'en',
+        extraction_method: 'fb2-body',
+      },
+      chapters: [
+        {
+          id: 'fb2-section-1',
+          title: 'Chapter 1',
+          depth: 1,
+        },
+      ],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'to the zone' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1 из 1 совпадений')).toBeInTheDocument();
+      expect(document.querySelector('.reader-search-match-active')).not.toBeNull();
+    });
+  });
+
+  it('navigates search results, shows boundary feedback, and jumps from the compact results list', async () => {
+    const plainText = [
+      'Вступление без нужного слова.',
+      'Зона появляется в первом совпадении.',
+      'Потом зона возвращается ещё раз.',
+      'Наконец, зона остаётся в последнем абзаце.',
+    ].join('\n\n');
+
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 1200,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'зона' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1 из 3 совпадений')).toBeInTheDocument();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Предыдущее совпадение' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('Начало списка')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Следующее совпадение' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('2 из 3 совпадений')).toBeInTheDocument();
+    expect(document.querySelector('.reader-search-match-active')?.textContent).toContain(
+      'Потом зона возвращается ещё раз.',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /3 Наконец/i }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('3 из 3 совпадений')).toBeInTheDocument();
+    expect(document.querySelector('.reader-search-match-active')?.textContent).toContain(
+      'Наконец, зона остаётся в последнем абзаце.',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Следующее совпадение' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('Конец списка')).toBeInTheDocument();
+  });
+
+  it('scrolls the reader body to the selected search match instead of leaving the container at the wrong position', async () => {
+    const plainText = [
+      'Вступление без нужного слова.',
+      'Зона появляется в первом совпадении.',
+      'Потом зона возвращается ещё раз.',
+      'Наконец, зона остаётся в последнем абзаце.',
+    ].join('\n\n');
+
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Roadside Picnic',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 1200,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    const readerBody = screen.getByRole('article');
+    let currentScrollTop = 0;
+    Object.defineProperty(readerBody, 'scrollTop', {
+      configurable: true,
+      get: () => currentScrollTop,
+      set: (value: number) => {
+        currentScrollTop = value;
+      },
+    });
+    Object.defineProperty(readerBody, 'clientHeight', {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(readerBody, 'scrollHeight', {
+      configurable: true,
+      value: 1600,
+    });
+    Object.defineProperty(readerBody, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(100, 500),
+    });
+
+    const paragraphBaseOffsets = [20, 420, 820, 1220];
+    paragraphBaseOffsets.forEach((baseOffset, index) => {
+      const paragraph = document.getElementById(`paragraph-${index}`);
+      expect(paragraph).not.toBeNull();
+
+      Object.defineProperty(paragraph, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => makeRect(100 + baseOffset - currentScrollTop, 160 + baseOffset - currentScrollTop),
+      });
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'зона' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('1 из 3 совпадений')).toBeInTheDocument();
+      expect(currentScrollTop).toBe(420);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /3 Наконец/i }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('3 из 3 совпадений')).toBeInTheDocument();
+      expect(currentScrollTop).toBe(1200);
+    });
+  });
+
   it('supports normal-mode page controls and reconciles page status after manual scroll', async () => {
     const plainText = ['А'.repeat(900), 'Б'.repeat(900), 'В'.repeat(900), 'Г'.repeat(900)].join(
       '\n\n',

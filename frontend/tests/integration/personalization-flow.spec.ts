@@ -1355,6 +1355,223 @@ describe('personalization flow', () => {
     expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
   });
 
+  it('preserves active search context across normal and zen mode, and distinguishes hide from clear', async () => {
+    const plainText = [
+      'Вступление без ключевого слова.',
+      'Зона появляется в первом совпадении.',
+      'Потом зона возвращается ещё раз.',
+      'В финале зона всё ещё рядом.',
+    ].join('\n\n');
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '1 200 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'plain-text',
+            reader_status: 'fallback',
+            source_file_id: 'file-1',
+            source_format: 'txt',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/plain',
+              text: plainText,
+              char_count: 1200,
+              language: 'ru',
+              extraction_method: 'plain-text',
+            },
+            chapters: [],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'зона' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('1 из 3 совпадений')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Следующее совпадение' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('2 из 3 совпадений')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    expect(within(zenDialog).getByDisplayValue('зона')).toBeInTheDocument();
+    expect(within(zenDialog).getByText('2 из 3 совпадений')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Скрыть поиск' }));
+      await Promise.resolve();
+    });
+
+    expect(within(zenDialog).queryByRole('textbox', { name: 'Поиск по книге' })).not.toBeInTheDocument();
+    expect(zenDialog.querySelector('.reader-search-match-active')).toBeNull();
+    expect(within(zenDialog).getByRole('button', { name: 'Показать поиск' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать поиск' }));
+      await Promise.resolve();
+    });
+
+    expect(within(zenDialog).getByDisplayValue('зона')).toBeInTheDocument();
+    expect(within(zenDialog).getByText('2 из 3 совпадений')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Очистить' }));
+      await Promise.resolve();
+    });
+
+    expect(within(zenDialog).queryByText(/из 3 совпадений/i)).not.toBeInTheDocument();
+    expect(within(zenDialog).getByRole('textbox', { name: 'Поиск по книге' })).toHaveValue('');
+  });
+
+  it('keeps selection and saved-place flows available while search is active', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Chapter 1',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : 'Раздел 1',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'The road to the zone was quiet. Red knew better than to trust the silence.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to <em>the zone</em> was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              { id: 'fb2-section-1', title: 'Chapter 1', depth: 1 },
+              { id: 'fb2-section-2', title: 'Chapter 2', depth: 1 },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.change(screen.getByRole('textbox', { name: 'Поиск по книге' }), {
+        target: { value: 'zone' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Искать' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('1 из 1 совпадений')).toBeInTheDocument();
+
+    const paragraph = screen.getByText((_, node) => {
+      return node?.tagName === 'P' && node.textContent === 'The road to the zone was quiet.';
+    });
+    const textNode = paragraph.firstChild;
+
+    vi.spyOn(globalThis, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: false,
+      toString: () => 'road to the zone',
+      getRangeAt: () => ({
+        commonAncestorContainer: textNode,
+        getBoundingClientRect: () => ({
+          top: 140,
+          left: 80,
+          bottom: 168,
+          right: 220,
+          width: 140,
+          height: 28,
+        }),
+      }),
+      anchorNode: textNode,
+      focusNode: textNode,
+    } as unknown as Selection);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Действия для выделения' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Сохранить пометку' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('1 из 1 совпадений')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
+  });
+
   it('offers the same current-place mark action inside zen mode and keeps the mark after returning', async () => {
     getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
     saveReaderState.mockImplementation(async (_contentItemId, payload) => ({

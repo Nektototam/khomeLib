@@ -1,0 +1,10 @@
+{
+  "workflow": "speckit",
+  "specName": "019-reader-in-book-search",
+  "branch": "019-reader-in-book-search",
+  "selectedAt": "2026-04-23T05:21:30.854Z",
+  "currentStep": "specify",
+  "status": "draft",
+  "stepHistory": {},
+  "transitions": []
+}

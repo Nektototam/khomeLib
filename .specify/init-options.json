@@ -6,6 +6,6 @@
   "here": true,
   "offline": false,
   "preset": null,
-  "script": "ps",
+  "script": "sh",
   "speckit_version": "0.4.4.dev0"
 }

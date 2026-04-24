@@ -18,24 +18,40 @@ import { buildLyceumBookHref, buildLyceumPassageHref } from '@/lib/lyceum';
 import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 
 import {
+  activateReaderSearchResult,
   annotateReaderParagraphElements,
+  areReaderSearchSessionsEquivalent,
   buildAdjacentReaderPositionMetrics,
   buildChapterReaderPositionMetrics,
+  buildReaderSearchPresentationState,
   buildPreciseReaderLocator,
   buildReaderPositionMetrics,
   buildReaderProgressLabel,
+  buildSearchableReaderBlocks,
   buildLocationSignature,
   buildReaderStatePayload,
   buildResumeTarget,
   buildSavedPlaceFromSelection,
   buildSavedPlaceId,
+  createReaderSearchSession,
+  createIdleReaderSearchSession,
+  clearActiveReaderSearchResult,
+  findReaderSearchBlockElement,
   findReaderParagraphByCharOffset,
+  findReaderParagraphByIndex,
+  findReaderSearchMatches,
   findVisibleReaderParagraph,
   formatReaderPageLabel,
+  getChapterHint,
   getDefaultCurrentPlace,
+  markActiveReaderSearchResult,
   mergeSavedPlaces,
   mergePreciseReaderLocator,
+  moveReaderSearchSelection,
+  normalizeReaderSearchQuery,
+  scrollReaderTargetIntoView,
   sanitizeSavedPlaces,
+  setReaderSearchVisibility,
   serializeSavedPlaces,
   splitPlainText,
   useHydrateReaderState,
@@ -52,6 +68,7 @@ import {
   syncZenFrontMatterVisibility,
 } from './reader-selection';
 import type { ReaderSelectionSnapshot, ZenFontScale } from './reader-selection';
+import type { ReaderSearchSession as ReaderSearchSessionState } from './reader-state';
 
 type ReaderViewStateParams = {
   descriptor: ReaderDescriptor;
@@ -100,6 +117,9 @@ export function useReaderViewState({
   const [sectionReadingPosition, setSectionReadingPosition] = useState<ReturnType<
     typeof buildReaderPositionMetrics
   > | null>(null);
+  const [readerSearchSession, setReaderSearchSession] = useState(() =>
+    createIdleReaderSearchSession(),
+  );
   const pendingSelectionRef = useRef<ReaderSelectionSnapshot | null>(null);
   const isSelectionGestureActiveRef = useRef(false);
   const readerBodyRef = useRef<HTMLElement | null>(null);
@@ -216,6 +236,10 @@ export function useReaderViewState({
   );
   const canGoToPreviousPage = readingPosition.pageNumber > 1;
   const canGoToNextPage = readingPosition.pageNumber < readingPosition.totalPages;
+  const readerSearchPresentation = useMemo(
+    () => buildReaderSearchPresentationState(readerSearchSession),
+    [readerSearchSession],
+  );
 
   useTrackHtmlActiveSection(descriptor, setActiveSection, isZenMode);
   useResumeAnchorScroll(readerStateHydrated, persistedReaderState?.current_locator, 'reader-surface');
@@ -238,6 +262,7 @@ export function useReaderViewState({
 
   useEffect(() => {
     setLiveReadingPosition(null);
+    setReaderSearchSession(createIdleReaderSearchSession());
   }, [descriptor.content_item_id]);
 
   useLayoutEffect(() => {
@@ -262,15 +287,14 @@ export function useReaderViewState({
       }
 
       if (
-        currentValue &&
+        currentValue?.paragraphIndex === nextSectionReadingPosition?.paragraphIndex &&
         nextSectionReadingPosition &&
-        currentValue.paragraphIndex === nextSectionReadingPosition.paragraphIndex &&
-        currentValue.charOffset === nextSectionReadingPosition.charOffset &&
-        currentValue.chunkOffset === nextSectionReadingPosition.chunkOffset &&
-        currentValue.chunkLimit === nextSectionReadingPosition.chunkLimit &&
-        currentValue.pageNumber === nextSectionReadingPosition.pageNumber &&
-        currentValue.totalPages === nextSectionReadingPosition.totalPages &&
-        currentValue.progressPercent === nextSectionReadingPosition.progressPercent
+        currentValue?.charOffset === nextSectionReadingPosition.charOffset &&
+        currentValue?.chunkOffset === nextSectionReadingPosition.chunkOffset &&
+        currentValue?.chunkLimit === nextSectionReadingPosition.chunkLimit &&
+        currentValue?.pageNumber === nextSectionReadingPosition.pageNumber &&
+        currentValue?.totalPages === nextSectionReadingPosition.totalPages &&
+        currentValue?.progressPercent === nextSectionReadingPosition.progressPercent
       ) {
         return currentValue;
       }
@@ -331,6 +355,57 @@ export function useReaderViewState({
       readerBodyElement.removeEventListener('scroll', updateReadingPosition);
     };
   }, [descriptor, isZenMode, persistedReaderState?.progress_percent, readerStateHydrated, readingPosition.chunkLimit]);
+
+  const syncReaderSearchHighlights = useCallback(
+    (results: ReaderSearchSessionState['results'], showHighlights: boolean) => {
+      const readerBodyElement = readerBodyRef.current;
+      if (!readerBodyElement) {
+        return null;
+      }
+
+      clearActiveReaderSearchResult(readerBodyElement);
+
+      const highlightedElements = Array.from(
+        readerBodyElement.querySelectorAll<HTMLElement>('.reader-search-match, .reader-search-match-active'),
+      );
+      highlightedElements.forEach((element) => {
+        element.classList.remove('reader-search-match', 'reader-search-match-active');
+        delete element.dataset.readerSearchMatchState;
+      });
+
+      if (!showHighlights) {
+        return null;
+      }
+
+      annotateReaderParagraphElements(readerBodyElement);
+      const activeResult = results.find((result) => result.isActive) ?? null;
+
+      for (const result of results) {
+        const matchElement =
+          findReaderParagraphByIndex(readerBodyElement, result.paragraphIndex) ??
+          findReaderSearchBlockElement(readerBodyElement, result.blockId);
+        if (!matchElement) {
+          continue;
+        }
+
+        matchElement.classList.add('reader-search-match');
+        matchElement.dataset.readerSearchMatchState = result.isActive ? 'active' : 'match';
+        if (result.isActive) {
+          matchElement.classList.add('reader-search-match-active');
+        }
+      }
+
+      return markActiveReaderSearchResult(readerBodyElement, activeResult);
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    syncReaderSearchHighlights(
+      readerSearchSession.results,
+      readerSearchSession.status === 'results' && readerSearchPresentation.showHighlights,
+    );
+  });
 
   const dismissSelectionPopover = useCallback((clearSelection = false) => {
     pendingSelectionRef.current = null;
@@ -415,9 +490,7 @@ export function useReaderViewState({
       dismissSelectionPopover(true);
       setLiveReadingPosition(nextReadingPosition);
 
-      if (targetParagraph?.element && typeof targetParagraph.element.scrollIntoView === 'function') {
-        targetParagraph.element.scrollIntoView({ block: 'start', behavior: 'auto' });
-      } else {
+      if (!scrollReaderTargetIntoView(readerBodyElement, targetParagraph?.element)) {
         readerBodyElement.scrollTop = nextReadingPosition.chunkOffset;
       }
 
@@ -428,6 +501,229 @@ export function useReaderViewState({
 
   const goToNextPage = useCallback(() => navigateReaderPage(1), [navigateReaderPage]);
   const goToPreviousPage = useCallback(() => navigateReaderPage(-1), [navigateReaderPage]);
+
+  const activateReaderSearchMatch = useCallback(
+    (session: ReaderSearchSessionState, resultId: string) => {
+      const activeResult = session.results.find((result) => result.id === resultId);
+      if (!activeResult) {
+        return false;
+      }
+
+      const nextReadingPosition = buildReaderPositionMetrics(
+        descriptor,
+        {
+          paragraph_index: activeResult.paragraphIndex ?? readingPosition.paragraphIndex,
+          char_offset: activeResult.absoluteCharOffset,
+          chunk_offset: activeResult.absoluteCharOffset,
+          chunk_limit: readingPosition.chunkLimit,
+        },
+        persistedReaderState?.progress_percent ?? null,
+      );
+
+      dismissSelectionPopover(true);
+      setLiveReadingPosition(nextReadingPosition);
+
+      const chapter = activeResult.anchorId
+        ? descriptor.chapters.find((item) => item.id === activeResult.anchorId)
+        : null;
+      const chapterHint = activeResult.anchorId
+        ? getChapterHint(descriptor, activeResult.anchorId)
+        : currentPlace?.hint ?? null;
+
+      if (activeResult.anchorId) {
+        setActiveSection({
+          label: chapter?.title ?? currentPlace?.label ?? 'Текущее место',
+          hint: chapterHint,
+          anchorId: activeResult.anchorId,
+        });
+      }
+
+      const readerBodyElement = readerBodyRef.current;
+      if (!readerBodyElement) {
+        return true;
+      }
+
+      annotateReaderParagraphElements(readerBodyElement);
+
+      const targetElement =
+        findReaderParagraphByIndex(readerBodyElement, activeResult.paragraphIndex) ??
+        findReaderSearchBlockElement(readerBodyElement, activeResult.blockId);
+
+      const activeTargetElement = syncReaderSearchHighlights(
+        session.results,
+        session.isOpen && session.status === 'results',
+      );
+
+      const scrollTargetElement = activeTargetElement ?? targetElement;
+
+      if (!scrollReaderTargetIntoView(readerBodyElement, scrollTargetElement, { center: isZenMode })) {
+        if (scrollTargetElement && typeof scrollTargetElement.scrollIntoView === 'function') {
+          scrollTargetElement.scrollIntoView({
+            block: isZenMode ? 'center' : 'start',
+            behavior: 'auto',
+          });
+        }
+      }
+
+      return true;
+    },
+    [currentPlace?.hint, currentPlace?.label, descriptor, dismissSelectionPopover, isZenMode, persistedReaderState?.progress_percent, readingPosition.chunkLimit, readingPosition.paragraphIndex, syncReaderSearchHighlights],
+  );
+
+  const setActiveReaderSearchIndex = useCallback(
+    (nextIndex: number) => {
+      if (readerSearchSession.status !== 'results') {
+        return false;
+      }
+
+      const nextSession = activateReaderSearchResult(readerSearchSession, nextIndex);
+      const activeResult = nextSession.results[nextSession.activeMatchIndex];
+      if (!activeResult) {
+        return false;
+      }
+
+      setReaderSearchSession(nextSession);
+
+      return activateReaderSearchMatch(nextSession, activeResult.id);
+    },
+    [activateReaderSearchMatch, readerSearchSession],
+  );
+
+  const handleReaderSearchInputChange = useCallback((value: string) => {
+    setReaderSearchSession((currentValue) => ({
+      ...currentValue,
+      isOpen: true,
+      query: value,
+    }));
+  }, []);
+
+  const recomputeReaderSearchSession = useCallback(
+    (options?: { preserveVisibility?: boolean }) => {
+      if (!readerSearchSession.submittedQuery) {
+        return null;
+      }
+
+      const results = findReaderSearchMatches(
+        buildSearchableReaderBlocks(readerBodyRef.current),
+        readerSearchSession.submittedQuery,
+      );
+      const nextSession = createReaderSearchSession(readerSearchSession.submittedQuery, results, {
+        activeMatchIndex: readerSearchSession.activeMatchIndex,
+        isOpen: options?.preserveVisibility === false ? true : readerSearchSession.isOpen,
+        normalizedQuery: readerSearchSession.normalizedQuery,
+      });
+
+      if (areReaderSearchSessionsEquivalent(readerSearchSession, nextSession)) {
+        return readerSearchSession;
+      }
+
+      setReaderSearchSession(nextSession);
+      return nextSession;
+    },
+    [readerSearchSession],
+  );
+
+  const handleSubmitReaderSearch = useCallback(() => {
+    const readerBodyElement = readerBodyRef.current;
+    const query = readerSearchSession.query;
+    const normalizedQuery = normalizeReaderSearchQuery(query);
+
+    if (!normalizedQuery) {
+      setReaderSearchSession(createIdleReaderSearchSession(query));
+      return;
+    }
+
+    const nextSession = createReaderSearchSession(
+      query,
+      findReaderSearchMatches(buildSearchableReaderBlocks(readerBodyElement), query),
+      {
+        isOpen: true,
+        normalizedQuery,
+      },
+    );
+    setReaderSearchSession(nextSession);
+
+    if (nextSession.status !== 'results' || !nextSession.activeMatchId) {
+      return;
+    }
+
+    activateReaderSearchMatch(nextSession, nextSession.activeMatchId);
+  }, [activateReaderSearchMatch, readerSearchSession.query]);
+
+  const handleClearReaderSearch = useCallback(() => {
+    setReaderSearchSession(createIdleReaderSearchSession());
+  }, []);
+
+  const handleHideReaderSearch = useCallback(() => {
+    setReaderSearchSession((currentValue) => setReaderSearchVisibility(currentValue, false));
+  }, []);
+
+  const handleShowReaderSearch = useCallback(() => {
+    const nextSession = recomputeReaderSearchSession({ preserveVisibility: false });
+    if (nextSession) {
+      return;
+    }
+
+    setReaderSearchSession((currentValue) => setReaderSearchVisibility(currentValue, true));
+  }, [recomputeReaderSearchSession]);
+
+  const handleGoToNextReaderSearchMatch = useCallback(() => {
+    if (readerSearchSession.status !== 'results') {
+      return false;
+    }
+
+    const nextSession = moveReaderSearchSelection(readerSearchSession, 1);
+    setReaderSearchSession(nextSession);
+
+    if (nextSession.activeMatchId === readerSearchSession.activeMatchId) {
+      return false;
+    }
+
+    return activateReaderSearchMatch(nextSession, nextSession.activeMatchId ?? '');
+  }, [activateReaderSearchMatch, readerSearchSession]);
+
+  const handleGoToPreviousReaderSearchMatch = useCallback(() => {
+    if (readerSearchSession.status !== 'results') {
+      return false;
+    }
+
+    const nextSession = moveReaderSearchSelection(readerSearchSession, -1);
+    setReaderSearchSession(nextSession);
+
+    if (nextSession.activeMatchId === readerSearchSession.activeMatchId) {
+      return false;
+    }
+
+    return activateReaderSearchMatch(nextSession, nextSession.activeMatchId ?? '');
+  }, [activateReaderSearchMatch, readerSearchSession]);
+
+  const handleSelectReaderSearchResult = useCallback(
+    (resultId: string) => {
+      const nextIndex = readerSearchSession.results.findIndex((result) => result.id === resultId);
+      if (nextIndex < 0) {
+        return false;
+      }
+
+      return setActiveReaderSearchIndex(nextIndex);
+    },
+    [readerSearchSession.results, setActiveReaderSearchIndex],
+  );
+
+  useLayoutEffect(() => {
+    if (readerSearchSession.status === 'idle' || !readerSearchSession.submittedQuery) {
+      return;
+    }
+
+    recomputeReaderSearchSession();
+  }, [
+    descriptor.content?.html,
+    hideZenFrontMatter,
+    isZenMode,
+    readerSearchSession.status,
+    readerSearchSession.submittedQuery,
+    recomputeReaderSearchSession,
+    zenFontScale,
+  ]);
 
   const handleDeleteCopy = useCallback(() => {
     setDeleteError(null);
@@ -728,8 +1024,16 @@ export function useReaderViewState({
     handleCopySelection,
     handleDeleteCopy,
     handleExplainSelectionInLyceum,
+    handleClearReaderSearch,
+    handleGoToNextReaderSearchMatch,
+    handleGoToPreviousReaderSearchMatch,
+    handleHideReaderSearch,
+    handleReaderSearchInputChange,
     handleSaveCurrentPlace,
     handleSaveMarkedPlace,
+    handleSelectReaderSearchResult,
+    handleShowReaderSearch,
+    handleSubmitReaderSearch,
     goToNextPage,
     goToPreviousPage,
     hasRenderableHtml,
@@ -747,6 +1051,8 @@ export function useReaderViewState({
     personalCopy,
     plainTextParagraphs,
     readerBodyRef,
+    readerSearchPresentation,
+    readerSearchSession,
     readerStateHydrated,
     resumeTarget,
     savedPlaces,

@@ -14,6 +14,7 @@ import type {
 } from '@/lib/types/reader';
 
 import type { ReaderSelectionSnapshot, ZenFontScale } from './reader-selection';
+import type { MatchResult, SearchPresentationState } from './reader-state';
 import { buildSavedPlaceHref, getChapterHint } from './reader-state';
 
 const READER_PAGE_NAVIGATION_HINT = '← → · PgUp / PgDn';
@@ -48,6 +49,23 @@ type ReaderPersonalCopyCardProps = {
 type ReaderResumeBannerProps = {
   isAtSavedPlace: boolean;
   resumeTarget: ReaderResumeTarget | null;
+};
+
+type ReaderSearchControlsProps = {
+  isOpen: boolean;
+  presentation: SearchPresentationState;
+  query: string;
+  results: MatchResult[];
+  submittedQuery: string | null;
+  onClear: () => void;
+  onGoToNextMatch: () => void;
+  onGoToPreviousMatch: () => void;
+  onHide: () => void;
+  onQueryChange: (value: string) => void;
+  onSelectResult: (resultId: string) => void;
+  onShow: () => void;
+  onSubmit: () => void;
+  zenMode?: boolean;
 };
 
 type ReaderLyceumCardProps = {
@@ -179,6 +197,155 @@ export function ReaderResumeBanner({
       ) : (
         <span className="reader-resume-label">{resumeTarget.label}</span>
       )}
+    </section>
+  );
+}
+
+export function ReaderSearchControls({
+  isOpen,
+  presentation,
+  query,
+  results,
+  submittedQuery,
+  onClear,
+  onGoToNextMatch,
+  onGoToPreviousMatch,
+  onHide,
+  onQueryChange,
+  onSelectResult,
+  onShow,
+  onSubmit,
+  zenMode = false,
+}: Readonly<ReaderSearchControlsProps>) {
+  const hasSearchState = Boolean(query.trim() || submittedQuery);
+
+  if (!isOpen) {
+    return (
+      <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
+        <div className="reader-search-collapsed">
+          <div className="stack compact-gap reader-search-heading">
+            <span className="kicker">search</span>
+            <h2 className="card-title">Поиск по книге</h2>
+            <p className="muted">
+              {submittedQuery
+                ? 'Поиск скрыт, но текущее состояние сохранено — можно вернуться без потери совпадений.'
+                : 'Панель поиска скрыта — откройте её, когда понадобится быстрый переход по книге.'}
+            </p>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={onShow}>
+            Показать поиск
+          </Button>
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
+      <div className="stack compact-gap reader-search-heading">
+        <span className="kicker">search</span>
+        <h2 className="card-title">Поиск по книге</h2>
+        <p className="muted">
+          Ищет по текущему открытому тексту и переводит к найденному месту без выхода из reader-а.
+        </p>
+      </div>
+
+      <form
+        className="reader-search-form"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onSubmit();
+        }}
+      >
+        <input
+          type="text"
+          className="reader-inline-input reader-search-input"
+          aria-label="Поиск по книге"
+          placeholder="Слово или фраза"
+          value={query}
+          onChange={(event) => {
+            onQueryChange(event.target.value);
+          }}
+        />
+        <div className="reader-search-actions">
+          <Button type="submit" variant="secondary" size="sm">
+            Искать
+          </Button>
+          {hasSearchState ? (
+            <>
+              <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+                Очистить
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={onHide}>
+                Скрыть поиск
+              </Button>
+            </>
+          ) : (
+            <Button type="button" variant="ghost" size="sm" onClick={onHide}>
+              Скрыть поиск
+            </Button>
+          )}
+        </div>
+      </form>
+
+      {presentation.countLabel || presentation.statusLabel ? (
+        <div className="reader-search-status" aria-live="polite">
+          {presentation.countLabel ? (
+            <span className="reader-zen-progress reader-search-count">{presentation.countLabel}</span>
+          ) : null}
+          {presentation.statusLabel ? (
+            <span className="reader-search-status-label">{presentation.statusLabel}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {submittedQuery ? (
+        <div className="reader-search-navigation">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!presentation.canGoPrevious}
+            onClick={onGoToPreviousMatch}
+          >
+            Предыдущее совпадение
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={!presentation.canGoNext}
+            onClick={onGoToNextMatch}
+          >
+            Следующее совпадение
+          </Button>
+        </div>
+      ) : null}
+
+      {presentation.showResultsList ? (
+        <div className="reader-search-results" aria-label="Совпадения в книге">
+          {results.map((result, index) => (
+            <button
+              key={result.id}
+              type="button"
+              className={`reader-search-result${result.isActive ? ' active' : ''}`}
+              onClick={() => {
+                onSelectResult(result.id);
+              }}
+            >
+              <span className="reader-search-result-index">{index + 1}</span>
+              <span className="reader-search-result-copy">
+                <span className="reader-search-result-text">
+                  {result.excerptBefore}
+                  <mark>{result.excerptMatch}</mark>
+                  {result.excerptAfter}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </section>
   );
 }

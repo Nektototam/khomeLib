@@ -2,11 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import type { ReaderDescriptor } from '@/lib/types/reader';
 import {
+  activateReaderSearchResult,
   annotateReaderParagraphElements,
+  buildSearchableReaderBlocks,
   buildAdjacentReaderPositionMetrics,
   buildChapterReaderPositionMetrics,
   buildReaderPositionMetrics,
+  createReaderSearchSession,
   findReaderParagraphByCharOffset,
+  findReaderSearchMatches,
+  markActiveReaderSearchResult,
+  moveReaderSearchSelection,
+  normalizeReaderSearchQuery,
+  type MatchResult,
   type ReaderParagraphElement,
 } from '@/components/reader/reader-state';
 
@@ -43,7 +51,139 @@ function makeParagraph(paragraphIndex: number, charOffset: number): ReaderParagr
   };
 }
 
+function makeMatchResult(id: string, paragraphIndex: number, match: string): MatchResult {
+  return {
+    id,
+    blockId: `block-${paragraphIndex}`,
+    paragraphIndex,
+    anchorId: null,
+    matchStart: 0,
+    matchEnd: match.length,
+    absoluteCharOffset: paragraphIndex * 900,
+    excerptBefore: '',
+    excerptMatch: match,
+    excerptAfter: '',
+    isActive: false,
+  };
+}
+
 describe('reader page navigation helpers', () => {
+  it('normalizes search queries and ignores whitespace-only values', () => {
+    expect(normalizeReaderSearchQuery('  Roadside   Picnic  ')).toBe('roadside picnic');
+    expect(normalizeReaderSearchQuery('\n\t   ')).toBe('');
+  });
+
+  it('finds search matches in plain-text reader paragraphs', () => {
+    const root = document.createElement('article');
+    root.innerHTML = `
+      <p>Первая сцена без ключа.</p>
+      <p>Зона рядом, и снова зона зовёт.</p>
+    `;
+
+    const blocks = buildSearchableReaderBlocks(root);
+    const matches = findReaderSearchMatches(blocks, '  ЗОНА ');
+
+    expect(blocks).toHaveLength(2);
+    expect(matches).toHaveLength(2);
+    expect(matches[0]?.paragraphIndex).toBe(1);
+    expect(matches[0]?.excerptMatch).toBe('Зона');
+    expect(matches[1]?.paragraphIndex).toBe(1);
+  });
+
+  it('finds search matches across inline markup within a single rich-text block', () => {
+    const root = document.createElement('article');
+    root.innerHTML = `
+      <section id="chapter-1">
+        <p>The road to <em>the zone</em> was quiet.</p>
+      </section>
+    `;
+
+    const blocks = buildSearchableReaderBlocks(root);
+    const matches = findReaderSearchMatches(blocks, 'to the zone');
+
+    expect(blocks).toHaveLength(1);
+    expect(matches).toHaveLength(1);
+    expect(matches[0]?.anchorId).toBe('chapter-1');
+    expect(matches[0]?.excerptMatch.toLocaleLowerCase()).toBe('to the zone');
+  });
+
+  it('marks the exact active search match when multiple results share one paragraph', () => {
+    const root = document.createElement('article');
+    root.innerHTML = `
+      <p>
+        Зона у входа долго молчала, а потом, спустя много слов и пауз,
+        зона у выхода ответила снова.
+      </p>
+    `;
+
+    const blocks = buildSearchableReaderBlocks(root);
+    const matches = findReaderSearchMatches(blocks, 'зона');
+
+    expect(matches).toHaveLength(2);
+
+    const firstTarget = markActiveReaderSearchResult(root, matches[0] ?? null);
+    expect(firstTarget).not.toBeNull();
+    expect(
+      root.querySelector('[data-reader-search-active-match-id]')?.getAttribute(
+        'data-reader-search-active-match-id',
+      ),
+    ).toBe(matches[0]?.id);
+
+    const secondTarget = markActiveReaderSearchResult(root, matches[1] ?? null);
+    expect(secondTarget).not.toBeNull();
+    expect(secondTarget).not.toBe(firstTarget);
+    expect(root.querySelectorAll('[data-reader-search-active-match-id]')).toHaveLength(1);
+    expect(
+      root.querySelector('[data-reader-search-active-match-id]')?.getAttribute(
+        'data-reader-search-active-match-id',
+      ),
+    ).toBe(matches[1]?.id);
+    expect(root.textContent).toContain('Зона у входа');
+    expect(root.textContent).toContain('зона у выхода');
+  });
+
+  it('activates a specific search result and derives the correct boundary state', () => {
+    const session = createReaderSearchSession('зона', [
+      makeMatchResult('first', 1, 'Зона'),
+      makeMatchResult('second', 2, 'зона'),
+      makeMatchResult('third', 3, 'зона'),
+    ]);
+
+    const activated = activateReaderSearchResult(session, 2);
+
+    expect(activated.status).toBe('results');
+    expect(activated.activeMatchIndex).toBe(2);
+    expect(activated.activeMatchId).toBe('third');
+    expect(activated.boundary).toBe('end');
+    expect(activated.results[2]?.isActive).toBe(true);
+    expect(activated.results[0]?.isActive).toBe(false);
+  });
+
+  it('moves between search results without silent wrap-around and keeps boundary feedback', () => {
+    const session = createReaderSearchSession('зона', [
+      makeMatchResult('first', 1, 'Зона'),
+      makeMatchResult('second', 2, 'зона'),
+      makeMatchResult('third', 3, 'зона'),
+    ]);
+
+    const movedForward = moveReaderSearchSelection(session, 1);
+    expect(movedForward.activeMatchIndex).toBe(1);
+    expect(movedForward.activeMatchId).toBe('second');
+    expect(movedForward.boundary).toBe('none');
+
+    const reachedEnd = moveReaderSearchSelection(movedForward, 1);
+    expect(reachedEnd.activeMatchIndex).toBe(2);
+    expect(reachedEnd.boundary).toBe('end');
+
+    const staysAtEnd = moveReaderSearchSelection(reachedEnd, 1);
+    expect(staysAtEnd.activeMatchIndex).toBe(2);
+    expect(staysAtEnd.boundary).toBe('end');
+
+    const reachedStart = moveReaderSearchSelection(session, -1);
+    expect(reachedStart.activeMatchIndex).toBe(0);
+    expect(reachedStart.boundary).toBe('start');
+  });
+
   it('finds the nearest paragraph for a page boundary offset', () => {
     const paragraphs = [
       makeParagraph(0, 0),

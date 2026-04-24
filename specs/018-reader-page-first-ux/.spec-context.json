@@ -1,0 +1,10 @@
+{
+  "workflow": "speckit",
+  "specName": "018-reader-page-first-ux",
+  "branch": "018-reader-page-first-ux",
+  "selectedAt": "2026-04-23T05:11:41.800Z",
+  "currentStep": "specify",
+  "status": "draft",
+  "stepHistory": {},
+  "transitions": []
+}

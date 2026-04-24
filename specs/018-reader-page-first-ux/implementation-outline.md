@@ -2,6 +2,11 @@
 
 ## Product target
 
+## Companion documents
+
+- `reader-best-practices-audit.md` — экспертная оценка reader-а по 20 критериям best practices.
+- `reader-evolution-backlog.md` — execution-oriented backlog следующего reader этапа с MVP-границами, рисками и test focus.
+
 Перевести browser reader к **page-first UX поверх continuous document model**:
 
 - **zen mode** — page-first по умолчанию, calm/focus reading;

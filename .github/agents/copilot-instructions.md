@@ -1,6 +1,6 @@
 # Aristotle Development Guidelines
 
-Auto-generated from all feature plans. Last updated: 2026-04-06
+Auto-generated from all feature plans. Last updated: 2026-04-23
 
 ## Active Technologies
 - Python 3.13 + FastAPI 0.115, SQLAlchemy 2, Alembic, pydantic-settings 2, psycopg3 (007-quality-improvements)
@@ -17,6 +17,8 @@ Auto-generated from all feature plans. Last updated: 2026-04-06
 - PostgreSQL as primary store; SQLite for backend tests; user-scoped filesystem artifacts under `data/runtime/users/`; storage roots may point to NAS/local/ZIP-backed source files (012-personal-library-search)
 - Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI, SQLAlchemy 2, Alembic, Pydantic, psycopg3, Next.js 16 App Router, React 19, Vitest, pytest, plus external host/container CLI dependency `calibre` (`ebook-convert`) for conversion (014-reader-export-conversion)
 - PostgreSQL for metadata/state, filesystem runtime cache under `data/runtime` for generated export artifacts, existing `content_files` and `storage_roots` as source-of-truth for original downloadable sources (014-reader-export-conversion)
+- TypeScript 5.8.3, React 19, Next.js App Router 16.2, Node.js 22+ + existing reader hooks/components, DOM-based reader surfaces, Next.js App Router, Vitest, Testing Library; no new backend contract required for first slice (019-reader-in-book-search)
+- Existing persisted `ReaderState` substrate remains unchanged; search state stays in client session memory and does not become backend-persisted user state in v1 (019-reader-in-book-search)
 
 - TypeScript 5.x, Node.js 22 LTS, Python 3.13 for backend enabling work + Next.js App Router, React 19, built-in `fetch`, FastAPI, SQLAlchemy 2 (002-catalog-frontend-mvp)
 
@@ -37,9 +39,9 @@ cd src; pytest; ruff check .
 TypeScript 5.x, Node.js 22 LTS, Python 3.13 for backend enabling work: Follow standard conventions
 
 ## Recent Changes
+- 019-reader-in-book-search: Added TypeScript 5.8.3, React 19, Next.js App Router 16.2, Node.js 22+ + existing reader hooks/components, DOM-based reader surfaces, Next.js App Router, Vitest, Testing Library; no new backend contract required for first slice
 - 014-reader-export-conversion: Added Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI, SQLAlchemy 2, Alembic, Pydantic, psycopg3, Next.js 16 App Router, React 19, Vitest, pytest, plus external host/container CLI dependency `calibre` (`ebook-convert`) for conversion
 - 012-personal-library-search: Added Python 3.13, TypeScript 5.8.3, Node.js 22+ + FastAPI 0.115+, SQLAlchemy 2, Alembic, psycopg3, pgvector (existing but not for global catalog search), Next.js 16.2, React 19, Zod, Vitest, pytest
-- 011-auth-personalization: Added Python 3.13, TypeScript 5.8, Node.js 22 LTS + FastAPI, SQLAlchemy 2, Alembic, Pydantic Settings, psycopg3, Redis worker stack, Next.js 16 App Router, React 19, react-hook-form, Zod, Vitest, pytest, Argon2-capable password hashing library (`pwdlib[argon2]` or equivalent)
 
 
 <!-- MANUAL ADDITIONS START -->

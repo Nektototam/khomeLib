@@ -12,6 +12,7 @@ import {
   ReaderPersonalCopyCard,
   ReaderReadingSurface,
   ReaderResumeBanner,
+  ReaderSearchControls,
   ReaderSavedPlacesCard,
   ReaderZenSavedPlacesCard,
   ReaderZenToolbar,
@@ -41,8 +42,16 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     handleCopySelection,
     handleDeleteCopy,
     handleExplainSelectionInLyceum,
+    handleClearReaderSearch,
+    handleGoToNextReaderSearchMatch,
+    handleGoToPreviousReaderSearchMatch,
+    handleHideReaderSearch,
+    handleReaderSearchInputChange,
     handleSaveCurrentPlace,
     handleSaveMarkedPlace,
+    handleSelectReaderSearchResult,
+    handleShowReaderSearch,
+    handleSubmitReaderSearch,
     goToNextPage,
     goToPreviousPage,
     hasRenderableHtml,
@@ -60,6 +69,8 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
     personalCopy,
     plainTextParagraphs,
     readerBodyRef,
+    readerSearchPresentation,
+    readerSearchSession,
     readerStateHydrated,
     resumeTarget,
     savedPlaces,
@@ -94,6 +105,22 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
           />
         </div>
         <div className="reader-zen-stage">
+          <ReaderSearchControls
+            isOpen={readerSearchSession.isOpen}
+            presentation={readerSearchPresentation}
+            query={readerSearchSession.query}
+            results={readerSearchSession.results}
+            submittedQuery={readerSearchSession.submittedQuery}
+            zenMode
+            onClear={handleClearReaderSearch}
+            onGoToNextMatch={handleGoToNextReaderSearchMatch}
+            onGoToPreviousMatch={handleGoToPreviousReaderSearchMatch}
+            onHide={handleHideReaderSearch}
+            onQueryChange={handleReaderSearchInputChange}
+            onSelectResult={handleSelectReaderSearchResult}
+            onShow={handleShowReaderSearch}
+            onSubmit={handleSubmitReaderSearch}
+          />
           {isZenSavedPlacesOpen ? (
             <ReaderZenSavedPlacesCard
               basePath={basePath}
@@ -164,6 +191,22 @@ export function ReaderView({ descriptor, basePath }: Readonly<ReaderViewProps>) 
         <div className="reader-content-layout">
           <div className="stack reader-main-column">
             <ReaderResumeBanner isAtSavedPlace={isAtSavedPlace} resumeTarget={resumeTarget} />
+
+            <ReaderSearchControls
+              isOpen={readerSearchSession.isOpen}
+              presentation={readerSearchPresentation}
+              query={readerSearchSession.query}
+              results={readerSearchSession.results}
+              submittedQuery={readerSearchSession.submittedQuery}
+              onClear={handleClearReaderSearch}
+              onGoToNextMatch={handleGoToNextReaderSearchMatch}
+              onGoToPreviousMatch={handleGoToPreviousReaderSearchMatch}
+              onHide={handleHideReaderSearch}
+              onQueryChange={handleReaderSearchInputChange}
+              onSelectResult={handleSelectReaderSearchResult}
+              onShow={handleShowReaderSearch}
+              onSubmit={handleSubmitReaderSearch}
+            />
 
             <section className="reader-toolbar-panel reader-status-panel">
               <div className="stack compact-gap reader-status-heading">
