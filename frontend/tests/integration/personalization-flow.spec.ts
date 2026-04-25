@@ -440,9 +440,12 @@ describe('personalization flow', () => {
     const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
     expect(within(zenDialog).getByText('← → · PgUp / PgDn')).toBeInTheDocument();
     expect(within(zenDialog).getByRole('button', { name: 'Вернуться к обычному режиму' })).toBeInTheDocument();
+    expect(within(zenDialog).getByRole('button', { name: 'Показать настройки чтения' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Разделы' })).not.toBeInTheDocument();
     expect(within(zenDialog).getByRole('button', { name: 'Показать пометки' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('heading', { name: 'Настройки чтения' })).not.toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('combobox', { name: 'Тема чтения' })).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Вернуться к обычному режиму' }));
@@ -1066,6 +1069,15 @@ describe('personalization flow', () => {
     expect(within(toolbar).getByRole('button', { name: 'A−' })).toBeInTheDocument();
     expect(within(toolbar).getByRole('button', { name: 'A+' })).toBeInTheDocument();
     expect(within(toolbar).getByRole('button', { name: 'Скрыть титул' })).toBeInTheDocument();
+    expect(within(toolbar).getByRole('button', { name: 'Показать настройки чтения' })).toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('heading', { name: 'Настройки чтения' })).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(within(toolbar).getByRole('button', { name: 'Показать настройки чтения' }));
+      await Promise.resolve();
+    });
+
+    expect(within(zenDialog).getByRole('heading', { name: 'Настройки чтения' })).toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(within(toolbar).getByRole('button', { name: 'A+' }));
@@ -1183,6 +1195,11 @@ describe('personalization flow', () => {
     const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
     const zenSurface = container.querySelector('.reader-reading-surface-zen');
     expect(zenSurface).not.toBeNull();
+
+    await act(async () => {
+      fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать настройки чтения' }));
+      await Promise.resolve();
+    });
 
     await act(async () => {
       fireEvent.change(within(zenDialog).getByRole('combobox', { name: 'Тема чтения' }), {

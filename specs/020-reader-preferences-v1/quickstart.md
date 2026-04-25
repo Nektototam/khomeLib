@@ -24,9 +24,14 @@ Implement the first reader-comfort preferences slice without redesigning the rea
 ## Primary files to touch
 
 - `frontend/components/reader/reader-state.ts`
+- `frontend/components/reader/reader-preferences.ts`
+- `frontend/components/reader/reader-preference-actions.ts`
 - `frontend/components/reader/reader-view-state.ts`
+- `frontend/components/reader/reader-view-adapters.ts`
+- `frontend/components/reader/reader-standard-layout.tsx`
+- `frontend/components/reader/reader-zen-layout.tsx`
 - `frontend/components/reader/reader-panels.tsx`
-- `frontend/components/reader/reader-view.tsx`
+- `frontend/components/reader/reader-scroll.ts`
 - `frontend/app/globals.css`
 - `frontend/app/items/[id]/read/page.tsx`
 - `frontend/lib/types/personalization.ts`
@@ -36,6 +41,9 @@ Implement the first reader-comfort preferences slice without redesigning the rea
 - `frontend/tests/integration/content-item-reader.spec.ts`
 - `frontend/tests/integration/personalization-flow.spec.ts`
 - `frontend/tests/unit/reader-page-navigation.spec.ts`
+- `frontend/tests/unit/reader-view-adapters.spec.ts`
+- `frontend/tests/unit/reader-scroll.spec.ts`
+- `frontend/tests/unit/use-track-html-active-section.spec.ts`
 
 ## Implementation sequence
 
@@ -46,23 +54,23 @@ Implement the first reader-comfort preferences slice without redesigning the rea
    - shared text-size persistence across normal ↔ zen
    - reload restore for the same book
    - first-open fallback on another book using user-scoped defaults
-2. Add reader preference parsing / serialization helpers in `reader-state.ts`.
-3. Replace zen-only font-size state with shared preference state in `reader-view-state.ts`.
-4. Add compact shared controls in `reader-panels.tsx` / `reader-view.tsx`.
-5. Drive rendering through CSS tokens/data attributes in `globals.css`.
-6. Wire explicit preference persistence so changes save even without location movement.
-7. If required, seed first-open defaults through existing server personalization data in the reader route.
-8. Re-run tests and verify continuity/search/saved-place regressions stay green.
+2. Add reader preference parsing / serialization helpers in `reader-preferences.ts`, re-exported through `reader-state.ts`.
+3. Replace zen-only local typography behavior with a shared preference model in `reader-view-state.ts` and extracted preference action helpers.
+4. Keep `ReaderView` thin by routing state through `reader-view-adapters.ts`, `reader-standard-layout.tsx`, and `reader-zen-layout.tsx`.
+5. Reuse one compact preferences surface in `reader-panels.tsx`, with zen exposing it behind an explicit toggle instead of a separate preference universe.
+6. Drive rendering through shared data attributes and CSS tokens in `globals.css`.
+7. Persist preference changes immediately on every control change and seed first-open defaults from existing personalization context when the current book has no saved payload.
+8. Re-run targeted reader regressions plus typecheck/lint and verify continuity/search/saved-place regressions stay green.
 
 ## Validation
 
 From `frontend/` run:
 
+- `npm run test -- content-item-reader.spec.ts personalization-flow.spec.ts reader-page-navigation.spec.ts reader-view-adapters.spec.ts reader-scroll.spec.ts use-track-html-active-section.spec.ts`
 - `npm run typecheck`
 - `npm run lint`
-- `npm run test`
 
-From `backend/`, if personalization backend code changes:
+From `backend/` run:
 
 - `uv run pytest tests/test_personalization_api.py`
 

@@ -1,7 +1,7 @@
 # Tasks: Reader Redesign & Refactor
 
 **Input**: Design documents from `/specs/021-reader-redesign-refactor/`  
-**Prerequisites**: `spec.md`, `plan.md`, `research.md`, `quickstart.md`, `contracts/reader-mode-contract.md`
+**Prerequisites**: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `quickstart.md`, `contracts/reader-mode-contract.md`
 
 **Tests**: Required. This is a regression-prone reader refactor; tests are not optional.
 
