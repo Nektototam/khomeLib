@@ -169,6 +169,7 @@ export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Read
           ) : null}
           <ReaderReadingSurface
             currentPlace={currentPlace}
+            currentProgressLabel={currentProgressLabel}
             copyFeedback={selectionFeedback}
             descriptor={descriptor}
             hasRenderableHtml={hasRenderableHtml}
@@ -239,12 +240,11 @@ export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Read
                 canGoToPreviousPage={canGoToPreviousPage}
                 currentProgressLabel={normalModeProgressLabel}
                 secondaryProgressLabel={normalModeSecondaryProgressLabel}
+                showProgress={false}
                 onGoToNextPage={goToNextPage}
                 onGoToPreviousPage={goToPreviousPage}
               />
               <div className="meta-list reader-meta-list reader-inline-status-meta">
-                <span>{currentPlace?.label ?? 'Холодный старт'}</span>
-                {currentPlace?.hint ? <span>{currentPlace.hint}</span> : null}
                 <span>Последний вход: {formatDateTime(lastOpenedAt)}</span>
               </div>
             </section>
@@ -295,6 +295,8 @@ export function ReaderView({ descriptor, basePath, preferenceSeed = null }: Read
 
             <ReaderReadingSurface
               currentPlace={currentPlace}
+              currentProgressLabel={normalModeProgressLabel}
+              secondaryProgressLabel={normalModeSecondaryProgressLabel}
               copyFeedback={selectionFeedback}
               descriptor={descriptor}
               hasRenderableHtml={hasRenderableHtml}

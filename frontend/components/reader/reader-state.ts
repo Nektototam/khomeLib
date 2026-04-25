@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { AuthRequiredError, ApiError, redirectToLogin } from '@/lib/api/client';
 import { getReaderState, saveReaderState } from '@/lib/api/personalization';
@@ -1665,7 +1665,7 @@ export function useResumeAnchorScroll(
 ) {
   const lastScrollKeyRef = useRef<string | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!readerStateHydrated || globalThis.window === undefined) {
       return;
     }
@@ -1680,11 +1680,12 @@ export function useResumeAnchorScroll(
       return;
     }
 
-    const paragraphTarget = findReaderParagraphByIndex(document, paragraphIndex);
-    const target = paragraphTarget ?? (anchorId ? document.getElementById(anchorId) : null);
-    const nextScrollKey = paragraphTarget
-      ? `${scrollKey}:paragraph:${paragraphIndex}`
-      : `${scrollKey}:anchor:${anchorId}`;
+    const anchorTarget = anchorId ? document.getElementById(anchorId) : null;
+    const paragraphTarget = anchorTarget ? null : findReaderParagraphByIndex(document, paragraphIndex);
+    const target = anchorTarget ?? paragraphTarget;
+    const nextScrollKey = anchorTarget
+      ? `${scrollKey}:anchor:${anchorId}`
+      : `${scrollKey}:paragraph:${paragraphIndex}`;
 
     if (lastScrollKeyRef.current === nextScrollKey) {
       return;

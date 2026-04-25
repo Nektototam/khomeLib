@@ -31,7 +31,6 @@ backend/logs/
 frontend/logs/
 tmp/
 data/runtime/
-graphify-out/
 
 # Python build outputs
 *.egg-info/

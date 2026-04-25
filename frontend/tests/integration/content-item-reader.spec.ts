@@ -363,7 +363,7 @@ describe('content item reader smoke flow', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Совпадений нет')).toBeInTheDocument();
-      expect(screen.getByText('Страница 1 из 1 · 0%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 1 из 1 · 0%').length).toBeGreaterThan(0);
     });
   });
 
@@ -1070,7 +1070,7 @@ describe('content item reader smoke flow', () => {
       }),
     );
 
-    expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(screen.getAllByText('Страница 1 из 2 · 0%').length).toBeGreaterThan(0);
     expect(screen.queryByText('Прогресс 0%')).not.toBeInTheDocument();
     expect(screen.getByText('← → · PgUp / PgDn')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Предыдущая страница' })).toHaveAttribute(
@@ -1089,7 +1089,7 @@ describe('content item reader smoke flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
       expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
     });
 
@@ -1139,7 +1139,7 @@ describe('content item reader smoke flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 1 из 2 · 0%').length).toBeGreaterThan(0);
       expect(screen.queryByText('Прогресс 0%')).not.toBeInTheDocument();
     });
   });

@@ -517,6 +517,62 @@ describe('personalization flow', () => {
     expect(screen.queryByRole('heading', { name: 'Где вы сейчас' })).not.toBeInTheDocument();
   });
 
+  it('uses the reader footer as the canonical current-position surface after the reading body', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+              char_count: 120,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [
+              {
+                id: 'fb2-section-1',
+                title: 'Chapter 1',
+                depth: 1,
+              },
+              {
+                id: 'fb2-section-2',
+                title: 'Chapter 2',
+                depth: 1,
+              },
+            ],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const article = screen.getByRole('article');
+    const readingControls = screen.getByLabelText('Текущий контекст чтения');
+    const readingFooter = screen.getByLabelText('Текущая позиция чтения');
+
+    expect(
+      article.compareDocumentPosition(readingFooter) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(readingFooter).getByText('Страница 1 из 1 · 0%')).toBeInTheDocument();
+    expect(within(readingFooter).getByText('Chapter 1')).toBeInTheDocument();
+    expect(within(readingControls).queryByText('Страница 1 из 1 · 0%')).not.toBeInTheDocument();
+  });
+
   it('navigates zen mode page-by-page with keyboard shortcuts and tap zones', async () => {
     const plainText = [
       'А'.repeat(900),
@@ -601,7 +657,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(screen.getAllByText('Страница 1 из 2 · 0%').length).toBeGreaterThan(0);
 
     await act(async () => {
       fireEvent.keyDown(globalThis.window, { key: 'PageDown' });
@@ -609,7 +665,7 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
     });
 
     expect(saveReaderState).toHaveBeenCalledWith(
@@ -631,7 +687,7 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 1 из 2 · 0%').length).toBeGreaterThan(0);
     });
   });
 
@@ -714,7 +770,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(screen.getAllByText('Страница 1 из 2 · 0%').length).toBeGreaterThan(0);
 
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Следующая страница' }));
@@ -722,7 +778,7 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
       expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
     });
 
@@ -732,7 +788,7 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
     });
 
     await act(async () => {
@@ -741,7 +797,7 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
       expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
     });
   });
@@ -864,7 +920,7 @@ describe('personalization flow', () => {
         screen.queryByRole('dialog', { name: 'Действия для выделения' }),
       ).not.toBeInTheDocument();
       expect(removeAllRanges).toHaveBeenCalled();
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
     });
   });
 
@@ -1253,8 +1309,8 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/^В разделе: Страница 1 из 1 · \d+%$/)).toBeInTheDocument();
-      expect(screen.getByText('По книге: Страница 1 из 1 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText(/^В разделе: Страница 1 из 1 · \d+%$/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText('По книге: Страница 1 из 1 · 50%').length).toBeGreaterThan(0);
       expect(screen.getAllByText('Chapter 2').length).toBeGreaterThan(0);
     });
 
@@ -1370,9 +1426,14 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('В разделе: Страница 1 из 2 · 0%')).toBeInTheDocument();
-      expect(screen.getByText('По книге: Страница 2 из 2 · 50%')).toBeInTheDocument();
-      expect(screen.getAllByText('Chapter 2').length).toBeGreaterThan(0);
+      const readingControls = screen.getByLabelText('Текущий контекст чтения');
+      const readingFooter = screen.getByLabelText('Текущая позиция чтения');
+
+      expect(within(readingFooter).getByText('В разделе: Страница 1 из 2 · 0%')).toBeInTheDocument();
+      expect(within(readingFooter).getByText('По книге: Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(within(readingFooter).getByText('Chapter 2')).toBeInTheDocument();
+      expect(within(readingControls).queryByText('В разделе: Страница 1 из 2 · 0%')).not.toBeInTheDocument();
+      expect(within(readingControls).queryByText('По книге: Страница 2 из 2 · 50%')).not.toBeInTheDocument();
     });
   });
 
@@ -1449,7 +1510,7 @@ describe('personalization flow', () => {
         expect(scrolledIds).toContain('paragraph-2');
       });
 
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
       expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
 
       await act(async () => {
@@ -1457,7 +1518,96 @@ describe('personalization flow', () => {
         await Promise.resolve();
       });
 
-      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: originalScrollIntoView,
+      });
+    }
+  });
+
+  it('restores a saved html anchor locator instead of leaving the reader at the top of the document', async () => {
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrolledIds: string[] = [];
+
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: function scrollIntoView(this: HTMLElement) {
+        scrolledIds.push(this.id);
+      },
+    });
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 50,
+      current_locator: {
+        anchor_id: 'fb2-section-2',
+        navigation_mode: 'chapters',
+        navigation_label: 'Chapter 2',
+        paragraph_index: 2,
+        char_offset: 60,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Chapter 2',
+      current_place_hint: 'Раздел 2',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+
+    try {
+      await act(async () => {
+        render(
+          createElement(ReaderView, {
+            descriptor: {
+              content_item_id: 'book-1',
+              title: 'Roadside Picnic',
+              reader_type: 'fb2-html',
+              reader_status: 'ready',
+              source_file_id: 'file-1',
+              source_format: 'fb2',
+              has_text: true,
+              content_text_id: 'text-1',
+              content: {
+                mime_type: 'text/html',
+                text: 'Chapter 1. Chapter 2.',
+                html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section><section id="fb2-section-2"><h2>Chapter 2</h2><p>Red knew better than to trust the silence.</p></section>',
+                char_count: 120,
+                language: 'en',
+                extraction_method: 'fb2-body',
+              },
+              chapters: [
+                {
+                  id: 'fb2-section-1',
+                  title: 'Chapter 1',
+                  depth: 1,
+                },
+                {
+                  id: 'fb2-section-2',
+                  title: 'Chapter 2',
+                  depth: 1,
+                },
+              ],
+              personal_copy: null,
+              status_message: null,
+            },
+            basePath: '/items/book-1/read',
+          }),
+        );
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(scrolledIds).toContain('fb2-section-2');
+      });
+
+      expect(screen.getAllByText('Chapter 2').length).toBeGreaterThan(0);
     } finally {
       Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
         configurable: true,
@@ -1573,7 +1723,7 @@ describe('personalization flow', () => {
       );
     });
 
-    expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+    expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
     expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
   });
 

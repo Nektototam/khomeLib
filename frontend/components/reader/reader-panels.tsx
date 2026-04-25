@@ -123,6 +123,8 @@ type ReaderSelectionPopoverProps = {
 
 type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureStart'> & {
   currentPlace: ReaderCurrentPlace | null;
+  currentProgressLabel: string;
+  secondaryProgressLabel?: string | null;
   copyFeedback: string | null;
   hideZenFrontMatter?: boolean;
   isSavingPlace: boolean;
@@ -145,6 +147,7 @@ export function ReaderPageControls({
   canGoToPreviousPage,
   currentProgressLabel,
   secondaryProgressLabel,
+  showProgress = true,
   onGoToNextPage,
   onGoToPreviousPage,
 }: Readonly<{
@@ -152,15 +155,20 @@ export function ReaderPageControls({
   canGoToPreviousPage: boolean;
   currentProgressLabel: string;
   secondaryProgressLabel?: string | null;
+  showProgress?: boolean;
   onGoToNextPage: () => void;
   onGoToPreviousPage: () => void;
 }>) {
   return (
     <div className="reader-pagination" aria-label="Навигация по страницам">
       <div className="reader-pagination-copy">
-        <span className="reader-zen-progress reader-page-status-chip">{currentProgressLabel}</span>
-        {secondaryProgressLabel ? (
-          <span className="reader-pagination-secondary">{secondaryProgressLabel}</span>
+        {showProgress ? (
+          <>
+            <span className="reader-zen-progress reader-page-status-chip">{currentProgressLabel}</span>
+            {secondaryProgressLabel ? (
+              <span className="reader-pagination-secondary">{secondaryProgressLabel}</span>
+            ) : null}
+          </>
         ) : null}
         <span className="reader-pagination-hint">{READER_PAGE_NAVIGATION_HINT}</span>
       </div>
@@ -798,6 +806,8 @@ export function ReaderZenToolbar({
 
 export function ReaderReadingSurface({
   currentPlace,
+  currentProgressLabel,
+  secondaryProgressLabel = null,
   copyFeedback,
   descriptor,
   hasRenderableHtml,
@@ -874,6 +884,20 @@ export function ReaderReadingSurface({
         plainTextParagraphs={plainTextParagraphs}
         readerBodyRef={readerBodyRef}
       />
+      {!zenMode ? (
+        <div className="reader-reading-footer" aria-label="Текущая позиция чтения">
+          <div className="reader-reading-footer-copy">
+            <span className="reader-zen-progress reader-page-status-chip">{currentProgressLabel}</span>
+            {secondaryProgressLabel ? (
+              <span className="reader-reading-footer-secondary">{secondaryProgressLabel}</span>
+            ) : null}
+            <span className="reader-reading-footer-location">{currentPlace?.label ?? 'Текущее место'}</span>
+            {currentPlace?.hint ? (
+              <span className="reader-reading-footer-hint">{currentPlace.hint}</span>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {selectionPopover ? (
         <ReaderSelectionPopover
           copyFeedback={copyFeedback}
