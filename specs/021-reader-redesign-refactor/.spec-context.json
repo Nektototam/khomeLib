@@ -1,0 +1,15 @@
+{
+  "workflow": "speckit",
+  "specName": "021-reader-redesign-refactor",
+  "branch": "021-reader-redesign-refactor",
+  "selectedAt": "2026-04-25T04:35:52.858Z",
+  "currentStep": "specify",
+  "status": "draft",
+  "stepHistory": {
+    "specify": {
+      "startedAt": "2026-04-25T04:37:00.629Z",
+      "completedAt": null
+    }
+  },
+  "transitions": []
+}

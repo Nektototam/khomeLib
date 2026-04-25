@@ -7,7 +7,7 @@
 
 ## Scope
 
-This feature is a follow-up redesign/refactor slice after `020-reader-preferences-v1` is merged. It does not add new preference values or persistence semantics. It stabilizes the reader architecture and UX so future reader changes are less regression-prone.
+This feature is a follow-up redesign/refactor slice after `020-reader-preferences-v1` is merged. It does not add new preference values or persistence semantics. It stabilizes the reader architecture and zen/normal coherence so future reader changes are less regression-prone and less likely to create UX drift.
 
 ## User Scenarios & Testing
 
@@ -59,17 +59,35 @@ This feature is a follow-up redesign/refactor slice after `020-reader-preference
 
 ## Requirements
 
-- **FR-001**: The refactor MUST be behavior-preserving before any redesign behavior changes are introduced.
-- **FR-002**: Reader tests MUST characterize normal and zen mode before extracting modules.
-- **FR-003**: Reader domain helpers MUST be split by responsibility: preferences, search, navigation/locator, persistence.
-- **FR-004**: Reader view state MUST be decomposed into focused hooks for mode, selection, preference persistence, and orchestration.
-- **FR-005**: Reader UI panels MUST be split by chrome role instead of one monolithic `reader-panels.tsx`.
-- **FR-006**: Normal and zen mode MUST consume the same reader preference state and handlers.
-- **FR-007**: Zen mode MUST NOT show an always-visible or blocking preferences popup/panel.
-- **FR-008**: Mode switching MUST preserve current locator, page-first navigation state, active search query/current match, saved places, and reader progress.
-- **FR-009**: Refactor MUST NOT introduce a new preference persistence model or new settings API.
-- **FR-010**: Compatibility barrels MAY be used during migration but MUST be removed or explicitly justified before completion.
-- **FR-011**: Full frontend validation MUST pass before this slice is considered complete.
+- **FR-001**: The refactor MUST preserve current reader behavior before any user-visible redesign changes are introduced.
+- **FR-002**: Normal and zen behavior MUST be protected by characterization/regression coverage before structural extraction begins.
+- **FR-003**: Reader responsibilities MUST be separated into clearer boundaries for preferences, search, navigation/locator, persistence, mode state, selection state, and reader chrome.
+- **FR-004**: Reader state orchestration MUST be decomposed so changes in one concern do not require unrelated edits in other concerns.
+- **FR-005**: Reader chrome MUST be reorganized into focused surfaces so toolbar behavior, reading surface behavior, and sidebar/supporting panels can evolve independently.
+- **FR-006**: Normal and zen mode MUST use one shared reader preference model and one shared set of update semantics.
+- **FR-007**: Zen mode MUST NOT show an always-visible or blocking preferences surface that competes with the reading area.
+- **FR-008**: Mode switching MUST preserve current locator, page-first navigation context, active search query/current match, saved places, and reader progress.
+- **FR-009**: This slice MUST NOT introduce a new preference persistence model, separate mode-specific settings stores, or a new settings workflow.
+- **FR-010**: Temporary migration seams MAY be used during refactor, but the final result MUST either remove them or document why they remain necessary.
+- **FR-011**: The slice is complete only when full frontend validation and manual parity smoke checks pass.
+
+## Key Entities
+
+- **ReaderPreferencesV1**: Existing persisted comfort model reused from `020`, shared across normal and zen mode without introducing new preference semantics.
+- **ReaderModeState**: Current reader mode and related chrome/visibility behavior, including transitions between normal and zen mode.
+- **ReaderSearchSession**: Current query, current match, and related in-book search continuity that must survive refactor and mode switching.
+- **ReaderNavigationState**: Canonical locator, page-first navigation context, current reading position, and saved-place continuity surfaces.
+- **ReaderChromeSurface**: Toolbar, reading surface, preferences access, saved places, and adjacent panels that together shape the user-visible reader experience.
+
+## Edge Cases
+
+- What happens when the user switches between normal and zen mode while search is open and a current match is active?
+- What happens when saved places or other supporting panels are open during a mode switch or layout reflow?
+- How does zen mode handle `Escape` when focus is inside an interactive control that may need to consume it first?
+- What happens when typography or width changes force reflow while page-first navigation is active?
+- What happens when a stale selection or selection popover becomes invalid after reflow or mode switching?
+- How does the reader recover if preference persistence is slow, fails transiently, or returns partially legacy state while preserving current reading context?
+- What happens when a book restores from an older or partial reader state that predates the refactor boundaries?
 
 ## Non-Goals
 
@@ -80,8 +98,16 @@ This feature is a follow-up redesign/refactor slice after `020-reader-preference
 
 ## Success Criteria
 
-- **SC-001**: Targeted reader regression tests cover normal mode, zen mode, mode switching, search, saved places and page navigation.
-- **SC-002**: `reader-state.ts`, `reader-view-state.ts`, and `reader-panels.tsx` are reduced to focused modules or compatibility barrels.
-- **SC-003**: Zen preferences access is compact/non-blocking and no longer steals the reading surface.
-- **SC-004**: `npm run typecheck`, `npm run lint`, and `npm run test` pass from `frontend/`.
-- **SC-005**: Manual smoke confirms normal↔zen parity without locator/search/saved-place regressions.
+- **SC-001**: Reader regression coverage demonstrates protected behavior for normal mode, zen mode, mode switching, search, saved places, and page navigation.
+- **SC-002**: The reader can be changed in one responsibility area without forcing unrelated edits across search, navigation, preferences, and chrome concerns.
+- **SC-003**: Zen preferences access is compact and non-blocking, and the main reading surface remains the dominant visible area once the user finishes interacting with controls.
+- **SC-004**: Validation confirms that the full frontend suite remains green after the refactor slice.
+- **SC-005**: Manual smoke shows normal↔zen parity without locator, search, saved-place, or reading-progress regressions in the defined scenarios.
+
+## Assumptions
+
+- `020-reader-preferences-v1` is already merged or is treated as the stable baseline for this slice.
+- Existing reader continuity, locator, search, and saved-place semantics remain the canonical user-facing behavior to preserve.
+- Existing personalization/persistence surfaces are sufficient for this slice; no new backend settings capability is required.
+- The primary value of this work is reader stability, modularity, and zen/normal coherence rather than new end-user settings breadth.
+- Temporary migration seams are acceptable during implementation only if they help preserve behavior and are cleaned up or explicitly justified by the end of the slice.

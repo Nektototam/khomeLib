@@ -1,6 +1,7 @@
 # Implementation Plan: Reader Redesign & Refactor
 
 **Branch**: `[021-reader-redesign-refactor]` | **Date**: 2026-04-25 | **Spec**: [spec.md](spec.md)
+**Input**: Feature specification from `/specs/021-reader-redesign-refactor/spec.md`
 
 ## Summary
 
@@ -14,7 +15,67 @@ Refactor the reader after `020-reader-preferences-v1` lands. The goal is to make
 **Testing**: Vitest unit/integration tests, manual browser smoke  
 **Target Platform**: Desktop-first local browser reader; mobile must not regress  
 **Project Type**: Frontend-heavy refactor in existing FastAPI + Next.js repo  
-**Constraints**: Behavior-preserving first, no new API, calm/content-first UX, normal/zen parity, canonical locator safety
+**Performance Goals**: Reader interactions remain immediate to the user; compact zen controls must not create noticeable friction or cold-start style resets during mode switching  
+**Constraints**: Behavior-preserving first, no new API, calm/content-first UX, normal/zen parity, canonical locator safety  
+**Scale/Scope**: One reader-focused refactor slice covering the current normal and zen reading experience, without extending backend persistence or adding a new settings subsystem
+
+## Constitution Check
+
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+
+- **I. Local-First and Privacy-First — ✅ PASS**: The slice reuses the local reader and existing personalization substrate; no cloud dependency or new external service is introduced.
+- **II. Vertical Slices over Layer-Only Work — ✅ PASS**: Although refactor-heavy, the work is directly tied to visible user value: calmer zen UX, reduced regressions, and more reliable future reader changes.
+- **III. Persisted Ingestion Truth — ✅ PASS**: The plan preserves the existing reader-state/personalization truth and does not invent a parallel persistence surface.
+- **IV. Contract-Driven, Test-Backed Delivery — ✅ PASS**: Characterization tests, explicit mode contracts, and manual smoke validation are built into the slice before and after structural extraction.
+- **V. Simplicity, Observability, and Evolutionary Design — ✅ PASS**: The slice decomposes existing seams instead of creating a new subsystem; temporary migration seams are allowed only as short-lived evolutionary steps.
+
+**Post-design re-check**: No constitution violations identified. The redesign remains bounded, user-visible, and evolutionary.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/021-reader-redesign-refactor/
+├── spec.md
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── checklists/
+│   └── requirements.md
+├── contracts/
+│   └── reader-mode-contract.md
+└── tasks.md
+```
+
+### Source Code (repository root)
+
+```text
+frontend/
+├── app/
+│   ├── globals.css
+│   └── items/
+│       └── [id]/read/
+│           └── page.tsx
+├── components/
+│   └── reader/
+│       ├── reader-panels.tsx
+│       ├── reader-state.ts
+│       ├── reader-view-state.ts
+│       └── reader-view.tsx
+└── tests/
+	├── integration/
+	│   ├── content-item-reader.spec.ts
+	│   └── personalization-flow.spec.ts
+	└── unit/
+		└── reader-page-navigation.spec.ts
+
+docs/
+└── frontend-ui-baseline.md
+```
+
+**Structure Decision**: The slice is frontend-first and intentionally avoids new backend structure. The main work lives in the existing reader seams (`reader-state.ts`, `reader-view-state.ts`, `reader-panels.tsx`, `reader-view.tsx`) plus their future extracted successors, while validation remains anchored in the existing reader integration and unit test surfaces.
 
 ## Prerequisite
 
@@ -86,3 +147,7 @@ Manual smoke:
 5. Use page zones/keyboard in zen.
 6. Open compact controls/search/saved places in zen and close them.
 7. Exit zen and verify current place/search/saved places remain coherent.
+
+## Complexity Tracking
+
+No constitution violations or special complexity exceptions are currently required for this slice.
