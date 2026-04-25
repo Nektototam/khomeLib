@@ -1,145 +1,175 @@
 'use client';
 
 import Link from 'next/link';
-import type { RefObject } from 'react';
 import { useLayoutEffect, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type {
-  ReaderCurrentPlace,
   ReaderDescriptor,
-  ReaderResumeTarget,
   ReaderSavedPlace,
 } from '@/lib/types/reader';
 
-import type { ReaderSelectionSnapshot, ZenFontScale } from './reader-selection';
-import type { MatchResult, SearchPresentationState } from './reader-state';
+import type {
+  ReaderViewContentState,
+  ReaderViewNavigationState,
+  ReaderViewPersonalCopyState,
+  ReaderViewPreferencesState,
+  ReaderViewSearchState,
+  ReaderViewSelectionState,
+  ReaderViewZenState,
+} from './reader-view-result';
 import { buildSavedPlaceHref, getChapterHint } from './reader-state';
 
 const READER_PAGE_NAVIGATION_HINT = '← → · PgUp / PgDn';
 const READER_PREVIOUS_PAGE_SHORTCUTS = 'ArrowLeft PageUp';
 const READER_NEXT_PAGE_SHORTCUTS = 'ArrowRight PageDown';
 
-type ReaderChapterNavigationProps = {
+export type ReaderChapterNavigationProps = Readonly<{
   chapters: ReaderDescriptor['chapters'];
-  currentPlace: ReaderCurrentPlace | null;
+  currentPlace: ReaderViewContentState['currentPlace'];
   descriptor: ReaderDescriptor;
-  onSelect: (place: ReaderCurrentPlace) => void;
-};
+  onSelect: ReaderViewNavigationState['setActiveSection'];
+}>;
 
-type ReaderSavedPlacesCardProps = {
+export type ReaderSavedPlacesCardProps = Readonly<{
   basePath: string;
-  currentPlace: ReaderCurrentPlace | null;
-  currentSavedPlaceId: string | null;
-  isSavingPlace: boolean;
-  readerStateHydrated: boolean;
-  savedPlaces: ReaderSavedPlace[];
-  onCaptureSelection: () => void;
-  onSaveMarkedPlace: () => void;
-};
+  currentPlace: ReaderViewContentState['currentPlace'];
+  currentSavedPlaceId: ReaderViewSelectionState['currentSavedPlaceId'];
+  isSavingPlace: ReaderViewSelectionState['isSavingPlace'];
+  readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
+  savedPlaces: ReaderViewSelectionState['savedPlaces'];
+  onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onSaveMarkedPlace: ReaderViewSelectionState['onSaveCurrentPlace'];
+}>;
 
-type ReaderPersonalCopyCardProps = {
-  deleteError: string | null;
-  isDeleting: boolean;
-  personalCopy: ReaderDescriptor['personal_copy'];
-  onDeleteCopy: () => void;
-};
+export type ReaderPersonalCopyCardProps = Readonly<{
+  deleteError: ReaderViewPersonalCopyState['deleteError'];
+  isDeleting: ReaderViewPersonalCopyState['isDeleting'];
+  personalCopy: ReaderViewPersonalCopyState['personalCopy'];
+  onDeleteCopy: ReaderViewPersonalCopyState['onDeleteCopy'];
+}>;
 
-type ReaderResumeBannerProps = {
-  isAtSavedPlace: boolean;
-  resumeTarget: ReaderResumeTarget | null;
-};
+export type ReaderResumeBannerProps = Readonly<{
+  isAtSavedPlace: ReaderViewNavigationState['isAtSavedPlace'];
+  resumeTarget: ReaderViewNavigationState['resumeTarget'];
+}>;
 
-type ReaderSearchControlsProps = {
-  isOpen: boolean;
-  presentation: SearchPresentationState;
-  query: string;
-  results: MatchResult[];
-  submittedQuery: string | null;
-  onClear: () => void;
-  onGoToNextMatch: () => void;
-  onGoToPreviousMatch: () => void;
-  onHide: () => void;
-  onQueryChange: (value: string) => void;
-  onSelectResult: (resultId: string) => void;
-  onShow: () => void;
-  onSubmit: () => void;
+export type ReaderSearchControlsProps = Readonly<{
+  isOpen: ReaderViewSearchState['session']['isOpen'];
+  presentation: ReaderViewSearchState['presentation'];
+  query: ReaderViewSearchState['session']['query'];
+  results: ReaderViewSearchState['session']['results'];
+  submittedQuery: ReaderViewSearchState['session']['submittedQuery'];
+  onClear: ReaderViewSearchState['onClear'];
+  onGoToNextMatch: ReaderViewSearchState['onGoToNextMatch'];
+  onGoToPreviousMatch: ReaderViewSearchState['onGoToPreviousMatch'];
+  onHide: ReaderViewSearchState['onHide'];
+  onQueryChange: ReaderViewSearchState['onQueryChange'];
+  onSelectResult: ReaderViewSearchState['onSelectResult'];
+  onShow: ReaderViewSearchState['onShow'];
+  onSubmit: ReaderViewSearchState['onSubmit'];
   zenMode?: boolean;
-};
+}>;
 
-type ReaderPreferencesControlsProps = {
+export type ReaderPreferencesControlsProps = Readonly<{
   className?: string;
   collapsed?: boolean;
   compactSummary?: string;
   description?: string;
-  preferences: ReaderPreferencesV1;
+  preferences: ReaderViewPreferencesState['values'];
   title?: string;
   onHide?: () => void;
   onShow?: () => void;
-  onContentWidthChange: (value: ReaderPreferencesV1['content_width']) => void;
-  onFontFamilyChange: (value: ReaderPreferencesV1['font_family']) => void;
-  onLineHeightChange: (value: ReaderPreferencesV1['line_height']) => void;
-  onTextScaleChange: (value: ReaderPreferencesV1['text_scale']) => void;
-  onThemeChange: (value: ReaderPreferencesV1['theme']) => void;
-};
+  onContentWidthChange: ReaderViewPreferencesState['onContentWidthChange'];
+  onFontFamilyChange: ReaderViewPreferencesState['onFontFamilyChange'];
+  onLineHeightChange: ReaderViewPreferencesState['onLineHeightChange'];
+  onTextScaleChange: ReaderViewPreferencesState['onTextScaleChange'];
+  onThemeChange: ReaderViewPreferencesState['onThemeChange'];
+}>;
 
-type ReaderLyceumCardProps = {
-  bookHref: string;
-  helperMessage: string | null;
-  isSubmitting: boolean;
-  onExplainSelection: () => void;
-};
+export type ReaderLyceumCardProps = Readonly<{
+  bookHref: ReaderViewSelectionState['lyceumBookHref'];
+  helperMessage: ReaderViewSelectionState['lyceumMessage'];
+  isSubmitting: ReaderViewSelectionState['isSavingPlace'];
+  onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
+}>;
 
-type ReaderUtilityToolbarProps = {
+export type ReaderUtilityToolbarProps = Readonly<{
   isPreferencesOpen: boolean;
   isSearchOpen: boolean;
   onTogglePreferences: () => void;
   onToggleSearch: () => void;
-};
+}>;
 
-type ReaderContentProps = {
+export type ReaderContentProps = Readonly<{
   descriptor: ReaderDescriptor;
-  hasRenderableHtml: boolean;
-  hasRenderableText: boolean;
+  hasRenderableHtml: ReaderViewContentState['hasRenderableHtml'];
+  hasRenderableText: ReaderViewContentState['hasRenderableText'];
   onSelectionGestureStart: () => void;
-  plainTextParagraphs: string[];
-  readerBodyRef: RefObject<HTMLElement | null>;
-};
+  plainTextParagraphs: ReaderViewContentState['plainTextParagraphs'];
+  readerBodyRef: ReaderViewContentState['readerBodyRef'];
+}>;
 
-type ReaderSelectionPopoverProps = {
-  copyFeedback: string | null;
-  currentPlace: ReaderCurrentPlace | null;
-  isSavingPlace: boolean;
-  readerStateHydrated: boolean;
-  selection: ReaderSelectionSnapshot;
-  onCaptureSelection: () => void;
-  onClose: () => void;
-  onCopySelection: () => void;
-  onExplainSelection: () => void;
-  onSaveMarkedPlace: () => void;
-};
+type ReaderSelectionPopoverState = NonNullable<ReaderViewSelectionState['popover']>;
 
-type ReaderReadingSurfaceProps = Omit<ReaderContentProps, 'onSelectionGestureStart'> & {
-  currentPlace: ReaderCurrentPlace | null;
-  currentProgressLabel: string;
+export type ReaderSelectionPopoverProps = Readonly<{
+  copyFeedback: ReaderViewSelectionState['feedback'];
+  currentPlace: ReaderViewContentState['currentPlace'];
+  isSavingPlace: ReaderViewSelectionState['isSavingPlace'];
+  readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
+  selection: ReaderSelectionPopoverState;
+  onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onClose: ReaderViewSelectionState['onClosePopover'];
+  onCopySelection: ReaderViewSelectionState['onCopySelection'];
+  onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
+  onSaveMarkedPlace: ReaderViewSelectionState['onSaveMarkedPlace'];
+}>;
+
+export type ReaderReadingSurfaceProps = Readonly<Omit<ReaderContentProps, 'onSelectionGestureStart'> & {
+  currentPlace: ReaderViewContentState['currentPlace'];
+  currentProgressLabel: ReaderViewNavigationState['currentProgressLabel'];
   secondaryProgressLabel?: string | null;
-  copyFeedback: string | null;
+  copyFeedback: ReaderViewSelectionState['feedback'];
   hideZenFrontMatter?: boolean;
-  isSavingPlace: boolean;
-  onGoToNextPage?: () => void;
-  onGoToPreviousPage?: () => void;
-  readerPreferences: ReaderPreferencesV1;
-  readerStateHydrated: boolean;
-  selectionPopover: ReaderSelectionSnapshot | null;
-  zenFontScale?: ZenFontScale;
+  isSavingPlace: ReaderViewSelectionState['isSavingPlace'];
+  onGoToNextPage?: ReaderViewNavigationState['goToNextPage'];
+  onGoToPreviousPage?: ReaderViewNavigationState['goToPreviousPage'];
+  readerPreferences: ReaderViewPreferencesState['values'];
+  readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
+  selectionPopover: ReaderViewSelectionState['popover'];
+  zenFontScale?: ReaderViewZenState['fontScale'];
   zenMode?: boolean;
-  onCaptureSelection: () => void;
-  onCloseSelectionPopover: () => void;
-  onCopySelection: () => void;
-  onExplainSelection: () => void;
-  onSaveMarkedPlace: () => void;
+  onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onCloseSelectionPopover: ReaderViewSelectionState['onClosePopover'];
+  onCopySelection: ReaderViewSelectionState['onCopySelection'];
+  onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
+  onSaveMarkedPlace: ReaderViewSelectionState['onSaveMarkedPlace'];
+}>;
+
+export type ReaderPageControlsProps = Readonly<{
+  canGoToNextPage: ReaderViewNavigationState['canGoToNextPage'];
+  canGoToPreviousPage: ReaderViewNavigationState['canGoToPreviousPage'];
+  currentProgressLabel: ReaderViewNavigationState['currentProgressLabel'];
+  secondaryProgressLabel?: ReaderViewNavigationState['normalModeSecondaryProgressLabel'];
+  showProgress?: boolean;
+  onGoToNextPage: ReaderViewNavigationState['goToNextPage'];
+  onGoToPreviousPage: ReaderViewNavigationState['goToPreviousPage'];
+}>;
+
+export type ReaderZenToolbarProps = {
+  fontScale: ReaderViewZenState['fontScale'];
+  hasFrontMatterToggle: ReaderViewZenState['frontMatterAvailable'];
+  hideFrontMatter: ReaderViewZenState['hideFrontMatter'];
+  isPreferencesOpen: boolean;
+  isSavedPlacesOpen: ReaderViewZenState['isSavedPlacesOpen'];
+  onExit: ReaderViewZenState['close'];
+  onFontScaleChange: ReaderViewPreferencesState['onTextScaleChange'];
+  readingProgressLabel: ReaderViewNavigationState['currentProgressLabel'];
+  onTogglePreferences: () => void;
+  onToggleSavedPlaces: ReaderViewZenState['toggleSavedPlaces'];
+  onToggleFrontMatter: ReaderViewZenState['toggleFrontMatter'];
 };
 
 export function ReaderPageControls({
@@ -150,15 +180,7 @@ export function ReaderPageControls({
   showProgress = true,
   onGoToNextPage,
   onGoToPreviousPage,
-}: Readonly<{
-  canGoToNextPage: boolean;
-  canGoToPreviousPage: boolean;
-  currentProgressLabel: string;
-  secondaryProgressLabel?: string | null;
-  showProgress?: boolean;
-  onGoToNextPage: () => void;
-  onGoToPreviousPage: () => void;
-}>) {
+}: ReaderPageControlsProps) {
   return (
     <div className="reader-pagination" aria-label="Навигация по страницам">
       <div className="reader-pagination-copy">
@@ -281,26 +303,73 @@ export function ReaderSearchControls({
   onSubmit,
   zenMode = false,
 }: Readonly<ReaderSearchControlsProps>) {
-  const hasSearchState = Boolean(query.trim() || submittedQuery);
-  const collapsedSummary = submittedQuery
-    ? `Запрос «${submittedQuery}» сохранён${presentation.countLabel ? ` · ${presentation.countLabel}` : presentation.statusLabel ? ` · ${presentation.statusLabel}` : ''}`
-    : 'Открыть поиск по текущему тексту и быстро перейти к нужному месту.';
-
   if (!isOpen) {
     return (
-      <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
-        <div className="reader-toolbar-collapsed">
-          <div className="reader-toolbar-collapsed-copy">
-            <span className="reader-toolbar-collapsed-title">Поиск по книге</span>
-            <span className="reader-toolbar-collapsed-summary">{collapsedSummary}</span>
-          </div>
-          <Button type="button" variant="secondary" size="sm" onClick={onShow}>
-            Показать поиск
-          </Button>
-        </div>
-      </section>
+      <ReaderSearchControlsCollapsed
+        presentation={presentation}
+        submittedQuery={submittedQuery}
+        zenMode={zenMode}
+        onShow={onShow}
+      />
     );
   }
+
+  return (
+    <ReaderSearchControlsExpanded
+      presentation={presentation}
+      query={query}
+      results={results}
+      submittedQuery={submittedQuery}
+      zenMode={zenMode}
+      onClear={onClear}
+      onGoToNextMatch={onGoToNextMatch}
+      onGoToPreviousMatch={onGoToPreviousMatch}
+      onHide={onHide}
+      onQueryChange={onQueryChange}
+      onSelectResult={onSelectResult}
+      onSubmit={onSubmit}
+    />
+  );
+}
+
+function ReaderSearchControlsCollapsed({
+  presentation,
+  submittedQuery,
+  zenMode,
+  onShow,
+}: Readonly<Pick<ReaderSearchControlsProps, 'presentation' | 'submittedQuery' | 'zenMode' | 'onShow'>>) {
+  const collapsedSummary = buildReaderSearchCollapsedSummary(submittedQuery, presentation);
+
+  return (
+    <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
+      <div className="reader-toolbar-collapsed">
+        <div className="reader-toolbar-collapsed-copy">
+          <span className="reader-toolbar-collapsed-title">Поиск по книге</span>
+          <span className="reader-toolbar-collapsed-summary">{collapsedSummary}</span>
+        </div>
+        <Button type="button" variant="secondary" size="sm" onClick={onShow}>
+          Показать поиск
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function ReaderSearchControlsExpanded({
+  presentation,
+  query,
+  results,
+  submittedQuery,
+  zenMode,
+  onClear,
+  onGoToNextMatch,
+  onGoToPreviousMatch,
+  onHide,
+  onQueryChange,
+  onSelectResult,
+  onSubmit,
+}: Readonly<Omit<ReaderSearchControlsProps, 'isOpen' | 'onShow'>>) {
+  const hasSearchState = Boolean(query.trim() || submittedQuery);
 
   return (
     <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
@@ -351,16 +420,7 @@ export function ReaderSearchControls({
         </div>
       </form>
 
-      {presentation.countLabel || presentation.statusLabel ? (
-        <div className="reader-search-status" aria-live="polite">
-          {presentation.countLabel ? (
-            <span className="reader-zen-progress reader-search-count">{presentation.countLabel}</span>
-          ) : null}
-          {presentation.statusLabel ? (
-            <span className="reader-search-status-label">{presentation.statusLabel}</span>
-          ) : null}
-        </div>
-      ) : null}
+      <ReaderSearchStatus presentation={presentation} />
 
       {submittedQuery ? (
         <div className="reader-search-navigation">
@@ -410,6 +470,39 @@ export function ReaderSearchControls({
       ) : null}
     </section>
   );
+}
+
+function ReaderSearchStatus({
+  presentation,
+}: Readonly<Pick<ReaderSearchControlsProps, 'presentation'>>) {
+  if (!presentation.countLabel && !presentation.statusLabel) {
+    return null;
+  }
+
+  return (
+    <div className="reader-search-status" aria-live="polite">
+      {presentation.countLabel ? (
+        <span className="reader-zen-progress reader-search-count">{presentation.countLabel}</span>
+      ) : null}
+      {presentation.statusLabel ? (
+        <span className="reader-search-status-label">{presentation.statusLabel}</span>
+      ) : null}
+    </div>
+  );
+}
+
+function buildReaderSearchCollapsedSummary(
+  submittedQuery: ReaderSearchControlsProps['submittedQuery'],
+  presentation: ReaderSearchControlsProps['presentation'],
+): string {
+  if (!submittedQuery) {
+    return 'Открыть поиск по текущему тексту и быстро перейти к нужному месту.';
+  }
+
+  const statusSuffix = presentation.countLabel ?? presentation.statusLabel;
+  return statusSuffix
+    ? `Запрос «${submittedQuery}» сохранён · ${statusSuffix}`
+    : `Запрос «${submittedQuery}» сохранён`;
 }
 
 export function ReaderPreferencesControls({
@@ -706,29 +799,31 @@ export function ReaderZenToolbar({
   fontScale,
   hasFrontMatterToggle,
   hideFrontMatter,
+  isPreferencesOpen,
   isSavedPlacesOpen,
   onExit,
   onFontScaleChange,
   readingProgressLabel,
+  onTogglePreferences,
   onToggleSavedPlaces,
   onToggleFrontMatter,
-}: Readonly<{
-  fontScale: ZenFontScale;
-  hasFrontMatterToggle: boolean;
-  hideFrontMatter: boolean;
-  isSavedPlacesOpen: boolean;
-  onExit: () => void;
-  onFontScaleChange: (value: ZenFontScale) => void;
-  readingProgressLabel: string;
-  onToggleSavedPlaces: () => void;
-  onToggleFrontMatter: () => void;
-}>) {
+}: Readonly<ReaderZenToolbarProps>) {
   return (
     <div className="reader-zen-toolbar-shell">
       <div className="reader-zen-toolbar-group" aria-label="Настройки zen-режима">
         <span className="reader-zen-toolbar-label">Текст</span>
         <span className="reader-zen-progress">{readingProgressLabel}</span>
         <span className="reader-zen-toolbar-hint">{READER_PAGE_NAVIGATION_HINT}</span>
+        <Button
+          type="button"
+          variant={isPreferencesOpen ? 'secondary' : 'ghost'}
+          size="sm"
+          className="reader-zen-control-button"
+          aria-pressed={isPreferencesOpen}
+          onClick={onTogglePreferences}
+        >
+          {isPreferencesOpen ? 'Скрыть настройки чтения' : 'Показать настройки чтения'}
+        </Button>
         <fieldset className="reader-zen-scale-controls">
           <legend className="reader-zen-scale-legend">Размер текста</legend>
           <Button
@@ -884,7 +979,7 @@ export function ReaderReadingSurface({
         plainTextParagraphs={plainTextParagraphs}
         readerBodyRef={readerBodyRef}
       />
-      {!zenMode ? (
+      {zenMode ? null : (
         <div className="reader-reading-footer" aria-label="Текущая позиция чтения">
           <div className="reader-reading-footer-copy">
             <span className="reader-zen-progress reader-page-status-chip">{currentProgressLabel}</span>
@@ -897,7 +992,7 @@ export function ReaderReadingSurface({
             ) : null}
           </div>
         </div>
-      ) : null}
+      )}
       {selectionPopover ? (
         <ReaderSelectionPopover
           copyFeedback={copyFeedback}
@@ -1057,16 +1152,7 @@ export function ReaderZenSavedPlacesCard({
   onSaveMarkedPlace,
   readerStateHydrated,
   savedPlaces,
-}: Readonly<{
-  basePath: string;
-  currentPlace: ReaderCurrentPlace | null;
-  currentSavedPlaceId: string | null;
-  isSavingPlace: boolean;
-  onCaptureSelection: () => void;
-  onSaveMarkedPlace: () => void;
-  readerStateHydrated: boolean;
-  savedPlaces: ReaderSavedPlace[];
-}>) {
+}: ReaderSavedPlacesCardProps) {
   return (
     <Card asChild className="stack reader-sidebar-card reader-zen-saved-places p-6">
       <section>

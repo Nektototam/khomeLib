@@ -45,7 +45,7 @@ function addHtmlElements() {
   container.appendChild(ch2);
   document.body.appendChild(container);
 
-  return () => document.body.removeChild(container);
+  return () => container.remove();
 }
 
 describe('useTrackHtmlActiveSection', () => {

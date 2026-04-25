@@ -38,6 +38,12 @@ The reader MUST resolve effective preferences in this order:
 2. latest user-scoped reader preference payload derived from existing reader states
 3. built-in readable defaults
 
+## Implementation-aligned notes
+
+- Latest user-scoped defaults are derived from the existing personalization context projection rather than a new settings store.
+- Nested `reader_preferences_v1` updates are merged field-by-field, so partial saves preserve sibling preference fields and unrelated `view_preferences` keys such as `saved_places`.
+- Normal and zen mode intentionally expose the same shared preference model through different chrome density; zen keeps the controls behind an explicit toggle instead of rendering a second independent settings surface.
+
 ## Persistence rules
 
 - Preference changes MUST persist immediately on each control change, without a separate `Save` / `Apply` action in v1.

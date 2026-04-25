@@ -2,7 +2,7 @@
 
 **Feature Branch**: `[020-reader-preferences-v1]`  
 **Created**: 2026-04-24  
-**Status**: Draft  
+**Status**: Implemented  
 **Input**: User description: "Создать следующий reader slice: Reader preferences v1 для calm/content-first reader с темами, типографикой, persisted preferences и coherence между normal и zen mode без нарушения canonical locator и continuity semantics."
 
 ## Clarifications

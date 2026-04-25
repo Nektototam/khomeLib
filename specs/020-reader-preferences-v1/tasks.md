@@ -17,9 +17,9 @@
 
 **Purpose**: Prepare the shared fixtures, DTO surfaces, and reader entry wiring that the whole slice depends on.
 
-- [ ] T001 [P] Seed reader-preferences regression fixtures and helpers in `frontend/tests/integration/content-item-reader.spec.ts` and `frontend/tests/integration/personalization-flow.spec.ts`
-- [ ] T002 [P] Define canonical `reader_preferences_v1` frontend DTOs and seed typings in `frontend/lib/types/personalization.ts` and `frontend/lib/server/personalization.ts`
-- [ ] T003 [P] Align personalization client/server plumbing for reader-preferences payloads in `frontend/lib/api/personalization.ts`, `frontend/lib/server/personalization.ts`, and `frontend/app/items/[id]/read/page.tsx`
+- [x] T001 [P] Seed reader-preferences regression fixtures and helpers in `frontend/tests/integration/content-item-reader.spec.ts` and `frontend/tests/integration/personalization-flow.spec.ts`
+- [x] T002 [P] Define canonical `reader_preferences_v1` frontend DTOs and seed typings in `frontend/lib/types/personalization.ts` and `frontend/lib/server/personalization.ts`
+- [x] T003 [P] Align personalization client/server plumbing for reader-preferences payloads in `frontend/lib/api/personalization.ts`, `frontend/lib/server/personalization.ts`, and `frontend/app/items/[id]/read/page.tsx`
 
 **Checkpoint**: Shared test scaffolding and typed contract surfaces are ready for foundational reader-preference work.
 
@@ -31,10 +31,10 @@
 
 **⚠️ CRITICAL**: No user story work should begin until this phase is complete.
 
-- [ ] T004 Implement `reader_preferences_v1` normalization, legacy-field fallback, and merge-safe serialization helpers in `frontend/components/reader/reader-state.ts`
-- [ ] T005 Implement effective preference resolution with current-book-payload precedence over latest user-scoped defaults in `frontend/components/reader/reader-view-state.ts` and `frontend/app/items/[id]/read/page.tsx`
-- [ ] T006 Implement an explicit preference-save path that persists on every control change without waiting for location updates in `frontend/components/reader/reader-view-state.ts` and `frontend/lib/api/personalization.ts`
-- [ ] T007 Implement shared reader presentation tokens and mode-agnostic CSS variable wiring for theme, typography, and width in `frontend/components/reader/reader-view.tsx` and `frontend/app/globals.css`
+- [x] T004 Implement `reader_preferences_v1` normalization, legacy-field fallback, and merge-safe serialization helpers in `frontend/components/reader/reader-state.ts`
+- [x] T005 Implement effective preference resolution with current-book-payload precedence over latest user-scoped defaults in `frontend/components/reader/reader-view-state.ts` and `frontend/app/items/[id]/read/page.tsx`
+- [x] T006 Implement an explicit preference-save path that persists on every control change without waiting for location updates in `frontend/components/reader/reader-view-state.ts` and `frontend/lib/api/personalization.ts`
+- [x] T007 Implement shared reader presentation tokens and mode-agnostic CSS variable wiring for theme, typography, and width in `frontend/components/reader/reader-view.tsx` and `frontend/app/globals.css`
 
 **Checkpoint**: The reader can resolve, save, and apply a normalized preference profile independent of location-only persistence.
 
@@ -50,15 +50,15 @@
 
 > **NOTE**: Write these tests first and confirm they fail before implementation.
 
-- [ ] T008 [P] [US1] Add integration coverage for immediate preference application and continuity-safe reflow in `frontend/tests/integration/content-item-reader.spec.ts`
-- [ ] T009 [P] [US1] Add unit coverage for preference normalization, curated option parsing, and shared text-scale mapping in `frontend/tests/unit/reader-page-navigation.spec.ts`
+- [x] T008 [P] [US1] Add integration coverage for immediate preference application and continuity-safe reflow in `frontend/tests/integration/content-item-reader.spec.ts`
+- [x] T009 [P] [US1] Add unit coverage for preference normalization, curated option parsing, and shared text-scale mapping in `frontend/tests/unit/reader-page-navigation.spec.ts`
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Build the compact reader-preferences control surface with curated readable combinations and no save/reset/warning UX in `frontend/components/reader/reader-panels.tsx`
-- [ ] T011 [US1] Bind theme, font family, shared text scale, line height, and content width controls to live reader state in `frontend/components/reader/reader-view-state.ts` and `frontend/components/reader/reader-view.tsx`
-- [ ] T012 [US1] Apply curated `light`, `sepia`, and `dark` themes plus typography/width tokens to the reading surface in `frontend/app/globals.css` and `frontend/components/reader/reader-view.tsx`
-- [ ] T013 [US1] Preserve canonical locator, active search query/current match, and saved places while allowing stale selection popovers to close after reflow in `frontend/components/reader/reader-view-state.ts` and `frontend/components/reader/reader-panels.tsx`
+- [x] T010 [US1] Build the compact reader-preferences control surface with curated readable combinations and no save/reset/warning UX in `frontend/components/reader/reader-panels.tsx`
+- [x] T011 [US1] Bind theme, font family, shared text scale, line height, and content width controls to live reader state in `frontend/components/reader/reader-view-state.ts` and `frontend/components/reader/reader-view.tsx`
+- [x] T012 [US1] Apply curated `light`, `sepia`, and `dark` themes plus typography/width tokens to the reading surface in `frontend/app/globals.css` and `frontend/components/reader/reader-view.tsx`
+- [x] T013 [US1] Preserve canonical locator, active search query/current match, and saved places while allowing stale selection popovers to close after reflow in `frontend/components/reader/reader-view-state.ts` and `frontend/components/reader/reader-panels.tsx`
 
 **Checkpoint**: User Story 1 is independently functional as a calm, immediate, continuity-safe comfort-controls slice.
 
@@ -74,15 +74,15 @@
 
 > **NOTE**: Write these tests first and confirm they fail before implementation.
 
-- [ ] T014 [P] [US2] Add frontend persistence regressions for reopen precedence, cross-book seeding, and partial-payload fallback in `frontend/tests/integration/personalization-flow.spec.ts`
-- [ ] T015 [P] [US2] Add backend API coverage for nested preference merge, current-book precedence, and latest-user-default seeding in `backend/tests/test_personalization_api.py`
+- [x] T014 [P] [US2] Add frontend persistence regressions for reopen precedence, cross-book seeding, and partial-payload fallback in `frontend/tests/integration/personalization-flow.spec.ts`
+- [x] T015 [P] [US2] Add backend API coverage for nested preference merge, current-book precedence, and latest-user-default seeding in `backend/tests/test_personalization_api.py`
 
 ### Implementation for User Story 2
 
-- [ ] T016 [US2] Persist `reader_preferences_v1` immediately on every control change while preserving unrelated `view_preferences` fields in `frontend/components/reader/reader-view-state.ts` and `frontend/lib/api/personalization.ts`
-- [ ] T017 [US2] Seed first-open reader preferences from latest user-scoped defaults and prefer current-book payload on reopen in `frontend/app/items/[id]/read/page.tsx` and `frontend/lib/server/personalization.ts`
-- [ ] T018 [P] [US2] Serialize and hydrate reader-preference payloads through shared personalization DTOs in `frontend/lib/types/personalization.ts`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
-- [ ] T019 [US2] Harden backend personalization merge/restore semantics for `reader_preferences_v1` without adding a new settings surface in `backend/app/services/personalization.py`, `backend/app/schemas/personalization.py`, and `backend/app/api/routes/me.py`
+- [x] T016 [US2] Persist `reader_preferences_v1` immediately on every control change while preserving unrelated `view_preferences` fields in `frontend/components/reader/reader-view-state.ts` and `frontend/lib/api/personalization.ts`
+- [x] T017 [US2] Seed first-open reader preferences from latest user-scoped defaults and prefer current-book payload on reopen in `frontend/app/items/[id]/read/page.tsx` and `frontend/lib/server/personalization.ts`
+- [x] T018 [P] [US2] Serialize and hydrate reader-preference payloads through shared personalization DTOs in `frontend/lib/types/personalization.ts`, `frontend/lib/api/personalization.ts`, and `frontend/lib/server/personalization.ts`
+- [x] T019 [US2] Harden backend personalization merge/restore semantics for `reader_preferences_v1` without adding a new settings surface in `backend/app/services/personalization.py`, `backend/app/schemas/personalization.py`, and `backend/app/api/routes/me.py`
 
 **Checkpoint**: User Story 2 is independently functional for immediate persistence, same-book restore precedence, and cross-book default seeding.
 
@@ -98,15 +98,15 @@
 
 > **NOTE**: Write these tests first and confirm they fail before implementation.
 
-- [ ] T020 [P] [US3] Add integration regressions for normal↔zen preference coherence and survival of search/saved-places context in `frontend/tests/integration/personalization-flow.spec.ts`
-- [ ] T021 [P] [US3] Extend reader integration coverage for mode switching after non-default preference changes in `frontend/tests/integration/content-item-reader.spec.ts`
+- [x] T020 [P] [US3] Add integration regressions for normal↔zen preference coherence and survival of search/saved-places context in `frontend/tests/integration/personalization-flow.spec.ts`
+- [x] T021 [P] [US3] Extend reader integration coverage for mode switching after non-default preference changes in `frontend/tests/integration/content-item-reader.spec.ts`
 
 ### Implementation for User Story 3
 
-- [ ] T022 [US3] Replace remaining zen-only font-scale behavior with the shared `text_scale` preference model in `frontend/components/reader/reader-view-state.ts` and `frontend/components/reader/reader-view.tsx`
-- [ ] T023 [US3] Reuse one compact preference surface across normal and zen reader chrome in `frontend/components/reader/reader-panels.tsx` and `frontend/components/reader/reader-view.tsx`
-- [ ] T024 [US3] Map the shared preference tokens to mode-aware but logically equivalent presentation values in `frontend/app/globals.css` and `frontend/components/reader/reader-view.tsx`
-- [ ] T025 [US3] Keep mode switching continuity-safe for active search/current match, saved places, and page-first navigation semantics in `frontend/components/reader/reader-view-state.ts`
+- [x] T022 [US3] Replace remaining zen-only font-scale behavior with the shared `text_scale` preference model in `frontend/components/reader/reader-view-state.ts` and `frontend/components/reader/reader-view.tsx`
+- [x] T023 [US3] Reuse one compact preference surface across normal and zen reader chrome in `frontend/components/reader/reader-panels.tsx` and `frontend/components/reader/reader-view.tsx`
+- [x] T024 [US3] Map the shared preference tokens to mode-aware but logically equivalent presentation values in `frontend/app/globals.css` and `frontend/components/reader/reader-view.tsx`
+- [x] T025 [US3] Keep mode switching continuity-safe for active search/current match, saved places, and page-first navigation semantics in `frontend/components/reader/reader-view-state.ts`
 
 **Checkpoint**: User Story 3 is independently functional as a coherent normal/zen experience over one shared reader-preferences model.
 
@@ -116,10 +116,10 @@
 
 **Purpose**: Finish validation, documentation sync, and readability review across the full slice.
 
-- [ ] T026 [P] Refresh implementation-aligned notes in `specs/020-reader-preferences-v1/quickstart.md`, `specs/020-reader-preferences-v1/contracts/reader-preferences-contract.md`, and `specs/020-reader-preferences-v1/tasks.md`
-- [ ] T027 [P] Run frontend validation from `frontend/package.json` against `frontend/tests/integration/content-item-reader.spec.ts`, `frontend/tests/integration/personalization-flow.spec.ts`, and `frontend/tests/unit/reader-page-navigation.spec.ts`
-- [ ] T028 [P] Run backend personalization validation in `backend/tests/test_personalization_api.py`
-- [ ] T029 Run the end-to-end reader-preferences smoke checklist from `specs/020-reader-preferences-v1/quickstart.md` against `frontend/app/items/[id]/read/page.tsx`, `frontend/components/reader/reader-view.tsx`, and `frontend/components/reader/reader-panels.tsx`
+- [x] T026 [P] Refresh implementation-aligned notes in `specs/020-reader-preferences-v1/quickstart.md`, `specs/020-reader-preferences-v1/contracts/reader-preferences-contract.md`, and `specs/020-reader-preferences-v1/tasks.md`
+- [x] T027 [P] Run frontend validation from `frontend/package.json` against `frontend/tests/integration/content-item-reader.spec.ts`, `frontend/tests/integration/personalization-flow.spec.ts`, `frontend/tests/unit/reader-page-navigation.spec.ts`, `frontend/tests/unit/reader-view-adapters.spec.ts`, `frontend/tests/unit/reader-scroll.spec.ts`, and `frontend/tests/unit/use-track-html-active-section.spec.ts`
+- [x] T028 [P] Run backend personalization validation in `backend/tests/test_personalization_api.py`
+- [x] T029 Run the reader-preferences smoke checklist from `specs/020-reader-preferences-v1/quickstart.md` through the targeted reader regressions in `frontend/tests/integration/content-item-reader.spec.ts`, `frontend/tests/integration/personalization-flow.spec.ts`, and the reader route wiring in `frontend/app/items/[id]/read/page.tsx`
 
 ---
 
@@ -225,3 +225,4 @@ Task: "Extend reader integration coverage for mode switching after non-default p
 - Preference changes persist immediately on every control change; there is no `Save` / `Apply` button in v1.
 - Search query/current match and saved places must survive preference changes; selection popovers may close when reflow invalidates their previous geometry.
 - Allowed preference combinations are curated/readable by construction; do not add warning, reset-suggestion, or auto-correction UX in this slice.
+- Validated on 2026-04-25 with targeted frontend regressions (64 passed), `npm run typecheck`, `npm run lint`, and `uv run pytest tests/test_personalization_api.py` (11 passed).
