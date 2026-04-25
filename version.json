@@ -1,5 +1,5 @@
 {
-  "productVersion": "0.9.6",
+  "productVersion": "1.0.0-beta",
   "surfaces": [
     {
       "id": "manifest-product-version",
