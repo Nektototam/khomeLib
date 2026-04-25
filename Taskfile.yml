@@ -4,6 +4,7 @@ dotenv:
   - .env
 
 vars:
+  BACKEND_UV_CMD: env -u VIRTUAL_ENV uv
   BACKEND_DIR: backend
   FRONTEND_DIR: frontend
   COMPOSE_FILE: infra/docker-compose.yml
@@ -34,43 +35,43 @@ tasks:
     desc: Синхронизировать backend окружение через uv
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv sync --dev
+      - '{{.BACKEND_UV_CMD}} sync --dev'
 
   backend:dev:
     desc: Запустить FastAPI backend в dev-режиме
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run uvicorn app.main:app --reload
+      - '{{.BACKEND_UV_CMD}} run uvicorn app.main:app --reload'
 
   backend:worker:
     desc: Запустить background worker
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run python -m app.worker
+      - '{{.BACKEND_UV_CMD}} run python -m app.worker'
 
   backend:worker-batch:
     desc: Обработать накопившуюся очередь worker и завершиться после idle
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run python -m app.worker --batch
+      - '{{.BACKEND_UV_CMD}} run python -m app.worker --batch'
 
   backend:worker-once:
     desc: Обработать одну задачу очереди и завершиться
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run python -m app.worker --once
+      - '{{.BACKEND_UV_CMD}} run python -m app.worker --once'
 
   backend:migrate:
     desc: Применить миграции Alembic
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run alembic upgrade head
+      - '{{.BACKEND_UV_CMD}} run alembic upgrade head'
 
   backend:db-dump:
     desc: Создать dump текущей БД в runtime backup-каталог
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run python -m app.db_admin dump
+      - '{{.BACKEND_UV_CMD}} run python -m app.db_admin dump'
 
   backend:db-restore:
     desc: Восстановить текущую БД из dump-файла (task backend:db-restore FILE=path)
@@ -78,7 +79,7 @@ tasks:
       vars: [FILE]
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - 'uv run python -m app.db_admin restore "{{.FILE}}" --force'
+      - '{{.BACKEND_UV_CMD}} run python -m app.db_admin restore "{{.FILE}}" --force'
 
   backend:revision:
     desc: Создать новую Alembic миграцию (task backend:revision NAME=add_feature)
@@ -86,19 +87,19 @@ tasks:
       vars: [NAME]
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - 'uv run alembic revision -m "{{.NAME}}"'
+      - '{{.BACKEND_UV_CMD}} run alembic revision -m "{{.NAME}}"'
 
   backend:test:
     desc: Запустить backend тесты
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run pytest
+      - '{{.BACKEND_UV_CMD}} run pytest'
 
   backend:lint:
     desc: Запустить Ruff для backend
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run ruff check .
+      - '{{.BACKEND_UV_CMD}} run ruff check .'
 
   frontend:setup:
     desc: Установить frontend зависимости
@@ -134,7 +135,7 @@ tasks:
     desc: Показать текущую продуктовую версию и version surfaces
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run python ../scripts/versioning/manage_version.py show
+      - '{{.BACKEND_UV_CMD}} run python ../scripts/versioning/manage_version.py show'
 
   version:set:
     desc: Обновить продуктовую версию и синхронизировать product-version surfaces (task version:set VERSION=0.2.0)
@@ -142,13 +143,13 @@ tasks:
       vars: [VERSION]
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - 'uv run python ../scripts/versioning/manage_version.py set --version "{{.VERSION}}"'
+      - '{{.BACKEND_UV_CMD}} run python ../scripts/versioning/manage_version.py set --version "{{.VERSION}}"'
 
   version:check:
     desc: Проверить синхронность продуктовой версии и validation-only surfaces
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - uv run python ../scripts/versioning/manage_version.py check
+      - '{{.BACKEND_UV_CMD}} run python ../scripts/versioning/manage_version.py check'
 
   release:check:
     desc: Прогнать release preflight для backend и frontend
