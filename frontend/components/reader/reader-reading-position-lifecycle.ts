@@ -20,6 +20,7 @@ type UseReaderReadingPositionLifecycleParams = {
   isZenMode: boolean;
   persistedReaderState: ReaderState | null;
   readerBodyRef: RefObject<HTMLElement | null>;
+  readerScrollContainerRef: RefObject<HTMLElement | null>;
   readerPreferences: {
     content_width: string;
     font_family: string;
@@ -38,6 +39,7 @@ export function useReaderReadingPositionLifecycle({
   isZenMode,
   persistedReaderState,
   readerBodyRef,
+  readerScrollContainerRef,
   readerPreferences,
   readerStateHydrated,
   readingPosition,
@@ -75,7 +77,8 @@ export function useReaderReadingPositionLifecycle({
 
   useLayoutEffect(() => {
     const readerBodyElement = readerBodyRef.current;
-    if (!readerBodyElement || !readerStateHydrated) {
+    const readerScrollContainerElement = readerScrollContainerRef.current ?? readerBodyElement;
+    if (!readerBodyElement || !readerScrollContainerElement || !readerStateHydrated) {
       return;
     }
 
@@ -85,7 +88,7 @@ export function useReaderReadingPositionLifecycle({
     }
 
     const updateReadingPosition = () => {
-      const paragraph = findVisibleReaderParagraph(readerBodyElement, paragraphs);
+      const paragraph = findVisibleReaderParagraph(readerScrollContainerElement, paragraphs);
       if (!paragraph) {
         return;
       }
@@ -110,16 +113,17 @@ export function useReaderReadingPositionLifecycle({
       });
     };
 
-    readerBodyElement.addEventListener('scroll', updateReadingPosition);
+    readerScrollContainerElement.addEventListener('scroll', updateReadingPosition);
 
     return () => {
-      readerBodyElement.removeEventListener('scroll', updateReadingPosition);
+      readerScrollContainerElement.removeEventListener('scroll', updateReadingPosition);
     };
   }, [
     descriptor,
     isZenMode,
     persistedReaderState?.progress_percent,
     readerBodyRef,
+    readerScrollContainerRef,
     readerPreferences.content_width,
     readerPreferences.font_family,
     readerPreferences.line_height,

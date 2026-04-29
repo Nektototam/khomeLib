@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useLayoutEffect, useRef } from 'react';
+import { useCallback, useLayoutEffect, useRef } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -110,6 +110,8 @@ export type ReaderContentProps = Readonly<{
   onSelectionGestureStart: () => void;
   plainTextParagraphs: ReaderViewContentState['plainTextParagraphs'];
   readerBodyRef: ReaderViewContentState['readerBodyRef'];
+  readerScrollContainerRef: ReaderViewContentState['readerScrollContainerRef'];
+  zenMode?: boolean;
 }>;
 
 type ReaderSelectionPopoverState = NonNullable<ReaderViewSelectionState['popover']>;
@@ -137,6 +139,7 @@ export type ReaderReadingSurfaceProps = Readonly<Omit<ReaderContentProps, 'onSel
   onGoToNextPage?: ReaderViewNavigationState['goToNextPage'];
   onGoToPreviousPage?: ReaderViewNavigationState['goToPreviousPage'];
   readerPreferences: ReaderViewPreferencesState['values'];
+  readerScrollContainerRef: ReaderViewContentState['readerScrollContainerRef'];
   readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
   selectionPopover: ReaderViewSelectionState['popover'];
   zenFontScale?: ReaderViewZenState['fontScale'];
@@ -647,12 +650,25 @@ function ReaderContent({
   onSelectionGestureStart,
   plainTextParagraphs,
   readerBodyRef,
+  readerScrollContainerRef,
+  zenMode = false,
 }: Readonly<ReaderContentProps>) {
+  const setReaderBodyElement = useCallback(
+    (element: HTMLElement | null) => {
+      readerBodyRef.current = element;
+      if (!zenMode) {
+        readerScrollContainerRef.current = element;
+      }
+    },
+    [readerBodyRef, readerScrollContainerRef, zenMode],
+  );
+
   if (hasRenderableHtml) {
     return (
       <article
-        ref={readerBodyRef}
+        ref={setReaderBodyElement}
         className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
+        data-reader-scroll-container={zenMode ? undefined : 'true'}
         onMouseDownCapture={onSelectionGestureStart}
         onPointerDownCapture={onSelectionGestureStart}
         dangerouslySetInnerHTML={{ __html: descriptor.content?.html ?? '' }}
@@ -663,8 +679,9 @@ function ReaderContent({
   if (hasRenderableText) {
     return (
       <article
-        ref={readerBodyRef}
+        ref={setReaderBodyElement}
         className="reader-document reader-document-plain reader-body stack compact-gap"
+        data-reader-scroll-container={zenMode ? undefined : 'true'}
         onMouseDownCapture={onSelectionGestureStart}
         onPointerDownCapture={onSelectionGestureStart}
       >
@@ -913,6 +930,7 @@ export function ReaderReadingSurface({
   onGoToPreviousPage,
   plainTextParagraphs,
   readerBodyRef,
+  readerScrollContainerRef,
   readerPreferences,
   readerStateHydrated,
   selectionPopover,
@@ -978,6 +996,8 @@ export function ReaderReadingSurface({
         onSelectionGestureStart={onCaptureSelection}
         plainTextParagraphs={plainTextParagraphs}
         readerBodyRef={readerBodyRef}
+        readerScrollContainerRef={readerScrollContainerRef}
+        zenMode={zenMode}
       />
       {zenMode ? null : (
         <div className="reader-reading-footer" aria-label="Текущая позиция чтения">

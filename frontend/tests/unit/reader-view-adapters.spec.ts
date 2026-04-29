@@ -44,6 +44,7 @@ function makeState(): ReaderViewStateResult {
       hasRenderableText: false,
       plainTextParagraphs: [],
       readerBodyRef: { current: null },
+      readerScrollContainerRef: { current: null },
       readerStateHydrated: true,
     },
     navigation: {
@@ -199,7 +200,7 @@ describe('reader view adapters', () => {
     expect(layout.onEnterZen).toBe(onEnterZen);
   });
 
-  it('maps zen layout props to the shared comfort profile without diverging progress state', () => {
+  it('maps zen layout props to the same primary progress label as normal mode', () => {
     const descriptor = makeDescriptor();
     const state = makeState();
     const onTogglePreferences = vi.fn();
@@ -215,13 +216,14 @@ describe('reader view adapters', () => {
       state,
     });
 
-    expect(layout.toolbarProps.readingProgressLabel).toBe('Страница 2 из 2 · 50%');
+    expect(layout.toolbarProps.readingProgressLabel).toBe('В разделе: Страница 1 из 2 · 0%');
     expect(layout.toolbarProps.onTogglePreferences).toBe(onTogglePreferences);
     expect(layout.preferencesControlsProps.onHide).toBe(onClosePreferences);
     expect(layout.preferencesControlsProps.preferences).toBe(state.preferences.values);
     expect(layout.searchControlsProps.zenMode).toBe(true);
     expect(layout.readingSurfaceProps.zenMode).toBe(true);
-    expect(layout.readingSurfaceProps.currentProgressLabel).toBe('Страница 2 из 2 · 50%');
+    expect(layout.readingSurfaceProps.currentProgressLabel).toBe('В разделе: Страница 1 из 2 · 0%');
+    expect(layout.readingSurfaceProps.secondaryProgressLabel).toBe('По книге: Страница 2 из 2 · 50%');
     expect(layout.readingSurfaceProps.readerPreferences).toBe(state.preferences.values);
     expect(layout.showSavedPlacesPanel).toBe(true);
     expect(layout.readerDataAttributes['data-reader-content-width']).toBe('wide');

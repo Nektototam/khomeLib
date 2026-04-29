@@ -49,6 +49,7 @@ export type ReaderStandardLayoutProps = Readonly<{
 export type ReaderZenLayoutProps = Readonly<{
   preferencesControlsProps: ReaderPreferencesControlsProps;
   readerDataAttributes: ReaderDataAttributes;
+  readerScrollContainerRef: ReaderViewStateResult['content']['readerScrollContainerRef'];
   readingSurfaceProps: ReaderReadingSurfaceProps;
   savedPlacesCardProps: ReaderSavedPlacesCardProps;
   searchControlsProps: ReaderSearchControlsProps;
@@ -157,6 +158,7 @@ export function buildReaderStandardLayoutProps({
       onGoToPreviousPage: state.navigation.goToPreviousPage,
       plainTextParagraphs: state.content.plainTextParagraphs,
       readerBodyRef: state.content.readerBodyRef,
+      readerScrollContainerRef: state.content.readerScrollContainerRef,
       readerPreferences: state.preferences.values,
       readerStateHydrated: state.content.readerStateHydrated,
       selectionPopover: state.selection.popover,
@@ -230,9 +232,11 @@ export function buildReaderZenLayoutProps({
       onThemeChange: state.preferences.onThemeChange,
     },
     readerDataAttributes: buildReaderDataAttributes(state.preferences.values),
+    readerScrollContainerRef: state.content.readerScrollContainerRef,
     readingSurfaceProps: {
       currentPlace: state.content.currentPlace,
-      currentProgressLabel: state.navigation.currentProgressLabel,
+      currentProgressLabel: state.navigation.normalModeProgressLabel,
+      secondaryProgressLabel: state.navigation.normalModeSecondaryProgressLabel,
       copyFeedback: state.selection.feedback,
       descriptor,
       hasRenderableHtml: state.content.hasRenderableHtml,
@@ -243,6 +247,7 @@ export function buildReaderZenLayoutProps({
       onGoToPreviousPage: state.navigation.goToPreviousPage,
       plainTextParagraphs: state.content.plainTextParagraphs,
       readerBodyRef: state.content.readerBodyRef,
+      readerScrollContainerRef: state.content.readerScrollContainerRef,
       readerPreferences: state.preferences.values,
       readerStateHydrated: state.content.readerStateHydrated,
       selectionPopover: state.selection.popover,
@@ -290,7 +295,7 @@ export function buildReaderZenLayoutProps({
       isSavedPlacesOpen: state.zen.isSavedPlacesOpen,
       onExit: onExitZen,
       onFontScaleChange: state.preferences.onTextScaleChange,
-      readingProgressLabel: state.navigation.currentProgressLabel,
+      readingProgressLabel: state.navigation.normalModeProgressLabel,
       onTogglePreferences,
       onToggleSavedPlaces: state.zen.toggleSavedPlaces,
       onToggleFrontMatter: state.zen.toggleFrontMatter,

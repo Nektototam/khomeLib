@@ -37,6 +37,7 @@ type UseReaderSearchActionsParams = {
   isZenMode: boolean;
   persistedProgressPercent: number | null | undefined;
   readerBodyRef: React.RefObject<HTMLElement | null>;
+  readerScrollContainerRef: React.RefObject<HTMLElement | null>;
   readerPreferences: ReaderPreferencesV1;
   readerSearchSession: ReaderSearchSession;
   readingPosition: ReaderPositionMetrics;
@@ -54,6 +55,7 @@ export function useReaderSearchActions({
   isZenMode,
   persistedProgressPercent,
   readerBodyRef,
+  readerScrollContainerRef,
   readerPreferences,
   readerSearchSession,
   readingPosition,
@@ -152,6 +154,7 @@ export function useReaderSearchActions({
       if (!readerBodyElement) {
         return true;
       }
+      const readerScrollContainerElement = readerScrollContainerRef.current ?? readerBodyElement;
 
       annotateReaderParagraphElements(readerBodyElement);
 
@@ -166,7 +169,11 @@ export function useReaderSearchActions({
 
       const scrollTargetElement = activeTargetElement ?? targetElement;
 
-      if (!scrollReaderTargetIntoView(readerBodyElement, scrollTargetElement, { center: isZenMode })) {
+      if (
+        !scrollReaderTargetIntoView(readerScrollContainerElement, scrollTargetElement, {
+          center: isZenMode,
+        })
+      ) {
         if (scrollTargetElement && typeof scrollTargetElement.scrollIntoView === 'function') {
           scrollTargetElement.scrollIntoView({
             block: isZenMode ? 'center' : 'start',
@@ -185,6 +192,7 @@ export function useReaderSearchActions({
       isZenMode,
       persistedProgressPercent,
       readerBodyRef,
+      readerScrollContainerRef,
       readingPosition.chunkLimit,
       readingPosition.paragraphIndex,
       setActiveSection,

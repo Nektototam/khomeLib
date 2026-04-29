@@ -19,6 +19,7 @@ export type ReaderViewContentState = Readonly<{
   hasRenderableText: boolean;
   plainTextParagraphs: string[];
   readerBodyRef: RefObject<HTMLElement | null>;
+  readerScrollContainerRef: RefObject<HTMLElement | null>;
   readerStateHydrated: boolean;
 }>;
 

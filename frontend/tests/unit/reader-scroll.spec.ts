@@ -56,7 +56,7 @@ describe('reader scroll helpers', () => {
     expect(currentScrollTop).toBe(560);
   });
 
-  it('useResumeAnchorScroll prefers anchor restoration over paragraph index', () => {
+  it('useResumeAnchorScroll prefers precise paragraph restoration over chapter anchor', () => {
     const container = document.createElement('article');
     container.className = 'reader-body';
 
@@ -85,8 +85,8 @@ describe('reader scroll helpers', () => {
       ),
     );
 
-    expect(anchorScrollIntoView).toHaveBeenCalledTimes(1);
-    expect(paragraphScrollIntoView).not.toHaveBeenCalled();
+    expect(paragraphScrollIntoView).toHaveBeenCalledTimes(1);
+    expect(anchorScrollIntoView).not.toHaveBeenCalled();
 
     container.remove();
   });

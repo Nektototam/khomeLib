@@ -12,6 +12,7 @@ import type { ReaderZenLayoutProps } from './reader-view-adapters';
 export function ReaderZenLayout({
   preferencesControlsProps,
   readerDataAttributes,
+  readerScrollContainerRef,
   readingSurfaceProps,
   savedPlacesCardProps,
   searchControlsProps,
@@ -30,7 +31,13 @@ export function ReaderZenLayout({
       <div className="reader-zen-topbar">
         <ReaderZenToolbar {...toolbarProps} />
       </div>
-      <div className="reader-zen-stage">
+      <div
+        ref={(element) => {
+          readerScrollContainerRef.current = element;
+        }}
+        className="reader-zen-stage"
+        data-reader-scroll-container="true"
+      >
         <ReaderSearchControls {...searchControlsProps} />
         {showPreferencesPanel ? <ReaderPreferencesControls {...preferencesControlsProps} /> : null}
         {showSavedPlacesPanel ? <ReaderZenSavedPlacesCard {...savedPlacesCardProps} /> : null}

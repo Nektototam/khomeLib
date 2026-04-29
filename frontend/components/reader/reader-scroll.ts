@@ -1,8 +1,9 @@
 'use client';
 
 import { useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
 
-import { findReaderParagraphByIndex } from './reader-search';
+import { annotateReaderParagraphElements, findReaderParagraphByIndex } from './reader-search';
 
 function scrollElementIntoView(target: HTMLElement, center = false): boolean {
   if (typeof target.scrollIntoView !== 'function') {
@@ -77,10 +78,49 @@ function resolveResumeAnchorId(locator: Record<string, unknown> | null | undefin
   return anchorId.length > 0 ? anchorId : null;
 }
 
+function resolveResumeParagraphTarget(
+  locator: Record<string, unknown> | null | undefined,
+): { key: string; target: HTMLElement } | null {
+  const paragraphIndex = coerceFiniteInteger(locator?.paragraph_index);
+  if (paragraphIndex === null) {
+    return null;
+  }
+
+  const existingParagraphTarget = findReaderParagraphByIndex(document, paragraphIndex);
+  if (existingParagraphTarget) {
+    return {
+      key: `paragraph:${paragraphIndex}`,
+      target: existingParagraphTarget,
+    };
+  }
+
+  document.querySelectorAll<HTMLElement>('.reader-body').forEach((readerBody) => {
+    annotateReaderParagraphElements(readerBody);
+  });
+
+  const annotatedParagraphTarget = findReaderParagraphByIndex(document, paragraphIndex);
+  if (!annotatedParagraphTarget) {
+    return null;
+  }
+
+  return {
+    key: `paragraph:${paragraphIndex}`,
+    target: annotatedParagraphTarget,
+  };
+}
+
 function resolveResumeTarget(
   locator: Record<string, unknown> | null | undefined,
   scrollKey: string,
 ): { key: string; target: HTMLElement } | null {
+  const paragraphTarget = resolveResumeParagraphTarget(locator);
+  if (paragraphTarget) {
+    return {
+      key: `${scrollKey}:${paragraphTarget.key}`,
+      target: paragraphTarget.target,
+    };
+  }
+
   const anchorId = resolveResumeAnchorId(locator);
   if (anchorId) {
     const anchorTarget = document.getElementById(anchorId);
@@ -92,20 +132,7 @@ function resolveResumeTarget(
     }
   }
 
-  const paragraphIndex = coerceFiniteInteger(locator?.paragraph_index);
-  if (paragraphIndex === null) {
-    return null;
-  }
-
-  const paragraphTarget = findReaderParagraphByIndex(document, paragraphIndex);
-  if (!paragraphTarget) {
-    return null;
-  }
-
-  return {
-    key: `${scrollKey}:paragraph:${paragraphIndex}`,
-    target: paragraphTarget,
-  };
+  return null;
 }
 
 export function scrollReaderTargetIntoView(
@@ -131,6 +158,7 @@ export function useResumeAnchorScroll(
   readerStateHydrated: boolean,
   locator: Record<string, unknown> | null | undefined,
   scrollKey = 'default',
+  scrollContainerRef?: RefObject<HTMLElement | null>,
 ) {
   const lastScrollKeyRef = useRef<string | null>(null);
 
@@ -144,10 +172,13 @@ export function useResumeAnchorScroll(
       return;
     }
 
-    const scrollContainer = resumeTarget.target.closest<HTMLElement>('.reader-body');
+    const scrollContainer =
+      scrollContainerRef?.current ??
+      resumeTarget.target.closest<HTMLElement>('[data-reader-scroll-container="true"]') ??
+      resumeTarget.target.closest<HTMLElement>('.reader-body');
     if (!scrollReaderTargetIntoView(scrollContainer, resumeTarget.target)) {
       scrollElementIntoView(resumeTarget.target);
     }
     lastScrollKeyRef.current = resumeTarget.key;
-  }, [locator, readerStateHydrated, scrollKey]);
+  }, [locator, readerStateHydrated, scrollContainerRef, scrollKey]);
 }

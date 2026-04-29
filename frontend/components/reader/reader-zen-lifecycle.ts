@@ -16,6 +16,7 @@ type UseReaderZenLifecycleParams = {
   hideZenFrontMatter: boolean;
   isZenMode: boolean;
   readerBodyRef: RefObject<HTMLElement | null>;
+  readerScrollContainerRef: RefObject<HTMLElement | null>;
   savedScrollTopRef: { current: number };
   setHideZenFrontMatter: Dispatch<SetStateAction<boolean>>;
   setZenFrontMatterAvailable: Dispatch<SetStateAction<boolean>>;
@@ -28,6 +29,7 @@ export function useReaderZenLifecycle({
   hideZenFrontMatter,
   isZenMode,
   readerBodyRef,
+  readerScrollContainerRef,
   savedScrollTopRef,
   setHideZenFrontMatter,
   setZenFrontMatterAvailable,
@@ -85,11 +87,11 @@ export function useReaderZenLifecycle({
     }
 
     didSaveScrollTopRef.current = false;
-    const body = readerBodyRef.current;
-    if (!body) {
+    const scrollContainer = readerScrollContainerRef.current ?? readerBodyRef.current;
+    if (!scrollContainer) {
       return;
     }
 
-    body.scrollTop = savedScrollTopRef.current;
-  }, [didSaveScrollTopRef, isZenMode, readerBodyRef, savedScrollTopRef]);
+    scrollContainer.scrollTop = savedScrollTopRef.current;
+  }, [didSaveScrollTopRef, isZenMode, readerBodyRef, readerScrollContainerRef, savedScrollTopRef]);
 }

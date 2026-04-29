@@ -7,6 +7,7 @@ type UseReaderZenActionsParams = {
   didSaveScrollTopRef: { current: boolean };
   dismissSelectionPopover: (clearSelection?: boolean) => void;
   readerBodyRef: RefObject<HTMLElement | null>;
+  readerScrollContainerRef: RefObject<HTMLElement | null>;
   savedScrollTopRef: { current: number };
   setHideZenFrontMatter: Dispatch<SetStateAction<boolean>>;
   setIsZenMode: Dispatch<SetStateAction<boolean>>;
@@ -17,13 +18,15 @@ export function useReaderZenActions({
   didSaveScrollTopRef,
   dismissSelectionPopover,
   readerBodyRef,
+  readerScrollContainerRef,
   savedScrollTopRef,
   setHideZenFrontMatter,
   setIsZenMode,
   setIsZenSavedPlacesOpen,
 }: Readonly<UseReaderZenActionsParams>) {
   const openZenMode = useCallback(() => {
-    savedScrollTopRef.current = readerBodyRef.current?.scrollTop ?? 0;
+    savedScrollTopRef.current =
+      readerScrollContainerRef.current?.scrollTop ?? readerBodyRef.current?.scrollTop ?? 0;
     didSaveScrollTopRef.current = true;
     dismissSelectionPopover(true);
     setIsZenSavedPlacesOpen(false);
@@ -32,13 +35,15 @@ export function useReaderZenActions({
     didSaveScrollTopRef,
     dismissSelectionPopover,
     readerBodyRef,
+    readerScrollContainerRef,
     savedScrollTopRef,
     setIsZenMode,
     setIsZenSavedPlacesOpen,
   ]);
 
   const closeZenMode = useCallback(() => {
-    savedScrollTopRef.current = readerBodyRef.current?.scrollTop ?? 0;
+    savedScrollTopRef.current =
+      readerScrollContainerRef.current?.scrollTop ?? readerBodyRef.current?.scrollTop ?? 0;
     didSaveScrollTopRef.current = true;
     dismissSelectionPopover(true);
     setIsZenSavedPlacesOpen(false);
@@ -47,6 +52,7 @@ export function useReaderZenActions({
     didSaveScrollTopRef,
     dismissSelectionPopover,
     readerBodyRef,
+    readerScrollContainerRef,
     savedScrollTopRef,
     setIsZenMode,
     setIsZenSavedPlacesOpen,

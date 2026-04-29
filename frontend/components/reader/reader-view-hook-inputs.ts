@@ -55,6 +55,7 @@ type BuildReaderSearchActionInputsParams = {
   isZenMode: boolean;
   persistedProgressPercent: number | null | undefined;
   readerBodyRef: React.RefObject<HTMLElement | null>;
+  readerScrollContainerRef: React.RefObject<HTMLElement | null>;
   readerPreferences: ReaderPreferencesV1;
   readerSearchSession: ReaderSearchSession;
   readingPosition: ReaderPositionMetrics;
@@ -185,6 +186,7 @@ export function useReaderSearchActionInputs({
   isZenMode,
   persistedProgressPercent,
   readerBodyRef,
+  readerScrollContainerRef,
   readerPreferences,
   readerSearchSession,
   readingPosition,
@@ -202,6 +204,7 @@ export function useReaderSearchActionInputs({
       isZenMode,
       persistedProgressPercent,
       readerBodyRef,
+      readerScrollContainerRef,
       readerPreferences,
       readerSearchSession,
       readingPosition,
@@ -218,6 +221,7 @@ export function useReaderSearchActionInputs({
       isZenMode,
       persistedProgressPercent,
       readerBodyRef,
+      readerScrollContainerRef,
       readerPreferences,
       readerSearchSession,
       readingPosition,

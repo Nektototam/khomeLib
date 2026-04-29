@@ -45,6 +45,7 @@ export function useReaderViewLocalState({
   const pendingSelectionRef = useRef<ReaderSelectionSnapshot | null>(null);
   const isSelectionGestureActiveRef = useRef(false);
   const readerBodyRef = useRef<HTMLElement | null>(null);
+  const readerScrollContainerRef = useRef<HTMLElement | null>(null);
   const savedScrollTopRef = useRef<number>(0);
   const didSaveScrollTopRef = useRef<boolean>(false);
 
@@ -60,6 +61,7 @@ export function useReaderViewLocalState({
     lyceumMessage,
     pendingSelectionRef,
     readerBodyRef,
+    readerScrollContainerRef,
     readerPreferences,
     readerSearchSession,
     savedScrollTopRef,

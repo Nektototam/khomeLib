@@ -694,6 +694,154 @@ describe('personalization flow', () => {
     });
   });
 
+  it('updates zen reading progress from the zen stage scroll container', async () => {
+    const plainText = [
+      'А'.repeat(900),
+      'Б'.repeat(900),
+      'В'.repeat(900),
+      'Г'.repeat(900),
+    ].join('\n\n');
+
+    getReaderState.mockResolvedValue({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: 0,
+      current_locator: {
+        navigation_mode: 'full-document',
+        navigation_label: 'Полный текст',
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      current_place_label: 'Полный текст',
+      current_place_hint: '3 600 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-05T09:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Полный текст',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : '3 600 знаков',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 3,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'plain-text',
+            reader_status: 'fallback',
+            source_file_id: 'file-1',
+            source_format: 'txt',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/plain',
+              text: plainText,
+              char_count: 3600,
+              language: 'ru',
+              extraction_method: 'plain-text',
+            },
+            chapters: [],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    const zenStage = zenDialog.querySelector('.reader-zen-stage') as HTMLElement;
+    expect(zenStage).not.toBeNull();
+
+    let currentScrollTop = 1800;
+    Object.defineProperty(zenStage, 'scrollTop', {
+      configurable: true,
+      get: () => currentScrollTop,
+      set: (value: number) => {
+        currentScrollTop = value;
+      },
+    });
+    Object.defineProperty(zenStage, 'clientHeight', {
+      configurable: true,
+      value: 520,
+    });
+    Object.defineProperty(zenStage, 'scrollHeight', {
+      configurable: true,
+      value: 2200,
+    });
+    Object.defineProperty(zenStage, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(0, 520),
+    });
+
+    const paragraphRects = [
+      makeRect(-720, -420),
+      makeRect(-360, -40),
+      makeRect(20, 320),
+      makeRect(340, 640),
+    ];
+
+    paragraphRects.forEach((rect, index) => {
+      const paragraph = document.getElementById(`paragraph-${index}`);
+      expect(paragraph).not.toBeNull();
+      Object.defineProperty(paragraph, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => rect,
+      });
+    });
+
+    await act(async () => {
+      fireEvent.scroll(zenStage);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(saveReaderState).toHaveBeenCalledWith(
+        'book-1',
+        expect.objectContaining({
+          current_locator: expect.objectContaining({
+            navigation_mode: 'full-document',
+            paragraph_index: 2,
+            char_offset: 1800,
+            chunk_offset: 1800,
+            chunk_limit: 1800,
+          }),
+          progress_percent: 50,
+        }),
+      );
+      expect(within(zenDialog).getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+    });
+  });
+
   it('keeps the current page stable when switching between normal and zen after normal paging', async () => {
     const plainText = [
       'А'.repeat(900),
@@ -1347,18 +1495,14 @@ describe('personalization flow', () => {
     });
 
     await waitFor(() => {
-      const zenBody = document.querySelector(
-        '.reader-reading-surface-zen .reader-body',
-      ) as HTMLElement;
-      expect(zenBody).not.toBeNull();
-      expect(zenBody.scrollTop).toBe(400);
+      const zenStage = document.querySelector('.reader-zen-stage') as HTMLElement;
+      expect(zenStage).not.toBeNull();
+      expect(zenStage.scrollTop).toBe(400);
     });
 
     // Simulate scrolling further in zen mode
-    const zenBody = document.querySelector(
-      '.reader-reading-surface-zen .reader-body',
-    ) as HTMLElement;
-    Object.defineProperty(zenBody, 'scrollTop', {
+    const zenStage = document.querySelector('.reader-zen-stage') as HTMLElement;
+    Object.defineProperty(zenStage, 'scrollTop', {
       configurable: true,
       writable: true,
       value: 800,
@@ -1452,6 +1596,15 @@ describe('personalization flow', () => {
       expect(within(readingControls).queryByText('В разделе: Страница 1 из 2 · 0%')).not.toBeInTheDocument();
       expect(within(readingControls).queryByText('По книге: Страница 2 из 2 · 50%')).not.toBeInTheDocument();
     });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+      await Promise.resolve();
+    });
+
+    const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
+    expect(within(zenDialog).getByText('В разделе: Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(within(zenDialog).queryByText('Страница 2 из 2 · 50%')).not.toBeInTheDocument();
   });
 
   it('restores a saved plain-text paragraph locator and shows page progress in normal and zen mode', async () => {
@@ -1544,14 +1697,14 @@ describe('personalization flow', () => {
     }
   });
 
-  it('restores a saved html anchor locator instead of leaving the reader at the top of the document', async () => {
+  it('prefers a saved html paragraph locator over the chapter anchor when both are present', async () => {
     const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
-    const scrolledIds: string[] = [];
+    const scrolledTargets: string[] = [];
 
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,
       value: function scrollIntoView(this: HTMLElement) {
-        scrolledIds.push(this.id);
+        scrolledTargets.push(this.id || this.textContent?.trim() || '');
       },
     });
 
@@ -1563,8 +1716,8 @@ describe('personalization flow', () => {
         anchor_id: 'fb2-section-2',
         navigation_mode: 'chapters',
         navigation_label: 'Chapter 2',
-        paragraph_index: 2,
-        char_offset: 60,
+        paragraph_index: 3,
+        char_offset: 90,
         chunk_offset: 0,
         chunk_limit: 1800,
       },
@@ -1621,9 +1774,10 @@ describe('personalization flow', () => {
       });
 
       await waitFor(() => {
-        expect(scrolledIds).toContain('fb2-section-2');
+        expect(scrolledTargets).toContain('Red knew better than to trust the silence.');
       });
 
+      expect(scrolledTargets).not.toContain('fb2-section-2');
       expect(screen.getAllByText('Chapter 2').length).toBeGreaterThan(0);
     } finally {
       Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {

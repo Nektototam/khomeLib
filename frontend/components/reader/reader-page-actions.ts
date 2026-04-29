@@ -16,6 +16,7 @@ type UseReaderPageActionsParams = {
   descriptor: ReaderDescriptor;
   dismissSelectionPopover: (clearSelection?: boolean) => void;
   readerBodyRef: React.RefObject<HTMLElement | null>;
+  readerScrollContainerRef: React.RefObject<HTMLElement | null>;
   readingPosition: ReaderPositionMetrics;
   setLiveReadingPosition: React.Dispatch<React.SetStateAction<ReaderPositionMetrics | null>>;
 };
@@ -24,6 +25,7 @@ export function useReaderPageActions({
   descriptor,
   dismissSelectionPopover,
   readerBodyRef,
+  readerScrollContainerRef,
   readingPosition,
   setLiveReadingPosition,
 }: Readonly<UseReaderPageActionsParams>) {
@@ -33,6 +35,7 @@ export function useReaderPageActions({
       if (!readerBodyElement) {
         return false;
       }
+      const readerScrollContainerElement = readerScrollContainerRef.current ?? readerBodyElement;
 
       const paragraphs = annotateReaderParagraphElements(readerBodyElement);
       if (paragraphs.length === 0) {
@@ -57,13 +60,20 @@ export function useReaderPageActions({
       dismissSelectionPopover(true);
       setLiveReadingPosition(nextReadingPosition);
 
-      if (!scrollReaderTargetIntoView(readerBodyElement, targetParagraph?.element)) {
-        readerBodyElement.scrollTop = nextReadingPosition.chunkOffset;
+      if (!scrollReaderTargetIntoView(readerScrollContainerElement, targetParagraph?.element)) {
+        readerScrollContainerElement.scrollTop = nextReadingPosition.chunkOffset;
       }
 
       return true;
     },
-    [descriptor, dismissSelectionPopover, readerBodyRef, readingPosition, setLiveReadingPosition],
+    [
+      descriptor,
+      dismissSelectionPopover,
+      readerBodyRef,
+      readerScrollContainerRef,
+      readingPosition,
+      setLiveReadingPosition,
+    ],
   );
 
   const goToNextPage = useCallback(() => navigateReaderPage(1), [navigateReaderPage]);

@@ -60,6 +60,7 @@ export function useReaderViewState({
     lyceumMessage,
     pendingSelectionRef,
     readerBodyRef,
+    readerScrollContainerRef,
     readerPreferences,
     readerSearchSession,
     savedScrollTopRef,
@@ -150,7 +151,12 @@ export function useReaderViewState({
   );
 
   useTrackHtmlActiveSection(descriptor, setActiveSection, isZenMode);
-  useResumeAnchorScroll(readerStateHydrated, persistedReaderState?.current_locator, 'reader-surface');
+  useResumeAnchorScroll(
+    readerStateHydrated,
+    persistedReaderState?.current_locator,
+    'reader-surface',
+    readerScrollContainerRef,
+  );
   usePersistReaderProgress({
     catalogReturnHref,
     contentItemId: descriptor.content_item_id,
@@ -181,6 +187,7 @@ export function useReaderViewState({
     isZenMode,
     persistedReaderState,
     readerBodyRef,
+    readerScrollContainerRef,
     readerPreferences,
     readerStateHydrated,
     readingPosition,
@@ -238,6 +245,7 @@ export function useReaderViewState({
     hideZenFrontMatter,
     isZenMode,
     readerBodyRef,
+    readerScrollContainerRef,
     savedScrollTopRef,
     setHideZenFrontMatter,
     setZenFrontMatterAvailable,
@@ -278,6 +286,7 @@ export function useReaderViewState({
       didSaveScrollTopRef,
       dismissSelectionPopover,
       readerBodyRef,
+      readerScrollContainerRef,
       savedScrollTopRef,
       setHideZenFrontMatter,
       setIsZenMode,
@@ -288,6 +297,7 @@ export function useReaderViewState({
     descriptor,
     dismissSelectionPopover,
     readerBodyRef,
+    readerScrollContainerRef,
     readingPosition,
     setLiveReadingPosition,
   });
@@ -307,6 +317,7 @@ export function useReaderViewState({
     isZenMode,
     persistedProgressPercent: persistedReaderState?.progress_percent,
     readerBodyRef,
+    readerScrollContainerRef,
     readerPreferences,
     readerSearchSession,
     readingPosition,
@@ -342,6 +353,7 @@ export function useReaderViewState({
       hasRenderableText,
       plainTextParagraphs,
       readerBodyRef,
+      readerScrollContainerRef,
       readerStateHydrated,
     },
     navigation: {
