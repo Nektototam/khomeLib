@@ -220,6 +220,7 @@ export function useReaderViewState({
   const {
     captureSelectionSnapshot: resetSelectionSnapshot,
     dismissSelectionPopover,
+    handleClearSavedPlaces,
     handleCloseSelectionPopover,
     handleCopySelection,
     handleExplainSelectionInLyceum,
@@ -403,6 +404,7 @@ export function useReaderViewState({
       isSavingPlace,
       lyceumBookHref,
       lyceumMessage,
+      onClearSavedPlaces: handleClearSavedPlaces,
       onClosePopover: handleCloseSelectionPopover,
       onCopySelection: handleCopySelection,
       onExplainSelection: handleExplainSelectionInLyceum,

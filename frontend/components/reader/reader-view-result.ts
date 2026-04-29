@@ -76,6 +76,7 @@ export type ReaderViewSelectionState = Readonly<{
   lyceumMessage: string | null;
   onClosePopover: () => void;
   onCopySelection: () => void;
+  onClearSavedPlaces: () => void;
   onExplainSelection: () => void;
   onSaveCurrentPlace: () => void;
   onSaveMarkedPlace: () => void;

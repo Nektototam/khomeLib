@@ -137,6 +137,7 @@ function makeState(): ReaderViewStateResult {
       isSavingPlace: false,
       lyceumBookHref: '/lyceum?mode=book&contentItemId=item-1',
       lyceumMessage: null,
+      onClearSavedPlaces: vi.fn(),
       onClosePopover: vi.fn(),
       onCopySelection: vi.fn(),
       onExplainSelection: vi.fn(),
@@ -198,6 +199,7 @@ describe('reader view adapters', () => {
     expect(layout.inlineStatusLabel).toMatch(/^Последний вход:/);
     expect(layout.readerDataAttributes['data-reader-theme']).toBe('dark');
     expect(layout.onEnterZen).toBe(onEnterZen);
+    expect(layout.savedPlacesCardProps.onClearSavedPlaces).toBe(state.selection.onClearSavedPlaces);
   });
 
   it('maps zen layout props to the same primary progress label as normal mode', () => {
@@ -225,6 +227,7 @@ describe('reader view adapters', () => {
     expect(layout.readingSurfaceProps.currentProgressLabel).toBe('В разделе: Страница 1 из 2 · 0%');
     expect(layout.readingSurfaceProps.secondaryProgressLabel).toBe('По книге: Страница 2 из 2 · 50%');
     expect(layout.readingSurfaceProps.readerPreferences).toBe(state.preferences.values);
+    expect(layout.savedPlacesCardProps.onClearSavedPlaces).toBe(state.selection.onClearSavedPlaces);
     expect(layout.showSavedPlacesPanel).toBe(true);
     expect(layout.readerDataAttributes['data-reader-content-width']).toBe('wide');
   });

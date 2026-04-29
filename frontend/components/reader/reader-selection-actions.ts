@@ -212,9 +212,62 @@ export function useReaderSelectionActions({
     persistSavedPlace(null);
   }, [dismissSelectionPopover, persistSavedPlace]);
 
+  const handleClearSavedPlaces = useCallback(() => {
+    const previousSavedPlaces = savedPlaces;
+    const payload = buildReaderStatePayload(
+      descriptor,
+      currentPlace,
+      [],
+      persistedViewPreferences,
+      catalogReturnHref,
+      currentLocator,
+      readingProgressPercent,
+    );
+
+    dismissSelectionPopover(true);
+    setIsSavingPlace(true);
+    setSavedPlaces([]);
+
+    saveReaderState(descriptor.content_item_id, payload)
+      .then((state) => {
+        setPersistedReaderState({
+          ...state,
+          current_locator: mergePreciseReaderLocator(state.current_locator, currentLocator),
+          view_preferences: {
+            ...state.view_preferences,
+            saved_places: [],
+          },
+        });
+        setSavedPlaces([]);
+      })
+      .catch((error) => {
+        setSavedPlaces(previousSavedPlaces);
+
+        if (error instanceof AuthRequiredError) {
+          redirectToLogin(error.returnTo);
+        }
+      })
+      .finally(() => {
+        setIsSavingPlace(false);
+      });
+  }, [
+    catalogReturnHref,
+    currentLocator,
+    currentPlace,
+    descriptor,
+    dismissSelectionPopover,
+    persistedViewPreferences,
+    readingProgressPercent,
+    savedPlaces,
+    setIsSavingPlace,
+    setPersistedReaderState,
+    setSavedPlaces,
+  ]);
+
   return {
     captureSelectionSnapshot,
     dismissSelectionPopover,
+    handleClearSavedPlaces,
     handleCloseSelectionPopover,
     handleCopySelection,
     handleExplainSelectionInLyceum,

@@ -180,6 +180,7 @@ export function buildReaderStandardLayoutProps({
       readerStateHydrated: state.content.readerStateHydrated,
       savedPlaces: state.selection.savedPlaces,
       onCaptureSelection: state.selection.captureSelectionSnapshot,
+      onClearSavedPlaces: state.selection.onClearSavedPlaces,
       onSaveMarkedPlace: state.selection.onSaveCurrentPlace,
     },
     searchControlsProps: {
@@ -267,6 +268,7 @@ export function buildReaderZenLayoutProps({
       readerStateHydrated: state.content.readerStateHydrated,
       savedPlaces: state.selection.savedPlaces,
       onCaptureSelection: state.selection.captureSelectionSnapshot,
+      onClearSavedPlaces: state.selection.onClearSavedPlaces,
       onSaveMarkedPlace: state.selection.onSaveCurrentPlace,
     },
     searchControlsProps: {

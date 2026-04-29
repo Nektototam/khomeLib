@@ -41,6 +41,7 @@ export type ReaderSavedPlacesCardProps = Readonly<{
   readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
   savedPlaces: ReaderViewSelectionState['savedPlaces'];
   onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onClearSavedPlaces: ReaderViewSelectionState['onClearSavedPlaces'];
   onSaveMarkedPlace: ReaderViewSelectionState['onSaveCurrentPlace'];
 }>;
 
@@ -1133,8 +1134,11 @@ export function ReaderSavedPlacesCard({
   readerStateHydrated,
   savedPlaces,
   onCaptureSelection,
+  onClearSavedPlaces,
   onSaveMarkedPlace,
 }: Readonly<ReaderSavedPlacesCardProps>) {
+  const hasSavedPlaces = savedPlaces.length > 0;
+
   return (
     <Card asChild className="stack reader-sidebar-card p-6">
       <section>
@@ -1151,6 +1155,14 @@ export function ReaderSavedPlacesCard({
             onClick={onSaveMarkedPlace}
           >
             {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isSavingPlace || !readerStateHydrated || !hasSavedPlaces}
+            onClick={onClearSavedPlaces}
+          >
+            Очистить пометки
           </Button>
         </div>
         <ReaderSavedPlacesList
@@ -1169,10 +1181,13 @@ export function ReaderZenSavedPlacesCard({
   currentSavedPlaceId,
   isSavingPlace,
   onCaptureSelection,
+  onClearSavedPlaces,
   onSaveMarkedPlace,
   readerStateHydrated,
   savedPlaces,
 }: ReaderSavedPlacesCardProps) {
+  const hasSavedPlaces = savedPlaces.length > 0;
+
   return (
     <Card asChild className="stack reader-sidebar-card reader-zen-saved-places p-6">
       <section>
@@ -1189,6 +1204,14 @@ export function ReaderZenSavedPlacesCard({
             onClick={onSaveMarkedPlace}
           >
             {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isSavingPlace || !readerStateHydrated || !hasSavedPlaces}
+            onClick={onClearSavedPlaces}
+          >
+            Очистить пометки
           </Button>
         </div>
         <ReaderSavedPlacesList
