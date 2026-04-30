@@ -87,7 +87,6 @@ function getReaderPositionMetricsForCharCount(
     1,
     coerceFiniteInteger(locator?.chunk_limit) ?? STANDARD_READER_PAGE_CHAR_LIMIT,
   );
-  const totalPages = Math.max(1, Math.ceil(Math.max(totalChars, 1) / chunkLimit));
   const paragraphIndex = coerceFiniteInteger(locator?.paragraph_index);
   const rawChunkOffset = Math.max(0, coerceFiniteInteger(locator?.chunk_offset) ?? 0);
   const fallbackCharOffset =
@@ -98,15 +97,18 @@ function getReaderPositionMetricsForCharCount(
     0,
     coerceFiniteInteger(locator?.char_offset) ?? (rawChunkOffset || fallbackCharOffset),
   );
-  const charOffset = Math.min(totalChars, rawCharOffset);
+  const locatorPageLowerBound = rawCharOffset > totalChars ? rawChunkOffset + chunkLimit : 0;
+  const effectiveTotalChars = Math.max(totalChars, rawCharOffset, locatorPageLowerBound);
+  const totalPages = Math.max(1, Math.ceil(Math.max(effectiveTotalChars, 1) / chunkLimit));
+  const charOffset = Math.min(effectiveTotalChars, rawCharOffset);
   const chunkOffset = Math.min(
-    totalChars,
+    effectiveTotalChars,
     Math.max(0, rawChunkOffset || buildChunkOffset(charOffset, chunkLimit)),
   );
   const pageNumber = Math.min(totalPages, Math.floor(chunkOffset / chunkLimit) + 1);
   const progressPercent =
-    totalChars > 0
-      ? clampProgressPercent((charOffset / totalChars) * 100)
+    effectiveTotalChars > 0
+      ? clampProgressPercent((charOffset / effectiveTotalChars) * 100)
       : clampProgressPercent(fallbackProgressPercent ?? 0);
 
   return {
@@ -118,6 +120,14 @@ function getReaderPositionMetricsForCharCount(
     totalPages,
     progressPercent,
   };
+}
+
+export function buildReaderPositionMetricsForTotalChars(
+  totalChars: number,
+  locator: Record<string, unknown> | null | undefined,
+  fallbackProgressPercent: number | null = null,
+): ReaderPositionMetrics {
+  return getReaderPositionMetricsForCharCount(totalChars, locator, fallbackProgressPercent);
 }
 
 export function formatReaderPageLabel(pageNumber: number, totalPages: number): string {

@@ -38,6 +38,7 @@ export {
   buildChapterReaderPositionMetrics,
   buildLocationSignature,
   buildPreciseReaderLocator,
+  buildReaderPositionMetricsForTotalChars,
   buildReaderPositionMetrics,
   buildReaderProgressLabel,
   findReaderParagraphByCharOffset,

@@ -1,14 +1,29 @@
-# Project instructions status
+# khomeLib / Аристотель — Copilot working profile
 
-- [x] Verify that the `copilot-instructions.md` file in the `.github` directory is created.
-- [x] Clarify Project Requirements — зафиксирован documentation-first мета-проект для локального AI-книжного сервера поверх NAS-библиотеки.
-- [x] Scaffold the Project — созданы базовые каталоги и стартовые файлы проекта.
-- [x] Customize the Project — добавлены `README.md`, vision, MVP, architecture, roadmap, ADR-документы и backend skeleton на FastAPI.
-- [x] Install Required Extensions — не требуется на текущем documentation-first этапе.
-- [x] Compile the Project — backend skeleton успешно синхронизирован через `uv sync --dev`, smoke-тесты и `ruff check` проходят.
-- [x] Create and Run Task — не применимо: отдельная `tasks.json` пока не добавлялась, команды запуска зафиксированы в `backend/README.md`.
-- [x] Launch the Project — backend skeleton готов к локальному запуску через `uv run uvicorn app.main:app --reload`.
-- [x] Ensure Documentation is Complete — базовая документация создана и служебные HTML-комментарии удалены.
+Проект — локальная AI-ориентированная книжная система поверх NAS/локальных библиотек. Рабочий стиль: spec-first для крупных изменений, минимальные инкременты, явная проверка контрактов и privacy-first observability.
 
-- Keep communication concise and focused.
-- Follow development best practices.
+## Runtime и quality gates
+
+- Backend: Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Pydantic Settings, PostgreSQL/pgvector; тесты используют SQLite override.
+- Frontend: Node.js 22, Next.js App Router, React 19, TypeScript, Vitest.
+- Из корня доступны `task backend:test`, `task backend:lint`, `task frontend:typecheck`, `task frontend:test`, `task version:check`.
+- Для backend-команд из `backend/` предпочитай `uv run ...`; для frontend-команд из `frontend/` — `npm run ...`.
+
+## Работа с моделями проекта
+
+- Не путай три типа моделей:
+	- SQLAlchemy ORM модели в `backend/app/models/`;
+	- Pydantic API schemas/settings в `backend/app/schemas/` и `backend/app/core/config.py`;
+	- AI runtime модели/провайдеры в `backend/app/services/ai.py` и `backend/app/services/semantic.py`.
+- AI runtime contract включает provider/model/backend/dimensions и считается release-sensitive surface. При изменениях обновляй docs/tests и проверяй `task version:check`.
+- `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` сейчас закреплён на `64`; не меняй его без миграции pgvector/ORM и явного reindex/backfill плана.
+- Секреты не коммитить. Локальные ключи живут только в `.env`; пример безопасных профилей — в `.env.example`.
+- Default dev-профиль должен оставаться работоспособным без внешних ключей: `template` chat + `local-hash-v2` embeddings.
+- Для quality/cloud-профиля используй OpenRouter только через env: `KHOMELIB_AI_CHAT_PROVIDER=openrouter`, `KHOMELIB_OPENROUTER_API_KEY`, optional rerank.
+- Для private/local-профиля используй Ollama через env и compose profile `task infra:up-ai`; fallback должен оставаться graceful.
+
+## Security и данные
+
+- Не логируй request bodies, excerpts, токены, ключи, cookies, raw text книг и пользовательские личные артефакты.
+- Общий каталог остаётся metadata-only; full-text работает через user-scoped runtime artifacts.
+- Новые endpoints должны быть bounded, с pagination/limits, server-side auth/authorization и тестами.

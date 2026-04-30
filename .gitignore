@@ -24,6 +24,7 @@ Thumbs.db
 # Runtime data
 .env
 .env.*
+!.env.example
 .python-version
 cache/
 logs/

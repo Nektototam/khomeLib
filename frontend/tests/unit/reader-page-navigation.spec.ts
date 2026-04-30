@@ -241,6 +241,35 @@ describe('reader page navigation helpers', () => {
     expect(noFurtherPage).toBeNull();
   });
 
+  it('expands stale descriptor char count from a precise page locator instead of clamping to 100%', () => {
+    const descriptor = makeDescriptor({
+      content: {
+        mime_type: 'text/plain',
+        text: ['А'.repeat(900), 'Б'.repeat(900), 'В'.repeat(900), 'Г'.repeat(900)].join('\n\n'),
+        char_count: 1100,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+    });
+
+    const metrics = buildReaderPositionMetrics(
+      descriptor,
+      {
+        paragraph_index: 2,
+        char_offset: 1800,
+        chunk_offset: 1800,
+        chunk_limit: 1800,
+      },
+      100,
+    );
+
+    expect(metrics.pageNumber).toBe(2);
+    expect(metrics.totalPages).toBe(2);
+    expect(metrics.progressPercent).toBe(50);
+    expect(metrics.charOffset).toBe(1800);
+    expect(metrics.chunkOffset).toBe(1800);
+  });
+
   it('derives chapter-relative page metrics from the rendered document flow', () => {
     const descriptor = makeDescriptor({
       reader_type: 'fb2-html',

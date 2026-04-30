@@ -1898,6 +1898,117 @@ describe('personalization flow', () => {
     expect(screen.queryByText('Прогресс 50%')).not.toBeInTheDocument();
   });
 
+  it('uses rendered text length for scroll-derived progress when descriptor char count is stale', async () => {
+    const plainText = [
+      'А'.repeat(900),
+      'Б'.repeat(900),
+      'В'.repeat(900),
+      'Г'.repeat(900),
+    ].join('\n\n');
+
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'book-1',
+      content_item_title: 'Roadside Picnic',
+      progress_percent: payload.progress_percent,
+      current_locator: structuredClone(payload.current_locator),
+      current_place_label:
+        typeof payload.current_locator.navigation_label === 'string'
+          ? payload.current_locator.navigation_label
+          : 'Продолжить чтение',
+      current_place_hint:
+        typeof payload.current_locator.navigation_hint === 'string'
+          ? payload.current_locator.navigation_hint
+          : null,
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-04-06T10:00:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: structuredClone(payload.view_preferences ?? {}),
+    }));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'plain-text',
+            reader_status: 'fallback',
+            source_file_id: 'file-1',
+            source_format: 'txt',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/plain',
+              text: plainText,
+              char_count: 1100,
+              language: 'ru',
+              extraction_method: 'plain-text',
+            },
+            chapters: [],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const readerBody = screen.getByRole('article');
+    Object.defineProperty(readerBody, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(0, 520),
+    });
+    Object.defineProperty(readerBody, 'scrollTop', {
+      configurable: true,
+      writable: true,
+      value: 1800,
+    });
+
+    const paragraphRects = [
+      makeRect(-720, -420),
+      makeRect(-360, -40),
+      makeRect(20, 320),
+      makeRect(340, 640),
+    ];
+
+    paragraphRects.forEach((rect, index) => {
+      const paragraph = document.getElementById(`paragraph-${index}`);
+      expect(paragraph).not.toBeNull();
+      Object.defineProperty(paragraph, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => rect,
+      });
+    });
+
+    await act(async () => {
+      fireEvent.scroll(readerBody);
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(saveReaderState).toHaveBeenCalledWith(
+        'book-1',
+        expect.objectContaining({
+          current_locator: expect.objectContaining({
+            navigation_mode: 'full-document',
+            paragraph_index: 2,
+            char_offset: 1800,
+            chunk_offset: 1800,
+            chunk_limit: 1800,
+          }),
+          progress_percent: 50,
+        }),
+      );
+    });
+
+    expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Страница 1 из 1 · 100%')).not.toBeInTheDocument();
+  });
+
   it('preserves active search context across normal and zen mode, and distinguishes hide from clear', async () => {
     const plainText = [
       'Вступление без ключевого слова.',

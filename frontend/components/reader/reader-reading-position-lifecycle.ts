@@ -9,10 +9,19 @@ import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 import {
   annotateReaderParagraphElements,
   buildChapterReaderPositionMetrics,
-  buildReaderPositionMetrics,
+  buildReaderPositionMetricsForTotalChars,
   findVisibleReaderParagraph,
   type ReaderPositionMetrics,
 } from './reader-state';
+
+function getRenderedReaderCharCount(paragraphs: ReadonlyArray<{ charOffset: number; textLength: number }>): number {
+  const lastParagraph = paragraphs.at(-1);
+  if (!lastParagraph) {
+    return 0;
+  }
+
+  return Math.max(0, lastParagraph.charOffset + lastParagraph.textLength);
+}
 
 type UseReaderReadingPositionLifecycleParams = {
   currentPlace: ReaderCurrentPlace | null;
@@ -87,14 +96,16 @@ export function useReaderReadingPositionLifecycle({
       return;
     }
 
+    const renderedCharCount = getRenderedReaderCharCount(paragraphs);
+
     const updateReadingPosition = () => {
       const paragraph = findVisibleReaderParagraph(readerScrollContainerElement, paragraphs);
       if (!paragraph) {
         return;
       }
 
-      const nextReadingPosition = buildReaderPositionMetrics(
-        descriptor,
+      const nextReadingPosition = buildReaderPositionMetricsForTotalChars(
+        renderedCharCount,
         {
           paragraph_index: paragraph.paragraphIndex,
           char_offset: paragraph.charOffset,
