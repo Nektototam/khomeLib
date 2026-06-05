@@ -150,6 +150,7 @@ def test_request_logging_excludes_query_and_body_payloads(client, db_session, mo
         return original_info(message, *args, **kwargs)
 
     monkeypatch.setattr(main_logger, "info", fake_info)
+    monkeypatch.setattr(scan_queue, "enqueue_scan_job", lambda payload: None)
     storage_root = StorageRoot(
         name="Privacy Root",
         source_type="nas",
