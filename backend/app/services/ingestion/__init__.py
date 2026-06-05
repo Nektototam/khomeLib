@@ -54,7 +54,7 @@ from app.services.ingestion.archive import (  # noqa: E402, F401
 	extract_text_on_demand,
 	resolve_content_file_archive_reference,
 )
-from app.services.ingestion.extractors import (  # noqa: E402, F401  # noqa: E402, F401
+from app.services.ingestion.extractors import (  # noqa: E402, F401
 	METADATA_SUMMARY_MAX_CHARS,
 	SEARCHABLE_METADATA_TEXT_MAX_CHARS,
 	parse_fb2_tree,

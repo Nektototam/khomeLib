@@ -17,7 +17,7 @@ from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
 from app.schemas.personalization import PersonalCopyDto
 from app.services import reader_formats
-from app.services.ingestion import extract_text_on_demand
+from app.services.ingestion.archive import extract_text_on_demand
 
 PERSONAL_COPY_FILE_NAME = "content.txt"
 PERSONAL_COPY_HTML_FILE_NAME = "content.html"

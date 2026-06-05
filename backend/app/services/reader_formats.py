@@ -6,11 +6,9 @@ from pathlib import Path
 
 from app.models.content_file import ContentFile
 from app.services import content_files as content_files_service
-from app.services.ingestion import (
-    DiscoveredFile,
-    parse_fb2_tree,
-    resolve_content_file_archive_reference,
-)
+from app.services.ingestion._models import DiscoveredFile
+from app.services.ingestion.archive import resolve_content_file_archive_reference
+from app.services.ingestion.extractors import parse_fb2_tree
 
 
 @dataclass(slots=True)

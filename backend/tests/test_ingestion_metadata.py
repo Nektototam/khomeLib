@@ -2,7 +2,10 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from app.models import ContentFile, ContentItem, IngestEvent, ScanJob, StorageRoot
-from app.services import ingestion
+from app.services.ingestion.extractors import (
+    METADATA_SUMMARY_MAX_CHARS,
+    SEARCHABLE_METADATA_TEXT_MAX_CHARS,
+)
 
 FB2_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
 <FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
@@ -241,12 +244,12 @@ def test_scan_runner_truncates_oversized_fb2_annotation_metadata(
     item = db_session.query(ContentItem).one()
     assert item.title == "Очень длинная книга"
     assert item.summary is not None
-    assert len(item.summary) <= ingestion.METADATA_SUMMARY_MAX_CHARS
+    assert len(item.summary) <= METADATA_SUMMARY_MAX_CHARS
     assert item.summary.endswith("…")
     assert item.searchable_metadata_text is not None
     assert (
         len(item.searchable_metadata_text)
-        <= ingestion.SEARCHABLE_METADATA_TEXT_MAX_CHARS
+        <= SEARCHABLE_METADATA_TEXT_MAX_CHARS
     )
     assert "Очень длинная книга" in item.searchable_metadata_text
 

@@ -13,7 +13,8 @@ from app.db import SessionLocal, set_session_statement_timeout
 from app.models.scan_job import ScanJob
 from app.schemas.admin import ScanQueuePayload
 from app.services import admin as admin_service
-from app.services import ingestion, scan_queue
+from app.services import scan_queue
+from app.services.ingestion.scan import run_basic_scan
 
 logger = logging.getLogger(__name__)
 
@@ -120,7 +121,7 @@ def process_scan_payload(db: Session, payload: ScanQueuePayload) -> ScanJob:
         configure_scan_statement_timeout(db)
 
         try:
-            result = ingestion.run_basic_scan(db, scan_job, storage_roots, payload=request)
+            result = run_basic_scan(db, scan_job, storage_roots, payload=request)
             logger.info(
                 "Worker finished scan job %s with status=%s",
                 result.id,

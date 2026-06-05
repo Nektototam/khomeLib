@@ -1,17 +1,24 @@
+import zipfile as _std_zipfile
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from sqlalchemy.orm import Session
 
+# Pre-import submodules so monkeypatch string targets for their internal imports
+# (zipfile in archive/extractors, persist in progress) resolve even if lazy-loaded.
+import app.services.ingestion.progress as _progress_mod
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import ScanQueuePayload
-from app.services import ingestion as ingestion_service
 from app.services import scan_queue, scan_worker
+
+# Direct imports for decomposition surface (post 016 migration).
+# The legacy 'ingestion' package reexports are still supported for external compat.
+from app.services.ingestion.progress import persist_scan_job_progress as _persist_scan_job_progress
 
 
 class FakeRedis:
@@ -318,7 +325,7 @@ def test_incremental_scan_fast_skips_unchanged_archive_members(
     def fail_on_zip_open(*args, **kwargs):
         raise UnexpectedArchiveOpen("unchanged archive should not be reopened")
 
-    monkeypatch.setattr(ingestion_service.zipfile, "ZipFile", fail_on_zip_open)
+    monkeypatch.setattr(_std_zipfile, "ZipFile", fail_on_zip_open)
 
     second_response = client.post(
         "/api/v1/admin/scan",
@@ -366,7 +373,7 @@ def test_scan_runner_opens_fb2_archive_member_only_once_for_ingest(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    real_zip_file = ingestion_service.zipfile.ZipFile
+    real_zip_file = _std_zipfile.ZipFile
     open_count = 0
 
     def counting_zip_file(*args, **kwargs):
@@ -374,7 +381,7 @@ def test_scan_runner_opens_fb2_archive_member_only_once_for_ingest(
         open_count += 1
         return real_zip_file(*args, **kwargs)
 
-    monkeypatch.setattr(ingestion_service.zipfile, "ZipFile", counting_zip_file)
+    monkeypatch.setattr(_std_zipfile, "ZipFile", counting_zip_file)
 
     response = client.post(
         "/api/v1/admin/scan",
@@ -417,7 +424,7 @@ def test_scan_runner_batches_progress_persistence_for_new_files(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    real_persist = ingestion_service.persist_scan_job_progress
+    real_persist = _persist_scan_job_progress
     persist_calls = 0
 
     def counting_persist(*args, **kwargs):
@@ -426,7 +433,7 @@ def test_scan_runner_batches_progress_persistence_for_new_files(
         return real_persist(*args, **kwargs)
 
     monkeypatch.setattr(
-        ingestion_service,
+        _progress_mod,
         "persist_scan_job_progress",
         counting_persist,
     )
@@ -482,7 +489,7 @@ def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
     first_job = process_single_queued_scan(db_session)
     assert first_job.status == "completed"
 
-    real_persist = ingestion_service.persist_scan_job_progress
+    real_persist = _persist_scan_job_progress
     persist_calls = 0
 
     def counting_persist(*args, **kwargs):
@@ -491,7 +498,7 @@ def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
         return real_persist(*args, **kwargs)
 
     monkeypatch.setattr(
-        ingestion_service,
+        _progress_mod,
         "persist_scan_job_progress",
         counting_persist,
     )

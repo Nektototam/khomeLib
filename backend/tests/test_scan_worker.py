@@ -175,7 +175,7 @@ def test_process_scan_payload_prefers_persisted_request_payload(db_session, monk
         captured["payload"] = payload
         return scan_job
 
-    monkeypatch.setattr(scan_worker.ingestion, "run_basic_scan", fake_run_basic_scan)
+    monkeypatch.setattr(scan_worker, "run_basic_scan", fake_run_basic_scan)
 
     payload = ScanQueuePayload(
         job_id=job.id,
@@ -232,7 +232,7 @@ def test_process_scan_payload_reapplies_timeout_before_scan_run(
         lambda *args, **kwargs: None,
     )
     monkeypatch.setattr(
-        scan_worker.ingestion,
+        scan_worker,
         "run_basic_scan",
         lambda db, scan_job, storage_roots, *, payload=None: events.append("run") or scan_job,
     )
@@ -265,7 +265,7 @@ def test_process_scan_payload_marks_worker_exception_reason(db_session, monkeypa
 
     monkeypatch.setattr(scan_worker.admin_service, "resolve_scan_roots", lambda db, ids: [])
     monkeypatch.setattr(
-        scan_worker.ingestion,
+        scan_worker,
         "run_basic_scan",
         lambda db, scan_job, storage_roots, *, payload=None: (_ for _ in ()).throw(
             RuntimeError("boom")
@@ -328,7 +328,7 @@ def test_process_scan_payload_logs_job_context(db_session, monkeypatch) -> None:
         lambda *args, **kwargs: None,
     )
     monkeypatch.setattr(
-        scan_worker.ingestion,
+        scan_worker,
         "run_basic_scan",
         lambda db, scan_job, storage_roots, *, payload=None: scan_job,
     )
@@ -400,7 +400,7 @@ def test_process_scan_payload_suppresses_overlapping_queued_duplicates(
     db_session.refresh(duplicate_job)
 
     monkeypatch.setattr(
-        scan_worker.ingestion,
+        scan_worker,
         "run_basic_scan",
         lambda db, scan_job, storage_roots, *, payload=None: scan_job,
     )
