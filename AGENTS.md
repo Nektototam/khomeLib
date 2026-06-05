@@ -1,5 +1,7 @@
 # Agent Instructions
 
+<!-- bd-doctor-divergence: ok -->
+
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.
 
 ## Quick Reference
