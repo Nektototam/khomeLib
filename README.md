@@ -53,7 +53,7 @@
 - Backend/runtime: Python `3.13.x`, `FastAPI`, `SQLAlchemy 2`, `Alembic`, `psycopg 3`, `uvicorn`, `uv`.
 - Database/vector layer: PostgreSQL `17.x` + `pgvector` как основной vector backend; `Qdrant` остаётся опциональным расширением, а не дефолтом.
 - Background jobs: отдельный Redis-backed worker для `scan`, `embedding`, `reindex` и `backfill`; тяжёлые задачи не выполняются внутри HTTP request/response цикла.
-- Frontend/runtime: Node.js `22.x`, `Next.js 15`, `React 19`, `TypeScript 5.8`.
+- Frontend/runtime: Node.js `22.x`, `Next.js 16.x` (actual: 16.2.4 per package.json), `React 19`, `TypeScript 5.8`.
 - Frontend UI baseline для следующей итерации UX: `Tailwind CSS`, `Radix UI`, `shadcn/ui`, `react-hook-form`, `Zod`, `TanStack Table`, `Lucide`; не развивать собственные UI primitives и form/table infrastructure без крайней необходимости.
 - Local AI runtime: `Ollama` как опциональный локальный провайдер моделей; локальный deterministic fallback остаётся допустимым для dev/smoke-сценариев.
 - Deployment: контейнеризированная инфраструктура с явно зафиксированными версиями образов; политика проекта — без `latest` tags для runtime-сервисов.

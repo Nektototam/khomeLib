@@ -125,6 +125,12 @@ tasks:
     cmds:
       - npm run typecheck
 
+  frontend:lint:
+    desc: Запустить eslint для frontend (strict gate)
+    dir: '{{.FRONTEND_DIR}}'
+    cmds:
+      - npm run lint
+
   frontend:test:
     desc: Запустить frontend тесты
     dir: '{{.FRONTEND_DIR}}'
@@ -189,9 +195,10 @@ tasks:
       - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} logs -f'
 
   quality:
-    desc: Прогнать основной quality-набор backend и frontend
+    desc: Прогнать основной quality-набор backend и frontend (strict gates)
     cmds:
       - task backend:lint
       - task backend:test
       - task frontend:typecheck
+      - task frontend:lint
       - task frontend:test

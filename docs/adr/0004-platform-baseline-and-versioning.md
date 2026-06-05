@@ -33,7 +33,7 @@ Accepted
 
 #### Frontend/runtime baseline
 - Node.js `22.x`;
-- `Next.js 15`;
+- `Next.js 16.x` (updated from original 15; see package.json for exact pinned version);
 - `React 19`;
 - `TypeScript 5.8`.
 

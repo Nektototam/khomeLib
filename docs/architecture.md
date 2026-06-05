@@ -34,7 +34,7 @@
 - primary database: PostgreSQL `17.x`;
 - background runtime: Redis `7.x` + отдельный worker process;
 - primary vector layer: `pgvector` на PostgreSQL; `Qdrant` допускается как опциональное расширение, но не считается baseline-зависимостью;
-- frontend/runtime: Node.js `22.x`, `Next.js 15`, `React 19`, `TypeScript 5.8`;
+- frontend/runtime: Node.js `22.x`, `Next.js 16.x` (actual pinned in package.json), `React 19`, `TypeScript 5.8`;
 - frontend UI baseline для следующего редизайна: `Tailwind CSS`, `Radix UI`, `shadcn/ui`, `react-hook-form`, `Zod`, `TanStack Table`, `Lucide`;
 - local model runtime: `Ollama`;
 - deployment: контейнерный, с явно pinned image versions.
