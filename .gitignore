@@ -51,3 +51,6 @@ ollama-data/
 *.db
 .beads-credential-key
 data/*.dump
+
+# Unused tool artifacts (we stopped using graphify)
+graphify-out/
