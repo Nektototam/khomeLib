@@ -155,3 +155,16 @@
 - Самостоятельная регистрация новых пользователей остаётся доступной и после появления первого администратора; административная роль для новых пользователей назначается только отдельно.
 - На этом этапе персонализация охватывает идентичность пользователя, разграничение доступа и привязку данных чтения к аккаунту, но не включает продвинутые рекомендации и сложную персональную аналитику.
 - Базовые каталог, чтение и операторские функции уже существуют как продуктовые контуры и в рамках этой фичи должны быть приведены к модели персонального доступа, а не переизобретены заново.
+
+## Evolution for Conversational Core (added 2026-06)
+
+This provides the foundation for personalization and auth. In new vision, personalization is critical for the companion's **personal context memory** (highest priority in retrieval/synthesis).
+
+**Minor alignment:**
+- Reframe: Personalization as enabler of the companion's deep personal knowledge (notes, history, preferences feed memory and priority).
+- Add: Integration with chat (personalization context passed to AI for better recall/synthesis), notes/highlights as first-class memory (per /conversational-memory).
+- Deps: 022, /conversational-memory, /khome-review.
+- Keep auth/personal isolation — essential for private KB.
+- Evolutionary: Existing can stay, evolve usage to support companion memory.
+
+Similar for related personal specs.

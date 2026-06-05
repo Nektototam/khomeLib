@@ -1,4 +1,10 @@
-# Feature Specification: Semantic layer MVP
+# Feature Specification: Semantic retrieval foundation for the Conversational AI Companion (evolving from MVP)
+
+**Note (2026-06, post 022-conversational-core):** This spec is Implemented (original MVP from Apr 2026) but is being evolved to support the AI-first vision where chat is the primary interface, the library is the private knowledge base for the conversational companion, deep access (including on-demand for unread books) is required, personal context has highest priority, and retrieval must be hierarchical and cost-aware at 600k+ scale.
+
+See 022-conversational-core/spec.md, docs/vision.md, docs/architecture-ai-conversational.md, and project skills /retrieval-design, /on-demand-materialization, /khome-review for alignment.
+
+Original MVP framing (semantic search + basic AI chat) is now a supporting surface for the companion. Evolution focuses on tool exposure for chat, personal priority, on-demand, etc. No breaking changes to existing implementation, but new work must align.
 
 **Feature Branch**: `[006-semantic-layer-mvp]`  
 **Created**: 2026-04-02  
@@ -89,6 +95,21 @@
 - **SC-002**: AI chat по библиотеке может возвращать retrieval-backed источники на базе persisted `text_chunks`.
 - **SC-003**: Для новых или обновлённых chunks существует наблюдаемый embeddings lifecycle без ручного вмешательства в БД.
 - **SC-004**: При недоступности vector backend или embedding provider система деградирует контролируемо, не ломая каталог и reader.
+
+## Evolution for Conversational Core (added 2026-06, from /spec-evolution + /khome-review)
+
+This original MVP (Implemented Apr 2026) treated semantic primarily as enhancement to catalog/search and basic AI chat. For the AI-first vision (chat as primary interface, library as private KB for the conversational companion):
+
+- Reframe purpose: Provide semantic retrieval foundation for the AI companion's deep recall, synthesis, and citations in natural dialogue — not as standalone search feature.
+- Support new scenarios: Companion uses it for "I saw something similar", mood-aware recs, thematic discussion, with personal context priority + on-demand for relevant unread books (see vision, 022, architecture-ai-conversational.md).
+- Integration as tool: Expose retrieval for the AI (tool schemas per /tool-calling-reliability), rich sources with locators for citations + reader actions (open_passage etc. per /ai-companion-ux).
+- Hierarchical & scale: Personal context first (boost from notes/highlights/opened), book coarse, on-demand chunks (per /retrieval-design, /on-demand-materialization). No assumption of pre-built for whole corpus.
+- Cost: Retrieval and any synthesis must be cost-aware.
+- Add dependencies: 022-conversational-core, docs/architecture-ai-conversational.md, and project skills /retrieval-design, /on-demand-materialization, /khome-review.
+- Keep valuable core (chunks, embeddings lifecycle, chat sources, degradation) but evolve usage, tests, and future increments to companion model.
+- New/updated SC: The companion can reliably leverage semantic retrieval for accurate, cited, context-aware responses in chat scenarios, with personal priority and graceful on-demand for unread at scale.
+
+Existing implementation remains; this is evolution of direction/requirements for alignment. Future work (e.g., personal boosting, tool exposure, on-demand integration) must follow.
 
 ## Assumptions
 

@@ -126,3 +126,16 @@
 - Полноценный reader, bookmarks и semantic search UI остаются вне рамок этого feature.
 - MVP frontend может быть реализован как простой список и detail view без сложной клиентской state-машины.
 - Первой целевой средой является локальная dev-среда разработчика, а не production deployment.
+
+## Evolution for Conversational Core (added 2026-06)
+
+This (Implemented) provides the metadata catalog as entry point and "readiness for reading and AI". In new vision, catalog is a **supporting surface/tool** for the companion (e.g., AI suggests "find similar in catalog" or "show this in global metadata view").
+
+**Minor alignment:**
+- Reposition: Catalog as tool the companion can use/invoke for discovery (metadata search), with handoff to chat for deep/personal.
+- Add integration: From chat, actions to catalog (e.g., "search catalog for X"); from catalog, "discuss with AI" or save to personal + chat context.
+- Deps: 022, /ai-companion-ux, /frontend-evolution.
+- Keep metadata focus — it enables companion without full-text scale issues.
+- Evolutionary: Existing UI can stay, but make discoverable/invokable from chat as secondary.
+
+Similar for other catalog/ingestion specs (001 etc.): they support KB prep for the companion per /knowledge-prep; reframe usage as feeding the AI's knowledge base.

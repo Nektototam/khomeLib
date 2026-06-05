@@ -191,6 +191,21 @@
 - **SC-006**: В representative acceptance run 100% новых каталоговых записей остаются глобально обнаружимыми без обязательной materialization searchable text для пользователей, которые ещё не переносили эти материалы в личную библиотеку.
 - **SC-007**: Не менее 85% пользователей по первому взаимодействию правильно различают глобальный metadata search и личный полнотекстовый поиск без внешнего объяснения со стороны оператора.
 
+## Evolution for Conversational Core (added 2026-06, from /spec-evolution + /khome-review)
+
+This spec (Draft) already aligns strongly with the AI-first vision by explicitly separating global metadata-only catalog from personal full-text search only in the user's library, and avoiding global full-text.
+
+**Minor alignment for 022:**
+- Reframe purpose: Personal knowledge retrieval service (full-text + semantic) as core backend/tool for the conversational AI companion, not just a "search feature".
+- Support companion use: In chat, the companion uses personal search for deep recall, "I saw something similar", synthesis within personal context, citations with locators for reader actions.
+- Integration: Expose as tool for AI (per /tool-calling-reliability), context from chat (current topic, mood, history) to boost personal search; suggested actions from chat results to reader.
+- Personal priority: Already good, but explicitly boost with notes/highlights/reading history as first-class (see /conversational-memory, architecture).
+- Add deps: 022-conversational-core, architecture-ai-conversational.md, skills /knowledge-prep, /ai-companion-ux, /khome-review.
+- Update stories/success: Include conversational scenarios, e.g., companion reliably surfaces personal results with context in dialogue; user can act on search results from chat without leaving flow.
+- Keep core separation and metadata-only global — they enable the companion without exploding scale.
+
+This becomes a key supporting surface for the companion's personal memory and deep access.
+
 ## Assumptions
 
 - Библиотека продолжает работать как local-first private deployment поверх NAS, ZIP-корпуса и других storage roots, а не как публичный облачный сервис массового поиска.

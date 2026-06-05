@@ -111,3 +111,19 @@ This feature is a follow-up redesign/refactor slice after `020-reader-preference
 - Existing personalization/persistence surfaces are sufficient for this slice; no new backend settings capability is required.
 - The primary value of this work is reader stability, modularity, and zen/normal coherence rather than new end-user settings breadth.
 - Temporary migration seams are acceptable during implementation only if they help preserve behavior and are cleaned up or explicitly justified by the end of the slice.
+
+## Evolution for Conversational Core (added 2026-06, from /spec-evolution + /khome-review + /ai-companion-ux)
+
+This (and prior reader specs) represents significant investment in a powerful, stable reader with notes, progress, search, etc. In the AI-first vision, the reader is a high-value **supporting tool**, not the primary experience (chat is primary; reader is summoned for deep dive).
+
+**Recommendations (keep technical value, add alignment):**
+- Keep the core work: characterization tests, modular decomposition, zen/normal coherence, stability — these make reader a reliable tool.
+- Reframe positioning: "Reader as integrated tool for the conversational companion" — enables deep reading when AI suggests "open this passage", seamless context handoff (current locator, active notes, conversation context), actions from chat (open_passage, create_note from AI response).
+- Add US/reqs for integration: e.g., "Companion can suggest and trigger open in reader with context; user can 'discuss this passage with AI' from reader without losing place"; "Reader surfaces suggested actions from chat".
+- Add deps: 022-conversational-core, architecture-ai-conversational (for tool use), /ai-companion-ux, /frontend-evolution.
+- Evolutionary: This redesign can proceed as planned for stability, but position outputs as enabling the tool surface for chat. No need for full reader redesign unless it directly serves conversational flows.
+- Success update: Reader enhances the conversational experience (deep dives on demand) without pulling the user out of dialogue mindset; strong integration reduces context loss.
+
+This preserves the investment while aligning to chat-primary. See /frontend-evolution for UI patterns.
+
+(For other reader specs like 003,008,018-020: similar minor reframing + integration deps recommended; core functionality supports the companion.)
