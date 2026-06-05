@@ -4,7 +4,16 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Text, Uuid, UniqueConstraint, func
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -17,8 +26,12 @@ if TYPE_CHECKING:
 class UserLyceumTrailEntry(Base):
     __tablename__ = "user_lyceum_trail_entries"
     __table_args__ = (
-        CheckConstraint("mode IN ('book', 'passage')", name="ck_user_lyceum_trail_entries_mode"),
-        UniqueConstraint("user_id", "source_message_id", name="uq_user_lyceum_trail_entries_user_message"),
+        CheckConstraint(
+            "mode IN ('book', 'passage')", name="ck_user_lyceum_trail_entries_mode"
+        ),
+        UniqueConstraint(
+            "user_id", "source_message_id", name="uq_user_lyceum_trail_entries_user_message"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

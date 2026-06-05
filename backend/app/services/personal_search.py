@@ -99,7 +99,11 @@ def search_personal_library(
         key=lambda hit: (
             hit.availability_status != "ready",
             -hit.match_count,
-            hit.artifact.content_item.title.casefold() if hit.artifact.content_item is not None else "",
+            (
+                hit.artifact.content_item.title.casefold()
+                if hit.artifact.content_item is not None
+                else ""
+            ),
         )
     )
 

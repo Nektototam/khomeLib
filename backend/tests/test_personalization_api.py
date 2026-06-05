@@ -1,5 +1,6 @@
-from sqlalchemy.orm import Session
 from uuid import uuid4
+
+from sqlalchemy.orm import Session
 
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText

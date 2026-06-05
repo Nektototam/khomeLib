@@ -42,9 +42,26 @@ __all__ = [name for name in dir(_legacy) if not name.startswith("_")]
 
 # Phase 1: dataclass models are now canonical in _models submodule.
 # Re-export them directly so callers can import without going through legacy shim.
+import zipfile  # for legacy test monkeypatch surface (ingestion.zipfile)  # noqa: E402, F401
+
 from app.services.ingestion._models import (  # noqa: E402, F401
 	DiscoveredFile,
 	ExtractedMetadata,
 	ExtractedText,
 	IncrementalArchiveSkipResult,
+)
+from app.services.ingestion.archive import (  # noqa: E402, F401
+	extract_text_on_demand,
+	resolve_content_file_archive_reference,
+)
+from app.services.ingestion.extractors import (  # noqa: E402, F401  # noqa: E402, F401
+	METADATA_SUMMARY_MAX_CHARS,
+	SEARCHABLE_METADATA_TEXT_MAX_CHARS,
+	parse_fb2_tree,
+)
+from app.services.ingestion.progress import (  # noqa: E402, F401
+	persist_scan_job_progress,
+)
+from app.services.ingestion.scan import (  # noqa: E402, F401
+	run_basic_scan,
 )

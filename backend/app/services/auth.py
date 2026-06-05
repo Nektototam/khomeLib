@@ -97,7 +97,9 @@ def _should_assign_bootstrap_admin(db: Session) -> bool:
     return not has_any_registered_users(db)
 
 
-def _create_session(db: Session, user: UserAccount, now: datetime | None = None) -> tuple[UserSession, str]:
+def _create_session(
+    db: Session, user: UserAccount, now: datetime | None = None
+) -> tuple[UserSession, str]:
     issued_at = now or _now()
     raw_token = generate_session_token()
     session = UserSession(
@@ -166,7 +168,9 @@ def _revoke_session_record(
 
 def revoke_session_token(db: Session, session_token: str, reason: str = "logout") -> None:
     session = db.scalar(
-        select(UserSession).where(UserSession.session_token_hash == hash_session_token(session_token))
+        select(UserSession).where(
+            UserSession.session_token_hash == hash_session_token(session_token)
+        )
     )
     if session is None or session.revoked_at is not None:
         return

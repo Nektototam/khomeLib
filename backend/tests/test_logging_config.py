@@ -14,7 +14,8 @@ from app.core.logging import (
 from app.main import logger as main_logger
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import ScanRequest
-from app.services import admin as admin_service, scan_queue
+from app.services import admin as admin_service
+from app.services import scan_queue
 
 
 def build_test_settings(**overrides) -> Settings:

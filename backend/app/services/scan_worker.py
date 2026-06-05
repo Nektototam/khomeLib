@@ -7,9 +7,9 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from app.db import SessionLocal, set_session_statement_timeout
 from app.core.config import get_settings
 from app.core.logging import job_log_context
+from app.db import SessionLocal, set_session_statement_timeout
 from app.models.scan_job import ScanJob
 from app.schemas.admin import ScanQueuePayload
 from app.services import admin as admin_service

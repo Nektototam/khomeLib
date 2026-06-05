@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import re
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from time import perf_counter
-import uuid
-import re
-from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -16,17 +16,17 @@ from sqlalchemy.sql.elements import ClauseElement
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
-from app.services import content_files as content_files_service
 from app.schemas.content_items import (
-    ContentItemsFacetsDto,
     ContentFileDto,
     ContentItemCardDto,
     ContentItemDetailDto,
+    ContentItemsFacetsDto,
     ContributorDto,
     FacetBucketDto,
     PrimaryFileDto,
     TextStatusDto,
 )
+from app.services import content_files as content_files_service
 
 AUTHOR_FACET_SUGGESTION_LIMIT = 25
 SERIES_FACET_SUGGESTION_LIMIT = 25
@@ -208,7 +208,9 @@ def _extract_contributors(raw_metadata: dict[str, Any]) -> list[ContributorDto]:
 def _extract_series_metadata(raw_metadata: dict[str, Any]) -> tuple[str | None, float | None]:
     bibliographic = raw_metadata.get("bibliographic")
     raw_series = (
-        bibliographic.get("series") if isinstance(bibliographic, dict) else raw_metadata.get("series")
+        bibliographic.get("series")
+        if isinstance(bibliographic, dict)
+        else raw_metadata.get("series")
     )
     if isinstance(raw_series, dict):
         return (
@@ -241,7 +243,9 @@ def _extract_bibliographic_strings(raw_metadata: dict[str, Any], key: str) -> li
     seen: set[str] = set()
     for value in values:
         if isinstance(value, dict):
-            normalized = _coerce_string(value.get("label") or value.get("value") or value.get("name"))
+            normalized = _coerce_string(
+                value.get("label") or value.get("value") or value.get("name")
+            )
         else:
             normalized = _coerce_string(value)
         if normalized is None:
@@ -257,7 +261,9 @@ def _extract_bibliographic_strings(raw_metadata: dict[str, Any], key: str) -> li
 def _extract_identifiers(raw_metadata: dict[str, Any]) -> list[dict[str, str]]:
     bibliographic = raw_metadata.get("bibliographic")
     raw_identifiers = (
-        bibliographic.get("identifiers") if isinstance(bibliographic, dict) else raw_metadata.get("identifiers")
+        bibliographic.get("identifiers")
+        if isinstance(bibliographic, dict)
+        else raw_metadata.get("identifiers")
     )
     if not isinstance(raw_identifiers, list):
         return []
@@ -435,7 +441,9 @@ def _collect_content_item_facet_values(
     for item in items:
         raw_metadata = _read_primary_file_raw_metadata(item)
         contributors = _extract_contributors(raw_metadata)
-        author_contributors = [contributor for contributor in contributors if contributor.role == "author"]
+        author_contributors = [
+            contributor for contributor in contributors if contributor.role == "author"
+        ]
         visible_contributors = author_contributors or contributors
         authors.extend(contributor.display_name for contributor in visible_contributors)
 
@@ -667,7 +675,11 @@ def to_detail_dto(model: ContentItem) -> ContentItemDetailDto:
         source_language=_extract_source_language(raw_metadata),
         publisher=_extract_publisher(raw_metadata),
         identifiers=_extract_identifiers(raw_metadata),
-        file_size_bytes=(get_primary_file(model).file_size_bytes if get_primary_file(model) is not None else None),
+        file_size_bytes=(
+            get_primary_file(model).file_size_bytes
+            if get_primary_file(model) is not None
+            else None
+        ),
         page_count=_extract_page_count(raw_metadata),
         raw_publication_date=_extract_raw_publication_date(raw_metadata),
         raw_metadata_excerpt=_extract_raw_metadata_excerpt(raw_metadata),

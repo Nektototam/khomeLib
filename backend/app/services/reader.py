@@ -13,11 +13,12 @@ from app.schemas.reader import (
     ReaderPersonalCopyDto,
 )
 from app.services import content_items as content_items_service
-from app.services import personal_content
-from app.services import reader_formats
+from app.services import personal_content, reader_formats
 
 
-def build_reader_descriptor(item: ContentItem, db: Session, user: UserAccount) -> ReaderDescriptorDto:
+def build_reader_descriptor(
+    item: ContentItem, db: Session, user: UserAccount
+) -> ReaderDescriptorDto:
     source_file = content_items_service.get_primary_file(item)
     preferred_text = get_preferred_content_text(item, source_file)
 
@@ -32,12 +33,16 @@ def build_reader_descriptor(item: ContentItem, db: Session, user: UserAccount) -
         personal_copy if personal_copy is not None and personal_copy.status != "error" else None
     )
     full_text = personal_content.read_personal_copy_text(personal_copy)
-    full_text_language = personal_copy.language if personal_copy is not None else (
-        preferred_text.language if preferred_text is not None else None
+    full_text_language = (
+        personal_copy.language
+        if personal_copy is not None
+        else (preferred_text.language if preferred_text is not None else None)
     )
     full_text_char_count = len(full_text)
-    full_text_extraction_method = personal_copy.extraction_method if personal_copy is not None else (
-        preferred_text.extraction_method if preferred_text is not None else None
+    full_text_extraction_method = (
+        personal_copy.extraction_method
+        if personal_copy is not None
+        else (preferred_text.extraction_method if preferred_text is not None else None)
     )
     rich_html = personal_content.read_personal_copy_html(personal_copy)
     rich_document = None
@@ -175,7 +180,11 @@ def build_html_chapters(html: str) -> list[ReaderChapterDto]:
         if not title:
             continue
         depth_match = re.search(r"fb2-depth-(\d+)", section_attrs, flags=re.IGNORECASE)
-        depth = int(depth_match.group(1)) if depth_match is not None else max(1, int(heading_level) - 1)
+        depth = (
+            int(depth_match.group(1))
+            if depth_match is not None
+            else max(1, int(heading_level) - 1)
+        )
         chapters.append(
             ReaderChapterDto(
                 id=chapter_id,
@@ -193,7 +202,10 @@ def build_status_message(
     personal_copy_available: bool,
 ) -> str | None:
     if reader_status == "ready" and personal_copy_available:
-        return "Материал сохранён в вашей личной области и готов для чтения без хранения текста в БД."
+        return (
+            "Материал сохранён в вашей личной области и готов для чтения "
+            "без хранения текста в БД."
+        )
 
     if has_renderable_text and reader_status == "fallback":
         return "Используется личная текстовая копия материала из вашей области чтения."

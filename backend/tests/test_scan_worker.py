@@ -3,8 +3,6 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
 
 from app.core.logging import get_log_context
 from app.models.scan_job import ScanJob

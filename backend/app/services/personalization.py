@@ -22,13 +22,12 @@ from app.schemas.personalization import (
     PersonalCopyDto,
     PersonalFullTextSearchRequest,
     PersonalFullTextSearchResponse,
-    RecordLyceumTrailEntryRequest,
     ReaderStateDto,
+    RecordLyceumTrailEntryRequest,
 )
 from app.services import auth as auth_service
 from app.services import content_items as content_items_service
-from app.services import personal_content
-from app.services import personal_search
+from app.services import personal_content, personal_search
 
 
 class ReaderStateTargetNotFoundError(Exception):
@@ -313,7 +312,9 @@ def get_personal_context(db: Session, user: UserAccount) -> PersonalContextRespo
 
     entries = sorted(
         entries_by_content_item.values(),
-        key=lambda item: item.last_opened_at or item.first_opened_at or datetime.min.replace(tzinfo=UTC),
+        key=lambda item: (
+            item.last_opened_at or item.first_opened_at or datetime.min.replace(tzinfo=UTC)
+        ),
         reverse=True,
     )
 

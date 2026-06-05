@@ -68,7 +68,9 @@ def get_current_user(request: Request, db: DbSession = None) -> UserAccount:
     return user
 
 
-def get_current_admin_user(current_user: Annotated[UserAccount, Depends(get_current_user)]) -> UserAccount:
+def get_current_admin_user(
+    current_user: Annotated[UserAccount, Depends(get_current_user)],
+) -> UserAccount:
     if not current_user.is_admin:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

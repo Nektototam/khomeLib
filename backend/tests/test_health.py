@@ -1,8 +1,8 @@
 from types import SimpleNamespace
 
-from app.core.version import get_product_version
-from app.core.runtime_health import DependencyProbeResult
 from app.api.routes import health as health_route
+from app.core.runtime_health import DependencyProbeResult
+from app.core.version import get_product_version
 
 
 def test_live_returns_ok_without_touching_readiness_probes(client, monkeypatch) -> None:

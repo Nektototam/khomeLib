@@ -4,7 +4,16 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -18,7 +27,9 @@ if TYPE_CHECKING:
 class UserContentArtifact(Base):
     __tablename__ = "user_content_artifacts"
     __table_args__ = (
-        UniqueConstraint("user_id", "content_item_id", name="uq_user_content_artifacts_user_content_item"),
+        UniqueConstraint(
+            "user_id", "content_item_id", name="uq_user_content_artifacts_user_content_item"
+        ),
         CheckConstraint(
             "status IN ('ready', 'stale', 'error')",
             name="ck_user_content_artifacts_status",

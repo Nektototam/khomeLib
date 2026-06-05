@@ -17,7 +17,9 @@ if TYPE_CHECKING:
 class UserReaderState(Base):
     __tablename__ = "user_reader_states"
     __table_args__ = (
-        UniqueConstraint("user_id", "content_item_id", name="uq_user_reader_states_user_content_item"),
+        UniqueConstraint(
+            "user_id", "content_item_id", name="uq_user_reader_states_user_content_item"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -55,7 +57,9 @@ class UserReaderState(Base):
         server_default="1",
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    view_preferences_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    view_preferences_json: Mapped[dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
 
     user: Mapped[UserAccount] = relationship(back_populates="reader_states")
     content_item: Mapped[ContentItem] = relationship(back_populates="reader_states")

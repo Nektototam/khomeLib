@@ -7,7 +7,6 @@ from sqlalchemy.orm import Session
 from app.models.user_session import UserSession
 from app.services import auth as auth_service
 
-
 PASSWORD = "password123"
 
 
