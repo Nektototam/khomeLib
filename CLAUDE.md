@@ -5,51 +5,50 @@
 This file provides instructions and context for AI coding agents working on this project.
 
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:ca08a54f -->
-## Beads Issue Tracker
+## Process Model (Tiered + Minimal Beads)
 
-This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
+This project follows a pragmatic tiered process for a solo developer working with an AI agent. See the full description in `docs/process.md`.
 
-### Quick Reference
+### Key Points for Agents
+- Use **Tier 0 / Tier 1 / Tier 2** thinking (defined in `docs/process.md`).
+- Full SDD (`spec.md` + `plan.md` + research) is primarily for **Tier 2** (guiding/architectural/pivot work).
+- **Beads (bd)** is used in minimalist form:
+  - Mainly for Tier 1 and Tier 2 work.
+  - `no-db: true` — `.beads/issues.jsonl` is the source of truth.
+  - `bd dolt push` is **optional** (do it only when it succeeds cleanly; do not let Dolt issues block progress).
+  - For small/Tier 0 work, commit messages, short notes, or lightweight plans are acceptable. The old "bd for literally everything, no markdown TODOs" rule is relaxed.
+- `bd prime` at the start of a session is still useful for context.
+- `bd remember` is encouraged for important persistent insights.
+- Strong quality gates and "never leave work un-pushed" remain non-negotiable.
 
-```bash
-bd ready              # Find available work
-bd show <id>          # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>         # Complete work
-```
+## Session Completion (Lightened Protocol)
 
-### Rules
+**When ending a work session**, complete the following. Work is NOT complete until `git push` succeeds.
 
-- Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
-- Run `bd prime` for detailed command reference and session close protocol
-- Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
+**RECOMMENDED WORKFLOW:**
 
-## Session Completion
-
-**When ending a work session**, you MUST complete ALL steps below. Work is NOT complete until `git push` succeeds.
-
-**MANDATORY WORKFLOW:**
-
-1. **File issues for remaining work** - Create issues for anything that needs follow-up
-2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
-4. **PUSH TO REMOTE** - This is MANDATORY:
+1. **File issues / notes for remaining work** — Use beads for Tier 1/2 items. For smaller work, a short note or updated plan is fine. See `docs/process.md` for tiers.
+2. **Run quality gates** (if code changed) — Tests, linters, builds.
+3. **Update tracking** — Close or advance relevant beads items (Tier 1/2) or update docs.
+4. **PUSH TO REMOTE** — This is MANDATORY:
    ```bash
    git pull --rebase
-   bd dolt push
    git push
    git status  # MUST show "up to date with origin"
    ```
-5. **Clean up** - Clear stashes, prune remote branches
-6. **Verify** - All changes committed AND pushed
-7. **Hand off** - Provide context for next session
+   `bd dolt push` is optional and only recommended when actively using beads for the current work.
+5. **Clean up** — Clear stashes if any.
+6. **Verify** — All changes committed AND pushed.
+7. **Hand off** — Leave clear context (updated specs/plans, beads notes, or a short session summary).
 
 **CRITICAL RULES:**
-- Work is NOT complete until `git push` succeeds
-- NEVER stop before pushing - that leaves work stranded locally
-- NEVER say "ready to push when you are" - YOU must push
-- If push fails, resolve and retry until it succeeds
-<!-- END BEADS INTEGRATION -->
+- Work is NOT complete until `git push` succeeds.
+- NEVER stop before pushing — that leaves work stranded locally.
+- NEVER say "ready to push when you are" — YOU must push.
+- If push fails, resolve and retry until it succeeds.
+- Prefer the tiered model in `docs/process.md` over rigid ceremony.
+
+<!-- END BEADS INTEGRATION (lightened for solo + AI) -->
 
 
 ## Build & Test
