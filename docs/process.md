@@ -13,6 +13,19 @@ This process is intentionally pragmatic. It evolved from heavier SDD + beads usa
 5. **Pragmatism over purity** — different levels of formality for different sizes of work. Full ritual for everything creates more overhead than value.
 6. **.grok/skills/ are first-class** — project-specific skills (especially `/aristotle`, `/khome-review`, `/spec-evolution`, `/retrieval-design`, etc.) are one of the highest-ROI parts of the current setup. Use them heavily.
 
+## When to Use Which Tier (Decision Guide)
+
+Use this quick checklist at the start of any non-trivial piece of work:
+
+| Вопрос                                      | Если "да" → Tier | Типичные примеры |
+|---------------------------------------------|------------------|------------------|
+| Это мелкий багфикс / рефакторинг / правка? | **Tier 0**      | Исправление бага в reader, мелкий рефакторинг сервиса, обновление версии в одном месте |
+| Работа затрагивает одну-две области и не меняет архитектуру / видение? | **Tier 1** | Новая фича в retrieval, эволюция reader после 021, улучшение chunking |
+| Это пивот, новая крупная подсистема, или сильно влияет на масштаб/стоимость/пользовательский опыт в целом? | **Tier 2** | Conversational Core (022), новая стратегия retrieval + on-demand, смена приоритетов видения |
+| Работа растёт и всплывают архитектурные вопросы? | Эскалируй выше | Tier 0 → 1 или Tier 1 → 2 |
+
+**Правило эскалации**: Если во время работы понимаешь, что это больше, чем ты думал — остановись и повысь tier (создай plan / spec). Лучше переоценить, чем недодокументировать важное.
+
 ## Work Tiers
 
 Use the right level of process for the size and impact of the change.
@@ -78,6 +91,14 @@ We keep beads, but in a deliberately lightweight form suited to solo + AI work.
 
 Beads here is a *tool for visibility and handoff*, not a source of process religion.
 
+### Рекомендуемый лёгкий трекинг через worklog/
+
+Для большинства сессий (особенно Tier 0 и Tier 1) удобнее всего вести хронологию в `worklog/YYYY-MM.md`.
+
+См. пример и шаблон в [worklog/2025-06.md](worklog/2025-06.md).
+
+Это заменяет тяжёлые beads-записи для мелкой и средней работы и отлично работает вместе с AI (легко читать в следующем сеансе).
+
 ## Session Workflow (Lightened Close Protocol)
 
 At the end of a meaningful work session, do the following:
@@ -87,9 +108,10 @@ At the end of a meaningful work session, do the following:
    - Relevant lints (`backend:lint`, `frontend:lint`)
    - `task release:check` or targeted tests when appropriate
 
-2. **Update tracking**:
-   - For Tier 1/2 work: update beads (claim, close, add notes) or update the plan/spec.
-   - Record key decisions and remaining work.
+2. **Update tracking & handoff**:
+   - Tier 0: достаточно хорошего коммита.
+   - Tier 1/2: обнови beads (опционально) или/и добавь запись в `worklog/YYYY-MM.md`.
+   - Запиши ключевые решения и что осталось.
 
 3. **Commit** with a clear message that explains the change and its motivation.
 
@@ -102,9 +124,28 @@ At the end of a meaningful work session, do the following:
 
 5. **Optional**:
    - `bd dolt push` (only if you're actively using beads for this piece of work and it succeeds without drama).
-   - Update `docs/roadmap.md` or high-level docs if direction changed.
+   - Update high-level docs (`roadmap.md`, `vision.md` и т.д.) если было изменение направления.
 
 **Non-negotiable**: Meaningful work must be committed and pushed before the session is considered complete. This protects against context loss and machine changes.
+
+### Рекомендуемый шаблон handoff (в worklog или в конце заметки)
+
+```markdown
+## YYYY-MM-DD — [Краткое название]
+
+**Tier**: 0 / 1 / 2
+**Что сделано**:
+- 
+**Ключевые решения**:
+- 
+**Осталось / что делать в следующую сессию**:
+- 
+**Артефакты**: коммиты, файлы specs/, beads id (если есть)
+**Гейты**: version:check + lint — OK
+**Навыки, которые стоит загрузить в следующий раз**: /aristotle, /khome-review, ...
+```
+
+Это сильно помогает AI быстро войти в контекст после компакшена или перерыва.
 
 ## Specification-Driven Development (SDD)
 
@@ -117,7 +158,13 @@ The `specs/` directory is for **execution-grade thinking on significant slices**
 
 ## Role of Project Skills (`.grok/skills/`)
 
-These are one of the most effective parts of the current setup:
+These are one of the most effective parts of the current setup — часто дают больше пользы, чем тяжёлый beads-трекинг.
+
+**Когда загружать**:
+- В начале почти любой сессии (минимум `/aristotle` + `/khome-review`).
+- Tier 1–2: обязательно загружай специализированные (`/retrieval-design`, `/synthesis-strategy`, `/on-demand-materialization`, `/spec-evolution` и т.д.).
+- При любом ревью или планировании — используй `/khome-review`.
+
 - Load relevant skills early (`/aristotle`, `/khome-review`, `/retrieval-design`, `/synthesis-strategy`, `/spec-evolution`, etc.).
 - They encode hard-won constraints (600k+ scale, personal context priority, deep text access even for unread books, cost awareness, evolutionary UI, etc.).
 - Treat skill maintenance as first-class work when the vision or architecture shifts.
@@ -132,6 +179,13 @@ These are one of the most effective parts of the current setup:
 
 - If a Tier 0 or Tier 1 item keeps growing or reveals deeper architectural questions → promote it to the next tier and create proper artifacts.
 - Major vision or priority shifts should always trigger at least a Tier 2 guiding spec or a substantial update to `docs/vision.md` + architecture docs.
+
+## Работа с legacy beads-записями
+
+Старые `khl-*` issue (особенно из периода тяжёлого beads) можно:
+- Оставить как исторический лог.
+- Добавлять заметки вида "Historical — see docs/process.md for current lightweight approach".
+- Не тратить время на принудительный перевод всего в новый формат. Новые задачи заводим по облегчённым правилам.
 
 ## Summary
 
