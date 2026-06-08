@@ -17,8 +17,8 @@ See:
 """
 
 from .chat_service import ChatService  # noqa: F401
-from .retrieval_service import ConversationalRetrievalService  # noqa: F401
 from .memory_service import MemoryService  # noqa: F401
+from .retrieval_service import ConversationalRetrievalService  # noqa: F401
 
 __all__ = [
     "ChatService",
