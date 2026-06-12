@@ -183,6 +183,40 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
         return await client.chat.completions.create(**kwargs)
 
 
+class TemplateAdapter(BaseLlmAdapter):
+    """Deterministic template provider for tests, dev, and when no LLM is configured.
+
+    Returns a grounded-style message without calling any external model.
+    Used to keep the conversational endpoint always reachable.
+    """
+
+    def __init__(self, model: str = "template"):
+        self.model = model
+
+    async def chat(self, messages, tools=None, stream=False, temperature=0.2, max_tokens=800):
+        # Extract last user content for a minimal echo-like grounded reply
+        last_user = ""
+        for m in reversed(messages or []):
+            if m.get("role") == "user":
+                last_user = str(m.get("content", ""))[:200]
+                break
+
+        content = (
+            "Это шаблонный (template) режим conversational чата. "
+            "Настоящая модель не сконфигурирована (используй ollama или openrouter). "
+            f"Твой запрос: {last_user}. "
+            "В продакшене здесь будет полный tool-loop + личный контекст + синтез с точными цитатами."
+        )
+
+        # Mimic the dict style that chat_service already handles for non-OpenAI responses
+        if stream:
+            # For streaming template we just yield the whole thing as one chunk (tests rarely stream)
+            async def _s():
+                yield {"message": {"content": content}}
+            return _s()
+        return {"message": {"content": content}}
+
+
 class LlmClient:
     """
     High-level client used by conversational services.
@@ -204,6 +238,8 @@ class LlmClient:
             self._adapter = NativeOllamaAdapter(model=model, **provider_kwargs)
         elif provider in ("openrouter", "openai_compatible"):
             self._adapter = OpenAICompatibleAdapter(model=model, **provider_kwargs)
+        elif provider == "template":
+            self._adapter = TemplateAdapter(model=model)
         else:
             raise ValueError(f"Unsupported LLM provider: {provider}")
 
@@ -228,8 +264,8 @@ class LlmClient:
                 "api_key": settings.openrouter_api_key,
             }
         else:
-            # template / deterministic fallback – we can keep the old simple path
-            raise ValueError("Template provider not supported in conversational client yet")
+            # template / deterministic fallback – supported for tests and when no LLM backend configured
+            kwargs = {}
 
         return cls(provider=provider, model=model, **kwargs)
 

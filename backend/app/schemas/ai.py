@@ -26,3 +26,33 @@ class AiChatResponse(BaseModel):
     role: str = "assistant"
     content: str
     sources: list[AiSourceDto] = Field(default_factory=list)
+
+
+# --- Conversational Core (spec 022) ---
+
+class ConversationalChatRequest(BaseModel):
+    """Request for the primary AI companion chat (chat as main surface).
+
+    user_id is required for now (personal context + memory per-user).
+    In a later slice this will come from authenticated session.
+    """
+    user_id: UUID
+    message: str = Field(min_length=1, max_length=4000)
+    conversation_history: list[str] | None = Field(
+        default=None,
+        description="Recent turn texts for short-term memory (optional for Phase 0)"
+    )
+
+
+class ConversationalChatResponse(BaseModel):
+    """Response shape for conversational turns.
+
+    Mirrors internal ChatTurn but as stable API contract.
+    Includes suggested_actions for evolutionary handoff to reader/catalog.
+    retrieval_trace for observability/cost (internal, may be trimmed later).
+    """
+    user_message: str
+    assistant_response: str
+    sources: list[AiSourceDto] = Field(default_factory=list)
+    suggested_actions: list[dict[str, Any]] = Field(default_factory=list)
+    retrieval_trace: dict[str, Any] | None = None

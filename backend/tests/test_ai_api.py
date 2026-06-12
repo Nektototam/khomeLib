@@ -527,3 +527,48 @@ def test_library_chat_falls_back_to_metadata_when_semantic_query_times_out(
     assert "Roadside Picnic" in payload["content"]
     assert len(payload["sources"]) == 1
     assert rollback_called is True
+
+
+# --- Conversational chat endpoint (spec 022 primary surface) ---
+
+def test_conversational_chat_returns_200_and_expected_shape(client) -> None:
+    """Minimal smoke for the new primary chat endpoint.
+
+    Does not require a live LLM provider — the ChatService already has
+    a graceful fallback path that returns 200 with a helpful message.
+    """
+    user_id = str(uuid4())
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={
+            "user_id": user_id,
+            "message": "Привет, расскажи про мою библиотеку",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+
+    # Contract checks (ConversationalChatResponse)
+    assert "user_message" in payload
+    assert payload["user_message"] == "Привет, расскажи про мою библиотеку"
+    assert "assistant_response" in payload
+    assert isinstance(payload["assistant_response"], str)
+    assert len(payload["assistant_response"]) > 0
+    assert "sources" in payload
+    assert "suggested_actions" in payload
+    assert "retrieval_trace" in payload
+
+
+def test_conversational_chat_accepts_history(client) -> None:
+    user_id = str(uuid4())
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={
+            "user_id": user_id,
+            "message": "А что было в прошлый раз?",
+            "conversation_history": ["Предыдущий вопрос про Ницше", "Ответ про Übermensch"],
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["user_message"] == "А что было в прошлый раз?"

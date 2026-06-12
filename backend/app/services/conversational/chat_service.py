@@ -75,10 +75,10 @@ class ChatService:
         user_mood: str | None = None,
     ) -> ChatTurn:
         logger.info(
-            "chat_turn_start",
-            user_id=str(user_id),
-            message_preview=message[:80],
-            has_history=bool(conversation_history),
+            "chat_turn_start user_id=%s message_preview=%s has_history=%s",
+            str(user_id),
+            message[:80],
+            bool(conversation_history),
         )
 
         # Minimal context for first real integration.
@@ -140,7 +140,11 @@ class ChatService:
             ]
 
         except Exception as exc:
-            logger.exception("llm_client_chat_failed", error=str(exc), user_id=str(user_id))
+            logger.exception(
+                "llm_client_chat_failed error=%s user_id=%s",
+                str(exc),
+                str(user_id),
+            )
             assistant_text = (
                 "Извини, сейчас проблема с подключением к модели. "
                 "Я здесь и помню наш контекст — давай попробуем перефразировать вопрос или вернёмся чуть позже."
