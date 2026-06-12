@@ -21,3 +21,18 @@ export type AiChatResponse = {
   content: string;
   sources: AiSourceDto[];
 };
+
+// New conversational core types (spec 022)
+export type ConversationalChatRequest = {
+  user_id: string;
+  message: string;
+  conversation_history?: string[] | null;
+};
+
+export type ConversationalChatResponse = {
+  user_message: string;
+  assistant_response: string;
+  sources: Record<string, unknown>[];
+  suggested_actions: Record<string, unknown>[];
+  retrieval_trace?: Record<string, unknown> | null;
+};

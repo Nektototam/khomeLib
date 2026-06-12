@@ -33,3 +33,16 @@ export async function chatAboutContentItem(
     body: JSON.stringify(payload),
   });
 }
+
+// New primary conversational endpoint (spec 022)
+export async function chatConversational(
+  payload: import('@/lib/types/ai').ConversationalChatRequest,
+): Promise<import('@/lib/types/ai').ConversationalChatResponse> {
+  return fetchAiApi<import('@/lib/types/ai').ConversationalChatResponse>('/ai/chat', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
