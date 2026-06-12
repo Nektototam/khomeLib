@@ -72,7 +72,40 @@ OPEN_PASSAGE_TOOL = {
     }
 }
 
-DEFAULT_TOOLS = [SYNTHESIZE_TOOL, OPEN_PASSAGE_TOOL]
+SEARCH_PERSONAL_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "search_personal_context",
+        "description": "Поиск в личных заметках, выделениях и истории пользователя. Используй для приоритетного личного контекста.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "default": 5}
+            },
+            "required": ["query"]
+        }
+    }
+}
+
+RETRIEVE_CHUNKS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "retrieve_chunks",
+        "description": "Извлечь конкретные чанки/отрывки из указанных книг по запросу. Возвращает grounded пассажи с локаторами.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "book_ids": {"type": "array", "items": {"type": "string"}},
+                "query": {"type": "string"},
+                "limit": {"type": "integer", "default": 8}
+            },
+            "required": ["book_ids", "query"]
+        }
+    }
+}
+
+DEFAULT_TOOLS = [SYNTHESIZE_TOOL, OPEN_PASSAGE_TOOL, SEARCH_PERSONAL_TOOL, RETRIEVE_CHUNKS_TOOL]
 
 
 class BaseLlmAdapter(ABC):

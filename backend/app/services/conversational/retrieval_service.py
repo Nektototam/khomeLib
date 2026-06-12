@@ -450,3 +450,70 @@ class ConversationalRetrievalService:
                 logger.debug("ensure chunks skip for %s: %s", bid, ex)
 
         return touched
+
+    async def promote_to_personal(self, user_id: UUID, content_item_id: UUID) -> bool:
+        """Promote a conversation-cached book to permanent personal artifact (user-warm -> personal).
+
+        If conv cache exists and no personal artifact yet, create a basic UserContentArtifact
+        entry and ensure search segments are available in personal storage (reuses personal_content logic where possible).
+        This makes the on-demand materialization permanent for the user.
+        """
+        from pathlib import Path
+        import json
+        import shutil
+
+        from app.models.user_content_artifact import UserContentArtifact
+        from app.services import personal_content as pc
+
+        cache_dir = Path("data/conversation-caches") / str(user_id)
+        cache_file = cache_dir / f"{content_item_id}.json"
+
+        if not cache_file.exists():
+            return False
+
+        existing = pc.get_personal_copy(self.db, user_id, content_item_id)
+        if existing and existing.status == "ready":
+            return True  # already personal
+
+        try:
+            # Load segments from conv cache
+            payload = json.loads(cache_file.read_text(encoding="utf-8"))
+            segments = payload.get("segments", [])
+            if not segments:
+                return False
+
+            item = self.db.get(ContentItem, content_item_id)
+            if not item:
+                return False
+
+            # Create minimal personal artifact pointing to conv cache (or copy)
+            # For simplicity in this slice: create artifact with storage pointing to conv cache dir as "personal"
+            # In real: would copy full text + segments to proper personal storage.
+            personal_storage = Path("data/personal-copies") / str(user_id) / str(content_item_id)
+            personal_storage.mkdir(parents=True, exist_ok=True)
+            search_dest = personal_storage / "search.json"
+            if not search_dest.exists():
+                shutil.copy2(cache_file, search_dest)
+
+            # Create artifact record
+            artifact = UserContentArtifact(
+                user_id=user_id,
+                content_item_id=content_item_id,
+                storage_path=str(personal_storage / "content.txt"),  # placeholder, real would have full text
+                status="ready",
+                char_count=sum(len(s.get("text", "")) for s in segments),
+                search_segment_count=len(segments),
+            )
+            self.db.add(artifact)
+            self.db.commit()
+            self.db.refresh(artifact)
+
+            # Ensure rich/search assets using the segments we have
+            pc.ensure_search_personal_copy_assets(personal_storage, "\n\n".join(s.get("text", "") for s in segments))
+
+            logger.info("promoted book %s to personal for user %s", content_item_id, user_id)
+            return True
+        except Exception as exc:
+            logger.exception("promote to personal failed: %s", exc)
+            self.db.rollback()
+            return False

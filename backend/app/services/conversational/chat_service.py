@@ -201,6 +201,48 @@ class ChatService:
                         ensure_ascii=False,
                     )
 
+                elif name == "search_personal_context":
+                    q = args.get("query", message)
+                    lim = args.get("limit", 5)
+                    if self.memory:
+                        pc = await self.memory.get_personal_context(user_id)
+                        summary = pc.summary
+                        notes = pc.key_notes[:lim]
+                        return json.dumps(
+                            {
+                                "status": "personal_context",
+                                "query": q,
+                                "summary": summary,
+                                "key_notes": notes,
+                                "note": "Highest priority personal signals. Use these first in synthesis.",
+                            },
+                            ensure_ascii=False,
+                        )
+                    return json.dumps({"status": "no_personal_memory"})
+
+                elif name == "retrieve_chunks":
+                    bids = args.get("book_ids", [])
+                    q = args.get("query", "")
+                    lim = args.get("limit", 8)
+                    if self.retrieval:
+                        # Reuse fine retrieval for these books
+                        ch = await self.retrieval._retrieve_fine_chunks_for_books(user_id, [UUID(b) if isinstance(b, str) else b for b in bids], q, lim)
+                        passages = [
+                            {"title": h.title, "snippet": h.snippet, "locator": h.locator, "score": h.score}
+                            for h in ch
+                        ]
+                        return json.dumps(
+                            {
+                                "status": "chunks_retrieved",
+                                "book_ids": bids,
+                                "query": q,
+                                "passages": passages,
+                                "note": "Grounded passages with exact locators. Cite segmentIndex when using.",
+                            },
+                            ensure_ascii=False,
+                        )
+                    return json.dumps({"status": "no_retrieval"})
+
                 elif name == "synthesize_across_books":
                     idea = args.get("central_idea", "")
                     depth = args.get("depth", "light")
@@ -225,6 +267,11 @@ class ChatService:
                                 books_to_touch = [h.content_item_id for h in (extra_ctx.hits or [])[:5]]
                             if books_to_touch:
                                 touched = self.retrieval._ensure_chunks_for_books(user_id, books_to_touch)
+                            for bid in books_to_touch:
+                                try:
+                                    await self.retrieval.promote_to_personal(user_id, bid)
+                                except Exception:
+                                    pass
                             if extra_ctx and getattr(extra_ctx, "hits", None):
                                 extra = " | Additional candidates from retrieval: " + ", ".join(
                                     h.title for h in extra_ctx.hits[:5]

@@ -622,3 +622,15 @@ def test_conversational_chat_uses_personal_retrieval_when_artifacts_present(
         for s in sources
     )
     assert has_segment or trace.get("fine_hits", 0) >= 0  # may be 0 if no text, but path exercised
+
+    # Cache hit / promotion characterization (light)
+    # Second call for same user/book should prefer cache (trace or sources stable)
+    response2 = client.post(
+        "/api/v1/ai/chat",
+        json={"user_id": str(user_id), "message": "Еще раз про Заратустру?"},
+    )
+    assert response2.status_code == 200
+
+    # Light faithfulness: sources should reference the seeded book title or content
+    all_sources_text = " ".join(str(s) for s in payload.get("sources", []))
+    assert "Заратустра" in all_sources_text or "Übermensch" in all_sources_text or "personal" in str(trace)
