@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 import { chatConversational } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
@@ -19,6 +19,7 @@ type Message = {
 
 export default function ChatPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
@@ -29,6 +30,29 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
+
+  // Persistent history (localStorage, per user for session feel)
+  const storageKey = userId ? `aristotle-chat-${userId}` : null;
+
+  useEffect(() => {
+    if (storageKey) {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setMessages(parsed);
+          }
+        } catch {}
+      }
+    }
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (storageKey && messages.length > 1) {
+      localStorage.setItem(storageKey, JSON.stringify(messages));
+    }
+  }, [messages, storageKey]);
 
   // Load current user on mount (for skeleton user_id in payload)
   useEffect(() => {
@@ -45,8 +69,24 @@ export default function ChatPage() {
     }
   }, [userId, userError]);
 
+  // Reader handoff prefill: if came from reader, prefill starter or auto-send context
+  useEffect(() => {
+    const fromReader = searchParams.get('from_reader');
+    const contentItemId = searchParams.get('content_item_id');
+    if (fromReader && contentItemId && userId && messages.length === 1) {
+      const starter = `Обсуди эту книгу (id=${contentItemId}) в контексте текущего чтения. Что важного здесь для меня?`;
+      setInput(starter);
+      // Optionally auto-send for seamless:
+      // handleSendWithMessage(starter);
+    }
+  }, [searchParams, userId, messages.length]);
+
   async function handleSend() {
-    const trimmed = input.trim();
+    await handleSendWithMessage(input.trim());
+  }
+
+  async function handleSendWithMessage(message: string) {
+    const trimmed = message.trim();
     if (!trimmed || !userId || isLoading) return;
 
     const userMessage: Message = { role: 'user', content: trimmed };
@@ -55,7 +95,7 @@ export default function ChatPage() {
     setInput('');
     setIsLoading(true);
 
-    // Build short history for backend (last turns as strings, personal priority respected on server)
+    // Build short history for backend
     const history = nextMessages.slice(-6).map((m) =>
       `${m.role === 'user' ? 'Пользователь' : 'Аристотель'}: ${m.content}`
     );
@@ -87,6 +127,13 @@ export default function ChatPage() {
       setIsLoading(false);
     }
   }
+
+  // Onboarding examples from vision (mood, "я уже где-то встречал", Nietzsche-style)
+  const onboardingExamples = [
+    { label: 'Настроение: меланхолия и поиск смысла', msg: 'Что в моей библиотеке передает меланхолию и поиск смысла жизни?' },
+    { label: 'Я уже где-то встречал похожую мысль', msg: 'Я уже где-то встречал похожую мысль об Übermensch — напомни и найди параллели.' },
+    { label: 'Обсудить Ницше / Заратустру', msg: 'Синтезируй идеи о сверхчеловеке из Заратустры и других книг в библиотеке.' },
+  ];
 
   function handleSuggested(action: any) {
     console.log('Suggested action:', action);
@@ -132,24 +179,46 @@ export default function ChatPage() {
             )}
 
             {m.role === 'assistant' && m.suggested_actions && m.suggested_actions.length > 0 && (
-              <div className="mt-2 flex flex-wrap gap-2">
-                {m.suggested_actions.map((act: any, i) => (
-                  <Button
-                    key={i}
-                    variant="outline"
-                    size="sm"
-                    onClick={() => handleSuggested(act)}
-                    className="text-xs"
-                  >
-                    {act.type || 'Действие'} {act.reason ? `— ${act.reason}` : ''}
-                  </Button>
-                ))}
+              <div className="mt-2">
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Предлагаемые действия (инструменты чата):</div>
+                <div className="flex flex-wrap gap-2">
+                  {m.suggested_actions.map((act: any, i) => (
+                    <Button
+                      key={i}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleSuggested(act)}
+                      className="text-xs"
+                      title={act.conversation_context ? `С контекстом: ${act.conversation_context}` : ''}
+                    >
+                      {act.type || 'Действие'} {act.reason ? `— ${act.reason}` : ''}
+                    </Button>
+                  ))}
+                </div>
               </div>
             )}
           </div>
         ))}
 
         {isLoading && <div className="text-sm text-muted-foreground">Думаю глубже...</div>}
+      </div>
+
+      {/* Onboarding examples (vision-aligned) */}
+      <div className="stack compact-gap">
+        <div className="text-xs text-muted-foreground">Примеры из видения (нажми, чтобы начать):</div>
+        <div className="flex flex-wrap gap-2">
+          {onboardingExamples.map((ex, i) => (
+            <Button
+              key={i}
+              variant="outline"
+              size="sm"
+              onClick={() => handleSendWithMessage(ex.msg)}
+              disabled={isLoading || !!userError}
+            >
+              {ex.label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <form
@@ -173,9 +242,15 @@ export default function ChatPage() {
         </div>
       </form>
 
+      {isLoading && (
+        <div className="text-sm text-muted-foreground italic">
+          Думаю глубже... (on-demand чанки для затронутых книг загружаются при необходимости)
+        </div>
+      )}
+
       <p className="text-[10px] text-muted-foreground">
-        Минимальная поверхность Phase 2. Полноценный handoff в reader и suggested actions — следующим шагом.
-        Backend: /api/v1/ai/chat (conversational core).
+        Phase 2: чат — primary surface. Reader и каталог — инструменты через suggested actions. Persistent история в браузере.
+        Backend conversational core полностью подключен.
       </p>
     </div>
   );
