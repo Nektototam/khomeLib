@@ -34,6 +34,7 @@ from app.services.personal_content import (
     get_personal_copy,
     read_personal_copy_search_segments,
 )
+from app.schemas.search import SemanticSearchRequest
 
 
 @dataclass
@@ -166,12 +167,8 @@ class ConversationalRetrievalService:
                 # Use existing semantic search (book-level vectors on content items)
                 # Limit a bit higher then filter duplicates and merge
                 sem_req_limit = min(max_books + 10, 30)
-                sem_results = semantic_service.semantic_search(
-                    self.db,
-                    query=query,
-                    limit=sem_req_limit,
-                    # We can pass filters later; for now broad
-                )
+                payload = SemanticSearchRequest(query=query, limit=sem_req_limit)
+                sem_results = semantic_service.semantic_search(self.db, payload)
                 for res in getattr(sem_results, "items", []) or []:
                     cid = res.content_item_id
                     if cid in seen_ids:

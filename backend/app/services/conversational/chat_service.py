@@ -140,9 +140,13 @@ class ChatService:
             except Exception:
                 pass
 
+        # Scale: trim long-term history for context window (small models baseline)
         if long_term_history:
+            trimmed_history = long_term_history[-4:]  # limit
+            if len(long_term_history) > 4:
+                trace["context_trimmed_history"] = True
             history_block = "\nДолгосрочная история + профиль (для recall):\n" + "\n".join(
-                f"- User: {t.get('user','')[:80]} | Asst: {t.get('assistant','')[:80]}" for t in long_term_history[-4:]
+                f"- User: {t.get('user','')[:80]} | Asst: {t.get('assistant','')[:80]}" for t in trimmed_history
             )
         elif conversation_history:
             history_block = "\nНедавняя история разговора (для continuity):\n" + "\n".join(

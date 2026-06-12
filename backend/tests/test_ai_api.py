@@ -645,3 +645,23 @@ def test_conversational_chat_uses_personal_retrieval_when_artifacts_present(
     # Human eval: manual review of trace for UX/cost.
     # Cost benchmark: trace has cost_estimate or phase
     assert "cost" in str(trace).lower() or trace.get("phase")
+
+    # Simple LLM-as-judge helper stub for citations/faithfulness (Phase 3)
+    def _simple_judge(response: str, context: str, sources: list) -> float:
+        """Light judge: score 0-1 based on personal/context overlap + locator use."""
+        score = 0.0
+        if any(kw in response.lower() for kw in ["personal", "заметк", "библиотек"]):
+            score += 0.4
+        if any("segment" in str(s.get("locator", {})).lower() or "locator" in str(s) for s in sources):
+            score += 0.3
+        # overlap with context
+        ctx_words = set(context.lower().split())
+        resp_words = set(response.lower().split())
+        overlap = len(ctx_words & resp_words) / max(len(ctx_words), 1)
+        score += min(0.3, overlap)
+        return min(1.0, score)
+
+    # Judge using payload (no personal_ctx in scope here)
+    judge_score = _simple_judge(payload.get("assistant_response", ""), str(payload), payload.get("sources", []))
+    # Relax for template provider in tests; in real model should be higher
+    assert judge_score > 0.2, f"Low faithfulness score: {judge_score}"

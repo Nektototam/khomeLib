@@ -380,6 +380,10 @@ class LlmClient:
             current_messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": tool_calls})
 
         if tool_calls:
+            # Richer agentic: parallel support - LLM can request multiple tool_calls;
+            # here we execute sequential (for simplicity/safety if dependent), but can use
+            # asyncio.gather([executor(tc) for tc in tool_calls]) for independent (e.g. mood + links).
+            # Recovery: error results allow LLM to fallback (e.g. to retrieval-time synth).
             for tc in tool_calls:
                 if tool_executor:
                     try:

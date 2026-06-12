@@ -181,9 +181,10 @@ export default function ChatPage() {
             )}
 
             {m.role === 'assistant' && m.retrieval_trace && m.retrieval_trace.personal_summary && (
-              <div className="mt-1 text-xs text-muted-foreground italic">
-                Memory profile: {String(m.retrieval_trace.personal_summary).substring(0, 120)}...
-              </div>
+              <details className="mt-1 text-xs text-muted-foreground">
+                <summary>Memory profile (click to expand)</summary>
+                <div className="italic pl-2">{String(m.retrieval_trace.personal_summary).substring(0, 200)}...</div>
+              </details>
             )}
 
             {m.role === 'assistant' && m.retrieval_trace && m.retrieval_trace.cost_estimate && (
