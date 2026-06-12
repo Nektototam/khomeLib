@@ -204,15 +204,28 @@ class ChatService:
                 elif name == "synthesize_across_books":
                     idea = args.get("central_idea", "")
                     depth = args.get("depth", "light")
-                    cands = args.get("candidate_book_ids")
+                    cands = args.get("candidate_book_ids") or []
 
-                    # For now we rely on the context already injected + any additional retrieval we could do here.
-                    # In a richer version we could call self.retrieval.retrieve_context(idea) inside the tool.
                     extra = ""
-                    if self.retrieval and idea:
+                    touched = 0
+                    if self.retrieval:
                         try:
-                            extra_ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea)
-                            if extra_ctx.hits:
+                            # Trigger on-demand / chunk ensure for candidate books or top current hits
+                            books_to_touch = []
+                            if cands:
+                                for c in cands:
+                                    try:
+                                        books_to_touch.append(UUID(c) if isinstance(c, str) else c)
+                                    except Exception:
+                                        pass
+                            extra_ctx = None
+                            if not books_to_touch and hasattr(self.retrieval, "retrieve_context"):
+                                # fallback to current top will be handled in retrieve, but ensure again for idea
+                                extra_ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea or message)
+                                books_to_touch = [h.content_item_id for h in (extra_ctx.hits or [])[:5]]
+                            if books_to_touch:
+                                touched = self.retrieval._ensure_chunks_for_books(user_id, books_to_touch)
+                            if extra_ctx and getattr(extra_ctx, "hits", None):
                                 extra = " | Additional candidates from retrieval: " + ", ".join(
                                     h.title for h in extra_ctx.hits[:5]
                                 )
@@ -225,7 +238,8 @@ class ChatService:
                             "central_idea": idea,
                             "depth": depth,
                             "candidates": cands,
-                            "note": "Perform grounded synthesis over the provided personal + library context for this central idea." + extra,
+                            "ondemand_touched": touched,
+                            "note": "Perform grounded synthesis over the provided personal + library context (on-demand chunks ensured for touched books) for this central idea." + extra,
                         },
                         ensure_ascii=False,
                     )

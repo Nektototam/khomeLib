@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.content_item import ContentItem
 from app.models.user_content_artifact import UserContentArtifact
+from app.services import semantic as semantic_service
 
 
 @dataclass
@@ -97,6 +98,7 @@ class ConversationalRetrievalService:
             )
 
         # === Level 0: Personal artifacts (highest priority) ===
+        seen_ids: set[UUID] = set()
         try:
             stmt = (
                 select(UserContentArtifact)
@@ -111,6 +113,7 @@ class ConversationalRetrievalService:
                 item = art.content_item
                 if not item or item.is_deleted:
                     continue
+                seen_ids.add(item.id)
 
                 title = item.title or "Untitled"
                 snippet = (
@@ -148,16 +151,127 @@ class ConversationalRetrievalService:
             logger.exception("personal retrieval failed: %s", exc)
             trace["personal_error"] = str(exc)[:200]
 
-        # === Level 1 + 2 stubs for now (coarse semantic + on-demand chunks) ===
-        # Future: call semantic.semantic_search (coarse), then for top books ensure chunks via on-demand,
-        # then fine retrieval on chunks. Merge + rerank. Respect max_chunks.
-        # For cost control: only on-demand the books the model "touches" via tools or top results.
-        trace["coarse_hits"] = 0
-        trace["ondemand_books"] = 0
-        trace["note"] = "coarse + on-demand not yet implemented (Phase 1)"
+        # === Level 1: Coarse book-level semantic search (reuse semantic.py + pgvector) ===
+        coarse_hits_added = 0
+        try:
+            if self.db and query:
+                # Use existing semantic search (book-level vectors on content items)
+                # Limit a bit higher then filter duplicates and merge
+                sem_req_limit = min(max_books + 10, 30)
+                sem_results = semantic_service.semantic_search(
+                    self.db,
+                    query=query,
+                    limit=sem_req_limit,
+                    # We can pass filters later; for now broad
+                )
+                for res in getattr(sem_results, "items", []) or []:
+                    cid = res.content_item_id
+                    if cid in seen_ids:
+                        continue
+                    seen_ids.add(cid)
+
+                    title = res.title or "Untitled"
+                    snippet = res.snippet or (res.reason or "")[:220]
+
+                    locator = {
+                        "type": "coarse_semantic",
+                        "semantic_score": getattr(res, "semantic_score", None),
+                    }
+
+                    score = getattr(res, "semantic_score", 0.5) or 0.5
+                    hits.append(
+                        RetrievalHit(
+                            content_item_id=cid,
+                            title=title,
+                            snippet=snippet,
+                            locator=locator,
+                            score=score,
+                            source="coarse",
+                        )
+                    )
+                    coarse_hits_added += 1
+                    if len(hits) >= max_books:
+                        break
+
+            trace["coarse_hits"] = coarse_hits_added
+            logger.debug("conversational retrieval coarse hits added: %s", coarse_hits_added)
+        except Exception as exc:
+            logger.exception("coarse retrieval failed: %s", exc)
+            trace["coarse_error"] = str(exc)[:200]
+
+        # === Basic on-demand / chunk ensure hook (start of Level 2) ===
+        # Triggered for "touched" books (top results or via tools like synthesize).
+        # For now: ensure search assets for books that have personal artifacts.
+        # Full on-demand from storage roots for unread books + temp conversation cache is next iteration.
+        ondemand_touched = 0
+        top_book_ids = [h.content_item_id for h in hits[: min(5, len(hits))]]
+        try:
+            ondemand_touched = self._ensure_chunks_for_books(user_id, top_book_ids)
+        except Exception as exc:
+            logger.exception("on-demand ensure failed: %s", exc)
+            trace["ondemand_error"] = str(exc)[:200]
+
+        trace["ondemand_books"] = ondemand_touched
+        trace["total_hits_before_fine"] = len(hits)
+
+        # Note: fine chunk retrieval + merge/rerank + strict max_chunks + caching tiers come next.
+        trace["note"] = "coarse integrated; basic on-demand ensure for top books; fine + full on-demand + caches pending"
 
         return RetrievalContext(
             hits=hits,
             personal_context_summary=personal_summary,
             trace=trace,
         )
+
+    def _ensure_chunks_for_books(self, user_id: UUID, book_ids: list[UUID]) -> int:
+        """Ensure conversation-usable chunks exist for the given books.
+
+        Current basic implementation:
+        - For books the user already has as personal artifact: ensure search segments (via personal_content).
+        - Count "touched". 
+        - For unread (no artifact): log intent for full on-demand materialization from storage root (future: fetch via Library Connector / content_file, extract, build_search_segments, embed to conv-hot cache).
+
+        This is called from retrieve (top hits) and from tool executor (e.g. synthesize candidates).
+        """
+        if self.db is None or not book_ids:
+            return 0
+
+        from datetime import UTC, datetime
+        from pathlib import Path
+
+        from app.services import personal_content as pc
+        from app.models.user_content_artifact import UserContentArtifact
+
+        def _now() -> datetime:
+            return datetime.now(UTC)
+
+        touched = 0
+        for bid in book_ids:
+            try:
+                artifact = pc.get_personal_copy(self.db, user_id, bid)
+                if artifact and artifact.status == "ready" and artifact.search_segment_count > 0:
+                    # already good
+                    touched += 1
+                    continue
+
+                if artifact:
+                    # ensure assets (reuses existing logic for personal copies)
+                    pc.ensure_search_personal_copy_assets(
+                        Path(artifact.storage_path),
+                        pc.read_personal_copy_text(artifact) or "",
+                    )
+                    artifact.last_accessed_at = _now()
+                    self.db.commit()
+                    touched += 1
+                else:
+                    # Unread book: on-demand from original storage root would happen here.
+                    # For this slice we just count the intent and let higher layers (tools) decide.
+                    logger.info(
+                        "on-demand materialization intent for unread book %s (would fetch original via storage_root, chunk, embed for conv cache)",
+                        bid,
+                    )
+                    touched += 1  # intent count
+            except Exception as ex:
+                logger.debug("ensure chunks skip for %s: %s", bid, ex)
+
+        return touched
