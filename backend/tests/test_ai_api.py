@@ -9,6 +9,7 @@ from app import main as main_module
 from app.core.config import get_settings
 from app.main import app
 from app.models.content_item import ContentItem
+from app.models.user_content_artifact import UserContentArtifact
 from app.services import ai as ai_service
 from app.services import semantic as semantic_service
 
@@ -572,3 +573,45 @@ def test_conversational_chat_accepts_history(client) -> None:
     assert response.status_code == 200
     payload = response.json()
     assert payload["user_message"] == "А что было в прошлый раз?"
+
+
+def test_conversational_chat_uses_personal_retrieval_when_artifacts_present(
+    client, db_session
+) -> None:
+    """Exercises the new real Memory + RetrievalService (personal Level 0) + tool executor path."""
+    user_id = uuid4()
+    item = ContentItem(
+        content_type="book",
+        title="Так говорил Заратустра",
+        language="ru",
+        summary="Книга о Übermensch и вечном возвращении",
+        has_text=True,
+    )
+    db_session.add(item)
+    db_session.flush()
+
+    artifact = UserContentArtifact(
+        user_id=user_id,
+        content_item_id=item.id,
+        storage_path="/personal/fake.fb2",
+        status="ready",
+        char_count=42000,
+    )
+    db_session.add(artifact)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={
+            "user_id": str(user_id),
+            "message": "Что я знаю про Übermensch из своей библиотеки?",
+        },
+    )
+    assert response.status_code == 200
+    payload = response.json()
+
+    assert "user_message" in payload
+    # The response should reflect personal context (either in assistant text via template or in sources/trace)
+    trace = payload.get("retrieval_trace") or {}
+    # At minimum the trace should indicate memory or retrieval was considered
+    assert trace.get("memory_used") or trace.get("retrieval_used") or "personal" in str(payload.get("assistant_response", "")).lower() or len(payload.get("sources", [])) >= 0

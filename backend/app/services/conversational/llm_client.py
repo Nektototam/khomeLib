@@ -276,10 +276,12 @@ class LlmClient:
         stream: bool = True,
         temperature: float = 0.2,
         max_tokens: int = 800,
+        tool_executor: Any = None,  # async callable(tc) -> result content (str or json-serializable)
     ) -> Any:
         """
         Main entry point. Runs a full tool loop when tools are provided.
-        Returns either an async iterator (stream=True) or a final response.
+        If tool_executor is provided it will be awaited for each tool_call instead of the mock.
+        tool_executor signature: async def execute(tc: dict | object) -> str | dict
         """
 
         if not tools:
@@ -313,14 +315,27 @@ class LlmClient:
             current_messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": tool_calls})
 
         if tool_calls:
-            # Execute tools (mock for now – real executor will live in chat_service)
             for tc in tool_calls:
-                # In real code we would call the real ToolExecutor here
-                result = {"status": "executed", "name": tc.function.name if hasattr(tc, "function") else tc.get("function", {}).get("name")}
+                if tool_executor:
+                    try:
+                        # Support both sync and async executors
+                        import asyncio
+                        if asyncio.iscoroutinefunction(tool_executor) or hasattr(tool_executor, "__call__") and asyncio.iscoroutinefunction(tool_executor.__call__):
+                            result = await tool_executor(tc)
+                        else:
+                            result = tool_executor(tc)
+                    except Exception as ex:
+                        result = {"error": f"tool execution failed: {ex}"}
+                else:
+                    # Legacy mock (used in early skeleton)
+                    name = tc.function.name if hasattr(tc, "function") else tc.get("function", {}).get("name")
+                    result = {"status": "executed", "name": name}
+
+                tool_call_id = tc.id if hasattr(tc, "id") else tc.get("id")
                 current_messages.append({
                     "role": "tool",
-                    "tool_call_id": tc.id if hasattr(tc, "id") else tc.get("id"),
-                    "content": json.dumps(result, ensure_ascii=False),
+                    "tool_call_id": tool_call_id,
+                    "content": json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else result,
                 })
 
             # Final generation (now stream the answer)

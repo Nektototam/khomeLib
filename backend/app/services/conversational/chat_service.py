@@ -17,8 +17,9 @@ Follows:
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Awaitable, Callable
 from uuid import UUID
 
 import logging
@@ -55,17 +56,18 @@ class ChatTurn:
 class ChatService:
     """Primary conversational interface.
 
-    Now uses the real LlmClient (the pattern tested in the diagnostic scripts:
-    native chat + tool loop + streaming final, with personal context priority).
+    Uses real LlmClient (native/Ollama + OpenAI compat) with tool loop.
+    Now wires MemoryService (personal Level 0) and ConversationalRetrievalService
+    for hierarchical context (personal first).
 
-    Retrieval and memory are still being wired (Phase 1), so we pass a minimal
-    context. The client handles the tool loop and fallbacks.
+    Tool execution for synthesize_across_books / open_passage is real (via bound executor).
     """
 
     def __init__(self, retrieval_service: Any | None = None, memory_service: Any | None = None) -> None:
         self.retrieval = retrieval_service
         self.memory = memory_service
         self.llm = get_llm_client()
+        self._suggested_actions: list[dict[str, Any]] = []
 
     async def chat(
         self,
@@ -81,48 +83,171 @@ class ChatService:
             bool(conversation_history),
         )
 
-        # Minimal context for first real integration.
-        # TODO (Phase 1): replace with real retrieval + memory injection
-        # using the hierarchical approach (personal first) from the architecture.
-        personal_context = (
-            "Пользователь имеет личные заметки и историю чтения. "
-            "Всегда начинай ответ с личного контекста и уважай его приоритет."
-        )
+        self._suggested_actions = []
 
-        messages = [
-            {"role": "system", "content": WINNING_SYSTEM_PROMPT},
-            {
-                "role": "user",
-                "content": f"""Личный контекст пользователя (высший приоритет):
-{personal_context}
+        # === Real personal + retrieval context (personal always first) ===
+        personal_ctx = None
+        retrieval_ctx = None
+        if self.memory:
+            try:
+                personal_ctx = await self.memory.get_personal_context(user_id)
+            except Exception as exc:
+                logger.exception("memory get_personal_context failed: %s", exc)
+
+        if self.retrieval:
+            try:
+                retrieval_ctx = await self.retrieval.retrieve_context(
+                    user_id=user_id,
+                    query=message,
+                    conversation_history=conversation_history,
+                    user_mood=user_mood,
+                )
+            except Exception as exc:
+                logger.exception("retrieval retrieve_context failed: %s", exc)
+
+        # Build rich context block for the prompt (personal priority + retrieved hits)
+        context_parts: list[str] = []
+
+        if personal_ctx and personal_ctx.summary:
+            context_parts.append(f"ЛИЧНЫЙ КОНТЕКСТ (ВЫСШИЙ ПРИОРИТЕТ):\n{personal_ctx.summary}")
+
+        if retrieval_ctx and retrieval_ctx.hits:
+            hit_lines = []
+            for h in retrieval_ctx.hits[:12]:  # keep prompt reasonable
+                loc = h.locator or {}
+                hit_lines.append(
+                    f"- [{h.source}] {h.title} (id={h.content_item_id})\n"
+                    f"  snippet: {h.snippet}\n"
+                    f"  locator: {json.dumps(loc, ensure_ascii=False)}"
+                )
+            context_parts.append("ИЗВЛЕЧЁННЫЙ КОНТЕКСТ ИЗ БИБЛИОТЕКИ:\n" + "\n".join(hit_lines))
+
+        if not context_parts:
+            context_parts.append("Контекст: личная библиотека пользователя (пока нет записей).")
+
+        context_block = "\n\n".join(context_parts)
+
+        history_block = ""
+        if conversation_history:
+            history_block = "\nНедавняя история разговора (для continuity):\n" + "\n".join(
+                f"- {t}" for t in conversation_history[-4:]
+            )
+
+        user_content = f"""{context_block}
+
+{history_block}
 
 Текущий запрос пользователя: {message}
 
-(Инструкция: если запрос требует синтеза идей из заметки и чанков — используй инструмент. В любом случае делай глубокий, grounded ответ на основе предоставленного контекста, с точными локаторами.)""",
-            },
+Инструкции: 
+- Всегда начинай с личного контекста и уважай его приоритет.
+- Используй ТОЛЬКО предоставленный контекст (личный + извлечённый).
+- Если нужен синтез идей по центральной теме — вызывай инструмент synthesize_across_books.
+- Для предложения открыть конкретный отрывок — вызывай open_passage (передавай conversation_context).
+- В ответе давай точные локаторы и предлагай следующие шаги (открыть книгу и т.д.).
+"""
+
+        messages = [
+            {"role": "system", "content": WINNING_SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
         ]
 
-        trace = {
-            "phase": "1-real-llm-client",
+        trace: dict[str, Any] = {
+            "phase": "personal-retrieval+tools",
             "provider": getattr(self.llm, "provider", "unknown"),
             "model": getattr(self.llm, "model", "unknown"),
-            "retrieval_used": bool(self.retrieval),
-            "memory_used": bool(self.memory),
+            "retrieval_used": bool(retrieval_ctx and retrieval_ctx.hits),
+            "memory_used": bool(personal_ctx),
+            "personal_summary": (personal_ctx.summary[:200] if personal_ctx else None),
+            "retrieval_trace": (retrieval_ctx.trace if retrieval_ctx else None),
         }
 
+        # Bound tool executor (closes over this turn's services + collector for actions)
+        async def _execute_tool(tc: Any) -> str | dict:
+            try:
+                if hasattr(tc, "function"):
+                    name = tc.function.name
+                    args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else (tc.function.arguments or {})
+                else:
+                    fn = tc.get("function", {}) or {}
+                    name = fn.get("name")
+                    raw_args = fn.get("arguments", "{}")
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
+
+                if name == "open_passage":
+                    cid = args.get("content_item_id")
+                    locator = args.get("locator") or {}
+                    reason = args.get("reason", "")
+                    conv_ctx = args.get("conversation_context", message)
+
+                    action = {
+                        "type": "open_passage",
+                        "content_item_id": cid,
+                        "locator": locator,
+                        "reason": reason,
+                        "conversation_context": conv_ctx,
+                    }
+                    self._suggested_actions.append(action)
+
+                    return json.dumps(
+                        {
+                            "status": "action_prepared",
+                            "action": "open_passage",
+                            "content_item_id": cid,
+                            "locator": locator,
+                            "reason": reason,
+                            "note": "The reader can use the conversation_context to restore context when returning from the reader.",
+                        },
+                        ensure_ascii=False,
+                    )
+
+                elif name == "synthesize_across_books":
+                    idea = args.get("central_idea", "")
+                    depth = args.get("depth", "light")
+                    cands = args.get("candidate_book_ids")
+
+                    # For now we rely on the context already injected + any additional retrieval we could do here.
+                    # In a richer version we could call self.retrieval.retrieve_context(idea) inside the tool.
+                    extra = ""
+                    if self.retrieval and idea:
+                        try:
+                            extra_ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea)
+                            if extra_ctx.hits:
+                                extra = " | Additional candidates from retrieval: " + ", ".join(
+                                    h.title for h in extra_ctx.hits[:5]
+                                )
+                        except Exception:
+                            pass
+
+                    return json.dumps(
+                        {
+                            "status": "synthesis_requested",
+                            "central_idea": idea,
+                            "depth": depth,
+                            "candidates": cands,
+                            "note": "Perform grounded synthesis over the provided personal + library context for this central idea." + extra,
+                        },
+                        ensure_ascii=False,
+                    )
+
+                else:
+                    return json.dumps({"status": "unknown_tool", "name": name}, ensure_ascii=False)
+
+            except Exception as ex:
+                return json.dumps({"error": f"tool execution error: {ex}"}, ensure_ascii=False)
+
         try:
-            # Real call using the tested pattern.
-            # The client runs the tool loop internally (planning + execute + final).
-            # For now we use stream=False to return a full turn (streaming can be added to the API later).
+            # Real call. Tool execution now uses the real _execute_tool (personal + retrieval aware).
             response = await self.llm.chat(
                 messages=messages,
                 tools=DEFAULT_TOOLS,
                 stream=False,
                 temperature=0.2,
                 max_tokens=900,
+                tool_executor=_execute_tool,
             )
 
-            # Extract text (works for both OpenAI style and native style responses)
+            # Extract text
             if hasattr(response, "choices"):  # OpenAI-compatible
                 assistant_text = response.choices[0].message.content or ""
             elif isinstance(response, dict):
@@ -130,14 +255,22 @@ class ChatService:
             else:
                 assistant_text = str(response)
 
-            # TODO (real tool execution): the client already did a basic loop.
-            # In full implementation the ToolExecutor will run real retrieval / memory / reader actions here
-            # and we may do a second LLM call with tool results for the final answer.
+            # Sources from retrieval (personal first)
+            sources: list[dict[str, Any]] = []
+            if retrieval_ctx and retrieval_ctx.hits:
+                for h in retrieval_ctx.hits:
+                    sources.append(
+                        {
+                            "content_item_id": str(h.content_item_id),
+                            "title": h.title,
+                            "snippet": h.snippet,
+                            "source": h.source,
+                            "locator": h.locator,
+                            "score": h.score,
+                        }
+                    )
 
-            sources = []  # Will come from retrieval later
-            suggested_actions = [
-                {"type": "open_passage", "note": "will be produced by open_passage tool"},
-            ]
+            suggested_actions = self._suggested_actions or []
 
         except Exception as exc:
             logger.exception(
@@ -151,6 +284,10 @@ class ChatService:
             )
             sources = []
             suggested_actions = []
+
+        # Merge any retrieval trace
+        if retrieval_ctx and retrieval_ctx.trace:
+            trace.update({"retrieval": retrieval_ctx.trace})
 
         return ChatTurn(
             user_message=message,

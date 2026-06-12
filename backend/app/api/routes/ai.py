@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.db import get_db
 from app.schemas.ai import (
     AiChatResponse,
@@ -13,6 +14,8 @@ from app.schemas.ai import (
 )
 from app.services import ai as ai_service
 from app.services.conversational.chat_service import ChatService
+from app.services.conversational.memory_service import MemoryService
+from app.services.conversational.retrieval_service import ConversationalRetrievalService
 
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
@@ -43,14 +46,19 @@ def chat_content_item(
 # Note: For this skeleton slice we accept user_id in payload.
 # Future: replace with authenticated dependency (get_current_active_user) and drop user_id from body.
 @router.post("/chat", response_model=ConversationalChatResponse)
-async def chat_conversational(payload: ConversationalChatRequest) -> ConversationalChatResponse:
+async def chat_conversational(
+    payload: ConversationalChatRequest,
+    db: DbSession = None,
+) -> ConversationalChatResponse:
     """Primary conversational companion endpoint.
 
-    Calls the LlmClient-backed ChatService (tool loop, personal priority, graceful fallbacks).
-    Retrieval and memory are still stubs (Phase 0/early Phase 1) — the LLM call and
-    basic context injection already run through the real abstraction.
+    Calls the LlmClient-backed ChatService with real (or stub) Memory + Retrieval.
+    Tool execution for open_passage / synthesize is wired (personal context + retrieval aware).
     """
-    chat_svc = ChatService()  # later: dependency-injected with real retrieval + memory
+    mem = MemoryService(db) if db is not None else None
+    ret = ConversationalRetrievalService(db, get_settings()) if db is not None else None
+    chat_svc = ChatService(retrieval_service=ret, memory_service=mem)
+
     turn = await chat_svc.chat(
         user_id=payload.user_id,
         message=payload.message,

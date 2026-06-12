@@ -50,9 +50,10 @@ class ConversationalChatResponse(BaseModel):
     Mirrors internal ChatTurn but as stable API contract.
     Includes suggested_actions for evolutionary handoff to reader/catalog.
     retrieval_trace for observability/cost (internal, may be trimmed later).
+    Sources are flexible dicts for now (personal + future coarse/ondemand have different shapes than legacy AiSourceDto).
     """
     user_message: str
     assistant_response: str
-    sources: list[AiSourceDto] = Field(default_factory=list)
+    sources: list[dict[str, Any]] = Field(default_factory=list)
     suggested_actions: list[dict[str, Any]] = Field(default_factory=list)
     retrieval_trace: dict[str, Any] | None = None
