@@ -87,8 +87,6 @@ class ConversationalRetrievalService:
         - Then coarse Level 1 via semantic.
         - Then basic on-demand ensure + fine chunk retrieval for top candidates.
         """
-        self._current_user_id = user_id
-
         hits: list[RetrievalHit] = []
         trace: dict[str, Any] = {
             "phase": "personal+coarse+fine",
@@ -263,8 +261,16 @@ class ConversationalRetrievalService:
 
         hits: list[RetrievalHit] = []
 
+        # Batch load titles for better fine hits
+        titles = {}
+        try:
+            items = self.db.query(ContentItem).filter(ContentItem.id.in_(book_ids[:10])).all()
+            titles = {item.id: item.title or "Untitled" for item in items}
+        except Exception:
+            pass
+
         for bid in book_ids[:10]:  # safety
-            segments = self._get_search_segments(bid)
+            segments = self._get_search_segments(user_id, bid)
             if not segments:
                 continue
 
@@ -283,25 +289,25 @@ class ConversationalRetrievalService:
                 hits.append(
                     RetrievalHit(
                         content_item_id=bid,
-                        title="",  # will be enriched upstream if needed
+                        title=titles.get(bid, "Untitled"),
                         snippet=text[:350],
                         locator=locator,
                         score=score,
-                        source="fine" if self._has_personal_artifact(bid) else "ondemand-fine",
+                        source="fine" if self._has_personal_artifact(user_id, bid) else "ondemand-fine",
                     )
                 )
 
         hits.sort(key=lambda h: h.score, reverse=True)
         return hits[:max_chunks]
 
-    def _get_search_segments(self, content_item_id: UUID) -> list[dict[str, object]]:
+    def _get_search_segments(self, user_id: UUID, content_item_id: UUID) -> list[dict[str, object]]:
         """Return search segments for a book.
 
         Prefers user's personal copy segments. Falls back to on-demand extraction from storage root.
         """
         # Try personal first (for this user)
         try:
-            artifact = get_personal_copy(self.db, self._current_user_id or UUID(int=0), content_item_id)  # note: we pass user_id in context
+            artifact = get_personal_copy(self.db, user_id, content_item_id)
             if artifact:
                 segs = read_personal_copy_search_segments(artifact)
                 if segs:
@@ -362,15 +368,12 @@ class ConversationalRetrievalService:
         except Exception:
             return 0.5 if query.lower() in text.lower() else 0.0
 
-    def _has_personal_artifact(self, content_item_id: UUID) -> bool:
+    def _has_personal_artifact(self, user_id: UUID, content_item_id: UUID) -> bool:
         try:
-            artifact = get_personal_copy(self.db, self._current_user_id or UUID(int=0), content_item_id)
+            artifact = get_personal_copy(self.db, user_id, content_item_id)
             return artifact is not None and artifact.status == "ready"
         except Exception:
             return False
-
-    # Note: we store the user_id temporarily for helpers (set in retrieve_context)
-    _current_user_id: UUID | None = None
 
     def _ensure_chunks_for_books(self, user_id: UUID, book_ids: list[UUID]) -> int:
         """Ensure conversation-usable chunks exist for the given books.
