@@ -20,6 +20,11 @@ const publicNavItems: NavItem[] = [
     isActive: (pathname) => pathname === '/',
   },
   {
+    href: '/chat',
+    label: 'Чат',
+    isActive: (pathname) => pathname === '/chat' || pathname.startsWith('/chat/'),
+  },
+  {
     href: '/catalog',
     label: 'Каталог',
     isActive: (pathname) => pathname === '/catalog' || pathname.startsWith('/items/'),

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { chatConversational } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
@@ -17,6 +18,7 @@ type Message = {
 };
 
 export default function ChatPage() {
+  const router = useRouter();
   const [messages, setMessages] = useState<Message[]>([
     {
       role: 'assistant',
@@ -29,32 +31,40 @@ export default function ChatPage() {
   const [userError, setUserError] = useState<string | null>(null);
 
   // Load current user on mount (for skeleton user_id in payload)
-  if (userId === null && !userError) {
-    getCurrentUser()
-      .then((u) => {
-        if (u?.id) {
-          setUserId(u.id);
-        } else {
-          setUserError('Нужно войти, чтобы использовать чат (скелет требует user_id).');
-        }
-      })
-      .catch(() => setUserError('Не удалось получить текущего пользователя.'));
-  }
+  useEffect(() => {
+    if (userId === null && !userError) {
+      getCurrentUser()
+        .then((u) => {
+          if (u?.id) {
+            setUserId(u.id);
+          } else {
+            setUserError('Нужно войти, чтобы использовать чат (скелет требует user_id).');
+          }
+        })
+        .catch(() => setUserError('Не удалось получить текущего пользователя.'));
+    }
+  }, [userId, userError]);
 
   async function handleSend() {
     const trimmed = input.trim();
     if (!trimmed || !userId || isLoading) return;
 
     const userMessage: Message = { role: 'user', content: trimmed };
-    setMessages((prev) => [...prev, userMessage]);
+    const nextMessages = [...messages, userMessage];
+    setMessages(nextMessages);
     setInput('');
     setIsLoading(true);
+
+    // Build short history for backend (last turns as strings, personal priority respected on server)
+    const history = nextMessages.slice(-6).map((m) =>
+      `${m.role === 'user' ? 'Пользователь' : 'Аристотель'}: ${m.content}`
+    );
 
     try {
       const result: ConversationalChatResponse = await chatConversational({
         user_id: userId,
         message: trimmed,
-        // For minimal, no history yet (can add later)
+        conversation_history: history,
       });
 
       const assistantMessage: Message = {
@@ -78,11 +88,20 @@ export default function ChatPage() {
     }
   }
 
-  function handleSuggested(action: Record<string, unknown>) {
-    // Minimal: just surface the action. Later: integrate with reader (open_passage with locator + conv_context)
-    // For now, copy to console and show alert-like feedback
+  function handleSuggested(action: any) {
     console.log('Suggested action:', action);
-    alert(`Действие: ${JSON.stringify(action, null, 2)}\n(В будущем — seamless handoff в reader)`);
+
+    if (action?.type === 'open_passage' && action.content_item_id) {
+      const cid = action.content_item_id;
+      const locatorStr = encodeURIComponent(JSON.stringify(action.locator || {}));
+      const ctx = encodeURIComponent(
+        action.conversation_context || messages[messages.length - 1]?.content || 'Продолжаем из чата.'
+      );
+      // Seamless handoff to reader with context preserved
+      router.push(`/items/${cid}/read?conv_context=${ctx}&locator=${locatorStr}`);
+    } else {
+      alert(`Действие: ${action?.type || 'unknown'}\n(Интеграция с reader в процессе)`);
+    }
   }
 
   return (
