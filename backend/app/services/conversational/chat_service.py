@@ -128,7 +128,18 @@ class ChatService:
         context_block = "\n\n".join(context_parts)
 
         history_block = ""
-        if conversation_history:
+        long_term_history: list[dict] = []
+        if self.memory:
+            try:
+                long_term_history = await self.memory.get_conversation_history(user_id, limit=8)
+            except Exception:
+                pass
+
+        if long_term_history:
+            history_block = "\nДолгосрочная история + профиль (для recall):\n" + "\n".join(
+                f"- User: {t.get('user','')[:80]} | Asst: {t.get('assistant','')[:80]}" for t in long_term_history[-4:]
+            )
+        elif conversation_history:
             history_block = "\nНедавняя история разговора (для continuity):\n" + "\n".join(
                 f"- {t}" for t in conversation_history[-4:]
             )
@@ -160,6 +171,9 @@ class ChatService:
             "memory_used": bool(personal_ctx),
             "personal_summary": (personal_ctx.summary[:200] if personal_ctx else None),
             "retrieval_trace": (retrieval_ctx.trace if retrieval_ctx else None),
+            # Phase 3 basic eval traces
+            "memory_turns": len(long_term_history) if 'long_term_history' in locals() else 0,
+            "cost_estimate": "low (retrieval-time synthesis default)",
         }
 
         # Bound tool executor (closes over this turn's services + collector for actions)
@@ -349,6 +363,13 @@ class ChatService:
         # Merge any retrieval trace
         if retrieval_ctx and retrieval_ctx.trace:
             trace.update({"retrieval": retrieval_ctx.trace})
+
+        # Phase 3: persist turn for long-term memory (rich conv history + profile)
+        if self.memory:
+            try:
+                self.memory.append_conversation_turn(user_id, message, assistant_text, trace)
+            except Exception:
+                pass  # best-effort persistence
 
         return ChatTurn(
             user_message=message,
