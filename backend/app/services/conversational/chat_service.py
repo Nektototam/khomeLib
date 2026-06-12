@@ -40,17 +40,17 @@ class ChatTurn:
 class ChatService:
     """Primary conversational interface.
 
-    In later phases this will:
-    - Call retrieval_service for hierarchical context (personal first).
-    - Inject memory + recent history.
-    - Use tool calling (Ollama-compatible) for search/retrieve/synthesize.
-    - Return suggested actions that integrate with reader (per 021 evolution).
+    Now uses the real LlmClient (the pattern tested in the diagnostic scripts:
+    native chat + tool loop + streaming final, with personal context priority).
+
+    Retrieval and memory are still being wired (Phase 1), so we pass a minimal
+    context. The client handles the tool loop and fallbacks.
     """
 
     def __init__(self, retrieval_service: Any | None = None, memory_service: Any | None = None) -> None:
         self.retrieval = retrieval_service
         self.memory = memory_service
-        # TODO (Phase 1): wire real retrieval + memory when implemented
+        self.llm = get_llm_client()
 
     async def chat(
         self,
@@ -59,11 +59,6 @@ class ChatService:
         conversation_history: list[str] | None = None,
         user_mood: str | None = None,
     ) -> ChatTurn:
-        """Main entry point for a chat turn.
-
-        Current skeleton: simple echo + note that full retrieval is coming.
-        This lets us smoke-test the surface quickly (Phase 0 exit criteria).
-        """
         logger.info(
             "chat_turn_start",
             user_id=str(user_id),
@@ -71,28 +66,77 @@ class ChatService:
             has_history=bool(conversation_history),
         )
 
-        # Phase 0 stub: personal context will come from retrieval_service later
-        # For now, acknowledge and point to the plan.
-        response = (
-            "Я — Аристотель, твой AI-компаньон. "
-            "Полноценный retrieval с личным контекстом и on-demand для непрочитанных книг "
-            "появится в Phase 1. Пока это заглушка для smoke-теста поверхности.\n\n"
-            f"Ты сказал: «{message}».\n\n"
-            "Следующий шаг: подключим retrieval_service (personal priority + coarse + on-demand)."
+        # Minimal context for first real integration.
+        # TODO (Phase 1): replace with real retrieval + memory injection
+        # using the hierarchical approach (personal first) from the architecture.
+        personal_context = (
+            "Пользователь имеет личные заметки и историю чтения. "
+            "Всегда начинай ответ с личного контекста и уважай его приоритет."
         )
 
+        messages = [
+            {"role": "system", "content": WINNING_SYSTEM_PROMPT},
+            {
+                "role": "user",
+                "content": f"""Личный контекст пользователя (высший приоритет):
+{personal_context}
+
+Текущий запрос пользователя: {message}
+
+(Инструкция: если запрос требует синтеза идей из заметки и чанков — используй инструмент. В любом случае делай глубокий, grounded ответ на основе предоставленного контекста, с точными локаторами.)""",
+            },
+        ]
+
         trace = {
-            "phase": "0-stub",
-            "retrieval_used": False,
-            "note": "See tasks.md Phase 0 for next items",
+            "phase": "1-real-llm-client",
+            "provider": getattr(self.llm, "provider", "unknown"),
+            "model": getattr(self.llm, "model", "unknown"),
+            "retrieval_used": bool(self.retrieval),
+            "memory_used": bool(self.memory),
         }
+
+        try:
+            # Real call using the tested pattern.
+            # The client runs the tool loop internally (planning + execute + final).
+            # For now we use stream=False to return a full turn (streaming can be added to the API later).
+            response = await self.llm.chat(
+                messages=messages,
+                tools=DEFAULT_TOOLS,
+                stream=False,
+                temperature=0.2,
+                max_tokens=900,
+            )
+
+            # Extract text (works for both OpenAI style and native style responses)
+            if hasattr(response, "choices"):  # OpenAI-compatible
+                assistant_text = response.choices[0].message.content or ""
+            elif isinstance(response, dict):
+                assistant_text = response.get("message", {}).get("content", "")
+            else:
+                assistant_text = str(response)
+
+            # TODO (real tool execution): the client already did a basic loop.
+            # In full implementation the ToolExecutor will run real retrieval / memory / reader actions here
+            # and we may do a second LLM call with tool results for the final answer.
+
+            sources = []  # Will come from retrieval later
+            suggested_actions = [
+                {"type": "open_passage", "note": "will be produced by open_passage tool"},
+            ]
+
+        except Exception as exc:
+            logger.exception("llm_client_chat_failed", error=str(exc), user_id=str(user_id))
+            assistant_text = (
+                "Извини, сейчас проблема с подключением к модели. "
+                "Я здесь и помню наш контекст — давай попробуем перефразировать вопрос или вернёмся чуть позже."
+            )
+            sources = []
+            suggested_actions = []
 
         return ChatTurn(
             user_message=message,
-            assistant_response=response,
-            sources=[],
-            suggested_actions=[
-                {"type": "open_passage", "note": "will be real after retrieval"},
-            ],
+            assistant_response=assistant_text,
+            sources=sources,
+            suggested_actions=suggested_actions,
             retrieval_trace=trace,
         )
