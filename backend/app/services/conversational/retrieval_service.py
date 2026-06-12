@@ -228,7 +228,7 @@ class ConversationalRetrievalService:
         fine_hits: list[RetrievalHit] = []
         try:
             candidate_book_ids = [h.content_item_id for h in hits[: min(max_books, len(hits))]]
-            fine_hits = self._retrieve_fine_chunks_for_books(candidate_book_ids, query, max_chunks)
+            fine_hits = self._retrieve_fine_chunks_for_books(user_id, candidate_book_ids, query, max_chunks)
             # Append fine hits (they have more precise locators)
             hits.extend(fine_hits)
             trace["fine_hits"] = len(fine_hits)
@@ -248,7 +248,7 @@ class ConversationalRetrievalService:
     # --- Helpers for fine + on-demand ---
 
     def _retrieve_fine_chunks_for_books(
-        self, book_ids: list[UUID], query: str, max_chunks: int
+        self, user_id: UUID, book_ids: list[UUID], query: str, max_chunks: int
     ) -> list[RetrievalHit]:
         """For the given books, get relevant chunks/passages.
 
@@ -316,10 +316,32 @@ class ConversationalRetrievalService:
             pass
 
         # On-demand for this retrieval (unread book or no personal copy)
-        return self._on_demand_extract_segments(content_item_id)
+        return self._on_demand_extract_segments(user_id, content_item_id)
 
-    def _on_demand_extract_segments(self, content_item_id: UUID) -> list[dict[str, object]]:
-        """Materialize text + chunks on the fly for conversational use (no full personal artifact created)."""
+    def _on_demand_extract_segments(self, user_id: UUID, content_item_id: UUID) -> list[dict[str, object]]:
+        """Materialize text + chunks for conversational use, with conversation-hot cache.
+
+        Checks data/conversation-caches/{user_id}/{content_item_id}.json first (ephemeral per user for now).
+        If miss: extract from storage root, build segments, save to cache.
+        Does NOT create a full user personal artifact (that's consent-based).
+        """
+        from pathlib import Path
+        import json
+
+        cache_dir = Path("data/conversation-caches") / str(user_id)
+        cache_file = cache_dir / f"{content_item_id}.json"
+
+        # Cache hit (conversation-hot)
+        if cache_file.exists():
+            try:
+                payload = json.loads(cache_file.read_text(encoding="utf-8"))
+                segments = payload.get("segments", [])
+                logger.debug("conversation cache hit for book %s user %s", content_item_id, user_id)
+                return segments
+            except Exception:
+                pass  # fall through to re-materialize
+
+        # Cache miss -> on-demand materialization
         try:
             item = self.db.get(ContentItem, content_item_id)
             if not item:
@@ -334,10 +356,16 @@ class ConversationalRetrievalService:
                 return []
 
             full_text = extracted.full_text
-            segments = build_search_segments(full_text) if 'build_search_segments' in globals() else self._build_simple_segments(full_text)
-            # For now we don't persist a full personal copy (that would require user consent + storage).
-            # We just return the segments for this turn's context / tool result.
-            # In future iteration we can write to data/conversation-caches/...
+            segments = build_search_segments(full_text)
+
+            # Save to conversation-hot cache
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(
+                json.dumps({"segments": segments}, ensure_ascii=False, indent=2),
+                encoding="utf-8"
+            )
+            logger.info("conversation on-demand materialized and cached book %s for user %s (%d segments)", content_item_id, user_id, len(segments))
+
             return segments
         except Exception as exc:
             logger.debug("on-demand extract failed for %s: %s", content_item_id, exc)
