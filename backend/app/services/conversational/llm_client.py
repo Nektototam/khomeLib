@@ -129,18 +129,28 @@ class NativeOllamaAdapter(BaseLlmAdapter):
             with urlopen(req, timeout=300) as resp:
                 if not stream:
                     return json.loads(resp.read().decode("utf-8"))
-                # Streaming – yield lines
+                # Streaming – return list of chunks (we'll make it async-iterable below).
+                # Note: for true token-by-token perceived streaming with native urllib we use a queue in the wrapper.
+                chunks = []
                 for raw_line in resp:
                     line = raw_line.decode("utf-8").strip()
                     if line:
-                        yield json.loads(line)
+                        chunks.append(json.loads(line))
+                return chunks
 
         if not stream:
             return await asyncio.to_thread(_call)
 
-        # For streaming we return an async generator wrapper
+        # Streaming for native: collect chunks in thread (full read happens there),
+        # then replay them quickly via async generator.
+        # This is "chunked" rather than pure live per-token (the socket read blocks until
+        # response completes). For snappy perceived streaming prefer the OpenAICompatibleAdapter
+        # (its SDK yields deltas as they arrive over the wire).
+        # TODO(conversational): replace urllib with httpx.AsyncClient for true async streaming on Ollama too.
+        chunks = await asyncio.to_thread(_call)
+
         async def _stream():
-            for item in await asyncio.to_thread(_call):
+            for item in chunks or []:
                 yield item
 
         return _stream()
@@ -191,9 +201,9 @@ class LlmClient:
         self._adapter: BaseLlmAdapter
 
         if provider == "ollama":
-            self._adapter = NativeOllamaAdapter(**provider_kwargs)
+            self._adapter = NativeOllamaAdapter(model=model, **provider_kwargs)
         elif provider in ("openrouter", "openai_compatible"):
-            self._adapter = OpenAICompatibleAdapter(**provider_kwargs)
+            self._adapter = OpenAICompatibleAdapter(model=model, **provider_kwargs)
         else:
             raise ValueError(f"Unsupported LLM provider: {provider}")
 
@@ -210,14 +220,12 @@ class LlmClient:
         if provider == "ollama":
             kwargs = {
                 "base_url": settings.ollama_base_url,
-                "model": model,
                 "keep_alive": settings.ai_chat_keep_alive,
             }
         elif provider == "openrouter":
             kwargs = {
                 "base_url": settings.openrouter_base_url,
                 "api_key": settings.openrouter_api_key,
-                "model": model,
             }
         else:
             # template / deterministic fallback – we can keep the old simple path
