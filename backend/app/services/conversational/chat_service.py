@@ -112,8 +112,13 @@ class ChatService:
             context_parts.append(f"ЛИЧНЫЙ КОНТЕКСТ (ВЫСШИЙ ПРИОРИТЕТ):\n{personal_ctx.summary}")
 
         if retrieval_ctx and retrieval_ctx.hits:
+            # Scale: context window trim
+            max_hits = 10
+            hits_to_use = retrieval_ctx.hits[:max_hits]
+            if len(retrieval_ctx.hits) > max_hits:
+                trace["context_trimmed_hits"] = True
             hit_lines = []
-            for h in retrieval_ctx.hits[:12]:  # keep prompt reasonable
+            for h in hits_to_use:
                 loc = h.locator or {}
                 hit_lines.append(
                     f"- [{h.source}] {h.title} (id={h.content_item_id})\n"
@@ -257,6 +262,39 @@ class ChatService:
                         )
                     return json.dumps({"status": "no_retrieval"})
 
+                elif name == "mood_recs":
+                    mood = args.get("mood", "")
+                    lim = args.get("limit", 5)
+                    if self.memory:
+                        pc = await self.memory.get_personal_context(user_id)
+                        if self.retrieval:
+                            ctx = await self.retrieval.retrieve_context(user_id=user_id, query=mood)
+                            recs = [{"title": h.title, "snippet": h.snippet[:120], "locator": h.locator} for h in (ctx.hits or [])[:lim]]
+                            return json.dumps(
+                                {
+                                    "status": "mood_recs",
+                                    "mood": mood,
+                                    "recs": recs,
+                                    "personal_context": pc.summary[:100],
+                                    "note": "Mood-matched from personal + library. Use for recs or atmosphere.",
+                                },
+                                ensure_ascii=False,
+                            )
+                    return json.dumps({"status": "mood_recs_fallback", "mood": mood})
+
+                elif name == "find_thematic_links":
+                    ideas = args.get("ideas", [])
+                    links = []
+                    if self.retrieval:
+                        for idea in ideas[:3]:
+                            ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea)
+                            links.append({
+                                "idea": idea,
+                                "related": [h.title for h in (ctx.hits or [])[:2]],
+                                "note": "Thematic overlap for recovery/synthesis."
+                            })
+                    return json.dumps({"status": "thematic_links", "links": links}, ensure_ascii=False)
+
                 elif name == "synthesize_across_books":
                     idea = args.get("central_idea", "")
                     depth = args.get("depth", "light")
@@ -264,9 +302,10 @@ class ChatService:
 
                     extra = ""
                     touched = 0
+                    clusters = []
                     if self.retrieval:
                         try:
-                            # Trigger on-demand / chunk ensure for candidate books or top current hits
+                            # Staged synthesis per research: default retrieval-time (in-prompt), targeted for depth
                             books_to_touch = []
                             if cands:
                                 for c in cands:
@@ -276,7 +315,6 @@ class ChatService:
                                         pass
                             extra_ctx = None
                             if not books_to_touch and hasattr(self.retrieval, "retrieve_context"):
-                                # fallback to current top will be handled in retrieve, but ensure again for idea
                                 extra_ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea or message)
                                 books_to_touch = [h.content_item_id for h in (extra_ctx.hits or [])[:5]]
                             if books_to_touch:
@@ -290,8 +328,20 @@ class ChatService:
                                 extra = " | Additional candidates from retrieval: " + ", ".join(
                                     h.title for h in extra_ctx.hits[:5]
                                 )
+                                # Simple on-demand clustering for depth=medium/deep (group by book/source for targeted synth)
+                                if depth in ("medium", "deep"):
+                                    by_book = {}
+                                    for h in extra_ctx.hits:
+                                        b = h.title or str(h.content_item_id)
+                                        by_book.setdefault(b, []).append(h.snippet[:150])
+                                    for b, snips in list(by_book.items())[:4]:  # limit clusters
+                                        clusters.append({"book": b, "passages": snips[:3], "cluster_summary": f"Key ideas from {b}: " + " | ".join(snips[:2])})
                         except Exception:
                             pass
+
+                    note = "Perform grounded synthesis over the provided personal + library context (on-demand chunks ensured for touched books) for this central idea." + extra
+                    if clusters:
+                        note += " | Clustered for depth: " + "; ".join(c["cluster_summary"] for c in clusters)
 
                     return json.dumps(
                         {
@@ -300,7 +350,8 @@ class ChatService:
                             "depth": depth,
                             "candidates": cands,
                             "ondemand_touched": touched,
-                            "note": "Perform grounded synthesis over the provided personal + library context (on-demand chunks ensured for touched books) for this central idea." + extra,
+                            "clusters": clusters,
+                            "note": note,
                         },
                         ensure_ascii=False,
                     )

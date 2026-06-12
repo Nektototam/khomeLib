@@ -105,7 +105,39 @@ RETRIEVE_CHUNKS_TOOL = {
     }
 }
 
-DEFAULT_TOOLS = [SYNTHESIZE_TOOL, OPEN_PASSAGE_TOOL, SEARCH_PERSONAL_TOOL, RETRIEVE_CHUNKS_TOOL]
+MOOD_RECS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "mood_recs",
+        "description": "Рекомендовать книги или отрывки по настроению/теме (mood recs). Ищет в личном и библиотеке для атмосферы, эмоций.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "mood": {"type": "string"},
+                "limit": {"type": "integer", "default": 5}
+            },
+            "required": ["mood"]
+        }
+    }
+}
+
+THEMATIC_LINKS_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "find_thematic_links",
+        "description": "Найти тематические связи между идеями, книгами или отрывками. Для recovery и richer agentic.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "ideas": {"type": "array", "items": {"type": "string"}},
+                "limit": {"type": "integer", "default": 5}
+            },
+            "required": ["ideas"]
+        }
+    }
+}
+
+DEFAULT_TOOLS = [SYNTHESIZE_TOOL, OPEN_PASSAGE_TOOL, SEARCH_PERSONAL_TOOL, RETRIEVE_CHUNKS_TOOL, MOOD_RECS_TOOL, THEMATIC_LINKS_TOOL]
 
 
 class BaseLlmAdapter(ABC):

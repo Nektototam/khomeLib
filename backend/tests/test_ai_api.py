@@ -634,3 +634,14 @@ def test_conversational_chat_uses_personal_retrieval_when_artifacts_present(
     # Light faithfulness: sources should reference the seeded book title or content
     all_sources_text = " ".join(str(s) for s in payload.get("sources", []))
     assert "Заратустра" in all_sources_text or "Übermensch" in all_sources_text or "personal" in str(trace)
+
+    # Eval framework start (Phase 3): golden-like assertions for personal priority + citations
+    # "Golden": for this query with personal artifact, expect personal in trace or sources
+    assert trace.get("personal_summary") or any("personal" in str(s).lower() for s in payload.get("sources", []))
+    # Citation check: if sources, they have locators (for faithfulness)
+    if payload.get("sources"):
+        assert any(s.get("locator") for s in payload.get("sources", []))
+    # Note: full LLM-as-judge would use separate LLM call to score faithfulness; here string overlap + trace.
+    # Human eval: manual review of trace for UX/cost.
+    # Cost benchmark: trace has cost_estimate or phase
+    assert "cost" in str(trace).lower() or trace.get("phase")

@@ -15,6 +15,7 @@ type Message = {
   content: string;
   sources?: Record<string, unknown>[];
   suggested_actions?: Record<string, unknown>[];
+  retrieval_trace?: Record<string, unknown> | null;
 };
 
 export default function ChatPage() {
@@ -112,6 +113,7 @@ export default function ChatPage() {
         content: result.assistant_response,
         sources: result.sources,
         suggested_actions: result.suggested_actions,
+        retrieval_trace: result.retrieval_trace,
       };
       setMessages((prev) => [...prev, assistantMessage]);
     } catch (e) {
@@ -175,6 +177,18 @@ export default function ChatPage() {
             {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
               <div className="mt-1 text-xs text-muted-foreground">
                 Источники: {m.sources.map((s: any, i) => s.title || s.content_item_id || `src${i}`).join(', ')}
+              </div>
+            )}
+
+            {m.role === 'assistant' && m.retrieval_trace && m.retrieval_trace.personal_summary && (
+              <div className="mt-1 text-xs text-muted-foreground italic">
+                Memory profile: {String(m.retrieval_trace.personal_summary).substring(0, 120)}...
+              </div>
+            )}
+
+            {m.role === 'assistant' && m.retrieval_trace && m.retrieval_trace.cost_estimate && (
+              <div className="mt-1 text-[10px] text-muted-foreground">
+                Cost: {m.retrieval_trace.cost_estimate} (Phase 3 indicator)
               </div>
             )}
 
