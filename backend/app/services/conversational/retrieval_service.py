@@ -26,7 +26,14 @@ from sqlalchemy.orm import selectinload
 
 from app.models.content_item import ContentItem
 from app.models.user_content_artifact import UserContentArtifact
+from app.services import content_items as content_items_service
 from app.services import semantic as semantic_service
+from app.services.ingestion.archive import extract_text_on_demand
+from app.services.personal_content import (
+    build_search_segments,
+    get_personal_copy,
+    read_personal_copy_search_segments,
+)
 
 
 @dataclass
@@ -77,15 +84,18 @@ class ConversationalRetrievalService:
 
         Current implementation:
         - Always does personal Level 0 first (user's own artifacts, recent first).
-        - Coarse (Level 1) and on-demand (Level 2) are still stubbed (return no extra hits).
-        - Returns formatted hits + trace for cost/observability.
+        - Then coarse Level 1 via semantic.
+        - Then basic on-demand ensure + fine chunk retrieval for top candidates.
         """
+        self._current_user_id = user_id
+
         hits: list[RetrievalHit] = []
         trace: dict[str, Any] = {
-            "phase": "personal-first",
+            "phase": "personal+coarse+fine",
             "personal_hits": 0,
             "coarse_hits": 0,
             "ondemand_books": 0,
+            "fine_hits": 0,
             "query": query[:120] if query else "",
         }
         personal_summary = None
@@ -214,8 +224,22 @@ class ConversationalRetrievalService:
         trace["ondemand_books"] = ondemand_touched
         trace["total_hits_before_fine"] = len(hits)
 
-        # Note: fine chunk retrieval + merge/rerank + strict max_chunks + caching tiers come next.
-        trace["note"] = "coarse integrated; basic on-demand ensure for top books; fine + full on-demand + caches pending"
+        # === Fine chunk retrieval for top candidates (Level 2) ===
+        # For the top books (personal or coarse), ensure chunks and retrieve relevant passages.
+        # This gives the LLM actual text segments with locators (segmentIndex) instead of only book metadata.
+        fine_hits: list[RetrievalHit] = []
+        try:
+            candidate_book_ids = [h.content_item_id for h in hits[: min(max_books, len(hits))]]
+            fine_hits = self._retrieve_fine_chunks_for_books(candidate_book_ids, query, max_chunks)
+            # Append fine hits (they have more precise locators)
+            hits.extend(fine_hits)
+            trace["fine_hits"] = len(fine_hits)
+        except Exception as exc:
+            logger.exception("fine chunk retrieval failed: %s", exc)
+            trace["fine_error"] = str(exc)[:200]
+
+        # Final note
+        trace["note"] = "personal + coarse + fine chunks + on-demand ensure for touched books"
 
         return RetrievalContext(
             hits=hits,
@@ -223,15 +247,140 @@ class ConversationalRetrievalService:
             trace=trace,
         )
 
+    # --- Helpers for fine + on-demand ---
+
+    def _retrieve_fine_chunks_for_books(
+        self, book_ids: list[UUID], query: str, max_chunks: int
+    ) -> list[RetrievalHit]:
+        """For the given books, get relevant chunks/passages.
+
+        Uses personal search segments when available, falls back to on-demand materialization
+        (extract from storage root, chunk on the fly for this retrieval).
+        Simple lexical scoring for now.
+        """
+        if not self.db or not book_ids or not query:
+            return []
+
+        hits: list[RetrievalHit] = []
+
+        for bid in book_ids[:10]:  # safety
+            segments = self._get_search_segments(bid)
+            if not segments:
+                continue
+
+            for seg in segments:
+                text = seg.get("text") if isinstance(seg, dict) else str(seg)
+                if not isinstance(text, str) or not text.strip():
+                    continue
+
+                score = self._score_text_against_query(text, query)
+                if score <= 0:
+                    continue
+
+                locator = seg.get("locator", {}) if isinstance(seg, dict) else {"segmentIndex": segments.index(seg)}
+                locator = {**locator, "content_item_id": str(bid)}
+
+                hits.append(
+                    RetrievalHit(
+                        content_item_id=bid,
+                        title="",  # will be enriched upstream if needed
+                        snippet=text[:350],
+                        locator=locator,
+                        score=score,
+                        source="fine" if self._has_personal_artifact(bid) else "ondemand-fine",
+                    )
+                )
+
+        hits.sort(key=lambda h: h.score, reverse=True)
+        return hits[:max_chunks]
+
+    def _get_search_segments(self, content_item_id: UUID) -> list[dict[str, object]]:
+        """Return search segments for a book.
+
+        Prefers user's personal copy segments. Falls back to on-demand extraction from storage root.
+        """
+        # Try personal first (for this user)
+        try:
+            artifact = get_personal_copy(self.db, self._current_user_id or UUID(int=0), content_item_id)  # note: we pass user_id in context
+            if artifact:
+                segs = read_personal_copy_search_segments(artifact)
+                if segs:
+                    return segs
+        except Exception:
+            pass
+
+        # On-demand for this retrieval (unread book or no personal copy)
+        return self._on_demand_extract_segments(content_item_id)
+
+    def _on_demand_extract_segments(self, content_item_id: UUID) -> list[dict[str, object]]:
+        """Materialize text + chunks on the fly for conversational use (no full personal artifact created)."""
+        try:
+            item = self.db.get(ContentItem, content_item_id)
+            if not item:
+                return []
+
+            source_file = content_items_service.get_primary_file(item)
+            if not source_file:
+                return []
+
+            extracted = extract_text_on_demand(source_file)
+            if not extracted or not getattr(extracted, "full_text", None):
+                return []
+
+            full_text = extracted.full_text
+            segments = build_search_segments(full_text) if 'build_search_segments' in globals() else self._build_simple_segments(full_text)
+            # For now we don't persist a full personal copy (that would require user consent + storage).
+            # We just return the segments for this turn's context / tool result.
+            # In future iteration we can write to data/conversation-caches/...
+            return segments
+        except Exception as exc:
+            logger.debug("on-demand extract failed for %s: %s", content_item_id, exc)
+            return []
+
+    def _build_simple_segments(self, text: str) -> list[dict[str, object]]:
+        """Fallback chunker if build_search_segments not directly available."""
+        paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
+        if not paragraphs:
+            paragraphs = [text.strip()] if text.strip() else []
+        return [
+            {"locator": {"segmentIndex": i}, "text": p}
+            for i, p in enumerate(paragraphs)
+        ]
+
+    def _score_text_against_query(self, text: str, query: str) -> float:
+        """Simple lexical score. Can be replaced by chunk embeddings later."""
+        try:
+            from app.services.semantic import tokenize_text
+            qtokens = set(tokenize_text(query))
+            ttokens = set(tokenize_text(text))
+            if not qtokens:
+                return 0.0
+            overlap = len(qtokens.intersection(ttokens)) / len(qtokens)
+            # length bonus for longer meaningful passages
+            length_bonus = min(len(text) / 800.0, 0.3)
+            return overlap + length_bonus
+        except Exception:
+            return 0.5 if query.lower() in text.lower() else 0.0
+
+    def _has_personal_artifact(self, content_item_id: UUID) -> bool:
+        try:
+            artifact = get_personal_copy(self.db, self._current_user_id or UUID(int=0), content_item_id)
+            return artifact is not None and artifact.status == "ready"
+        except Exception:
+            return False
+
+    # Note: we store the user_id temporarily for helpers (set in retrieve_context)
+    _current_user_id: UUID | None = None
+
     def _ensure_chunks_for_books(self, user_id: UUID, book_ids: list[UUID]) -> int:
         """Ensure conversation-usable chunks exist for the given books.
 
         Current basic implementation:
         - For books the user already has as personal artifact: ensure search segments (via personal_content).
-        - Count "touched". 
-        - For unread (no artifact): log intent for full on-demand materialization from storage root (future: fetch via Library Connector / content_file, extract, build_search_segments, embed to conv-hot cache).
+        - Count "touched".
+        - For unread (no artifact): log intent for full on-demand materialization from storage root.
 
-        This is called from retrieve (top hits) and from tool executor (e.g. synthesize candidates).
+        This is called from retrieve (top hits) and from tool executor.
         """
         if self.db is None or not book_ids:
             return 0
@@ -240,7 +389,6 @@ class ConversationalRetrievalService:
         from pathlib import Path
 
         from app.services import personal_content as pc
-        from app.models.user_content_artifact import UserContentArtifact
 
         def _now() -> datetime:
             return datetime.now(UTC)
@@ -250,12 +398,10 @@ class ConversationalRetrievalService:
             try:
                 artifact = pc.get_personal_copy(self.db, user_id, bid)
                 if artifact and artifact.status == "ready" and artifact.search_segment_count > 0:
-                    # already good
                     touched += 1
                     continue
 
                 if artifact:
-                    # ensure assets (reuses existing logic for personal copies)
                     pc.ensure_search_personal_copy_assets(
                         Path(artifact.storage_path),
                         pc.read_personal_copy_text(artifact) or "",
@@ -264,13 +410,11 @@ class ConversationalRetrievalService:
                     self.db.commit()
                     touched += 1
                 else:
-                    # Unread book: on-demand from original storage root would happen here.
-                    # For this slice we just count the intent and let higher layers (tools) decide.
                     logger.info(
-                        "on-demand materialization intent for unread book %s (would fetch original via storage_root, chunk, embed for conv cache)",
+                        "on-demand materialization intent for unread book %s (storage root extract + chunk)",
                         bid,
                     )
-                    touched += 1  # intent count
+                    touched += 1
             except Exception as ex:
                 logger.debug("ensure chunks skip for %s: %s", bid, ex)
 
