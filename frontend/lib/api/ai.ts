@@ -46,3 +46,35 @@ export async function chatConversational(
     body: JSON.stringify(payload),
   });
 }
+
+// Server-authoritative conversation history read API (A.3 / D.4)
+export async function listConversations(
+  params: { limit?: number; offset?: number } = {},
+): Promise<import('@/lib/types/ai').ConversationListResponse> {
+  const search = new URLSearchParams();
+  if (params.limit != null) search.set('limit', String(params.limit));
+  if (params.offset != null) search.set('offset', String(params.offset));
+  const query = search.toString();
+  return fetchAiApi<import('@/lib/types/ai').ConversationListResponse>(
+    `/ai/conversations${query ? `?${query}` : ''}`,
+  );
+}
+
+export async function getConversation(
+  conversationId: string,
+  params: { limit?: number; offset?: number } = {},
+): Promise<import('@/lib/types/ai').ConversationDetailResponse> {
+  const search = new URLSearchParams();
+  if (params.limit != null) search.set('limit', String(params.limit));
+  if (params.offset != null) search.set('offset', String(params.offset));
+  const query = search.toString();
+  return fetchAiApi<import('@/lib/types/ai').ConversationDetailResponse>(
+    `/ai/conversations/${conversationId}${query ? `?${query}` : ''}`,
+  );
+}
+
+export async function deleteConversation(conversationId: string): Promise<void> {
+  await fetchAiApi<void>(`/ai/conversations/${conversationId}`, {
+    method: 'DELETE',
+  });
+}

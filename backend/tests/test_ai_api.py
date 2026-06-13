@@ -549,6 +549,15 @@ def _login_user(client, db_session, username: str = "reader"):
     return user.id
 
 
+def _relogin(client, username: str) -> None:
+    """Switch the active session to an already-registered user (no re-register)."""
+    login = client.post(
+        "/api/v1/auth/login",
+        json={"username": username, "password": "Passw0rd!secret"},
+    )
+    assert login.status_code == 200
+
+
 def test_conversational_chat_requires_authentication(client) -> None:
     """A.1: unauthenticated requests are rejected; identity is never taken from the body."""
     response = client.post(
@@ -750,3 +759,109 @@ def test_knowledge_level_for_source_mapping() -> None:
     assert knowledge_level_for_source("coarse") == "metadata_only"
     # Unknown sources never imply deep personal engagement.
     assert knowledge_level_for_source("anything-else") == "metadata_only"
+
+
+# --- Conversation history read API (server-authoritative, A.3 / D.4) ---
+
+
+def test_list_conversations_requires_authentication(client) -> None:
+    assert client.get("/api/v1/ai/conversations").status_code == 401
+
+
+def test_list_conversations_returns_user_threads(client, db_session) -> None:
+    _login_user(client, db_session)
+    first = client.post("/api/v1/ai/chat", json={"message": "Первый"})
+    conversation_id = first.json()["conversation_id"]
+    client.post(
+        "/api/v1/ai/chat",
+        json={"message": "Второй", "conversation_id": conversation_id},
+    )
+
+    resp = client.get("/api/v1/ai/conversations")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 1
+    assert body["limit"] == 20
+    assert len(body["items"]) == 1
+    item = body["items"][0]
+    assert item["id"] == conversation_id
+    # 2 user + 2 assistant turns
+    assert item["turn_count"] == 4
+    assert "last_activity_at" in item
+
+
+def test_list_conversations_is_user_scoped(client, db_session) -> None:
+    _login_user(client, db_session, username="other")
+    client.post("/api/v1/ai/chat", json={"message": "Чужой тред"})
+
+    _login_user(client, db_session, username="reader")
+    resp = client.get("/api/v1/ai/conversations")
+    assert resp.status_code == 200
+    # The freshly logged-in user sees none of the other user's threads.
+    assert resp.json()["total"] == 0
+    assert resp.json()["items"] == []
+
+
+def test_get_conversation_returns_turns_in_order(client, db_session) -> None:
+    _login_user(client, db_session)
+    first = client.post("/api/v1/ai/chat", json={"message": "Первый вопрос"})
+    conversation_id = first.json()["conversation_id"]
+    client.post(
+        "/api/v1/ai/chat",
+        json={"message": "Второй вопрос", "conversation_id": conversation_id},
+    )
+
+    resp = client.get(f"/api/v1/ai/conversations/{conversation_id}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["id"] == conversation_id
+    assert body["total_turns"] == 4
+    turns = body["turns"]
+    assert len(turns) == 4
+    # Chronological: user/assistant/user/assistant with the two prompts intact.
+    assert turns[0]["role"] == "user"
+    assert turns[0]["content"] == "Первый вопрос"
+    assert turns[2]["role"] == "user"
+    assert turns[2]["content"] == "Второй вопрос"
+
+
+def test_get_conversation_404_for_other_user(client, db_session) -> None:
+    _login_user(client, db_session, username="other")
+    other = client.post("/api/v1/ai/chat", json={"message": "Чужой"})
+    other_id = other.json()["conversation_id"]
+
+    _login_user(client, db_session, username="reader")
+    resp = client.get(f"/api/v1/ai/conversations/{other_id}")
+    assert resp.status_code == 404
+
+
+def test_get_conversation_404_for_unknown_id(client, db_session) -> None:
+    _login_user(client, db_session)
+    resp = client.get(f"/api/v1/ai/conversations/{uuid4()}")
+    assert resp.status_code == 404
+
+
+def test_delete_conversation_removes_thread(client, db_session) -> None:
+    _login_user(client, db_session)
+    created = client.post("/api/v1/ai/chat", json={"message": "Удаляемый"})
+    conversation_id = created.json()["conversation_id"]
+
+    resp = client.delete(f"/api/v1/ai/conversations/{conversation_id}")
+    assert resp.status_code == 204
+    assert client.get("/api/v1/ai/conversations").json()["total"] == 0
+    assert (
+        client.get(f"/api/v1/ai/conversations/{conversation_id}").status_code == 404
+    )
+
+
+def test_delete_conversation_404_for_other_user(client, db_session) -> None:
+    _login_user(client, db_session, username="other")
+    other = client.post("/api/v1/ai/chat", json={"message": "Чужой"})
+    other_id = other.json()["conversation_id"]
+
+    _login_user(client, db_session, username="reader")
+    resp = client.delete(f"/api/v1/ai/conversations/{other_id}")
+    assert resp.status_code == 404
+    # The other user's thread is untouched.
+    _relogin(client, "other")
+    assert client.get(f"/api/v1/ai/conversations/{other_id}").status_code == 200

@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -64,3 +65,49 @@ class ConversationalChatResponse(BaseModel):
     sources: list[dict[str, Any]] = Field(default_factory=list)
     suggested_actions: list[dict[str, Any]] = Field(default_factory=list)
     retrieval_trace: dict[str, Any] | None = None
+
+
+# --- Conversation history read API (spec 022, A.3 / D.4) ---
+
+class ConversationSummaryDto(BaseModel):
+    """Lightweight thread descriptor for the conversation list view."""
+
+    id: UUID
+    title: str | None = None
+    content_item_id: UUID | None = None
+    turn_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+    last_activity_at: datetime
+
+
+class ConversationListResponse(BaseModel):
+    items: list[ConversationSummaryDto] = Field(default_factory=list)
+    total: int
+    limit: int
+    offset: int
+
+
+class ConversationTurnDto(BaseModel):
+    """One persisted turn rendered back to its owner (own data only, A.1)."""
+
+    id: UUID
+    role: str
+    content: str
+    sources: list[dict[str, Any]] | None = None
+    created_at: datetime
+
+
+class ConversationDetailResponse(BaseModel):
+    """A single thread with its turns (bounded) for restoring the chat surface."""
+
+    id: UUID
+    title: str | None = None
+    content_item_id: UUID | None = None
+    created_at: datetime
+    updated_at: datetime
+    last_activity_at: datetime
+    turns: list[ConversationTurnDto] = Field(default_factory=list)
+    total_turns: int
+    limit: int
+    offset: int

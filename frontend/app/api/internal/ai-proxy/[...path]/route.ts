@@ -12,7 +12,13 @@ type AiProxyRouteContext = {
   }>;
 };
 
-const ALLOWED_PROXY_PATHS = [/^ai\/chat\/library$/, /^ai\/chat\/content-items\/[^/]+$/];
+const ALLOWED_PROXY_PATHS = [
+  /^ai\/chat$/,
+  /^ai\/chat\/library$/,
+  /^ai\/chat\/content-items\/[^/]+$/,
+  /^ai\/conversations$/,
+  /^ai\/conversations\/[^/]+$/,
+];
 
 function isAllowedProxyPath(pathname: string): boolean {
   return ALLOWED_PROXY_PATHS.some((pattern) => pattern.test(pathname));
@@ -50,6 +56,7 @@ function buildProxyResponse(response: Response, body: string): NextResponse {
 async function proxyRequest(
   request: NextRequest,
   context: AiProxyRouteContext,
+  method: 'GET' | 'POST' | 'DELETE',
 ): Promise<NextResponse> {
   const { path } = await context.params;
   const normalizedPath = path.join('/');
@@ -57,7 +64,7 @@ async function proxyRequest(
   if (!isAllowedProxyPath(normalizedPath)) {
     logServerWarn('Rejected unsupported internal AI proxy path', {
       normalizedPath,
-      method: 'POST',
+      method,
     });
     return NextResponse.json(
       { detail: 'Этот internal AI proxy path не поддерживается.' },
@@ -66,7 +73,7 @@ async function proxyRequest(
   }
 
   const upstreamUrl = `${getApiBaseUrl()}/${normalizedPath}${request.nextUrl.search}`;
-  const requestBody = await request.text();
+  const requestBody = method === 'GET' || method === 'DELETE' ? undefined : await request.text();
   const requestHeaders = new Headers({
     Accept: 'application/json',
   });
@@ -83,7 +90,7 @@ async function proxyRequest(
 
   try {
     const response = await fetch(upstreamUrl, {
-      method: 'POST',
+      method,
       cache: 'no-store',
       headers: requestHeaders,
       body: requestBody,
@@ -95,12 +102,20 @@ async function proxyRequest(
     logServerError('Internal AI proxy request failed', error, {
       normalizedPath,
       upstreamUrl,
-      method: 'POST',
+      method,
     });
     return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
   }
 }
 
+export async function GET(request: NextRequest, context: AiProxyRouteContext) {
+  return proxyRequest(request, context, 'GET');
+}
+
 export async function POST(request: NextRequest, context: AiProxyRouteContext) {
-  return proxyRequest(request, context);
+  return proxyRequest(request, context, 'POST');
+}
+
+export async function DELETE(request: NextRequest, context: AiProxyRouteContext) {
+  return proxyRequest(request, context, 'DELETE');
 }

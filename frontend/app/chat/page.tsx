@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import { chatConversational } from '@/lib/api/ai';
+import { chatConversational, getConversation } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
 import type {
   ConversationalChatResponse,
@@ -43,6 +43,12 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
+  // D.4: conversation_id ties the browser thread to the server-authoritative
+  // history. Seeded from the URL so a thread is shareable/reloadable.
+  const [conversationId, setConversationId] = useState<string | null>(
+    () => searchParams.get('conversation_id'),
+  );
+  const [historyLoaded, setHistoryLoaded] = useState(false);
 
   // Identity comes from the authenticated session (A.1); we only check that the
   // user is logged in. History is server-authoritative (D.4) — no localStorage.
@@ -63,6 +69,37 @@ export default function ChatPage() {
         });
     }
   }, [isAuthenticated, userError]);
+
+  // D.4: history is server-authoritative. When the URL carries a conversation_id
+  // and the user is authenticated, hydrate the thread from the backend once.
+  useEffect(() => {
+    if (!isAuthenticated || historyLoaded || !conversationId) return;
+
+    let cancelled = false;
+    setHistoryLoaded(true);
+    getConversation(conversationId)
+      .then((detail) => {
+        if (cancelled || detail.turns.length === 0) return;
+        setMessages(
+          detail.turns.map((turn) => ({
+            role: turn.role,
+            content: turn.content,
+            sources: turn.sources ?? undefined,
+          })),
+        );
+      })
+      .catch(() => {
+        // A missing/foreign thread should not break the chat surface; fall back
+        // to a fresh conversation rather than surfacing a hard error.
+        if (!cancelled) {
+          setConversationId(null);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, historyLoaded, conversationId]);
 
   // Reader handoff prefill: if came from reader, prefill starter or auto-send context
   useEffect(() => {
@@ -90,16 +127,20 @@ export default function ChatPage() {
     setInput('');
     setIsLoading(true);
 
-    // Build short history for backend
-    const history = nextMessages.slice(-6).map((m) =>
-      `${m.role === 'user' ? 'Пользователь' : 'Аристотель'}: ${m.content}`
-    );
-
     try {
       const result: ConversationalChatResponse = await chatConversational({
         message: trimmed,
-        conversation_history: history,
+        conversation_id: conversationId,
       });
+
+      // Persist the server-assigned thread id so subsequent turns and reloads
+      // stay attached to the same conversation (D.4).
+      if (result.conversation_id && result.conversation_id !== conversationId) {
+        setConversationId(result.conversation_id);
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('conversation_id', result.conversation_id);
+        router.replace(`/chat?${params.toString()}`);
+      }
 
       const assistantMessage: Message = {
         role: 'assistant',

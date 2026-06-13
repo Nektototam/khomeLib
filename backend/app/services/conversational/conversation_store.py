@@ -23,7 +23,7 @@ import logging
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.models.conversation import Conversation, ConversationTurn
@@ -119,6 +119,98 @@ def load_recent_turns(
         .limit(limit)
     ).all()
     return list(reversed(rows))
+
+
+def count_conversations(db: Session, user_id: UUID) -> int:
+    """Total non-archived conversations for a user (for pagination)."""
+    return db.scalar(
+        select(func.count())
+        .select_from(Conversation)
+        .where(
+            Conversation.user_id == user_id,
+            Conversation.is_archived.is_(False),
+        )
+    ) or 0
+
+
+def list_conversations(
+    db: Session,
+    user_id: UUID,
+    limit: int = 20,
+    offset: int = 0,
+) -> list[tuple[Conversation, int]]:
+    """A user's threads, most recently active first, with turn counts.
+
+    Bounded by ``limit``/``offset`` (A.1 user-scoped). Returns ``(conversation,
+    turn_count)`` pairs so the list view can render without loading turns.
+    """
+    turn_count = (
+        select(
+            ConversationTurn.conversation_id.label("conversation_id"),
+            func.count(ConversationTurn.id).label("turn_count"),
+        )
+        .group_by(ConversationTurn.conversation_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Conversation, func.coalesce(turn_count.c.turn_count, 0))
+        .outerjoin(turn_count, turn_count.c.conversation_id == Conversation.id)
+        .where(
+            Conversation.user_id == user_id,
+            Conversation.is_archived.is_(False),
+        )
+        .order_by(Conversation.last_activity_at.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return [(conversation, int(count)) for conversation, count in rows]
+
+
+def load_conversation(
+    db: Session,
+    user_id: UUID,
+    conversation_id: UUID,
+) -> Conversation | None:
+    """Resolve a single thread, user-scoped (A.1). None if not owned/found."""
+    return db.scalars(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user_id,
+        )
+    ).first()
+
+
+def load_turns(
+    db: Session,
+    conversation_id: UUID,
+    user_id: UUID,
+    limit: int,
+    offset: int = 0,
+) -> list[ConversationTurn]:
+    """All turns of a thread in chronological order, bounded + user-scoped."""
+    rows = db.scalars(
+        select(ConversationTurn)
+        .where(
+            ConversationTurn.conversation_id == conversation_id,
+            ConversationTurn.user_id == user_id,
+        )
+        .order_by(ConversationTurn.created_at.asc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(rows)
+
+
+def count_turns(db: Session, conversation_id: UUID, user_id: UUID) -> int:
+    """Total turns in a thread (for pagination), user-scoped."""
+    return db.scalar(
+        select(func.count())
+        .select_from(ConversationTurn)
+        .where(
+            ConversationTurn.conversation_id == conversation_id,
+            ConversationTurn.user_id == user_id,
+        )
+    ) or 0
 
 
 def append_turn(

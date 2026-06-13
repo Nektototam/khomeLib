@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
@@ -12,9 +12,14 @@ from app.schemas.ai import (
     AiChatResponse,
     ConversationalChatRequest,
     ConversationalChatResponse,
+    ConversationDetailResponse,
+    ConversationListResponse,
+    ConversationSummaryDto,
+    ConversationTurnDto,
     LibraryChatRequest,
 )
 from app.services import ai as ai_service
+from app.services.conversational import conversation_store
 from app.services.conversational.chat_service import ChatService
 from app.services.conversational.memory_service import MemoryService
 from app.services.conversational.retrieval_service import ConversationalRetrievalService
@@ -77,3 +82,95 @@ async def chat_conversational(
         suggested_actions=turn.suggested_actions or [],
         retrieval_trace=turn.retrieval_trace,
     )
+
+
+# --- Conversation history read API (server-authoritative, A.3 / D.4) ---
+# All routes are user-scoped via the session (A.1); a thread that is not owned
+# by the caller is treated as not found (no cross-user leakage).
+
+@router.get("/conversations", response_model=ConversationListResponse)
+def list_conversations(
+    current_user: CurrentUser,
+    db: DbSession = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> ConversationListResponse:
+    """List the authenticated user's conversation threads (most recent first)."""
+    pairs = conversation_store.list_conversations(
+        db, current_user.id, limit=limit, offset=offset
+    )
+    total = conversation_store.count_conversations(db, current_user.id)
+    items = [
+        ConversationSummaryDto(
+            id=conversation.id,
+            title=conversation.title,
+            content_item_id=conversation.content_item_id,
+            turn_count=turn_count,
+            created_at=conversation.created_at,
+            updated_at=conversation.updated_at,
+            last_activity_at=conversation.last_activity_at,
+        )
+        for conversation, turn_count in pairs
+    ]
+    return ConversationListResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationDetailResponse)
+def get_conversation(
+    conversation_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+    limit: int = Query(default=100, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> ConversationDetailResponse:
+    """Load a single thread with its (bounded) turns to restore the chat."""
+    conversation = conversation_store.load_conversation(
+        db, current_user.id, conversation_id
+    )
+    if conversation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )
+    turns = conversation_store.load_turns(
+        db, conversation_id, current_user.id, limit=limit, offset=offset
+    )
+    total_turns = conversation_store.count_turns(db, conversation_id, current_user.id)
+    return ConversationDetailResponse(
+        id=conversation.id,
+        title=conversation.title,
+        content_item_id=conversation.content_item_id,
+        created_at=conversation.created_at,
+        updated_at=conversation.updated_at,
+        last_activity_at=conversation.last_activity_at,
+        turns=[
+            ConversationTurnDto(
+                id=turn.id,
+                role=turn.role,
+                content=turn.content,
+                sources=turn.sources,
+                created_at=turn.created_at,
+            )
+            for turn in turns
+        ],
+        total_turns=total_turns,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.delete("/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_conversation(
+    conversation_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession = None,
+) -> None:
+    """Delete one of the user's threads (cascades turns + embeddings)."""
+    deleted = conversation_store.delete_conversation(
+        db, current_user.id, conversation_id
+    )
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Conversation not found.",
+        )

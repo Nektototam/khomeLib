@@ -10,7 +10,7 @@ vi.mock('@/lib/server/logger', () => ({
   logServerWarn: vi.fn(),
 }));
 
-import { POST } from '@/app/api/internal/ai-proxy/[...path]/route';
+import { DELETE, GET, POST } from '@/app/api/internal/ai-proxy/[...path]/route';
 
 describe('internal AI proxy route', () => {
   afterEach(() => {
@@ -72,5 +72,50 @@ describe('internal AI proxy route', () => {
       content: 'Ликей готов к разговору.',
       sources: [],
     });
+  });
+
+  it('proxies conversation list GET requests without a body', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ items: [], total: 0, limit: 20, offset: 0 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+
+    const request = new NextRequest(
+      'http://localhost:3000/api/internal/ai-proxy/ai/conversations?limit=20&offset=0',
+      { method: 'GET' },
+    );
+
+    const response = await GET(request, {
+      params: Promise.resolve({ path: ['ai', 'conversations'] }),
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://127.0.0.1:8010/api/v1/ai/conversations?limit=20&offset=0',
+      expect.objectContaining({ method: 'GET', body: undefined }),
+    );
+    expect(response.status).toBe(200);
+  });
+
+  it('proxies conversation DELETE requests without a body', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    const request = new NextRequest(
+      'http://localhost:3000/api/internal/ai-proxy/ai/conversations/thread-1',
+      { method: 'DELETE' },
+    );
+
+    const response = await DELETE(request, {
+      params: Promise.resolve({ path: ['ai', 'conversations', 'thread-1'] }),
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://127.0.0.1:8010/api/v1/ai/conversations/thread-1',
+      expect.objectContaining({ method: 'DELETE', body: undefined }),
+    );
+    expect(response.status).toBe(204);
   });
 });

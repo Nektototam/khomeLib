@@ -26,6 +26,7 @@ export type AiChatResponse = {
 // Identity comes from the authenticated session (A.1) — never from the body.
 export type ConversationalChatRequest = {
   message: string;
+  conversation_id?: string | null;
   conversation_history?: string[] | null;
 };
 
@@ -41,9 +42,49 @@ export type ConversationalSourceDto = {
 };
 
 export type ConversationalChatResponse = {
+  conversation_id: string;
   user_message: string;
   assistant_response: string;
   sources: ConversationalSourceDto[];
   suggested_actions: Record<string, unknown>[];
   retrieval_trace?: Record<string, unknown> | null;
+};
+
+// Server-authoritative conversation history read API (A.3 / D.4).
+export type ConversationSummaryDto = {
+  id: string;
+  title?: string | null;
+  content_item_id?: string | null;
+  turn_count: number;
+  created_at: string;
+  updated_at: string;
+  last_activity_at: string;
+};
+
+export type ConversationListResponse = {
+  items: ConversationSummaryDto[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
+export type ConversationTurnDto = {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  sources?: ConversationalSourceDto[] | null;
+  created_at: string;
+};
+
+export type ConversationDetailResponse = {
+  id: string;
+  title?: string | null;
+  content_item_id?: string | null;
+  created_at: string;
+  updated_at: string;
+  last_activity_at: string;
+  turns: ConversationTurnDto[];
+  total_turns: number;
+  limit: number;
+  offset: number;
 };
