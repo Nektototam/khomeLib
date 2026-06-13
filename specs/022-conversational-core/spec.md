@@ -50,7 +50,18 @@ This is the new **guiding specification** for the product. It supersedes the pre
 - **Глубина vs Стоимость**: Глубокий чанковый доступ к любой книге возможен on-demand. Полноценный кросс-книжный анализ делается targeted и с явным контролем стоимости.
 - **Приватность и локальность**: Всё остаётся на устройствах пользователя.
 - **Объяснимость**: Любой ответ AI должен уметь показать точные источники (книга + локатор в тексте).
+- **Честность глубины знания (E.1)**: Интерфейс обязан различать, *откуда* у AI знание. Утверждения, опирающиеся на реально прочитанное пользователем (Level 0, с заметками/выделениями), визуально и смыслово отделяются от утверждений по незнакомым книгам, полученных on-demand (Level 2), и от утверждений по одним метаданным (Level 1). Система **не имитирует «понимание» там, где есть лишь поиск**.
+- **Полифония вместо гомогенизации (E.2)**: Кросс-книжный синтез сохраняет различимость авторских голосов. «Аристотель» выступает **модератором диалога авторов**, а не их усреднённым пересказчиком. Любое синтезированное утверждение атрибутируется конкретной книге/автору с локатором; безатрибутная компиляция запрещена.
+- **Быстрый путь не наказывается (E.3)**: Транзакционные интенты (known-item, точный фасетный поиск) остаются доступными в один шаг через secondary-навигацию; chat-first дефолт не должен добавлять трение там, где прямой поиск объективно быстрее.
 - **Инкрементальность**: Существующие поверхности (каталог, reader, admin) продолжают работать и развиваться параллельно.
+
+## Продуктовые принципы (защита тезиса «библиотека как собеседник»)
+
+Эти принципы фиксируют редакцию метафоры, которая выдерживает критику. Они имеют ту же силу, что NFR, и применяются ко всем разговорным фичам.
+
+- **P1 — Собеседник, но честный.** Метафора компаньона законна там, где есть личный контекст (Level 0). Для остального корпуса AI — прозрачный исследовательский инструмент с цитатами, а не всезнающий разум. Маркетинговую формулировку «память построена на всей библиотеке» следует понимать как *охват поиска*, а не *предмет памяти*.
+- **P2 — Модератор спора, а не единый голос.** Ценность библиотеки — в множестве несогласных авторов. Продукт сохраняет эту плюральность: цитирует различимые голоса, показывает расхождения, не растворяет их в гладком нарративе.
+- **P3 — Ценность доказывается на ядре.** Разговорная ценность сначала подтверждается на прочитанном (L0, дёшево и бесспорно). Дорогой и рискованный глубокий доступ к незнакомым книгам (L2) *следует* за подтверждённой ценностью L0, а не ведёт её.
 
 ## Relationship to Existing Work
 
@@ -70,9 +81,37 @@ This is the new **guiding specification** for the product. It supersedes the pre
 
 ## Open Questions (to be resolved in plan)
 
-- Как именно будет выглядеть главная навигация (чат по умолчанию + secondary library access)?
-- Насколько глубоко интегрировать чат в существующий reader (inline AI в читалке)?
-- Стратегия постепенного введения chat-first UX (A/B, onboarding и т.д.).
+_Все открытые вопросы этого блока разрешены при ревью проектирования (2026-06) — см. Design Decisions Log ниже (блок D: D.1–D.4). UX/навигация больше не является открытым вопросом на уровне guiding spec; детали реализации — в plan._
+
+## Design Decisions Log (уточнения проектирования)
+
+Решения, принятые при ревью проектирования (2026-06). Каждое фиксируется здесь и в соответствующем артефакте.
+
+| # | Тема | Решение | Артефакт |
+|---|------|---------|----------|
+| A.1 | Идентичность и авторизация чата | `user_id` берётся ТОЛЬКО из аутентифицированной сессии (`Depends(get_current_user)`), убирается из тела запроса. Неаутентифицированный запрос → 401. `db` обязателен (без stub-пути). | [contracts/chat-api.md](contracts/chat-api.md) |
+| A.1 | Транспорт истории разговора | Целевая модель — гибрид, server-authoritative: клиент шлёт `conversation_id`, история подтягивается сервером по `(user_id, conversation_id)`. Клиентская `conversation_history` — deprecated fallback на время миграции. | [contracts/chat-api.md](contracts/chat-api.md) |
+| A.2 | Набор инструментов | Минимальный ортогональный набор из 4: `search_personal_context` (L0), `search_library` (L1), `retrieve_chunks` (L2), `suggest_action`. `synthesize`/`mood_recs`/`find_thematic_links` схлопнуты в параметры/режимы. | [contracts/chat-tools.md](contracts/chat-tools.md) |
+| A.2 | Библиотечный поиск (L1) | `search_library` — явный инструмент модели + автоматический coarse-проход на сервере как safety net (гибрид). | [contracts/chat-tools.md](contracts/chat-tools.md) |
+| A.2 | Suggested actions | Первая версия: `open_passage`, `open_book`, `create_note`, `highlight`, `add_to_selection` через обобщённый `suggest_action`. Действия только предлагаются; исполнение — по клику через аутентифицированные user-scoped endpoints. | [contracts/chat-tools.md](contracts/chat-tools.md) |
+| A.3 | Хранилище разговорной памяти | Разговорная память — в **PostgreSQL** (`conversations` + `conversation_turns` + `conversation_turn_embeddings`), JSONL-файлы упраздняются. Semantic recall через pgvector. | [data-model.md](data-model.md) |
+| A.3 | Что НЕ хранится в БД | Полный текст и чанки всех 600k книг в БД не попадают. В БД только: book-level векторы (~150 МБ), персональные чанки открытых книг, разговорная память. Библиотека (~700 ГБ zip) остаётся на NAS. On-demand чанки непрочитанных книг — временные файлы + векторы. | [data-model.md](data-model.md) |
+| B.1 | Chunking strategy (on-demand) | По умолчанию — параграфный `build_search_segments`; качество поднимается эмбеддингами чанков в pgvector (transient namespace), не сменой чанкера. Semantic/recursive chunking — опциональное будущее, не блокирует MVP. | [docs/architecture-ai-conversational.md](../../docs/architecture-ai-conversational.md), [data-model.md](data-model.md) |
+| B.2 | Версионирование чанков | Версий нет. Инвалидация по `content_hash` источника: изменился хеш → transient-чанки и векторы удаляются и материализуются заново. | [docs/architecture-ai-conversational.md](../../docs/architecture-ai-conversational.md), [data-model.md](data-model.md) |
+| B.3 | TTL/scope transient-кэша | **Session-scoped + TTL 30–60 мин** неактивности. Путь `data/conversation-caches/<user_id>/<conversation_id>/<content_item_id>/`, фоновая чистка. Сверх разговора — только по явному consent → перенос в `UserContentArtifact`. Бессрочное per-user-per-book хранение запрещено. | [data-model.md](data-model.md) |
+| B.4 | Кросс-книжный синтез | Дефолт — retrieval-time synthesis. Targeted clustering — только по явному сигналу `retrieve_chunks(cross_book=true)` с жёстким лимитом **max_books = 5**. Предвычисленный концептуальный слой / GraphRAG — out of scope. | [contracts/chat-tools.md](contracts/chat-tools.md), [docs/architecture-ai-conversational.md](../../docs/architecture-ai-conversational.md) |
+| C.1 | Глубина semantic recall | Ограниченный гибрид: последние **8 ходов дословно** (recency-окно) + **top-5** семантически близких прошлых ходов через pgvector, под жёстким token-бюджетом. Полная история никогда не грузится. | [data-model.md](data-model.md) |
+| C.2 | Что эмбеддится для recall | Эмбеддятся все ходы (`user` и `assistant`) при записи. Эвристика «значимости» на MVP не нужна (объём ничтожен). | [data-model.md](data-model.md) |
+| C.3 | `user_profile` | On-the-fly на MVP (как в `memory_service.py`); персист в БД — Phase 3 оптимизация, не блокирует. | [data-model.md](data-model.md) |
+| C.4 | Модель проактивности | MVP — **только in-conversation**: follow-up вопросы и `suggest_action` внутри ответа. Cross-session / push-уведомления — out of scope, за явным consent и отдельным спеком. Никаких фоновых джоб, инициирующих контакт. | [contracts/chat-tools.md](contracts/chat-tools.md) |
+| C.5 | Триггеры проактивности | Реактивные, в рамках хода (модель предлагает действие/уточнение по контексту retrieval). `last_activity_at` остаётся заделом под будущую cross-session проактивность, на MVP не используется. | [data-model.md](data-model.md) |
+| D.1 | Главная навигация | **Чат = главный экран (корневой роут `/`)**, эволюционно. Каталог/библиотека/reader/me — secondary через persistent sidebar. Существующая search-first homepage переезжает в `/catalog`. Без big-bang. | [docs/design-direction-and-homepage.md](../../docs/design-direction-and-homepage.md) |
+| D.2 | Глубина inline-AI в reader | MVP — неинвазивно: из reader «спросить о выделенном» → открывает чат с цитатой-контекстом. Полноценный inline-чат в reader-панели — Phase 2. Reader (018–021) не переписывается. | [docs/design-direction-and-homepage.md](../../docs/design-direction-and-homepage.md) |
+| D.3 | Введение chat-first UX | Эволюционный rollout без A/B: chat-first — новый default, старый search-first доступен через sidebar. Лёгкий onboarding (первый экран объясняет «спроси естественным языком»). Без feature-flag-инфраструктуры на MVP. | [docs/design-direction-and-homepage.md](../../docs/design-direction-and-homepage.md) |
+| D.4 | История чата на клиенте | localStorage как **источник истины убирается**; история живёт на сервере по `conversation_id` (A.1/A.3). localStorage допустим только как UI-кэш до загрузки. Текущий `frontend/app/chat/page.tsx` подлежит миграции. | [contracts/chat-api.md](contracts/chat-api.md) |
+| E.1 | Честность глубины знания | UI различает уровни знания: L0 «прочитано вместе» / L2 «найдено on-demand в незнакомой книге» / L1 «по метаданным». Запрет имитации «понимания» там, где есть лишь поиск. | spec NFR + P1; реализация — badges уровня источника |
+| E.2 | Полифония вместо гомогенизации | Синтез сохраняет различимость голосов; каждое синтезированное утверждение атрибутируется книге/автору с локатором; безатрибутная компиляция запрещена. | spec NFR + P2; [contracts/chat-tools.md](contracts/chat-tools.md) |
+| E.3 | Быстрый путь не наказывается | Known-item и фасетный поиск — в один шаг через secondary-навигацию; chat-first не добавляет трение в транзакционных интентах. | spec NFR; согласуется с D.1 |
 
 ## Acceptance
 

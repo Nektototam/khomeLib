@@ -44,7 +44,30 @@ class RetrievalHit:
     snippet: str
     locator: dict[str, Any] | None = None
     score: float = 0.0
-    source: str = "unknown"  # personal | coarse | ondemand
+    source: str = "unknown"  # personal | coarse | fine | ondemand-fine
+    knowledge_level: str = ""  # E.1: personal_read | personal_owned | ondemand | metadata_only
+
+    def __post_init__(self) -> None:
+        if not self.knowledge_level:
+            self.knowledge_level = knowledge_level_for_source(self.source)
+
+
+def knowledge_level_for_source(source: str) -> str:
+    """Map an internal retrieval source to an honest knowledge level (E.1).
+
+    The UI uses this to avoid implying "understanding" where there is only search:
+    - personal_read   — full personal copy we cite actual passages from (read together).
+    - personal_owned  — user engaged with the book (Level 0 artifact) without confirmed deep text.
+    - ondemand        — materialized on the fly from an unread book (Level 2).
+    - metadata_only   — only metadata/summary, no chunk text (Level 1).
+    """
+    return {
+        "fine": "personal_read",
+        "personal": "personal_owned",
+        "ondemand-fine": "ondemand",
+        "coarse": "metadata_only",
+    }.get(source, "metadata_only")
+
 
 
 @dataclass
@@ -95,7 +118,7 @@ class ConversationalRetrievalService:
             "coarse_hits": 0,
             "ondemand_books": 0,
             "fine_hits": 0,
-            "query": query[:120] if query else "",
+            "query_len": len(query) if query else 0,
         }
         personal_summary = None
 

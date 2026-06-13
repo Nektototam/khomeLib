@@ -23,16 +23,27 @@ export type AiChatResponse = {
 };
 
 // New conversational core types (spec 022)
+// Identity comes from the authenticated session (A.1) — never from the body.
 export type ConversationalChatRequest = {
-  user_id: string;
   message: string;
   conversation_history?: string[] | null;
+};
+
+// Honest knowledge-level marker (E.1): how deeply the system actually knows a source.
+export type KnowledgeLevel = 'personal_read' | 'personal_owned' | 'ondemand' | 'metadata_only';
+
+export type ConversationalSourceDto = {
+  title?: string;
+  content_item_id?: string;
+  knowledge_level?: KnowledgeLevel;
+  locator?: Record<string, unknown>;
+  [key: string]: unknown;
 };
 
 export type ConversationalChatResponse = {
   user_message: string;
   assistant_response: string;
-  sources: Record<string, unknown>[];
+  sources: ConversationalSourceDto[];
   suggested_actions: Record<string, unknown>[];
   retrieval_trace?: Record<string, unknown> | null;
 };

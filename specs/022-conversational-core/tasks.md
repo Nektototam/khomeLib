@@ -11,6 +11,44 @@ Follow the tiered model:
 - Small implementation slices → Tier 1 (short plan in commit or here, worklog entry).
 - Large architectural pieces → promote to explicit sub-plan/research.
 
+## Locked design decisions (2026-06 review)
+
+> Все решения зафиксированы в [spec.md → Design Decisions Log](spec.md). Контракты: [chat-api.md](contracts/chat-api.md), [chat-tools.md](contracts/chat-tools.md), [data-model.md](data-model.md). Реализация ниже обязана им следовать.
+
+**Honest status (2026-06):** существует skeleton (`backend/app/services/conversational/`, `frontend/app/chat/page.tsx`), но он **не production-ready** вопреки прежним записям в worklog. Открытые implementation gaps, найденные при ревью:
+
+| Gap | Где | Решение-якорь |
+|-----|-----|---------------|
+| 🔴 IDOR: `user_id` из тела запроса без auth | `backend/app/api/routes/ai.py`, `schemas/ai.py` | A.1 |
+| 🟡 use-before-assignment `trace` | `backend/app/services/conversational/chat_service.py` | — |
+| 🟡 логирование контента (`message[:80]`, `query[:120]`) | `chat_service.py`, `retrieval_service.py` | privacy NFR |
+| 🟡 transient-кэш per-book без TTL/consent | `retrieval_service.py` | B.3 |
+| 🟡 localStorage как источник истории | `frontend/app/chat/page.tsx` | D.4, A.1 |
+| 🟡 нет маркировки уровня знания источника | `retrieval_service.py`, contract | E.1 |
+
+## Integrity Workstream — порядок реализации (E.1 → E.3 → E.2)
+
+Реализует P1–P3 / NFR E.1–E.3. Порядок обязателен (см. [plan.md](plan.md)).
+
+### Slice 1 — E.1 Честность глубины знания + A.1 auth (СНАЧАЛА)
+- [ ] A.1: убрать `user_id` из `ConversationalChatRequest`; брать из `Depends(get_current_user)`; 401 для неаутентифицированных; `db` обязателен.
+- [ ] Fix bug: определить `trace` до использования в `chat_service.py`.
+- [ ] Privacy: убрать логирование контента (`message[:80]`, `query[:120]`).
+- [ ] E.1: enum уровня знания на каждом источнике — `personal_read` / `personal_owned` / `ondemand` / `metadata_only`; расширить `RetrievalHit.source` и контракт `sources[]`.
+- [ ] System prompt: не использовать «компаньонский» тон для `ondemand`/`metadata_only`.
+- [ ] Frontend: бейдж уровня на карточке источника; убрать localStorage как источник истины (D.4).
+- [ ] Тесты: переписать `tests/test_ai_api.py` conversational под A.1 (auth-scoped, без `user_id` в теле); тест что источник без артефакта не помечается `personal_read`.
+
+### Slice 2 — E.3 Быстрый путь не наказывается (frontend)
+- [ ] Persistent sidebar/command + `Ctrl+K` фасетный поиск мимо разговора.
+- [ ] Intent routing: known-item → прямая карточка без полного tool-loop.
+- [ ] Каталог/`/me/search` остаются first-class роутами (D.1).
+
+### Slice 3 — E.2 Полифония (вместе с cross-book синтезом, Phase 3)
+- [ ] `retrieve_chunks(cross_book=true)` (B.4, max_books=5) возвращает «голос → книга/автор → локатор → фрагмент»; запрет синтеза без ≥2 атрибутированных источников.
+- [ ] System prompt «модератор спора»; frontend рендер расхождений.
+- [ ] Тест: cross-book-ответ без атрибуции отклоняется.
+
 ## Phase 0: Alignment & Foundation (1-2 weeks)
 
 **Goal**: Get the project aligned on the new AI-first vision. Basic chat works with personal context. No regressions.
@@ -49,13 +87,12 @@ Follow the tiered model:
 - [ ] Cost/latency observability: per-turn traces (num books touched, chunks injected, on-demand count, est tokens, time). Metrics in chat responses (internal).
 
 ### Tools & Agent Loop
-- [ ] Define tool schemas (in `tool_schemas.py` or contracts/):
-  - `search_personal_context`
-  - `search_library` (themes/moods, coarse)
-  - `retrieve_chunks(book_ids, query, limit, include_citations)`
-  - `get_book_metadata`
-  - `synthesize_across_books(idea, candidates?, depth=light|medium|deep)` — per cost research and /synthesis-strategy.
-  - Suggested actions: `open_passage(locator, conversation_context)`, `create_note`, etc.
+- [ ] Define tool schemas (per [contracts/chat-tools.md](contracts/chat-tools.md), A.2 — 4 orthogonal tools):
+  - `search_personal_context` (Level 0)
+  - `search_library` (Level 1, coarse; themes/moods via params)
+  - `retrieve_chunks(book_ids, query, limit, cross_book?, depth?)` (Level 2; absorbs synthesis)
+  - `suggest_action(type, ...)` (generalizes open_passage/open_book/create_note/highlight/add_to_selection)
+  - Migrate away from prior 6-tool sketch (`synthesize_across_books`, `get_book_metadata` folded into params).
 - [ ] Evolve `ai.py` / new `chat_service.py` to agentic loop: tool calling (Ollama compatible), parallel where safe, result summarization before final LLM, graceful degradation.
 - [ ] Memory injection: personal context + recent conv history into prompts. Long-term recall basics.
 - [ ] Evolve existing:

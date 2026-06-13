@@ -38,7 +38,8 @@ WINNING_SYSTEM_PROMPT = (
     "3. ТОЧНЫЕ ЦИТАТЫ: когда опираешься на текст книги, передавай точные локаторы (segmentIndex, chapter, page и т.п.), которые есть в контексте. Предлагай открыть отрывок через инструмент open_passage.\n"
     "4. ИНСТРУМЕНТЫ: если запрос требует синтеза идей по центральной теме из нескольких книг — вызывай synthesize_across_books. Для предложения конкретного отрывка — open_passage (всегда передавай conversation_context для возврата).\n"
     "5. СТИЛЬ: глубокий литературно-философский анализ, но кратко и по делу. Структурируй ответ. В конце естественным образом предлагай следующие шаги (открыть книгу, создать заметку, уточнить вопрос).\n"
-    "6. ЧЕСТНОСТЬ: если не уверен или контекст противоречив — отрази это."
+    "6. ЧЕСТНОСТЬ: если не уверен или контекст противоречив — отрази это.\n"
+    "7. ЧЕСТНОСТЬ ГЛУБИНЫ ЗНАНИЯ: различай источники по уровню (knowledge_level). Для personal_read/personal_owned можно говорить как о прочитанном вместе. Для ondemand (найдено в незнакомой книге) и metadata_only (только описание) НЕ используй уверенный «компаньонский» тон «я это читал»; честно отмечай, что это найдено поиском, а не прожито вместе с пользователем. Не имитируй «понимание» там, где есть лишь поиск."
 )
 
 
@@ -77,9 +78,9 @@ class ChatService:
         user_mood: str | None = None,
     ) -> ChatTurn:
         logger.info(
-            "chat_turn_start user_id=%s message_preview=%s has_history=%s",
+            "chat_turn_start user_id=%s message_len=%s has_history=%s",
             str(user_id),
-            message[:80],
+            len(message),
             bool(conversation_history),
         )
 
@@ -107,6 +108,8 @@ class ChatService:
 
         # Build rich context block for the prompt (personal priority + retrieved hits)
         context_parts: list[str] = []
+        context_trimmed_hits = False
+        context_trimmed_history = False
 
         if personal_ctx and personal_ctx.summary:
             context_parts.append(f"ЛИЧНЫЙ КОНТЕКСТ (ВЫСШИЙ ПРИОРИТЕТ):\n{personal_ctx.summary}")
@@ -116,7 +119,7 @@ class ChatService:
             max_hits = 10
             hits_to_use = retrieval_ctx.hits[:max_hits]
             if len(retrieval_ctx.hits) > max_hits:
-                trace["context_trimmed_hits"] = True
+                context_trimmed_hits = True
             hit_lines = []
             for h in hits_to_use:
                 loc = h.locator or {}
@@ -144,7 +147,7 @@ class ChatService:
         if long_term_history:
             trimmed_history = long_term_history[-4:]  # limit
             if len(long_term_history) > 4:
-                trace["context_trimmed_history"] = True
+                context_trimmed_history = True
             history_block = "\nДолгосрочная история + профиль (для recall):\n" + "\n".join(
                 f"- User: {t.get('user','')[:80]} | Asst: {t.get('assistant','')[:80]}" for t in trimmed_history
             )
@@ -182,6 +185,8 @@ class ChatService:
             "retrieval_trace": (retrieval_ctx.trace if retrieval_ctx else None),
             # Phase 3 basic eval traces
             "memory_turns": len(long_term_history) if 'long_term_history' in locals() else 0,
+            "context_trimmed_hits": context_trimmed_hits,
+            "context_trimmed_history": context_trimmed_history,
             "cost_estimate": "low (retrieval-time synthesis default)",
         }
 
@@ -395,6 +400,7 @@ class ChatService:
                             "title": h.title,
                             "snippet": h.snippet,
                             "source": h.source,
+                            "knowledge_level": h.knowledge_level,
                             "locator": h.locator,
                             "score": h.score,
                         }

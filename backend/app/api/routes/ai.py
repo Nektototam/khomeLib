@@ -4,8 +4,10 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user
 from app.core.config import get_settings
 from app.db import get_db
+from app.models.user_account import UserAccount
 from app.schemas.ai import (
     AiChatResponse,
     ConversationalChatRequest,
@@ -19,6 +21,7 @@ from app.services.conversational.retrieval_service import ConversationalRetrieva
 
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
+CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
 
 
 @router.post("/chat/library", response_model=AiChatResponse)
@@ -43,24 +46,25 @@ def chat_content_item(
 
 # --- Conversational Core (primary chat surface, spec 022) ---
 
-# Note: For this skeleton slice we accept user_id in payload.
-# Future: replace with authenticated dependency (get_current_active_user) and drop user_id from body.
+# Identity comes ONLY from the authenticated session (A.1). user_id is never
+# accepted from the request body. db is required (no stub path).
 @router.post("/chat", response_model=ConversationalChatResponse)
 async def chat_conversational(
     payload: ConversationalChatRequest,
+    current_user: CurrentUser,
     db: DbSession = None,
 ) -> ConversationalChatResponse:
     """Primary conversational companion endpoint.
 
-    Calls the LlmClient-backed ChatService with real (or stub) Memory + Retrieval.
-    Tool execution for open_passage / synthesize is wired (personal context + retrieval aware).
+    Calls the LlmClient-backed ChatService with real Memory + Retrieval.
+    User identity is taken from the authenticated session, never from the body.
     """
-    mem = MemoryService(db) if db is not None else None
-    ret = ConversationalRetrievalService(db, get_settings()) if db is not None else None
+    mem = MemoryService(db)
+    ret = ConversationalRetrievalService(db, get_settings())
     chat_svc = ChatService(retrieval_service=ret, memory_service=mem)
 
     turn = await chat_svc.chat(
-        user_id=payload.user_id,
+        user_id=current_user.id,
         message=payload.message,
         conversation_history=payload.conversation_history,
     )

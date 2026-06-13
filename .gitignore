@@ -32,6 +32,10 @@ backend/logs/
 frontend/logs/
 tmp/
 data/runtime/
+# Conversational runtime artifacts (may contain raw user text — keep out of VCS)
+backend/data/conversation-history/
+backend/data/conversation-caches/
+backend/data/personal-copies/
 
 # Python build outputs
 *.egg-info/

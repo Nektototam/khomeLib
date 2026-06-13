@@ -5,7 +5,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { chatConversational } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
-import type { ConversationalChatResponse } from '@/lib/types/ai';
+import type {
+  ConversationalChatResponse,
+  ConversationalSourceDto,
+  KnowledgeLevel,
+} from '@/lib/types/ai';
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -13,9 +17,17 @@ import { Textarea } from '@/components/ui/textarea';
 type Message = {
   role: 'user' | 'assistant';
   content: string;
-  sources?: Record<string, unknown>[];
+  sources?: ConversationalSourceDto[];
   suggested_actions?: Record<string, unknown>[];
   retrieval_trace?: Record<string, unknown> | null;
+};
+
+// E.1: honest, human-readable label for how deeply the system knows a source.
+const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
+  personal_read: 'Читали вместе',
+  personal_owned: 'В вашей библиотеке',
+  ondemand: 'Нашёл для вас',
+  metadata_only: 'По описанию',
 };
 
 export default function ChatPage() {
@@ -29,58 +41,40 @@ export default function ChatPage() {
   ]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [userId, setUserId] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
 
-  // Persistent history (localStorage, per user for session feel)
-  const storageKey = userId ? `aristotle-chat-${userId}` : null;
-
+  // Identity comes from the authenticated session (A.1); we only check that the
+  // user is logged in. History is server-authoritative (D.4) — no localStorage.
   useEffect(() => {
-    if (storageKey) {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setMessages(parsed);
-          }
-        } catch {}
-      }
-    }
-  }, [storageKey]);
-
-  useEffect(() => {
-    if (storageKey && messages.length > 1) {
-      localStorage.setItem(storageKey, JSON.stringify(messages));
-    }
-  }, [messages, storageKey]);
-
-  // Load current user on mount (for skeleton user_id in payload)
-  useEffect(() => {
-    if (userId === null && !userError) {
+    if (isAuthenticated === null && !userError) {
       getCurrentUser()
         .then((u) => {
           if (u?.id) {
-            setUserId(u.id);
+            setIsAuthenticated(true);
           } else {
-            setUserError('Нужно войти, чтобы использовать чат (скелет требует user_id).');
+            setIsAuthenticated(false);
+            setUserError('Нужно войти, чтобы использовать чат.');
           }
         })
-        .catch(() => setUserError('Не удалось получить текущего пользователя.'));
+        .catch(() => {
+          setIsAuthenticated(false);
+          setUserError('Не удалось получить текущего пользователя.');
+        });
     }
-  }, [userId, userError]);
+  }, [isAuthenticated, userError]);
 
   // Reader handoff prefill: if came from reader, prefill starter or auto-send context
   useEffect(() => {
     const fromReader = searchParams.get('from_reader');
     const contentItemId = searchParams.get('content_item_id');
-    if (fromReader && contentItemId && userId && messages.length === 1) {
+    if (fromReader && contentItemId && isAuthenticated && messages.length === 1) {
       const starter = `Обсуди эту книгу (id=${contentItemId}) в контексте текущего чтения. Что важного здесь для меня?`;
       setInput(starter);
       // Optionally auto-send for seamless:
       // handleSendWithMessage(starter);
     }
-  }, [searchParams, userId, messages.length]);
+  }, [searchParams, isAuthenticated, messages.length]);
 
   async function handleSend() {
     await handleSendWithMessage(input.trim());
@@ -88,7 +82,7 @@ export default function ChatPage() {
 
   async function handleSendWithMessage(message: string) {
     const trimmed = message.trim();
-    if (!trimmed || !userId || isLoading) return;
+    if (!trimmed || !isAuthenticated || isLoading) return;
 
     const userMessage: Message = { role: 'user', content: trimmed };
     const nextMessages = [...messages, userMessage];
@@ -103,7 +97,6 @@ export default function ChatPage() {
 
     try {
       const result: ConversationalChatResponse = await chatConversational({
-        user_id: userId,
         message: trimmed,
         conversation_history: history,
       });
@@ -175,21 +168,37 @@ export default function ChatPage() {
             </div>
 
             {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
-              <div className="mt-1 text-xs text-muted-foreground">
-                Источники: {m.sources.map((s: any, i) => s.title || s.content_item_id || `src${i}`).join(', ')}
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <span>Источники:</span>
+                {m.sources.map((s, i) => {
+                  const label = s.title || s.content_item_id || `src${i}`;
+                  const level = s.knowledge_level;
+                  const levelLabel = level ? KNOWLEDGE_LEVEL_LABEL[level] : null;
+                  return (
+                    <span key={i} className="inline-flex items-center gap-1">
+                      <span>{label}</span>
+                      {levelLabel && (
+                        <span className="rounded-full border px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+                          {levelLabel}
+                        </span>
+                      )}
+                      {i < m.sources!.length - 1 && <span>,</span>}
+                    </span>
+                  );
+                })}
               </div>
             )}
 
-            {m.role === 'assistant' && m.retrieval_trace && m.retrieval_trace.personal_summary && (
+            {m.role === 'assistant' && m.retrieval_trace && Boolean(m.retrieval_trace.personal_summary) && (
               <details className="mt-1 text-xs text-muted-foreground">
                 <summary>Memory profile (click to expand)</summary>
                 <div className="italic pl-2">{String(m.retrieval_trace.personal_summary).substring(0, 200)}...</div>
               </details>
             )}
 
-            {m.role === 'assistant' && m.retrieval_trace && m.retrieval_trace.cost_estimate && (
+            {m.role === 'assistant' && m.retrieval_trace && Boolean(m.retrieval_trace.cost_estimate) && (
               <div className="mt-1 text-[10px] text-muted-foreground">
-                Cost: {m.retrieval_trace.cost_estimate} (Phase 3 indicator)
+                Cost: {String(m.retrieval_trace.cost_estimate)} (Phase 3 indicator)
               </div>
             )}
 
@@ -200,7 +209,7 @@ export default function ChatPage() {
                   {m.suggested_actions.map((act: any, i) => (
                     <Button
                       key={i}
-                      variant="outline"
+                      variant="secondary"
                       size="sm"
                       onClick={() => handleSuggested(act)}
                       className="text-xs"
@@ -225,7 +234,7 @@ export default function ChatPage() {
           {onboardingExamples.map((ex, i) => (
             <Button
               key={i}
-              variant="outline"
+              variant="secondary"
               size="sm"
               onClick={() => handleSendWithMessage(ex.msg)}
               disabled={isLoading || !!userError}
@@ -264,8 +273,8 @@ export default function ChatPage() {
       )}
 
       <p className="text-[10px] text-muted-foreground">
-        Phase 2: чат — primary surface. Reader и каталог — инструменты через suggested actions. Persistent история в браузере.
-        Backend conversational core полностью подключен.
+        Phase 2: чат — primary surface. Reader и каталог — инструменты через suggested actions. История диалога
+        ведётся на сервере. Backend conversational core полностью подключен.
       </p>
     </div>
   );

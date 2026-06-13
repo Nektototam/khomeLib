@@ -1,5 +1,13 @@
 # Design Direction and Homepage Concept
 
+> **Статус (2026-06): частично замещён pivot к AI-first.** После принятия guiding spec
+> [022-conversational-core](../specs/022-conversational-core/spec.md) главным экраном
+> становится **чат** (корневой роут `/`, решение D.1), а описанная ниже search-first
+> homepage переезжает в `/catalog` и остаётся как secondary library surface. Принципы
+> визуального характера («calm editorial library + clear operator console»), карточки,
+> empty/error states и operator shell сохраняют силу. При расхождении приоритет за
+> Design Decisions Log в spec 022 (D.1–D.4).
+
 ## Зачем этот документ
 
 Зафиксировать не только технический UI baseline, но и продуктовый характер интерфейса `Аристотеля`: как должен ощущаться пользовательский опыт, чем отличается public catalog от reader и admin, и какой должна быть стартовая страница как главный вход в библиотеку.

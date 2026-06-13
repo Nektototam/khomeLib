@@ -196,11 +196,33 @@ No changes to core storage model (lazy full-text, personal artifacts).
 
 ## Open Questions (from spec + plan)
 
-- Exact chat UI (persistent sidebar? mobile?).
-- Depth of inline AI in reader (vs separate).
-- Onboarding strategy (examples, progressive disclosure).
-- Exact tool set (start minimal: personal search, retrieve, suggest open).
+> **Разрешено при ревью проектирования (2026-06):** блоки A–E зафиксированы в [spec.md → Design Decisions Log](spec.md). Ниже остаются только сугубо имплементационные детали; концептуальные вопросы (набор инструментов, хранилище памяти, главная навигация, глубина inline-AI, синтез) уже закрыты.
+
 - Metrics thresholds (e.g., P95 latency for on-demand).
+- Exact mobile layout for chat-primary shell.
+
+## Integrity Workstream — защита тезиса «библиотека как собеседник» (E.1→E.3→E.2)
+
+Этот поток реализует продуктовые принципы P1–P3 и NFR E.1–E.3 из spec. Порядок обязателен и следует принципу P3 (ценность доказывается на ядре раньше дорогого синтеза):
+
+**E.1 — Честность глубины знания (первым, дёшево, Phase 1–2).**
+- Backend: нормализовать enum уровня знания на каждом источнике `sources[]`: `personal_read` (L0 + аннотации), `personal_owned` (L0 без аннотаций), `ondemand` (L2), `metadata_only` (L1). Расширить `RetrievalHit.source`. Часть контракта [chat-api.md](contracts/chat-api.md).
+- System prompt: не использовать уверенный «компаньонский» тон для `ondemand`/`metadata_only`.
+- Frontend: бейдж уровня на карточке источника («Читали вместе» / «Нашёл для вас» / «По описанию»).
+- Тест-контракт: источник без личного артефакта никогда не помечается `personal_read`; `metadata_only` без `locator` не даёт дословных цитат.
+
+**E.3 — Быстрый путь не наказывается (параллельно E.1, преимущественно frontend, Phase 2).**
+- Frontend: persistent sidebar/командная строка с мгновенным доступом к каталогу и `/me/search`; глобальный шорткат (`Ctrl+K`) открывает фасетный поиск мимо разговора.
+- Роутинг интента (дёшево): known-item → прямая карточка-результат без полного tool-loop (UX + экономия токенов).
+- Каталог/фасеты остаются first-class роутами (согласуется с D.1).
+
+**E.2 — Полифония вместо гомогенизации (последним, вместе с cross-book синтезом, Phase 3).**
+- Контракт: в cross-book-режиме (`retrieve_chunks(cross_book=true)`, B.4) ответ обязан вернуть структуру «голос → книга/автор → локатор → фрагмент»; запрет синтеза без ≥2 атрибутированных источников ([chat-tools.md](contracts/chat-tools.md)).
+- System prompt: «модератор спора авторов» — показывать расхождения, не усреднять.
+- Frontend: рендер синтеза как атрибутированные блоки + секция «где авторы расходятся».
+- Тест-контракт: cross-book-ответ без атрибуции (нет book_id/locator) → отклоняется валидацией.
+
+Обоснование порядка: E.1 дёшев и закрывает главную брешь (имитация понимания); E.3 — фронтенд, снижает UX-риск chat-first, не трогая retrieval; E.2 — самое содержательное, завязано на cross-book-режим, который и так идёт позже (P3).
 
 **Resolved by cost evaluation (research/cost-cross-book-synthesis.md)**:
 - Default synthesis strategy: retrieval-time (in-prompt over retrieved passages + personal context) for the majority of cross-book value (mood recs, "similar thought" selections, most discussions) at marginal extra cost.

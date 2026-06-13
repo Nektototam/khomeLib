@@ -190,10 +190,15 @@ class ConversationalRetrievalService:
 3. Аудит и эволюция существующих спеков (006-semantic-layer-mvp и др.).
 4. Оценка стоимости разных подходов к кросс-синтезу.
 
-## Open Questions / Trade-offs
+## Resolved Decisions — Retrieval / Scale (блок B, 2026-06)
 
-- Нужно ли версионирование чанков при обновлении книг?
-- Какой chunking strategy использовать по умолчанию для on-demand (paragraphs vs recursive + embeddings)?
-- Хотим ли мы хранить временные чанки непрочитанных книг дольше одного разговора (с согласия пользователя)?
+Решения зафиксированы при ревью проектирования. Канонический источник — [Design Decisions Log в spec.md](../specs/022-conversational-core/spec.md) и [data-model.md](../specs/022-conversational-core/data-model.md).
+
+- **B.1 — Chunking strategy для on-demand.** По умолчанию остаётся параграфный `build_search_segments`; качество retrieval поднимается эмбеддингами чанков в pgvector (transient namespace), а не сменой чанкера. Semantic/recursive chunking — опциональное будущее улучшение, не блокирует MVP.
+- **B.2 — Версионирование чанков.** Версий нет. Инвалидация по `content_hash` файла-источника: при изменении хеша старые transient-чанки и их векторы удаляются и материализуются заново. Для transient-данных версии = лишняя сложность и рост хранилища.
+- **B.3 — Время жизни transient-чанков непрочитанных книг.** **Session-scoped + TTL 30–60 мин** неактивности. Путь `data/conversation-caches/<user_id>/<conversation_id>/<content_item_id>/`, фоновая чистка по TTL. Сверх одного разговора данные живут **только по явному consent** пользователя → перенос в постоянный `UserContentArtifact`. Бессрочное per-user-per-book хранение запрещено (privacy + scale).
+- **B.4 — Кросс-книжный синтез.** Дефолт — retrieval-time synthesis (модель синтезирует из уже полученных чанков в финальном промпте). Targeted on-demand clustering — только по явному сигналу через `retrieve_chunks(cross_book=true)` с жёстким лимитом **max_books = 5**. Предвычисленный концептуальный слой / GraphRAG — out of scope.
+
+> Расхождение, устранённое этим решением: текущая реализация в `backend/app/services/conversational/retrieval_service.py` кэширует per-user-per-book бессрочно без TTL/consent — это подлежит приведению к B.3 при имплементации.
 
 Этот документ является живым и будет уточняться по мере реализации.
