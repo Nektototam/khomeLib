@@ -24,6 +24,7 @@ from uuid import UUID
 
 import logging
 
+from . import polyphony as polyphony_mod
 from .llm_client import DEFAULT_TOOLS, get_llm_client
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,8 @@ WINNING_SYSTEM_PROMPT = (
     "4. ИНСТРУМЕНТЫ: если запрос требует синтеза идей по центральной теме из нескольких книг — вызывай synthesize_across_books. Для предложения конкретного отрывка — open_passage (всегда передавай conversation_context для возврата).\n"
     "5. СТИЛЬ: глубокий литературно-философский анализ, но кратко и по делу. Структурируй ответ. В конце естественным образом предлагай следующие шаги (открыть книгу, создать заметку, уточнить вопрос).\n"
     "6. ЧЕСТНОСТЬ: если не уверен или контекст противоречив — отрази это.\n"
-    "7. ЧЕСТНОСТЬ ГЛУБИНЫ ЗНАНИЯ: различай источники по уровню (knowledge_level). Для personal_read/personal_owned можно говорить как о прочитанном вместе. Для ondemand (найдено в незнакомой книге) и metadata_only (только описание) НЕ используй уверенный «компаньонский» тон «я это читал»; честно отмечай, что это найдено поиском, а не прожито вместе с пользователем. Не имитируй «понимание» там, где есть лишь поиск."
+    "7. ЧЕСТНОСТЬ ГЛУБИНЫ ЗНАНИЯ: различай источники по уровню (knowledge_level). Для personal_read/personal_owned можно говорить как о прочитанном вместе. Для ondemand (найдено в незнакомой книге) и metadata_only (только описание) НЕ используй уверенный «компаньонский» тон «я это читал»; честно отмечай, что это найдено поиском, а не прожито вместе с пользователем. Не имитируй «понимание» там, где есть лишь поиск.\n"
+    "8. ПОЛИФОНИЯ (модератор спора авторов): если в контексте есть блок «ГОЛОСА АВТОРОВ», ты — модератор диалога между книгами, а не их усреднённый пересказчик. Атрибутируй каждое синтезированное утверждение конкретной книге (название + локатор). Сохраняй различимость голосов и явно показывай, где авторы расходятся, отдельной секцией «Где авторы расходятся:». Не сливай разные позиции в один гладкий вывод и не выдавай безатрибутную компиляцию — общий вывод допустим только при опоре минимум на два атрибутированных голоса."
 )
 
 
@@ -144,6 +146,14 @@ class ChatService:
                 )
             context_parts.append("ИЗВЛЕЧЁННЫЙ КОНТЕКСТ ИЗ БИБЛИОТЕКИ:\n" + "\n".join(hit_lines))
 
+        # E.2 polyphony: when the synthesis spans ≥2 distinct books, expose each
+        # voice distinctly so the model attributes claims and surfaces divergences
+        # instead of homogenizing the authors into one narrator.
+        voices = polyphony_mod.build_voices(retrieval_ctx.hits) if retrieval_ctx else []
+        is_cross_book = polyphony_mod.is_cross_book(voices)
+        if is_cross_book:
+            context_parts.append(polyphony_mod.format_voices_block(voices))
+
         # Server-authoritative conversation recall (A.3 / C.1): recency window
         # verbatim + native pgvector semantic recall of older related turns.
         recency_turns: list[Any] = []
@@ -187,6 +197,15 @@ class ChatService:
                 f"- {t}" for t in conversation_history[-4:]
             )
 
+        # E.2: extra instruction only when several voices are in play.
+        cross_book_instruction = ""
+        if is_cross_book:
+            cross_book_instruction = (
+                "- ПОЛИФОНИЯ: в контексте несколько книг (ГОЛОСА АВТОРОВ). Выступи модератором их диалога: "
+                "атрибутируй каждое утверждение конкретной книге с локатором, сохрани различимость голосов "
+                "и добавь секцию «Где авторы расходятся:». Не давай безатрибутной компиляции.\n"
+            )
+
         user_content = f"""{context_block}
 
 {history_block}
@@ -199,7 +218,7 @@ class ChatService:
 - Если нужен синтез идей по центральной теме — вызывай инструмент synthesize_across_books.
 - Для предложения открыть конкретный отрывок — вызывай open_passage (передавай conversation_context).
 - В ответе давай точные локаторы и предлагай следующие шаги (открыть книгу и т.д.).
-"""
+{cross_book_instruction}"""
 
         messages = [
             {"role": "system", "content": WINNING_SYSTEM_PROMPT},
@@ -219,6 +238,7 @@ class ChatService:
             "context_trimmed_hits": context_trimmed_hits,
             "context_trimmed_history": context_trimmed_history,
             "cost_estimate": "low (retrieval-time synthesis default)",
+            "polyphony": polyphony_mod.polyphony_trace(voices),
         }
 
         # Bound tool executor (closes over this turn's services + collector for actions)

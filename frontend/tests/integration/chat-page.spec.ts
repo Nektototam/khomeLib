@@ -117,4 +117,53 @@ describe('chat page sidebar', () => {
       expect(screen.queryByText('Разговор о Ницше')).not.toBeInTheDocument();
     });
   });
+
+  it('shows a polyphony indicator when the answer synthesizes across books (E.2)', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-9',
+      user_message: 'Сравни взгляды на свободу',
+      assistant_response: 'Заратустра и Карамазовы расходятся в понимании свободы.',
+      sources: [],
+      suggested_actions: [],
+      retrieval_trace: {
+        cost_estimate: 'low',
+        polyphony: { voice_count: 2, cross_book: true, content_item_ids: ['a', 'b'] },
+      },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Сравни взгляды на свободу' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    expect(await screen.findByText(/Полифония: 2 голосов/)).toBeInTheDocument();
+  });
+
+  it('does not show a polyphony indicator for a single-voice answer', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-10',
+      user_message: 'Расскажи о книге',
+      assistant_response: 'Вот что я нашёл.',
+      sources: [],
+      suggested_actions: [],
+      retrieval_trace: {
+        cost_estimate: 'low',
+        polyphony: { voice_count: 1, cross_book: false, content_item_ids: ['a'] },
+      },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Расскажи о книге' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    expect(await screen.findByText('Вот что я нашёл.')).toBeInTheDocument();
+    expect(screen.queryByText(/Полифония/)).not.toBeInTheDocument();
+  });
 });

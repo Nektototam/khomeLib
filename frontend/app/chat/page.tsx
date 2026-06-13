@@ -370,6 +370,24 @@ export default function ChatPage() {
               </div>
             )}
 
+            {m.role === 'assistant' &&
+              m.retrieval_trace &&
+              (() => {
+                // E.2: when the answer synthesizes across distinct books, show an
+                // honest polyphony indicator so the user knows voices are kept
+                // distinct and attributed (not homogenized into one narrator).
+                const polyphony = m.retrieval_trace.polyphony as
+                  | { voice_count?: number; cross_book?: boolean }
+                  | undefined;
+                if (!polyphony?.cross_book) return null;
+                return (
+                  <div className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
+                    <span aria-hidden>♟</span>
+                    Полифония: {polyphony.voice_count ?? 0} голосов — каждый атрибутирован
+                  </div>
+                );
+              })()}
+
             {m.role === 'assistant' && m.suggested_actions && m.suggested_actions.length > 0 && (
               <div className="mt-2">
                 <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Предлагаемые действия (инструменты чата):</div>
