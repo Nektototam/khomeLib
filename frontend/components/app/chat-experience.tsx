@@ -18,6 +18,11 @@ import type {
 
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ChatOnboarding } from '@/components/app/chat-onboarding';
+
+// D.3: localStorage key for the dismissable first-screen explainer. localStorage
+// is a UI-only cache here (history stays server-authoritative per D.4).
+const ONBOARDING_DISMISSED_KEY = 'aristotle_chat_onboarding_dismissed';
 
 type SuggestedAction = {
   type?: string;
@@ -130,6 +135,28 @@ export function ChatExperience() {
   const loadedConversationRef = useRef<string | null>(null);
   // Sidebar of past threads (server-authoritative list).
   const [conversations, setConversations] = useState<ConversationSummaryDto[]>([]);
+  // D.3: first-run onboarding explainer. Dismissal is remembered in localStorage
+  // (UI-only) so returning users see a compact starter strip instead.
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setOnboardingDismissed(
+        globalThis.localStorage?.getItem(ONBOARDING_DISMISSED_KEY) === '1',
+      );
+    } catch {
+      // Private mode / storage disabled: keep the explainer visible.
+    }
+  }, []);
+
+  function dismissOnboarding() {
+    setOnboardingDismissed(true);
+    try {
+      globalThis.localStorage?.setItem(ONBOARDING_DISMISSED_KEY, '1');
+    } catch {
+      // Non-critical: dismissal just won't persist across reloads.
+    }
+  }
 
   // Identity comes from the authenticated session (A.1); we only check that the
   // user is logged in. History is server-authoritative (D.4) — no localStorage.
@@ -497,6 +524,16 @@ export function ChatExperience() {
         {userError && <p className="text-red-600 text-sm">{userError}</p>}
       </div>
 
+      {messages.length <= 1 && (
+        <ChatOnboarding
+          examples={onboardingExamples}
+          dismissed={onboardingDismissed}
+          disabled={isLoading || !!userError}
+          onPick={handleSendWithMessage}
+          onDismiss={dismissOnboarding}
+        />
+      )}
+
       <div className="border rounded-md p-4 min-h-[420px] stack gap-4 bg-background">
         {messages.map((m, idx) => (
           <div key={idx} className={m.role === 'user' ? 'text-right' : ''}>
@@ -656,24 +693,6 @@ export function ChatExperience() {
         ))}
 
         {isLoading && <div className="text-sm text-muted-foreground">Думаю глубже...</div>}
-      </div>
-
-      {/* Onboarding examples (vision-aligned) */}
-      <div className="stack compact-gap">
-        <div className="text-xs text-muted-foreground">Примеры из видения (нажми, чтобы начать):</div>
-        <div className="flex flex-wrap gap-2">
-          {onboardingExamples.map((ex, i) => (
-            <Button
-              key={i}
-              variant="secondary"
-              size="sm"
-              onClick={() => handleSendWithMessage(ex.msg)}
-              disabled={isLoading || !!userError}
-            >
-              {ex.label}
-            </Button>
-          ))}
-        </div>
       </div>
 
       <form
