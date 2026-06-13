@@ -11,6 +11,7 @@ from app.db import Base
 
 if TYPE_CHECKING:
     from app.models.conversation import Conversation
+    from app.models.saved_selection import SavedSelection
     from app.models.user_content_artifact import UserContentArtifact
     from app.models.user_lyceum_trail_entry import UserLyceumTrailEntry
     from app.models.user_note import UserNote
@@ -71,6 +72,10 @@ class UserAccount(Base):
         cascade="all, delete-orphan",
     )
     notes: Mapped[list[UserNote]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    saved_selections: Mapped[list[SavedSelection]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { chatConversational, deleteConversation, getConversation, listConversations } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
 import { createNote } from '@/lib/api/notes';
+import { addToSelection } from '@/lib/api/selections';
 import type { NoteKind } from '@/lib/types/notes';
 import type {
   ConversationalChatResponse,
@@ -52,17 +53,17 @@ const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
 
 // A.2 suggest_action types → localized label + execution mode. Navigable actions
 // route the user immediately; note/highlight persist into the user-scoped notes
-// store. add_to_selection still needs a collections entity, so it stays pending
-// and is surfaced honestly rather than firing a misleading no-op.
-type ActionMode = 'open_passage' | 'open_book' | 'note' | 'pending';
+// store; add_to_selection saves the book into the user's selection. Unknown types
+// stay pending and are surfaced honestly rather than firing a misleading no-op.
+type ActionMode = 'open_passage' | 'open_book' | 'note' | 'selection' | 'pending';
 const ACTION_META: Record<string, { label: string; mode: ActionMode; noteKind?: NoteKind }> = {
   open_passage: { label: 'Открыть отрывок', mode: 'open_passage' },
   open_book: { label: 'Открыть книгу', mode: 'open_book' },
   create_note: { label: 'Сохранить заметку', mode: 'note', noteKind: 'note' },
   highlight: { label: 'Выделить', mode: 'note', noteKind: 'highlight' },
-  add_to_selection: { label: 'В подборку', mode: 'pending' },
+  add_to_selection: { label: 'В подборку', mode: 'selection' },
 };
-const PENDING_ACTION_HINT = 'Скоро — потребуется личная подборка';
+const PENDING_ACTION_HINT = 'Скоро — это действие пока недоступно';
 
 // E.2 polyphony trace shape (privacy-safe: counts + ids only, never raw text).
 type PolyphonyTrace = {
@@ -323,12 +324,15 @@ export default function ChatPage() {
     const meta = type ? ACTION_META[type] : undefined;
     const cid = action?.content_item_id;
     if (!meta || meta.mode === 'pending' || !cid) {
-      // add_to_selection (and unknown types) stay proposal-only until a
-      // collections entity lands; the button is disabled in render.
+      // Unknown / unsupported types stay proposal-only; the button is disabled.
       return;
     }
     if (meta.mode === 'note') {
       void persistNote(action, meta.noteKind ?? 'note', cid, statusKey);
+      return;
+    }
+    if (meta.mode === 'selection') {
+      void persistSelection(action, cid, statusKey);
       return;
     }
     // Seamless handoff to reader / book card, carrying conversation context for return.
@@ -366,6 +370,33 @@ export default function ChatPage() {
         kind,
         body,
         locator: (action.locator as Record<string, unknown> | null) ?? null,
+        source: 'chat',
+      });
+      if (statusKey) {
+        setActionStatus((prev) => ({ ...prev, [statusKey]: 'done' }));
+      }
+    } catch {
+      if (statusKey) {
+        setActionStatus((prev) => ({ ...prev, [statusKey]: 'error' }));
+      }
+    }
+  }
+
+  // Saves a chat-proposed book into the user's selection (idempotent server-side).
+  // The reason/snippet becomes the selection note; source='chat' marks provenance.
+  async function persistSelection(
+    action: SuggestedAction,
+    contentItemId: string,
+    statusKey?: string,
+  ) {
+    const note = (action.reason || action.text_snippet || '').trim() || null;
+    if (statusKey) {
+      setActionStatus((prev) => ({ ...prev, [statusKey]: 'saving' }));
+    }
+    try {
+      await addToSelection({
+        content_item_id: contentItemId,
+        note,
         source: 'chat',
       });
       if (statusKey) {
@@ -557,16 +588,16 @@ export default function ChatPage() {
                     const label = meta?.label ?? 'Действие';
                     const statusKey = `${idx}:${i}`;
                     const status = actionStatus[statusKey];
-                    const isNote = meta?.mode === 'note';
+                    const isPersisting = meta?.mode === 'note' || meta?.mode === 'selection';
                     const disabled = pending || status === 'saving' || status === 'done';
                     let suffix = '';
                     if (pending) {
                       suffix = ' · скоро';
-                    } else if (isNote && status === 'saving') {
+                    } else if (isPersisting && status === 'saving') {
                       suffix = ' · сохраняю…';
-                    } else if (isNote && status === 'done') {
+                    } else if (isPersisting && status === 'done') {
                       suffix = ' · сохранено';
-                    } else if (isNote && status === 'error') {
+                    } else if (isPersisting && status === 'error') {
                       suffix = ' · ошибка';
                     }
                     return (

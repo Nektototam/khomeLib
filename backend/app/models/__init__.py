@@ -6,6 +6,7 @@ from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.conversation import Conversation, ConversationTurn
 from app.models.ingest_event import IngestEvent
+from app.models.saved_selection import SavedSelection
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
 from app.models.user_account import UserAccount
@@ -23,6 +24,7 @@ __all__ = [
 	"Conversation",
 	"ConversationTurn",
 	"IngestEvent",
+	"SavedSelection",
 	"ScanJob",
 	"StorageRoot",
 	"UserAccount",

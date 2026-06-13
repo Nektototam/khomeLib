@@ -19,8 +19,14 @@ from app.schemas.personalization import (
     RecordLyceumTrailEntryRequest,
     SaveReaderStateRequest,
 )
+from app.schemas.selections import (
+    AddSelectionRequest,
+    SelectionItemDto,
+    SelectionListResponse,
+)
 from app.services import notes as notes_service
 from app.services import personalization as personalization_service
+from app.services import selections as selections_service
 
 router = APIRouter()
 DbSession = Annotated[Session, Depends(get_db)]
@@ -230,5 +236,57 @@ def delete_note(
     try:
         notes_service.delete_note(db, user_id=current_user.id, note_id=note_id)
     except notes_service.NoteNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/selection",
+    response_model=SelectionItemDto,
+    status_code=status.HTTP_201_CREATED,
+)
+def add_to_selection(
+    payload: AddSelectionRequest,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> SelectionItemDto:
+    try:
+        selection = selections_service.add_to_selection(
+            db, user=current_user, payload=payload
+        )
+    except selections_service.SelectionTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return selections_service.to_selection_dto(selection)
+
+
+@router.get("/selection", response_model=SelectionListResponse)
+def list_selection(
+    current_user: CurrentUser,
+    db: DbSession,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> SelectionListResponse:
+    return selections_service.list_selection(
+        db,
+        user_id=current_user.id,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.delete(
+    "/selection/{selection_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def remove_from_selection(
+    selection_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> Response:
+    try:
+        selections_service.remove_from_selection(
+            db, user_id=current_user.id, selection_id=selection_id
+        )
+    except selections_service.SelectionNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     return Response(status_code=status.HTTP_204_NO_CONTENT)

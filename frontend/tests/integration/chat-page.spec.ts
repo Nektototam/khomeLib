@@ -15,6 +15,10 @@ const { createNote } = vi.hoisted(() => ({
   createNote: vi.fn(),
 }));
 
+const { addToSelection } = vi.hoisted(() => ({
+  addToSelection: vi.fn(),
+}));
+
 vi.mock('@/lib/api/ai', () => ({
   chatConversational,
   deleteConversation,
@@ -28,6 +32,10 @@ vi.mock('@/lib/api/auth', () => ({
 
 vi.mock('@/lib/api/notes', () => ({
   createNote,
+}));
+
+vi.mock('@/lib/api/selections', () => ({
+  addToSelection,
 }));
 
 import ChatPage from '@/app/chat/page';
@@ -295,9 +303,10 @@ describe('chat page sidebar', () => {
     expect(await screen.findByText(/сохранено/)).toBeInTheDocument();
   });
 
-  it('keeps add_to_selection disabled as "скоро" (A.2)', async () => {
+  it('saves an add_to_selection action via the selection API (A.2)', async () => {
     getCurrentUser.mockResolvedValue({ id: 'user-1' });
     listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    addToSelection.mockResolvedValue({ id: 'sel-1' });
     chatConversational.mockResolvedValue({
       conversation_id: 'thread-13',
       user_message: 'Добавь в подборку',
@@ -320,7 +329,18 @@ describe('chat page sidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
 
     const actionButton = await screen.findByRole('button', { name: /В подборку/ });
-    expect(actionButton).toBeDisabled();
-    expect(actionButton).toHaveTextContent('скоро');
+    expect(actionButton).toBeEnabled();
+    expect(actionButton).not.toHaveTextContent('скоро');
+
+    fireEvent.click(actionButton);
+
+    await waitFor(() => {
+      expect(addToSelection).toHaveBeenCalledWith({
+        content_item_id: 'book-1',
+        note: 'тематически близко',
+        source: 'chat',
+      });
+    });
+    expect(await screen.findByText(/сохранено/)).toBeInTheDocument();
   });
 });
