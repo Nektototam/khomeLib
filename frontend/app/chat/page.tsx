@@ -15,11 +15,20 @@ import type {
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 
+type SuggestedAction = {
+  type?: string;
+  content_item_id?: string;
+  locator?: unknown;
+  text_snippet?: string;
+  reason?: string;
+  conversation_context?: string;
+};
+
 type Message = {
   role: 'user' | 'assistant';
   content: string;
   sources?: ConversationalSourceDto[];
-  suggested_actions?: Record<string, unknown>[];
+  suggested_actions?: SuggestedAction[];
   retrieval_trace?: Record<string, unknown> | null;
 };
 
@@ -38,6 +47,19 @@ const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
   ondemand: 'Нашёл для вас',
   metadata_only: 'По описанию',
 };
+
+// A.2 suggest_action types → localized label + execution mode. Navigable actions
+// route the user immediately; write actions (create_note/highlight/add_to_selection)
+// need user-scoped write endpoints that don't exist yet, so they're surfaced
+// honestly as pending rather than firing a misleading no-op.
+const ACTION_META: Record<string, { label: string; mode: 'open_passage' | 'open_book' | 'pending' }> = {
+  open_passage: { label: 'Открыть отрывок', mode: 'open_passage' },
+  open_book: { label: 'Открыть книгу', mode: 'open_book' },
+  create_note: { label: 'Создать заметку', mode: 'pending' },
+  highlight: { label: 'Выделить', mode: 'pending' },
+  add_to_selection: { label: 'В подборку', mode: 'pending' },
+};
+const PENDING_ACTION_HINT = 'Скоро — потребуется сохранение в личную библиотеку';
 
 export default function ChatPage() {
   const router = useRouter();
@@ -222,7 +244,7 @@ export default function ChatPage() {
         role: 'assistant',
         content: result.assistant_response,
         sources: result.sources,
-        suggested_actions: result.suggested_actions,
+        suggested_actions: result.suggested_actions as SuggestedAction[],
         retrieval_trace: result.retrieval_trace,
       };
       setMessages((prev) => [...prev, assistantMessage]);
@@ -247,20 +269,26 @@ export default function ChatPage() {
     { label: 'Обсудить Ницше / Заратустру', msg: 'Синтезируй идеи о сверхчеловеке из Заратустры и других книг в библиотеке.' },
   ];
 
-  function handleSuggested(action: any) {
-    console.log('Suggested action:', action);
-
-    if (action?.type === 'open_passage' && action.content_item_id) {
-      const cid = action.content_item_id;
-      const locatorStr = encodeURIComponent(JSON.stringify(action.locator || {}));
-      const ctx = encodeURIComponent(
-        action.conversation_context || messages[messages.length - 1]?.content || 'Продолжаем из чата.'
-      );
-      // Seamless handoff to reader with context preserved
-      router.push(`/items/${cid}/read?conv_context=${ctx}&locator=${locatorStr}`);
-    } else {
-      alert(`Действие: ${action?.type || 'unknown'}\n(Интеграция с reader в процессе)`);
+  function handleSuggested(action: SuggestedAction) {
+    const type = action?.type;
+    const meta = type ? ACTION_META[type] : undefined;
+    const cid = action?.content_item_id;
+    if (!meta || meta.mode === 'pending' || !cid) {
+      // Write actions (create_note/highlight/add_to_selection) are proposal-only
+      // until user-scoped write endpoints land; the button is disabled in render.
+      return;
     }
+    // Seamless handoff to reader / book card, carrying conversation context for return.
+    const ctx = encodeURIComponent(
+      action.conversation_context || messages[messages.length - 1]?.content || 'Продолжаем из чата.',
+    );
+    if (meta.mode === 'open_passage') {
+      const locatorStr = encodeURIComponent(JSON.stringify(action.locator || {}));
+      router.push(`/items/${cid}/read?conv_context=${ctx}&locator=${locatorStr}`);
+      return;
+    }
+    // open_book
+    router.push(`/items/${cid}?conv_context=${ctx}`);
   }
 
   return (
@@ -392,18 +420,32 @@ export default function ChatPage() {
               <div className="mt-2">
                 <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Предлагаемые действия (инструменты чата):</div>
                 <div className="flex flex-wrap gap-2">
-                  {m.suggested_actions.map((act: any, i) => (
-                    <Button
-                      key={i}
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => handleSuggested(act)}
-                      className="text-xs"
-                      title={act.conversation_context ? `С контекстом: ${act.conversation_context}` : ''}
-                    >
-                      {act.type || 'Действие'} {act.reason ? `— ${act.reason}` : ''}
-                    </Button>
-                  ))}
+                  {m.suggested_actions.map((act: SuggestedAction, i) => {
+                    const meta = act.type ? ACTION_META[act.type] : undefined;
+                    const pending = !meta || meta.mode === 'pending';
+                    const label = meta?.label ?? 'Действие';
+                    return (
+                      <Button
+                        key={i}
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => handleSuggested(act)}
+                        disabled={pending}
+                        className="text-xs"
+                        title={
+                          pending
+                            ? PENDING_ACTION_HINT
+                            : act.conversation_context
+                              ? `С контекстом: ${act.conversation_context}`
+                              : act.reason || ''
+                        }
+                      >
+                        {label}
+                        {pending ? ' · скоро' : ''}
+                        {act.reason ? ` — ${act.reason}` : ''}
+                      </Button>
+                    );
+                  })}
                 </div>
               </div>
             )}

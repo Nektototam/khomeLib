@@ -166,4 +166,65 @@ describe('chat page sidebar', () => {
     expect(await screen.findByText('Вот что я нашёл.')).toBeInTheDocument();
     expect(screen.queryByText(/Полифония/)).not.toBeInTheDocument();
   });
+
+  it('renders a navigable suggested action with a localized label (A.2)', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-11',
+      user_message: 'Открой отрывок',
+      assistant_response: 'Вот подходящий отрывок.',
+      sources: [],
+      suggested_actions: [
+        {
+          type: 'open_passage',
+          content_item_id: 'book-1',
+          locator: { segmentIndex: 5 },
+          reason: 'релевантный фрагмент',
+          conversation_context: 'продолжаем',
+        },
+      ],
+      retrieval_trace: { cost_estimate: 'low' },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Открой отрывок' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    const actionButton = await screen.findByRole('button', { name: /Открыть отрывок/ });
+    expect(actionButton).toBeEnabled();
+    expect(actionButton).not.toHaveTextContent('скоро');
+  });
+
+  it('renders a write suggested action as disabled "скоро" (A.2)', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-12',
+      user_message: 'Сохрани заметку',
+      assistant_response: 'Могу предложить заметку.',
+      sources: [],
+      suggested_actions: [
+        {
+          type: 'create_note',
+          content_item_id: 'book-1',
+          text_snippet: 'важная мысль',
+          reason: 'стоит сохранить',
+        },
+      ],
+      retrieval_trace: { cost_estimate: 'low' },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Сохрани заметку' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    const actionButton = await screen.findByRole('button', { name: /Создать заметку/ });
+    expect(actionButton).toBeDisabled();
+    expect(actionButton).toHaveTextContent('скоро');
+  });
 });
