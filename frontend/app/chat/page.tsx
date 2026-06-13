@@ -1,13 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import { chatConversational, getConversation } from '@/lib/api/ai';
+import { chatConversational, deleteConversation, getConversation, listConversations } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
 import type {
   ConversationalChatResponse,
   ConversationalSourceDto,
+  ConversationSummaryDto,
   KnowledgeLevel,
 } from '@/lib/types/ai';
 
@@ -22,6 +23,14 @@ type Message = {
   retrieval_trace?: Record<string, unknown> | null;
 };
 
+// Shared opening line for a fresh thread (D.4 history is server-authoritative,
+// so this greeting is presentation-only and never persisted).
+const GREETING_MESSAGE: Message = {
+  role: 'assistant',
+  content:
+    'Привет! Я Аристотель — проводник по твоей библиотеке. Спрашивай о прочитанном, ищи связи, проси открыть отрывки. Личный контекст всегда в приоритете.',
+};
+
 // E.1: honest, human-readable label for how deeply the system knows a source.
 const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
   personal_read: 'Читали вместе',
@@ -33,12 +42,7 @@ const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
 export default function ChatPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      role: 'assistant',
-      content: 'Привет! Я Аристотель — проводник по твоей библиотеке. Спрашивай о прочитанном, ищи связи, проси открыть отрывки. Личный контекст всегда в приоритете.',
-    },
-  ]);
+  const [messages, setMessages] = useState<Message[]>([GREETING_MESSAGE]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -48,7 +52,11 @@ export default function ChatPage() {
   const [conversationId, setConversationId] = useState<string | null>(
     () => searchParams.get('conversation_id'),
   );
-  const [historyLoaded, setHistoryLoaded] = useState(false);
+  // Tracks which thread has already been hydrated (or created locally) so the
+  // load effect never refetches or cancels itself on re-render.
+  const loadedConversationRef = useRef<string | null>(null);
+  // Sidebar of past threads (server-authoritative list).
+  const [conversations, setConversations] = useState<ConversationSummaryDto[]>([]);
 
   // Identity comes from the authenticated session (A.1); we only check that the
   // user is logged in. History is server-authoritative (D.4) — no localStorage.
@@ -70,13 +78,14 @@ export default function ChatPage() {
     }
   }, [isAuthenticated, userError]);
 
-  // D.4: history is server-authoritative. When the URL carries a conversation_id
-  // and the user is authenticated, hydrate the thread from the backend once.
+  // D.4: history is server-authoritative. When a thread is selected (via URL or
+  // sidebar) hydrate it from the backend exactly once per conversation id.
   useEffect(() => {
-    if (!isAuthenticated || historyLoaded || !conversationId) return;
+    if (!isAuthenticated || !conversationId) return;
+    if (loadedConversationRef.current === conversationId) return;
 
     let cancelled = false;
-    setHistoryLoaded(true);
+    loadedConversationRef.current = conversationId;
     getConversation(conversationId)
       .then((detail) => {
         if (cancelled || detail.turns.length === 0) return;
@@ -92,6 +101,7 @@ export default function ChatPage() {
         // A missing/foreign thread should not break the chat surface; fall back
         // to a fresh conversation rather than surfacing a hard error.
         if (!cancelled) {
+          loadedConversationRef.current = null;
           setConversationId(null);
         }
       });
@@ -99,7 +109,66 @@ export default function ChatPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, historyLoaded, conversationId]);
+  }, [isAuthenticated, conversationId]);
+
+  // Load the thread sidebar once authenticated. Kept separate from hydration so
+  // a failure here never blocks the active conversation.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    let cancelled = false;
+    listConversations({ limit: 50 })
+      .then((response) => {
+        if (!cancelled) setConversations(response.items);
+      })
+      .catch(() => {
+        // Sidebar is a convenience surface; ignore load failures silently.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
+
+  async function refreshConversations() {
+    try {
+      const response = await listConversations({ limit: 50 });
+      setConversations(response.items);
+    } catch {
+      // Non-critical refresh; leave the existing list in place.
+    }
+  }
+
+  function startNewThread() {
+    loadedConversationRef.current = null;
+    setConversationId(null);
+    setMessages([GREETING_MESSAGE]);
+    setInput('');
+    router.replace('/chat');
+  }
+
+  function switchThread(id: string) {
+    if (id === conversationId) return;
+    loadedConversationRef.current = null;
+    setConversationId(id);
+    setMessages([GREETING_MESSAGE]);
+    setInput('');
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('conversation_id', id);
+    router.replace(`/chat?${params.toString()}`);
+  }
+
+  async function handleDeleteThread(id: string) {
+    try {
+      await deleteConversation(id);
+    } catch {
+      return;
+    }
+    setConversations((prev) => prev.filter((c) => c.id !== id));
+    if (id === conversationId) {
+      startNewThread();
+    }
+  }
 
   // Reader handoff prefill: if came from reader, prefill starter or auto-send context
   useEffect(() => {
@@ -136,10 +205,17 @@ export default function ChatPage() {
       // Persist the server-assigned thread id so subsequent turns and reloads
       // stay attached to the same conversation (D.4).
       if (result.conversation_id && result.conversation_id !== conversationId) {
+        const isNewThread = conversationId === null;
+        // Mark as already-hydrated: the turns we just produced are authoritative,
+        // so the load effect must not refetch this thread.
+        loadedConversationRef.current = result.conversation_id;
         setConversationId(result.conversation_id);
         const params = new URLSearchParams(searchParams.toString());
         params.set('conversation_id', result.conversation_id);
         router.replace(`/chat?${params.toString()}`);
+        if (isNewThread) {
+          void refreshConversations();
+        }
       }
 
       const assistantMessage: Message = {
@@ -188,7 +264,58 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto p-6 stack">
+    <div className="max-w-5xl mx-auto p-6 flex gap-6 items-start">
+      <aside className="w-60 shrink-0 stack gap-3 sticky top-6">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={startNewThread}
+          disabled={!!userError}
+          className="w-full"
+        >
+          + Новый диалог
+        </Button>
+        <div className="stack gap-1">
+          {conversations.length === 0 ? (
+            <p className="text-xs text-muted-foreground px-1">Пока нет сохранённых диалогов.</p>
+          ) : (
+            conversations.map((c) => {
+              const isActive = c.id === conversationId;
+              const label = c.title?.trim() || `Диалог от ${new Date(c.created_at).toLocaleDateString()}`;
+              return (
+                <div
+                  key={c.id}
+                  className={`group flex items-center gap-1 rounded px-2 py-1.5 text-sm ${
+                    isActive ? 'bg-muted' : 'hover:bg-muted/60'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => switchThread(c.id)}
+                    className="flex-1 truncate text-left"
+                    title={label}
+                  >
+                    {label}
+                    <span className="ml-1 text-[10px] text-muted-foreground">({c.turn_count})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteThread(c.id)}
+                    className="text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-600"
+                    title="Удалить диалог"
+                    aria-label="Удалить диалог"
+                  >
+                    ✕
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </aside>
+
+      <div className="flex-1 min-w-0 stack">
       <div className="stack compact-gap">
         <h1 className="text-2xl font-semibold">Чат с Аристотелем</h1>
         <p className="text-muted-foreground">
@@ -317,6 +444,7 @@ export default function ChatPage() {
         Phase 2: чат — primary surface. Reader и каталог — инструменты через suggested actions. История диалога
         ведётся на сервере. Backend conversational core полностью подключен.
       </p>
+      </div>
     </div>
   );
 }
