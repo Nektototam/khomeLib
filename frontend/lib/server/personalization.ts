@@ -1,4 +1,5 @@
 import { fetchApiWithSession } from '@/lib/server/session';
+import type { NoteListResponse } from '@/lib/types/notes';
 import type {
   LyceumTrail,
   PersonalContext,
@@ -14,6 +15,7 @@ import type {
   ReaderTheme,
   SaveReaderStateInput,
 } from '@/lib/types/personalization';
+import type { SelectionListResponse } from '@/lib/types/selections';
 
 const READER_THEME_VALUES = ['light', 'sepia', 'dark'] as const;
 const READER_FONT_FAMILY_VALUES = ['serif', 'sans'] as const;
@@ -85,6 +87,14 @@ function extractReaderPreferenceSeed(
 
 export async function getPersonalContext(): Promise<PersonalContext> {
   return fetchApiWithSession<PersonalContext>('/me/context');
+}
+
+export async function getSavedSelection(): Promise<SelectionListResponse> {
+  return fetchApiWithSession<SelectionListResponse>('/me/selection');
+}
+
+export async function getSavedNotes(): Promise<NoteListResponse> {
+  return fetchApiWithSession<NoteListResponse>('/me/notes');
 }
 
 export async function getLatestReaderPreferenceSeed(

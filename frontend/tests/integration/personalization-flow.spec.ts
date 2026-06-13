@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/lib/api/client';
 
@@ -8,8 +8,10 @@ const { requireAuthenticatedUser } = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
 }));
 
-const { getPersonalContext } = vi.hoisted(() => ({
+const { getPersonalContext, getSavedSelection, getSavedNotes } = vi.hoisted(() => ({
   getPersonalContext: vi.fn(),
+  getSavedSelection: vi.fn(),
+  getSavedNotes: vi.fn(),
 }));
 
 const { saveReaderState, deletePersonalCopy, getReaderState } = vi.hoisted(() => ({
@@ -24,6 +26,8 @@ vi.mock('@/lib/server/session', () => ({
 
 vi.mock('@/lib/server/personalization', () => ({
   getPersonalContext,
+  getSavedSelection,
+  getSavedNotes,
 }));
 
 vi.mock('@/lib/api/personalization', () => ({
@@ -50,6 +54,11 @@ function makeRect(top: number, bottom: number): DOMRect {
 }
 
 describe('personalization flow', () => {
+  beforeEach(() => {
+    getSavedSelection.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    getSavedNotes.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
   });

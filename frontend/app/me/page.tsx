@@ -2,11 +2,16 @@ import Link from 'next/link';
 
 import { LogoutButton } from '@/components/auth/logout-button';
 import { PersonalContextView } from '@/components/app/personal-context';
+import { SavedLibrary } from '@/components/app/saved-library';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
-import { getPersonalContext } from '@/lib/server/personalization';
+import {
+  getPersonalContext,
+  getSavedNotes,
+  getSavedSelection,
+} from '@/lib/server/personalization';
 import { requireAuthenticatedUser } from '@/lib/server/session';
 
 export const dynamic = 'force-dynamic';
@@ -15,7 +20,11 @@ export default async function MePage() {
   await requireAuthenticatedUser('/me');
 
   try {
-    const context = await getPersonalContext();
+    const [context, selectionResult, notesResult] = await Promise.all([
+      getPersonalContext(),
+      getSavedSelection().catch(() => null),
+      getSavedNotes().catch(() => null),
+    ]);
 
     return (
       <div className="stack">
@@ -44,6 +53,10 @@ export default async function MePage() {
           </section>
         </Card>
         <PersonalContextView context={context} />
+        <SavedLibrary
+          initialSelection={selectionResult?.items ?? []}
+          initialNotes={notesResult?.items ?? []}
+        />
       </div>
     );
   } catch (error) {
