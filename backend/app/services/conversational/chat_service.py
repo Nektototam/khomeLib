@@ -7,7 +7,7 @@ with retrieval, memory injection, and suggested actions.
 
 Per plan.md Phase 0:
 - Basic chat that can recall from personal context.
-- Return sources + suggested actions (e.g. open_passage).
+- Return sources + suggested actions (via suggest_action).
 
 Follows:
 - /ai-companion-ux for feel and handoff.
@@ -36,8 +36,8 @@ WINNING_SYSTEM_PROMPT = (
     "\n\nКЛЮЧЕВЫЕ ПРИНЦИПЫ (строго соблюдай):\n"
     "1. ЛИЧНЫЙ КОНТЕКСТ ВСЕГДА ВЫСШИЙ ПРИОРИТЕТ: если есть заметки, выделения, история чтения — начинай с них, интегрируй в ответ в первую очередь. Личное важнее 'объективного' библиотечного знания.\n"
     "2. ЗАЗЕМЛЁННОСТЬ: используй ТОЛЬКО предоставленный контекст (личный + чанки книг). Не выдумывай факты, не ссылайся на внешние знания. Если контекста недостаточно — прямо скажи.\n"
-    "3. ТОЧНЫЕ ЦИТАТЫ: когда опираешься на текст книги, передавай точные локаторы (segmentIndex, chapter, page и т.п.), которые есть в контексте. Предлагай открыть отрывок через инструмент open_passage.\n"
-    "4. ИНСТРУМЕНТЫ: если запрос требует синтеза идей по центральной теме из нескольких книг — вызывай synthesize_across_books. Для предложения конкретного отрывка — open_passage (всегда передавай conversation_context для возврата).\n"
+    "3. ТОЧНЫЕ ЦИТАТЫ: когда опираешься на текст книги, передавай точные локаторы (segmentIndex, chapter, page и т.п.), которые есть в контексте. Предлагай открыть отрывок через инструмент suggest_action (action_type=open_passage).\n"
+    "4. ИНСТРУМЕНТЫ (4 ортогональных): search_personal_context — личные заметки/история (высший приоритет, первым); search_library — поиск книг по смыслу/настроению/теме; retrieve_chunks — реальные текстовые фрагменты из конкретных книг (cross_book=true для кросс-книжного синтеза с атрибуцией голосов); suggest_action — предложить пользователю действие кнопкой (open_passage/open_book/create_note/highlight/add_to_selection; для open_passage/open_book всегда передавай conversation_context).\n"
     "5. СТИЛЬ: глубокий литературно-философский анализ, но кратко и по делу. Структурируй ответ. В конце естественным образом предлагай следующие шаги (открыть книгу, создать заметку, уточнить вопрос).\n"
     "6. ЧЕСТНОСТЬ: если не уверен или контекст противоречив — отрази это.\n"
     "7. ЧЕСТНОСТЬ ГЛУБИНЫ ЗНАНИЯ: различай источники по уровню (knowledge_level). Для personal_read/personal_owned можно говорить как о прочитанном вместе. Для ondemand (найдено в незнакомой книге) и metadata_only (только описание) НЕ используй уверенный «компаньонский» тон «я это читал»; честно отмечай, что это найдено поиском, а не прожито вместе с пользователем. Не имитируй «понимание» там, где есть лишь поиск.\n"
@@ -64,7 +64,8 @@ class ChatService:
     Now wires MemoryService (personal Level 0) and ConversationalRetrievalService
     for hierarchical context (personal first).
 
-    Tool execution for synthesize_across_books / open_passage is real (via bound executor).
+    Tool execution for the 4 orthogonal tools (search_personal_context, search_library,
+    retrieve_chunks, suggest_action) is real (via bound executor).
     """
 
     def __init__(self, retrieval_service: Any | None = None, memory_service: Any | None = None) -> None:
@@ -215,8 +216,8 @@ class ChatService:
 Инструкции: 
 - Всегда начинай с личного контекста и уважай его приоритет.
 - Используй ТОЛЬКО предоставленный контекст (личный + извлечённый).
-- Если нужен синтез идей по центральной теме — вызывай инструмент synthesize_across_books.
-- Для предложения открыть конкретный отрывок — вызывай open_passage (передавай conversation_context).
+- Если нужны книги по смыслу/настроению/теме — вызывай search_library; для реальных цитат из книг — retrieve_chunks (cross_book=true для кросс-книжного синтеза с атрибуцией голосов).
+- Для предложения открыть отрывок/книгу или создать заметку — вызывай suggest_action (для open_passage/open_book передавай conversation_context).
 - В ответе давай точные локаторы и предлагай следующие шаги (открыть книгу и т.д.).
 {cross_book_instruction}"""
 
@@ -253,16 +254,21 @@ class ChatService:
                     raw_args = fn.get("arguments", "{}")
                     args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
 
-                if name == "open_passage":
+                if name == "suggest_action":
+                    action_type = args.get("action_type", "open_passage")
                     cid = args.get("content_item_id")
-                    locator = args.get("locator") or {}
+                    locator = args.get("locator") or None
+                    text_snippet = args.get("text_snippet")
                     reason = args.get("reason", "")
-                    conv_ctx = args.get("conversation_context", message)
+                    # conversation_context required for open_passage / open_book
+                    needs_ctx = action_type in ("open_passage", "open_book")
+                    conv_ctx = args.get("conversation_context") or (message if needs_ctx else None)
 
                     action = {
-                        "type": "open_passage",
+                        "type": action_type,
                         "content_item_id": cid,
                         "locator": locator,
+                        "text_snippet": text_snippet,
                         "reason": reason,
                         "conversation_context": conv_ctx,
                     }
@@ -271,11 +277,13 @@ class ChatService:
                     return json.dumps(
                         {
                             "status": "action_prepared",
-                            "action": "open_passage",
+                            "action": action_type,
                             "content_item_id": cid,
-                            "locator": locator,
                             "reason": reason,
-                            "note": "The reader can use the conversation_context to restore context when returning from the reader.",
+                            "note": (
+                                "Proposal only — the user confirms with a click. "
+                                "No state is mutated during this turn."
+                            ),
                         },
                         ensure_ascii=False,
                     )
@@ -299,13 +307,89 @@ class ChatService:
                         )
                     return json.dumps({"status": "no_personal_memory"})
 
+                elif name == "search_library":
+                    q = args.get("query", message)
+                    mood = args.get("mood")
+                    max_results = args.get("max_results", 20)
+                    if self.retrieval:
+                        effective_query = f"{q} {mood}".strip() if mood else q
+                        ctx = await self.retrieval.retrieve_context(
+                            user_id=user_id, query=effective_query, user_mood=mood
+                        )
+                        books = [
+                            {
+                                "content_item_id": str(h.content_item_id),
+                                "title": h.title,
+                                "snippet": h.snippet[:160],
+                                "score": h.score,
+                                "source": h.source,
+                            }
+                            for h in (ctx.hits or [])[:max_results]
+                        ]
+                        return json.dumps(
+                            {
+                                "status": "library_results",
+                                "query": q,
+                                "mood": mood,
+                                "books": books,
+                                "note": (
+                                    "Coarse book candidates (no full text). Use retrieve_chunks "
+                                    "for actual passages when you need quotes or deep analysis."
+                                ),
+                            },
+                            ensure_ascii=False,
+                        )
+                    return json.dumps({"status": "no_retrieval"})
+
                 elif name == "retrieve_chunks":
                     bids = args.get("book_ids", [])
                     q = args.get("query", "")
                     lim = args.get("limit", 8)
+                    cross_book = bool(args.get("cross_book", False))
+                    depth = args.get("depth", "light")
                     if self.retrieval:
-                        # Reuse fine retrieval for these books
-                        ch = await self.retrieval._retrieve_fine_chunks_for_books(user_id, [UUID(b) if isinstance(b, str) else b for b in bids], q, lim)
+                        book_uuids = [UUID(b) if isinstance(b, str) else b for b in bids]
+                        ch = await self.retrieval._retrieve_fine_chunks_for_books(
+                            user_id, book_uuids, q, lim
+                        )
+                        if cross_book:
+                            voices = polyphony_mod.build_voices(ch)
+                            if not polyphony_mod.is_cross_book(voices):
+                                # Integrity guard: refuse attribution-free cross-book synthesis.
+                                return json.dumps(
+                                    {
+                                        "status": "insufficient_attribution",
+                                        "voice_count": len(voices),
+                                        "note": (
+                                            "Cross-book synthesis requires at least two attributed "
+                                            "voices (distinct books). Retrieve more sources before "
+                                            "synthesizing."
+                                        ),
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            return json.dumps(
+                                {
+                                    "status": "chunks_retrieved_cross_book",
+                                    "query": q,
+                                    "depth": depth,
+                                    "voices": [
+                                        {
+                                            "content_item_id": str(v.content_item_id),
+                                            "title": v.title,
+                                            "knowledge_level": v.knowledge_level,
+                                            "snippets": v.snippets[:3],
+                                            "locators": v.locators[:3],
+                                        }
+                                        for v in voices
+                                    ],
+                                    "note": (
+                                        "Attribute every claim to a specific book + locator. Add a "
+                                        "«Где авторы расходятся:» section. No attribution-free compilation."
+                                    ),
+                                },
+                                ensure_ascii=False,
+                            )
                         passages = [
                             {"title": h.title, "snippet": h.snippet, "locator": h.locator, "score": h.score}
                             for h in ch
@@ -315,106 +399,13 @@ class ChatService:
                                 "status": "chunks_retrieved",
                                 "book_ids": bids,
                                 "query": q,
+                                "depth": depth,
                                 "passages": passages,
                                 "note": "Grounded passages with exact locators. Cite segmentIndex when using.",
                             },
                             ensure_ascii=False,
                         )
                     return json.dumps({"status": "no_retrieval"})
-
-                elif name == "mood_recs":
-                    mood = args.get("mood", "")
-                    lim = args.get("limit", 5)
-                    if self.memory:
-                        pc = await self.memory.get_personal_context(user_id)
-                        if self.retrieval:
-                            ctx = await self.retrieval.retrieve_context(user_id=user_id, query=mood)
-                            recs = [{"title": h.title, "snippet": h.snippet[:120], "locator": h.locator} for h in (ctx.hits or [])[:lim]]
-                            return json.dumps(
-                                {
-                                    "status": "mood_recs",
-                                    "mood": mood,
-                                    "recs": recs,
-                                    "personal_context": pc.summary[:100],
-                                    "note": "Mood-matched from personal + library. Use for recs or atmosphere.",
-                                },
-                                ensure_ascii=False,
-                            )
-                    return json.dumps({"status": "mood_recs_fallback", "mood": mood})
-
-                elif name == "find_thematic_links":
-                    ideas = args.get("ideas", [])
-                    links = []
-                    if self.retrieval:
-                        for idea in ideas[:3]:
-                            ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea)
-                            links.append({
-                                "idea": idea,
-                                "related": [h.title for h in (ctx.hits or [])[:2]],
-                                "note": "Thematic overlap for recovery/synthesis."
-                            })
-                    return json.dumps({"status": "thematic_links", "links": links}, ensure_ascii=False)
-
-                elif name == "synthesize_across_books":
-                    idea = args.get("central_idea", "")
-                    depth = args.get("depth", "light")
-                    cands = args.get("candidate_book_ids") or []
-
-                    extra = ""
-                    touched = 0
-                    clusters = []
-                    if self.retrieval:
-                        try:
-                            # Staged synthesis per research: default retrieval-time (in-prompt), targeted for depth
-                            books_to_touch = []
-                            if cands:
-                                for c in cands:
-                                    try:
-                                        books_to_touch.append(UUID(c) if isinstance(c, str) else c)
-                                    except Exception:
-                                        pass
-                            extra_ctx = None
-                            if not books_to_touch and hasattr(self.retrieval, "retrieve_context"):
-                                extra_ctx = await self.retrieval.retrieve_context(user_id=user_id, query=idea or message)
-                                books_to_touch = [h.content_item_id for h in (extra_ctx.hits or [])[:5]]
-                            if books_to_touch:
-                                touched = self.retrieval._ensure_chunks_for_books(user_id, books_to_touch)
-                            for bid in books_to_touch:
-                                try:
-                                    await self.retrieval.promote_to_personal(user_id, bid)
-                                except Exception:
-                                    pass
-                            if extra_ctx and getattr(extra_ctx, "hits", None):
-                                extra = " | Additional candidates from retrieval: " + ", ".join(
-                                    h.title for h in extra_ctx.hits[:5]
-                                )
-                                # Simple on-demand clustering for depth=medium/deep (group by book/source for targeted synth)
-                                if depth in ("medium", "deep"):
-                                    by_book = {}
-                                    for h in extra_ctx.hits:
-                                        b = h.title or str(h.content_item_id)
-                                        by_book.setdefault(b, []).append(h.snippet[:150])
-                                    for b, snips in list(by_book.items())[:4]:  # limit clusters
-                                        clusters.append({"book": b, "passages": snips[:3], "cluster_summary": f"Key ideas from {b}: " + " | ".join(snips[:2])})
-                        except Exception:
-                            pass
-
-                    note = "Perform grounded synthesis over the provided personal + library context (on-demand chunks ensured for touched books) for this central idea." + extra
-                    if clusters:
-                        note += " | Clustered for depth: " + "; ".join(c["cluster_summary"] for c in clusters)
-
-                    return json.dumps(
-                        {
-                            "status": "synthesis_requested",
-                            "central_idea": idea,
-                            "depth": depth,
-                            "candidates": cands,
-                            "ondemand_touched": touched,
-                            "clusters": clusters,
-                            "note": note,
-                        },
-                        ensure_ascii=False,
-                    )
 
                 else:
                     return json.dumps({"status": "unknown_tool", "name": name}, ensure_ascii=False)

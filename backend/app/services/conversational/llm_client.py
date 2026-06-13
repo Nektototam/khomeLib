@@ -36,108 +36,149 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-# Re-use tool schemas from our diagnostic experiments (these worked well)
-SYNTHESIZE_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "synthesize_across_books",
-        "description": "Синтезировать идеи по центральной мысли из нескольких книг. Используй для кросс-книжного анализа.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "central_idea": {"type": "string"},
-                "candidate_book_ids": {"type": "array", "items": {"type": "string"}, "nullable": True},
-                "depth": {"type": "string", "enum": ["light", "medium", "deep"], "default": "light"}
-            },
-            "required": ["central_idea"]
-        }
-    }
-}
-
-OPEN_PASSAGE_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "open_passage",
-        "description": "Предложить открыть конкретный отрывок в ридере. Обязательно передавай conversation_context для бесшовного возврата.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "content_item_id": {"type": "string"},
-                "locator": {"type": "object"},
-                "reason": {"type": "string"},
-                "conversation_context": {"type": "string"}
-            },
-            "required": ["content_item_id", "locator", "reason"]
-        }
-    }
-}
+# === A.2 tool set (DECIDED 2026-06-13) ===
+# Minimal, orthogonal surface (4 tools). Local models pick the wrong tool when given
+# many overlapping tools, so variations (synthesis depth, mood, thematic links) are
+# expressed as parameters/modes, not separate tools. See contracts/chat-tools.md.
 
 SEARCH_PERSONAL_TOOL = {
     "type": "function",
     "function": {
         "name": "search_personal_context",
-        "description": "Поиск в личных заметках, выделениях и истории пользователя. Используй для приоритетного личного контекста.",
+        "description": (
+            "Поиск в личных заметках, выделениях, истории чтения и прошлых разговорах "
+            "пользователя. Самый приоритетный слой — используй первым."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
                 "query": {"type": "string"},
-                "limit": {"type": "integer", "default": 5}
+                "limit": {"type": "integer", "default": 5},
             },
-            "required": ["query"]
-        }
-    }
+            "required": ["query"],
+        },
+    },
+}
+
+SEARCH_LIBRARY_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "search_library",
+        "description": (
+            "Поиск книг по смыслу, теме, настроению, автору или эпохе по всей библиотеке "
+            "(600k+). Возвращает книги с оценками, НЕ полный текст — для текста используй "
+            "retrieve_chunks."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string"},
+                "mood": {
+                    "type": "string",
+                    "description": "Опц. настроение: лёгкое, мрачное, вдохновляющее и т.д.",
+                },
+                "filters": {
+                    "type": "object",
+                    "description": "Опц. author, language, genre, year_range",
+                },
+                "max_results": {"type": "integer", "default": 20},
+            },
+            "required": ["query"],
+        },
+    },
 }
 
 RETRIEVE_CHUNKS_TOOL = {
     "type": "function",
     "function": {
         "name": "retrieve_chunks",
-        "description": "Извлечь конкретные чанки/отрывки из указанных книг по запросу. Возвращает grounded пассажи с локаторами.",
+        "description": (
+            "Извлечь реальные текстовые фрагменты (чанки) из конкретных книг по под-запросу. "
+            "Используй после поиска книг, когда нужны цитаты или глубокий анализ. Работает и по "
+            "непрочитанным книгам (on-demand)."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
                 "book_ids": {"type": "array", "items": {"type": "string"}},
-                "query": {"type": "string"},
-                "limit": {"type": "integer", "default": 8}
+                "query": {
+                    "type": "string",
+                    "description": "Что именно ищем внутри этих книг",
+                },
+                "limit": {"type": "integer", "default": 8},
+                "cross_book": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Если true — оптимизировать выдачу для кросс-книжного синтеза "
+                        "(группировка по книге, атрибуция голосов)."
+                    ),
+                },
+                "depth": {
+                    "type": "string",
+                    "enum": ["light", "medium", "deep"],
+                    "default": "light",
+                    "description": "Бюджет on-demand материализации и числа чанков.",
+                },
             },
-            "required": ["book_ids", "query"]
-        }
-    }
+            "required": ["book_ids", "query"],
+        },
+    },
 }
 
-MOOD_RECS_TOOL = {
+SUGGEST_ACTION_TOOL = {
     "type": "function",
     "function": {
-        "name": "mood_recs",
-        "description": "Рекомендовать книги или отрывки по настроению/теме (mood recs). Ищет в личном и библиотеке для атмосферы, эмоций.",
+        "name": "suggest_action",
+        "description": (
+            "Предложить пользователю действие в виде кнопки. Не выполняет действие напрямую — "
+            "пользователь подтверждает кликом."
+        ),
         "parameters": {
             "type": "object",
             "properties": {
-                "mood": {"type": "string"},
-                "limit": {"type": "integer", "default": 5}
+                "action_type": {
+                    "type": "string",
+                    "enum": [
+                        "open_passage",
+                        "open_book",
+                        "create_note",
+                        "highlight",
+                        "add_to_selection",
+                    ],
+                },
+                "content_item_id": {"type": "string"},
+                "locator": {
+                    "type": "object",
+                    "description": "Для open_passage/highlight: точный локатор (segmentIndex).",
+                },
+                "text_snippet": {
+                    "type": "string",
+                    "description": "Для create_note/highlight: текст.",
+                },
+                "reason": {
+                    "type": "string",
+                    "description": "Почему это действие полезно сейчас.",
+                },
+                "conversation_context": {
+                    "type": "string",
+                    "description": (
+                        "ОБЯЗАТЕЛЬНО для open_passage/open_book: контекст для бесшовного "
+                        "возврата в чат."
+                    ),
+                },
             },
-            "required": ["mood"]
-        }
-    }
+            "required": ["action_type", "content_item_id", "reason"],
+        },
+    },
 }
 
-THEMATIC_LINKS_TOOL = {
-    "type": "function",
-    "function": {
-        "name": "find_thematic_links",
-        "description": "Найти тематические связи между идеями, книгами или отрывками. Для recovery и richer agentic.",
-        "parameters": {
-            "type": "object",
-            "properties": {
-                "ideas": {"type": "array", "items": {"type": "string"}},
-                "limit": {"type": "integer", "default": 5}
-            },
-            "required": ["ideas"]
-        }
-    }
-}
-
-DEFAULT_TOOLS = [SYNTHESIZE_TOOL, OPEN_PASSAGE_TOOL, SEARCH_PERSONAL_TOOL, RETRIEVE_CHUNKS_TOOL, MOOD_RECS_TOOL, THEMATIC_LINKS_TOOL]
+DEFAULT_TOOLS = [
+    SEARCH_PERSONAL_TOOL,
+    SEARCH_LIBRARY_TOOL,
+    RETRIEVE_CHUNKS_TOOL,
+    SUGGEST_ACTION_TOOL,
+]
 
 
 class BaseLlmAdapter(ABC):
