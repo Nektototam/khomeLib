@@ -64,6 +64,49 @@ const ACTION_META: Record<string, { label: string; mode: ActionMode; noteKind?: 
 };
 const PENDING_ACTION_HINT = 'Скоро — потребуется личная подборка';
 
+// E.2 polyphony trace shape (privacy-safe: counts + ids only, never raw text).
+type PolyphonyTrace = {
+  voice_count?: number;
+  cross_book?: boolean;
+  content_item_ids?: string[];
+};
+
+// One attributed author voice (a distinct book) shown in the polyphony block.
+type VoiceBlock = {
+  content_item_id: string;
+  title: string;
+  knowledge_level?: KnowledgeLevel;
+  locator?: Record<string, unknown>;
+};
+
+// E.2: turn the polyphony trace into attributed voice cards by joining each
+// distinct voice (in trace order) to its best source for title/level/locator.
+// Keeps the authors visibly distinct instead of collapsing them into one narrator.
+function buildVoiceBlocks(
+  polyphony: PolyphonyTrace | undefined,
+  sources: ConversationalSourceDto[] | undefined,
+): VoiceBlock[] {
+  if (!polyphony?.cross_book || !polyphony.content_item_ids?.length) {
+    return [];
+  }
+  const byId = new Map<string, ConversationalSourceDto>();
+  for (const s of sources ?? []) {
+    const cid = s.content_item_id;
+    if (cid && !byId.has(cid)) {
+      byId.set(cid, s);
+    }
+  }
+  return polyphony.content_item_ids.map((cid) => {
+    const src = byId.get(cid);
+    return {
+      content_item_id: cid,
+      title: src?.title || cid,
+      knowledge_level: src?.knowledge_level,
+      locator: src?.locator,
+    };
+  });
+}
+
 export default function ChatPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -445,17 +488,61 @@ export default function ChatPage() {
             {m.role === 'assistant' &&
               m.retrieval_trace &&
               (() => {
-                // E.2: when the answer synthesizes across distinct books, show an
-                // honest polyphony indicator so the user knows voices are kept
-                // distinct and attributed (not homogenized into one narrator).
-                const polyphony = m.retrieval_trace.polyphony as
-                  | { voice_count?: number; cross_book?: boolean }
-                  | undefined;
-                if (!polyphony?.cross_book) return null;
+                // E.2: when the answer synthesizes across distinct books, surface
+                // each voice as its own attributed card (title + honest knowledge
+                // level + "open passage") so the user sees the debate is moderated
+                // with distinct, attributed voices — not homogenized into one narrator.
+                const polyphony = m.retrieval_trace.polyphony as PolyphonyTrace | undefined;
+                const voices = buildVoiceBlocks(polyphony, m.sources);
+                if (voices.length === 0) return null;
                 return (
-                  <div className="mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] text-muted-foreground">
-                    <span aria-hidden>♟</span>
-                    Полифония: {polyphony.voice_count ?? 0} голосов — каждый атрибутирован
+                  <div className="mt-2 rounded-md border p-2">
+                    <div className="mb-1.5 inline-flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+                      <span aria-hidden>♟</span>
+                      Полифония: {voices.length} голосов — каждый атрибутирован
+                    </div>
+                    <div className="stack gap-1.5">
+                      {voices.map((v, i) => {
+                        const levelLabel = v.knowledge_level
+                          ? KNOWLEDGE_LEVEL_LABEL[v.knowledge_level]
+                          : null;
+                        return (
+                          <div
+                            key={v.content_item_id}
+                            className="flex items-center justify-between gap-2 text-xs"
+                          >
+                            <span className="inline-flex min-w-0 items-center gap-1.5">
+                              <span className="shrink-0 text-muted-foreground">Голос {i + 1}:</span>
+                              <span className="truncate font-medium">{v.title}</span>
+                              {levelLabel && (
+                                <span className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+                                  {levelLabel}
+                                </span>
+                              )}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="shrink-0 text-xs"
+                              onClick={() =>
+                                handleSuggested({
+                                  type: 'open_passage',
+                                  content_item_id: v.content_item_id,
+                                  locator: v.locator,
+                                })
+                              }
+                            >
+                              Открыть отрывок
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-1.5 text-[10px] text-muted-foreground">
+                      Где авторы расходятся — смотри в ответе выше; каждое утверждение атрибутировано
+                      книге.
+                    </div>
                   </div>
                 );
               })()}

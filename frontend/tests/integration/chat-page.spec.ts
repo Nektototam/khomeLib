@@ -175,6 +175,51 @@ describe('chat page sidebar', () => {
     expect(screen.queryByText(/Полифония/)).not.toBeInTheDocument();
   });
 
+  it('renders attributed voice cards with titles and open-passage actions (E.2)', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-14',
+      user_message: 'Сравни взгляды на свободу',
+      assistant_response: 'Где авторы расходятся: они по-разному понимают свободу.',
+      sources: [
+        {
+          content_item_id: 'a',
+          title: 'Так говорил Заратустра',
+          knowledge_level: 'personal_read',
+          locator: { segmentIndex: 3 },
+        },
+        {
+          content_item_id: 'b',
+          title: 'Братья Карамазовы',
+          knowledge_level: 'metadata_only',
+          locator: { segmentIndex: 7 },
+        },
+      ],
+      suggested_actions: [],
+      retrieval_trace: {
+        cost_estimate: 'low',
+        polyphony: { voice_count: 2, cross_book: true, content_item_ids: ['a', 'b'] },
+      },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Сравни взгляды на свободу' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    expect(await screen.findByText(/Полифония: 2 голосов/)).toBeInTheDocument();
+    // Titles appear in both the "Источники" line and the attributed voice cards.
+    expect(screen.getAllByText('Так говорил Заратустра').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Братья Карамазовы').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Голос 1:')).toBeInTheDocument();
+    expect(screen.getByText('Голос 2:')).toBeInTheDocument();
+    const openButtons = screen.getAllByRole('button', { name: /Открыть отрывок/ });
+    expect(openButtons).toHaveLength(2);
+    openButtons.forEach((b) => expect(b).toBeEnabled());
+  });
+
   it('renders a navigable suggested action with a localized label (A.2)', async () => {
     getCurrentUser.mockResolvedValue({ id: 'user-1' });
     listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
