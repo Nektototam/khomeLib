@@ -17,7 +17,7 @@ vi.mock('@/lib/server/session', () => ({
   getCurrentSessionUser,
 }));
 
-import HomePage from '@/app/page';
+import HomePage from '@/app/home/page';
 
 describe('home hub', () => {
   afterEach(() => {

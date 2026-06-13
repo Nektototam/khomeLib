@@ -76,9 +76,10 @@ export default async function RootLayout({
                 </div>
 
                 <nav className="app-footer-nav" aria-label="Навигация в подвале">
-                  <Link href="/chat">Чат</Link>
+                  <Link href="/">Чат</Link>
                   <Link href="/catalog">Каталог</Link>
                   <Link href="/lyceum">Ликей</Link>
+                  <Link href="/home">Обзор</Link>
                   {currentUser ? <Link href="/me/search">Личный поиск</Link> : null}
                 </nav>
 

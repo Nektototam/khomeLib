@@ -16,13 +16,8 @@ type NavItem = {
 const publicNavItems: NavItem[] = [
   {
     href: '/',
-    label: 'Главная',
-    isActive: (pathname) => pathname === '/',
-  },
-  {
-    href: '/chat',
     label: 'Чат',
-    isActive: (pathname) => pathname === '/chat' || pathname.startsWith('/chat/'),
+    isActive: (pathname) => pathname === '/' || pathname === '/chat' || pathname.startsWith('/chat/'),
   },
   {
     href: '/catalog',
@@ -33,6 +28,11 @@ const publicNavItems: NavItem[] = [
     href: '/lyceum',
     label: 'Ликей',
     isActive: (pathname) => pathname === '/lyceum' || pathname.startsWith('/lyceum/'),
+  },
+  {
+    href: '/home',
+    label: 'Обзор',
+    isActive: (pathname) => pathname === '/home',
   },
 ];
 
