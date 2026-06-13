@@ -16,8 +16,13 @@ Phase 1 work in progress: personal (Level 0) is now real; coarse + on-demand stu
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import shutil
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -26,6 +31,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.content_item import ContentItem
 from app.models.user_content_artifact import UserContentArtifact
+from app.schemas.search import SemanticSearchRequest
 from app.services import content_items as content_items_service
 from app.services import semantic as semantic_service
 from app.services.ingestion.archive import extract_text_on_demand
@@ -34,7 +40,6 @@ from app.services.personal_content import (
     get_personal_copy,
     read_personal_copy_search_segments,
 )
-from app.schemas.search import SemanticSearchRequest
 
 
 @dataclass
@@ -80,6 +85,177 @@ class RetrievalContext:
 logger = logging.getLogger(__name__)
 
 
+# === Transient on-demand cache (B.1-B.4 in data-model.md) ===
+#
+# Authoritative layout (session-scoped + TTL + content-hash invalidation):
+#   data/conversation-caches/<user_id>/<conversation_id>/<content_item_id>/
+#       segments.json  # paragraph chunks (B.1)
+#       meta.json      # { source_content_hash, created_at, last_access_at }
+#
+# Indefinite per-user-per-book caching is forbidden (privacy + scale). Eviction
+# happens after CONVERSATION_CACHE_TTL of inactivity (B.3) or when the source
+# file hash changes (B.2).
+
+CONVERSATION_CACHE_BASE = Path("data/conversation-caches")
+# Placeholder scope until server-authoritative conversation_id exists (DB slice).
+# Keeps the on-disk layout spec-compatible so it can accept a real id without a
+# second migration. See spec 022 data-model.md "Transient on-demand cache".
+DEFAULT_CONVERSATION_SCOPE = "_session"
+DEFAULT_CONVERSATION_CACHE_TTL_MINUTES = 45
+
+
+def conversation_cache_dir(
+    user_id: UUID,
+    content_item_id: UUID,
+    conversation_id: UUID | str | None = None,
+    base: Path | None = None,
+) -> Path:
+    """Resolve the cache directory for one (user, conversation, book) triple."""
+    root = base or CONVERSATION_CACHE_BASE
+    scope = str(conversation_id) if conversation_id else DEFAULT_CONVERSATION_SCOPE
+    return root / str(user_id) / scope / str(content_item_id)
+
+
+def compute_source_content_hash(content_file: Any) -> str:
+    """Stable hash of the source file for cache invalidation (B.2).
+
+    Prefers the indexed sha256; falls back to a composite of identity + size +
+    mtime when no hash is stored. Never reads file bytes here (NAS-cost aware).
+    """
+    stored = getattr(content_file, "hash_sha256", None)
+    if stored:
+        return str(stored)
+
+    mtime = getattr(content_file, "file_mtime", None)
+    parts = [
+        str(getattr(content_file, "relative_path", "") or ""),
+        str(getattr(content_file, "file_size_bytes", "") or ""),
+        mtime.isoformat() if hasattr(mtime, "isoformat") else str(mtime or ""),
+    ]
+    digest = hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()
+    return f"composite:{digest}"
+
+
+def read_cache_segments(
+    cache_dir: Path,
+    expected_hash: str | None,
+    ttl_minutes: int,
+    now: datetime | None = None,
+) -> list[dict[str, Any]] | None:
+    """Return cached segments if fresh and matching, else None (cache miss).
+
+    Miss conditions: missing files, stale source hash (B.2), or TTL expiry by
+    last_access_at inactivity (B.3). On a hit, touches last_access_at.
+    """
+    meta_file = cache_dir / "meta.json"
+    seg_file = cache_dir / "segments.json"
+    if not meta_file.exists() or not seg_file.exists():
+        return None
+
+    try:
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+    # B.2: content-hash invalidation.
+    if expected_hash and meta.get("source_content_hash") != expected_hash:
+        return None
+
+    now = now or datetime.now(UTC)
+
+    # B.3: TTL by inactivity.
+    last_dt = _parse_iso(meta.get("last_access_at"))
+    if last_dt is None or now - last_dt > timedelta(minutes=ttl_minutes):
+        return None
+
+    try:
+        segments = json.loads(seg_file.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if not isinstance(segments, list):
+        return None
+
+    # Touch last_access_at (best-effort; failure must not break retrieval).
+    meta["last_access_at"] = now.isoformat()
+    try:
+        meta_file.write_text(
+            json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+    return segments
+
+
+def write_cache_segments(
+    cache_dir: Path,
+    segments: list[dict[str, Any]],
+    source_content_hash: str,
+    now: datetime | None = None,
+) -> None:
+    """Persist segments + meta for the transient cache."""
+    now = now or datetime.now(UTC)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / "segments.json").write_text(
+        json.dumps(segments, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    meta = {
+        "source_content_hash": source_content_hash,
+        "created_at": now.isoformat(),
+        "last_access_at": now.isoformat(),
+    }
+    (cache_dir / "meta.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+
+
+def sweep_expired_conversation_caches(
+    base: Path | None = None,
+    ttl_minutes: int = DEFAULT_CONVERSATION_CACHE_TTL_MINUTES,
+    now: datetime | None = None,
+) -> int:
+    """Delete cache dirs whose last_access_at exceeded the TTL (B.3 sweep).
+
+    Pure best-effort cleanup; returns the count of removed directories. This is
+    the seam a future background worker can call on a schedule.
+    """
+    root = base or CONVERSATION_CACHE_BASE
+    if not root.exists():
+        return 0
+
+    now = now or datetime.now(UTC)
+    removed = 0
+    # Layout: <user_id>/<conversation_id>/<content_item_id>/meta.json
+    for meta_file in root.glob("*/*/*/meta.json"):
+        cache_dir = meta_file.parent
+        last_dt: datetime | None = None
+        try:
+            meta = json.loads(meta_file.read_text(encoding="utf-8"))
+            last_dt = _parse_iso(meta.get("last_access_at"))
+        except Exception:
+            last_dt = None
+
+        if last_dt is None or now - last_dt > timedelta(minutes=ttl_minutes):
+            try:
+                shutil.rmtree(cache_dir)
+                removed += 1
+            except Exception:
+                pass
+    return removed
+
+
+def _parse_iso(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except (ValueError, TypeError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed
+
+
 class ConversationalRetrievalService:
     """Hierarchical retrieval tuned for companion chat.
 
@@ -103,6 +279,7 @@ class ConversationalRetrievalService:
         user_mood: str | None = None,
         max_books: int = 15,
         max_chunks: int = 40,
+        conversation_id: UUID | str | None = None,
     ) -> RetrievalContext:
         """Main retrieval entry for chat.
 
@@ -248,7 +425,9 @@ class ConversationalRetrievalService:
         fine_hits: list[RetrievalHit] = []
         try:
             candidate_book_ids = [h.content_item_id for h in hits[: min(max_books, len(hits))]]
-            fine_hits = self._retrieve_fine_chunks_for_books(user_id, candidate_book_ids, query, max_chunks)
+            fine_hits = self._retrieve_fine_chunks_for_books(
+                user_id, candidate_book_ids, query, max_chunks, conversation_id
+            )
             # Append fine hits (they have more precise locators)
             hits.extend(fine_hits)
             trace["fine_hits"] = len(fine_hits)
@@ -268,7 +447,12 @@ class ConversationalRetrievalService:
     # --- Helpers for fine + on-demand ---
 
     def _retrieve_fine_chunks_for_books(
-        self, user_id: UUID, book_ids: list[UUID], query: str, max_chunks: int
+        self,
+        user_id: UUID,
+        book_ids: list[UUID],
+        query: str,
+        max_chunks: int,
+        conversation_id: UUID | str | None = None,
     ) -> list[RetrievalHit]:
         """For the given books, get relevant chunks/passages.
 
@@ -290,7 +474,7 @@ class ConversationalRetrievalService:
             pass
 
         for bid in book_ids[:10]:  # safety
-            segments = self._get_search_segments(user_id, bid)
+            segments = self._get_search_segments(user_id, bid, conversation_id)
             if not segments:
                 continue
 
@@ -320,7 +504,12 @@ class ConversationalRetrievalService:
         hits.sort(key=lambda h: h.score, reverse=True)
         return hits[:max_chunks]
 
-    def _get_search_segments(self, user_id: UUID, content_item_id: UUID) -> list[dict[str, object]]:
+    def _get_search_segments(
+        self,
+        user_id: UUID,
+        content_item_id: UUID,
+        conversation_id: UUID | str | None = None,
+    ) -> list[dict[str, object]]:
         """Return search segments for a book.
 
         Prefers user's personal copy segments. Falls back to on-demand extraction from storage root.
@@ -336,41 +525,44 @@ class ConversationalRetrievalService:
             pass
 
         # On-demand for this retrieval (unread book or no personal copy)
-        return self._on_demand_extract_segments(user_id, content_item_id)
+        return self._on_demand_extract_segments(user_id, content_item_id, conversation_id)
 
-    def _on_demand_extract_segments(self, user_id: UUID, content_item_id: UUID) -> list[dict[str, object]]:
-        """Materialize text + chunks for conversational use, with conversation-hot cache.
+    def _on_demand_extract_segments(
+        self,
+        user_id: UUID,
+        content_item_id: UUID,
+        conversation_id: UUID | str | None = None,
+    ) -> list[dict[str, object]]:
+        """Materialize text + chunks for conversational use, with a transient cache.
 
-        Checks data/conversation-caches/{user_id}/{content_item_id}.json first (ephemeral per user for now).
-        If miss: extract from storage root, build segments, save to cache.
-        Does NOT create a full user personal artifact (that's consent-based).
+        Cache layout (B.1-B.4): session-scoped directory with TTL eviction and
+        content-hash invalidation. On a hit within TTL and matching source hash,
+        returns cached segments. On a miss, extracts from the storage root, builds
+        segments, and writes them to the cache. Does NOT create a permanent
+        personal artifact (that is consent-based, see promote_to_personal).
         """
-        from pathlib import Path
-        import json
+        item = self.db.get(ContentItem, content_item_id)
+        if not item:
+            return []
 
-        cache_dir = Path("data/conversation-caches") / str(user_id)
-        cache_file = cache_dir / f"{content_item_id}.json"
+        source_file = content_items_service.get_primary_file(item)
+        if not source_file:
+            return []
 
-        # Cache hit (conversation-hot)
-        if cache_file.exists():
-            try:
-                payload = json.loads(cache_file.read_text(encoding="utf-8"))
-                segments = payload.get("segments", [])
-                logger.debug("conversation cache hit for book %s user %s", content_item_id, user_id)
-                return segments
-            except Exception:
-                pass  # fall through to re-materialize
+        ttl_minutes = self._cache_ttl_minutes()
+        source_hash = compute_source_content_hash(source_file)
+        cache_dir = conversation_cache_dir(user_id, content_item_id, conversation_id)
 
-        # Cache miss -> on-demand materialization
+        # Cache hit (fresh + matching source hash).
+        cached = read_cache_segments(cache_dir, source_hash, ttl_minutes)
+        if cached is not None:
+            logger.debug(
+                "conversation cache hit for book %s user %s", content_item_id, user_id
+            )
+            return cached
+
+        # Cache miss -> on-demand materialization.
         try:
-            item = self.db.get(ContentItem, content_item_id)
-            if not item:
-                return []
-
-            source_file = content_items_service.get_primary_file(item)
-            if not source_file:
-                return []
-
             extracted = extract_text_on_demand(source_file)
             if not extracted or not getattr(extracted, "full_text", None):
                 return []
@@ -378,18 +570,30 @@ class ConversationalRetrievalService:
             full_text = extracted.full_text
             segments = build_search_segments(full_text)
 
-            # Save to conversation-hot cache
-            cache_dir.mkdir(parents=True, exist_ok=True)
-            cache_file.write_text(
-                json.dumps({"segments": segments}, ensure_ascii=False, indent=2),
-                encoding="utf-8"
+            write_cache_segments(cache_dir, segments, source_hash)
+            logger.info(
+                "conversation on-demand materialized and cached book %s for user %s (%d segments)",
+                content_item_id,
+                user_id,
+                len(segments),
             )
-            logger.info("conversation on-demand materialized and cached book %s for user %s (%d segments)", content_item_id, user_id, len(segments))
-
             return segments
         except Exception as exc:
             logger.debug("on-demand extract failed for %s: %s", content_item_id, exc)
             return []
+
+    def _cache_ttl_minutes(self) -> int:
+        """Resolve the transient-cache TTL from settings (B.3), with a safe default."""
+        ttl = getattr(
+            self.settings,
+            "conversation_cache_ttl_minutes",
+            DEFAULT_CONVERSATION_CACHE_TTL_MINUTES,
+        )
+        try:
+            ttl = int(ttl)
+        except (TypeError, ValueError):
+            return DEFAULT_CONVERSATION_CACHE_TTL_MINUTES
+        return ttl if ttl > 0 else DEFAULT_CONVERSATION_CACHE_TTL_MINUTES
 
     def _build_simple_segments(self, text: str) -> list[dict[str, object]]:
         """Fallback chunker if build_search_segments not directly available."""
@@ -471,24 +675,28 @@ class ConversationalRetrievalService:
 
         return touched
 
-    async def promote_to_personal(self, user_id: UUID, content_item_id: UUID) -> bool:
+    async def promote_to_personal(
+        self,
+        user_id: UUID,
+        content_item_id: UUID,
+        conversation_id: UUID | str | None = None,
+    ) -> bool:
         """Promote a conversation-cached book to permanent personal artifact (user-warm -> personal).
 
         If conv cache exists and no personal artifact yet, create a basic UserContentArtifact
         entry and ensure search segments are available in personal storage (reuses personal_content logic where possible).
         This makes the on-demand materialization permanent for the user.
         """
-        from pathlib import Path
-        import json
         import shutil
+        from pathlib import Path
 
         from app.models.user_content_artifact import UserContentArtifact
         from app.services import personal_content as pc
 
-        cache_dir = Path("data/conversation-caches") / str(user_id)
-        cache_file = cache_dir / f"{content_item_id}.json"
+        cache_dir = conversation_cache_dir(user_id, content_item_id, conversation_id)
+        segments_file = cache_dir / "segments.json"
 
-        if not cache_file.exists():
+        if not segments_file.exists():
             return False
 
         existing = pc.get_personal_copy(self.db, user_id, content_item_id)
@@ -496,10 +704,9 @@ class ConversationalRetrievalService:
             return True  # already personal
 
         try:
-            # Load segments from conv cache
-            payload = json.loads(cache_file.read_text(encoding="utf-8"))
-            segments = payload.get("segments", [])
-            if not segments:
+            # Load segments from conv cache (explicit consent path -> permanent).
+            segments = json.loads(segments_file.read_text(encoding="utf-8"))
+            if not isinstance(segments, list) or not segments:
                 return False
 
             item = self.db.get(ContentItem, content_item_id)
@@ -513,7 +720,7 @@ class ConversationalRetrievalService:
             personal_storage.mkdir(parents=True, exist_ok=True)
             search_dest = personal_storage / "search.json"
             if not search_dest.exists():
-                shutil.copy2(cache_file, search_dest)
+                shutil.copy2(segments_file, search_dest)
 
             # Create artifact record
             artifact = UserContentArtifact(

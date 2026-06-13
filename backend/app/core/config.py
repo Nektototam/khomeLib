@@ -96,6 +96,11 @@ class Settings(BaseSettings):
         alias="KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS",
         ge=1,
     )
+    conversation_cache_ttl_minutes: int = Field(
+        default=45,
+        alias="KHOMELIB_CONVERSATION_CACHE_TTL_MINUTES",
+        ge=1,
+    )
     vector_backend: Literal["pgvector", "python", "json"] = Field(
         default="pgvector",
         alias="KHOMELIB_VECTOR_BACKEND",
