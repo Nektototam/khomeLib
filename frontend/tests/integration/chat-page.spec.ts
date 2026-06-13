@@ -11,6 +11,10 @@ const { chatConversational, deleteConversation, getConversation, listConversatio
     getCurrentUser: vi.fn(),
   }));
 
+const { createNote } = vi.hoisted(() => ({
+  createNote: vi.fn(),
+}));
+
 vi.mock('@/lib/api/ai', () => ({
   chatConversational,
   deleteConversation,
@@ -20,6 +24,10 @@ vi.mock('@/lib/api/ai', () => ({
 
 vi.mock('@/lib/api/auth', () => ({
   getCurrentUser,
+}));
+
+vi.mock('@/lib/api/notes', () => ({
+  createNote,
 }));
 
 import ChatPage from '@/app/chat/page';
@@ -198,9 +206,10 @@ describe('chat page sidebar', () => {
     expect(actionButton).not.toHaveTextContent('скоро');
   });
 
-  it('renders a write suggested action as disabled "скоро" (A.2)', async () => {
+  it('persists a note suggested action via the notes API (A.2/Level 0)', async () => {
     getCurrentUser.mockResolvedValue({ id: 'user-1' });
     listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    createNote.mockResolvedValue({ id: 'note-1' });
     chatConversational.mockResolvedValue({
       conversation_id: 'thread-12',
       user_message: 'Сохрани заметку',
@@ -223,7 +232,49 @@ describe('chat page sidebar', () => {
     fireEvent.change(textbox, { target: { value: 'Сохрани заметку' } });
     fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
 
-    const actionButton = await screen.findByRole('button', { name: /Создать заметку/ });
+    const actionButton = await screen.findByRole('button', { name: /Сохранить заметку/ });
+    expect(actionButton).toBeEnabled();
+    expect(actionButton).not.toHaveTextContent('скоро');
+
+    fireEvent.click(actionButton);
+
+    await waitFor(() => {
+      expect(createNote).toHaveBeenCalledWith({
+        content_item_id: 'book-1',
+        kind: 'note',
+        body: 'важная мысль',
+        locator: null,
+        source: 'chat',
+      });
+    });
+    expect(await screen.findByText(/сохранено/)).toBeInTheDocument();
+  });
+
+  it('keeps add_to_selection disabled as "скоро" (A.2)', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-13',
+      user_message: 'Добавь в подборку',
+      assistant_response: 'Могу предложить подборку.',
+      sources: [],
+      suggested_actions: [
+        {
+          type: 'add_to_selection',
+          content_item_id: 'book-1',
+          reason: 'тематически близко',
+        },
+      ],
+      retrieval_trace: { cost_estimate: 'low' },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Добавь в подборку' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    const actionButton = await screen.findByRole('button', { name: /В подборку/ });
     expect(actionButton).toBeDisabled();
     expect(actionButton).toHaveTextContent('скоро');
   });

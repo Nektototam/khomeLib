@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from app.models.conversation import Conversation
     from app.models.user_content_artifact import UserContentArtifact
     from app.models.user_lyceum_trail_entry import UserLyceumTrailEntry
+    from app.models.user_note import UserNote
     from app.models.user_reader_state import UserReaderState
     from app.models.user_session import UserSession
 
@@ -66,6 +67,10 @@ class UserAccount(Base):
         cascade="all, delete-orphan",
     )
     conversations: Mapped[list[Conversation]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+    )
+    notes: Mapped[list[UserNote]] = relationship(
         back_populates="user",
         cascade="all, delete-orphan",
     )

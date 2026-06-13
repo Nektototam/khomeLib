@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { chatConversational, deleteConversation, getConversation, listConversations } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
+import { createNote } from '@/lib/api/notes';
+import type { NoteKind } from '@/lib/types/notes';
 import type {
   ConversationalChatResponse,
   ConversationalSourceDto,
@@ -49,17 +51,18 @@ const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
 };
 
 // A.2 suggest_action types → localized label + execution mode. Navigable actions
-// route the user immediately; write actions (create_note/highlight/add_to_selection)
-// need user-scoped write endpoints that don't exist yet, so they're surfaced
-// honestly as pending rather than firing a misleading no-op.
-const ACTION_META: Record<string, { label: string; mode: 'open_passage' | 'open_book' | 'pending' }> = {
+// route the user immediately; note/highlight persist into the user-scoped notes
+// store. add_to_selection still needs a collections entity, so it stays pending
+// and is surfaced honestly rather than firing a misleading no-op.
+type ActionMode = 'open_passage' | 'open_book' | 'note' | 'pending';
+const ACTION_META: Record<string, { label: string; mode: ActionMode; noteKind?: NoteKind }> = {
   open_passage: { label: 'Открыть отрывок', mode: 'open_passage' },
   open_book: { label: 'Открыть книгу', mode: 'open_book' },
-  create_note: { label: 'Создать заметку', mode: 'pending' },
-  highlight: { label: 'Выделить', mode: 'pending' },
+  create_note: { label: 'Сохранить заметку', mode: 'note', noteKind: 'note' },
+  highlight: { label: 'Выделить', mode: 'note', noteKind: 'highlight' },
   add_to_selection: { label: 'В подборку', mode: 'pending' },
 };
-const PENDING_ACTION_HINT = 'Скоро — потребуется сохранение в личную библиотеку';
+const PENDING_ACTION_HINT = 'Скоро — потребуется личная подборка';
 
 export default function ChatPage() {
   const router = useRouter();
@@ -69,6 +72,9 @@ export default function ChatPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [userError, setUserError] = useState<string | null>(null);
+  // A.2/Level 0: tracks the persistence state of note/highlight actions keyed by
+  // `${messageIndex}:${actionIndex}` so the UI can disable + label them honestly.
+  const [actionStatus, setActionStatus] = useState<Record<string, 'saving' | 'done' | 'error'>>({});
   // D.4: conversation_id ties the browser thread to the server-authoritative
   // history. Seeded from the URL so a thread is shareable/reloadable.
   const [conversationId, setConversationId] = useState<string | null>(
@@ -269,13 +275,17 @@ export default function ChatPage() {
     { label: 'Обсудить Ницше / Заратустру', msg: 'Синтезируй идеи о сверхчеловеке из Заратустры и других книг в библиотеке.' },
   ];
 
-  function handleSuggested(action: SuggestedAction) {
+  function handleSuggested(action: SuggestedAction, statusKey?: string) {
     const type = action?.type;
     const meta = type ? ACTION_META[type] : undefined;
     const cid = action?.content_item_id;
     if (!meta || meta.mode === 'pending' || !cid) {
-      // Write actions (create_note/highlight/add_to_selection) are proposal-only
-      // until user-scoped write endpoints land; the button is disabled in render.
+      // add_to_selection (and unknown types) stay proposal-only until a
+      // collections entity lands; the button is disabled in render.
+      return;
+    }
+    if (meta.mode === 'note') {
+      void persistNote(action, meta.noteKind ?? 'note', cid, statusKey);
       return;
     }
     // Seamless handoff to reader / book card, carrying conversation context for return.
@@ -289,6 +299,40 @@ export default function ChatPage() {
     }
     // open_book
     router.push(`/items/${cid}?conv_context=${ctx}`);
+  }
+
+  // Persists a chat-proposed note/highlight into the user-scoped notes store.
+  // The note body comes from the action's snippet (falling back to its reason);
+  // source='chat' lets the personal memory layer prioritise these later.
+  async function persistNote(
+    action: SuggestedAction,
+    kind: NoteKind,
+    contentItemId: string,
+    statusKey?: string,
+  ) {
+    const body = (action.text_snippet || action.reason || '').trim();
+    if (!body) {
+      return;
+    }
+    if (statusKey) {
+      setActionStatus((prev) => ({ ...prev, [statusKey]: 'saving' }));
+    }
+    try {
+      await createNote({
+        content_item_id: contentItemId,
+        kind,
+        body,
+        locator: (action.locator as Record<string, unknown> | null) ?? null,
+        source: 'chat',
+      });
+      if (statusKey) {
+        setActionStatus((prev) => ({ ...prev, [statusKey]: 'done' }));
+      }
+    } catch {
+      if (statusKey) {
+        setActionStatus((prev) => ({ ...prev, [statusKey]: 'error' }));
+      }
+    }
   }
 
   return (
@@ -424,13 +468,27 @@ export default function ChatPage() {
                     const meta = act.type ? ACTION_META[act.type] : undefined;
                     const pending = !meta || meta.mode === 'pending';
                     const label = meta?.label ?? 'Действие';
+                    const statusKey = `${idx}:${i}`;
+                    const status = actionStatus[statusKey];
+                    const isNote = meta?.mode === 'note';
+                    const disabled = pending || status === 'saving' || status === 'done';
+                    let suffix = '';
+                    if (pending) {
+                      suffix = ' · скоро';
+                    } else if (isNote && status === 'saving') {
+                      suffix = ' · сохраняю…';
+                    } else if (isNote && status === 'done') {
+                      suffix = ' · сохранено';
+                    } else if (isNote && status === 'error') {
+                      suffix = ' · ошибка';
+                    }
                     return (
                       <Button
                         key={i}
                         variant="secondary"
                         size="sm"
-                        onClick={() => handleSuggested(act)}
-                        disabled={pending}
+                        onClick={() => handleSuggested(act, statusKey)}
+                        disabled={disabled}
                         className="text-xs"
                         title={
                           pending
@@ -441,7 +499,7 @@ export default function ChatPage() {
                         }
                       >
                         {label}
-                        {pending ? ' · скоро' : ''}
+                        {suffix}
                         {act.reason ? ` — ${act.reason}` : ''}
                       </Button>
                     );

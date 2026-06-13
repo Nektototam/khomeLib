@@ -23,6 +23,7 @@ from sqlalchemy.orm import selectinload
 
 from app.models.conversation import Conversation, ConversationTurn
 from app.models.user_content_artifact import UserContentArtifact
+from app.models.user_note import UserNote
 from app.services.conversational import conversation_store
 
 
@@ -92,9 +93,23 @@ class MemoryService:
             "recent_titles": recent_books[:5],
         }
 
-        # key_notes placeholder — explicit notes/highlights not modeled in artifact yet;
-        # can be extended when reader annotations or separate note model appears.
+        # Explicit notes / highlights (A.2) — highest-signal personal annotations.
+        note_rows = list(
+            self.db.scalars(
+                select(UserNote)
+                .where(UserNote.user_id == user_id)
+                .order_by(UserNote.created_at.desc())
+                .limit(8)
+            ).all()
+        )
         key_notes: list[str] = []
+        for note in note_rows:
+            body = (note.body or "").strip()
+            if not body:
+                continue
+            prefix = "Выделение" if note.kind == "highlight" else "Заметка"
+            key_notes.append(f"{prefix}: {body[:200]}")
+        trace["num_notes"] = len(key_notes)
 
         return PersonalContext(
             summary=summary,

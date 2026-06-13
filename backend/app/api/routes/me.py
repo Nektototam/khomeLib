@@ -1,12 +1,13 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
 from app.db import get_db
 from app.models.user_account import UserAccount
+from app.schemas.notes import CreateNoteRequest, NoteDto, NoteListResponse
 from app.schemas.personalization import (
     LyceumTrailEntryDto,
     LyceumTrailResponse,
@@ -18,6 +19,7 @@ from app.schemas.personalization import (
     RecordLyceumTrailEntryRequest,
     SaveReaderStateRequest,
 )
+from app.services import notes as notes_service
 from app.services import personalization as personalization_service
 
 router = APIRouter()
@@ -187,3 +189,46 @@ def search_personal_full_text(
         user=current_user,
         payload=payload,
     )
+
+
+@router.post("/notes", response_model=NoteDto, status_code=status.HTTP_201_CREATED)
+def create_note(
+    payload: CreateNoteRequest,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> NoteDto:
+    try:
+        note = notes_service.create_note(db, user=current_user, payload=payload)
+    except notes_service.NoteTargetNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return notes_service.to_note_dto(note)
+
+
+@router.get("/notes", response_model=NoteListResponse)
+def list_notes(
+    current_user: CurrentUser,
+    db: DbSession,
+    content_item_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> NoteListResponse:
+    return notes_service.list_notes(
+        db,
+        user_id=current_user.id,
+        content_item_id=content_item_id,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.delete("/notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_note(
+    note_id: UUID,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> Response:
+    try:
+        notes_service.delete_note(db, user_id=current_user.id, note_id=note_id)
+    except notes_service.NoteNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

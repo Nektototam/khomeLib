@@ -131,6 +131,10 @@ class ChatService:
         if personal_ctx and personal_ctx.summary:
             context_parts.append(f"ЛИЧНЫЙ КОНТЕКСТ (ВЫСШИЙ ПРИОРИТЕТ):\n{personal_ctx.summary}")
 
+        if personal_ctx and personal_ctx.key_notes:
+            notes_block = "\n".join(f"- {n}" for n in personal_ctx.key_notes[:5])
+            context_parts.append(f"ЛИЧНЫЕ ЗАМЕТКИ И ВЫДЕЛЕНИЯ (высший приоритет):\n{notes_block}")
+
         if retrieval_ctx and retrieval_ctx.hits:
             # Scale: context window trim
             max_hits = 10
