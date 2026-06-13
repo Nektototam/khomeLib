@@ -279,6 +279,13 @@ export function ChatExperience() {
       setInput(starter);
       // Optionally auto-send for seamless:
       // handleSendWithMessage(starter);
+      return;
+    }
+    // E.3 command-palette handoff: «Спросить Аристотеля: …» prefills the composer
+    // (never auto-sends — the user stays in control of when to ask).
+    const ask = searchParams.get('ask');
+    if (ask && messages.length === 1) {
+      setInput(ask);
     }
   }, [searchParams, isAuthenticated, messages.length]);
 

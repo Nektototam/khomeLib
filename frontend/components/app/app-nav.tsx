@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { AccountMenu } from '@/components/app/account-menu';
+import { OPEN_COMMAND_PALETTE_EVENT } from '@/components/app/command-palette';
 import { Button } from '@/components/ui/button';
 import type { UserSummary } from '@/lib/types/auth';
 
@@ -56,6 +57,14 @@ export function AppNav({ currentUser }: Readonly<AppNavProps>) {
   return (
     <div className="app-nav-shell">
       <nav className="app-nav" aria-label="Основная навигация">
+        <Button
+          type="button"
+          variant="secondary"
+          aria-label="Открыть быстрый поиск (Ctrl+K)"
+          onClick={() => globalThis.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+        >
+          Поиск <span aria-hidden="true" className="app-nav-kbd">⌘K</span>
+        </Button>
         {navItems.map((item) => {
           const active = item.isActive(pathname);
 

@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { AppNav } from '@/components/app/app-nav';
+import { CommandPalette } from '@/components/app/command-palette';
 import { Card } from '@/components/ui/card';
 import { getAppVersionLabel } from '@/lib/app-version';
 import { getCurrentSessionUser } from '@/lib/server/session';
@@ -33,6 +34,7 @@ export default async function RootLayout({
   return (
     <html lang="ru" suppressHydrationWarning>
       <body>
+        <CommandPalette isAuthenticated={Boolean(currentUser)} />
         <div className="app-shell">
           <Card asChild className="app-topbar">
             <header>
