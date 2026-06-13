@@ -49,6 +49,7 @@ class ChatTurn:
 
     user_message: str
     assistant_response: str
+    conversation_id: UUID | None = None
     sources: list[dict[str, Any]] | None = None
     suggested_actions: list[dict[str, Any]] | None = None
     retrieval_trace: dict[str, Any] | None = None  # cost/observability
@@ -74,17 +75,29 @@ class ChatService:
         self,
         user_id: UUID,
         message: str,
+        conversation_id: UUID | None = None,
         conversation_history: list[str] | None = None,
         user_mood: str | None = None,
     ) -> ChatTurn:
         logger.info(
-            "chat_turn_start user_id=%s message_len=%s has_history=%s",
+            "chat_turn_start user_id=%s message_len=%s has_conversation=%s has_history=%s",
             str(user_id),
             len(message),
+            bool(conversation_id),
             bool(conversation_history),
         )
 
         self._suggested_actions = []
+
+        # === Resolve server-authoritative thread (A.3); identity from session ===
+        conversation = None
+        if self.memory:
+            try:
+                conversation = self.memory.get_or_create_conversation(
+                    user_id, conversation_id=conversation_id
+                )
+            except Exception as exc:
+                logger.exception("memory get_or_create_conversation failed: %s", exc)
 
         # === Real personal + retrieval context (personal always first) ===
         personal_ctx = None
@@ -101,6 +114,7 @@ class ChatService:
                     user_id=user_id,
                     query=message,
                     conversation_history=conversation_history,
+                    conversation_id=conversation.id if conversation else None,
                     user_mood=user_mood,
                 )
             except Exception as exc:
@@ -130,26 +144,43 @@ class ChatService:
                 )
             context_parts.append("ИЗВЛЕЧЁННЫЙ КОНТЕКСТ ИЗ БИБЛИОТЕКИ:\n" + "\n".join(hit_lines))
 
+        # Server-authoritative conversation recall (A.3 / C.1): recency window
+        # verbatim + native pgvector semantic recall of older related turns.
+        recency_turns: list[Any] = []
+        recall_turns: list[Any] = []
+        if self.memory and conversation is not None:
+            try:
+                recency_turns = self.memory.get_recent_turns(conversation)
+                recency_ids = [t.id for t in recency_turns]
+                recall_turns = self.memory.get_semantic_recall(
+                    conversation, message, exclude_turn_ids=recency_ids
+                )
+            except Exception as exc:
+                logger.exception("conversation recall failed: %s", exc)
+
+        if recall_turns:
+            context_parts.append(
+                "СЕМАНТИЧЕСКИ СВЯЗАННЫЕ ПРОШЛЫЕ РЕПЛИКИ (recall):\n"
+                + "\n".join(
+                    f"- {('Ты' if t.role == 'assistant' else 'Пользователь')}: {t.content[:160]}"
+                    for t in recall_turns
+                )
+            )
+
         if not context_parts:
             context_parts.append("Контекст: личная библиотека пользователя (пока нет записей).")
 
         context_block = "\n\n".join(context_parts)
 
         history_block = ""
-        long_term_history: list[dict] = []
-        if self.memory:
-            try:
-                long_term_history = await self.memory.get_conversation_history(user_id, limit=8)
-            except Exception:
-                pass
-
-        # Scale: trim long-term history for context window (small models baseline)
-        if long_term_history:
-            trimmed_history = long_term_history[-4:]  # limit
-            if len(long_term_history) > 4:
+        # Scale: trim recency window for context window (small models baseline)
+        if recency_turns:
+            trimmed_history = recency_turns[-8:]
+            if len(recency_turns) > 8:
                 context_trimmed_history = True
-            history_block = "\nДолгосрочная история + профиль (для recall):\n" + "\n".join(
-                f"- User: {t.get('user','')[:80]} | Asst: {t.get('assistant','')[:80]}" for t in trimmed_history
+            history_block = "\nНедавняя история разговора (для continuity):\n" + "\n".join(
+                f"- {('Ты' if t.role == 'assistant' else 'Пользователь')}: {t.content[:120]}"
+                for t in trimmed_history
             )
         elif conversation_history:
             history_block = "\nНедавняя история разговора (для continuity):\n" + "\n".join(
@@ -425,16 +456,25 @@ class ChatService:
         if retrieval_ctx and retrieval_ctx.trace:
             trace.update({"retrieval": retrieval_ctx.trace})
 
-        # Phase 3: persist turn for long-term memory (rich conv history + profile)
-        if self.memory:
+        # Persist both turns server-side (A.3); embeddings stored on PostgreSQL
+        # for future semantic recall. Best-effort: chat still returns on failure.
+        if self.memory and conversation is not None:
             try:
-                self.memory.append_conversation_turn(user_id, message, assistant_text, trace)
+                self.memory.append_turn(conversation, "user", message)
+                self.memory.append_turn(
+                    conversation,
+                    "assistant",
+                    assistant_text,
+                    tool_trace=trace,
+                    sources=sources,
+                )
             except Exception:
-                pass  # best-effort persistence
+                logger.exception("conversation turn persistence failed")
 
         return ChatTurn(
             user_message=message,
             assistant_response=assistant_text,
+            conversation_id=conversation.id if conversation else None,
             sources=sources,
             suggested_actions=suggested_actions,
             retrieval_trace=trace,

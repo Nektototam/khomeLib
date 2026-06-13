@@ -588,6 +588,67 @@ def test_conversational_chat_returns_200_and_expected_shape(client, db_session) 
     assert "sources" in payload
     assert "suggested_actions" in payload
     assert "retrieval_trace" in payload
+    # A.3: server-authoritative thread id is always returned
+    assert "conversation_id" in payload
+    assert payload["conversation_id"]
+
+
+def test_conversational_chat_persists_and_continues_thread(client, db_session) -> None:
+    """A.3: first turn creates a thread; passing its id continues the same thread."""
+    from app.models.conversation import Conversation, ConversationTurn
+
+    user_id = _login_user(client, db_session)
+
+    first = client.post("/api/v1/ai/chat", json={"message": "Первый вопрос"})
+    assert first.status_code == 200
+    conversation_id = first.json()["conversation_id"]
+    assert conversation_id
+
+    second = client.post(
+        "/api/v1/ai/chat",
+        json={"message": "Второй вопрос", "conversation_id": conversation_id},
+    )
+    assert second.status_code == 200
+    assert second.json()["conversation_id"] == conversation_id
+
+    # Exactly one thread for this user; both turns persisted under it.
+    conversations = (
+        db_session.query(Conversation).filter(Conversation.user_id == user_id).all()
+    )
+    assert len(conversations) == 1
+    turns = (
+        db_session.query(ConversationTurn)
+        .filter(ConversationTurn.conversation_id == conversations[0].id)
+        .all()
+    )
+    # 2 user + 2 assistant turns
+    assert len(turns) == 4
+    assert sorted(t.role for t in turns) == ["assistant", "assistant", "user", "user"]
+
+
+def test_conversational_chat_thread_is_user_scoped(client, db_session) -> None:
+    """A.1: a conversation_id from another user must not be continued or leaked."""
+    from app.models.conversation import Conversation
+
+    other_id = _login_user(client, db_session, username="other")
+    other = client.post("/api/v1/ai/chat", json={"message": "Чужой тред"})
+    other_conversation_id = other.json()["conversation_id"]
+
+    # Log in as a different user and try to hijack the other user's thread.
+    _login_user(client, db_session, username="reader")
+    resp = client.post(
+        "/api/v1/ai/chat",
+        json={"message": "Попытка перехвата", "conversation_id": other_conversation_id},
+    )
+    assert resp.status_code == 200
+    # A fresh thread is created instead of continuing someone else's.
+    assert resp.json()["conversation_id"] != other_conversation_id
+
+    other_threads = (
+        db_session.query(Conversation).filter(Conversation.user_id == other_id).all()
+    )
+    assert len(other_threads) == 1
+    assert str(other_threads[0].id) == other_conversation_id
 
 
 def test_conversational_chat_accepts_history(client, db_session) -> None:

@@ -4,6 +4,7 @@ from app.models.content_file import ContentFile
 from app.models.content_file_export import ContentFileExportArtifact
 from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
+from app.models.conversation import Conversation, ConversationTurn
 from app.models.ingest_event import IngestEvent
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
@@ -18,6 +19,8 @@ __all__ = [
 	"ContentFileExportArtifact",
 	"ContentItem",
 	"ContentText",
+	"Conversation",
+	"ConversationTurn",
 	"IngestEvent",
 	"ScanJob",
 	"StorageRoot",

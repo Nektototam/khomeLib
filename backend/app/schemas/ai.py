@@ -37,6 +37,13 @@ class ConversationalChatRequest(BaseModel):
     accepted from the body.
     """
     message: str = Field(min_length=1, max_length=4000)
+    conversation_id: UUID | None = Field(
+        default=None,
+        description=(
+            "Existing thread to continue (A.3). Omit to start a new conversation; "
+            "the server returns the resolved id."
+        ),
+    )
     conversation_history: list[str] | None = Field(
         default=None,
         description="Recent turn texts for short-term memory (deprecated fallback; server-authoritative history is the target per A.1)"
@@ -51,6 +58,7 @@ class ConversationalChatResponse(BaseModel):
     retrieval_trace for observability/cost (internal, may be trimmed later).
     Sources are flexible dicts for now (personal + future coarse/ondemand have different shapes than legacy AiSourceDto).
     """
+    conversation_id: UUID
     user_message: str
     assistant_response: str
     sources: list[dict[str, Any]] = Field(default_factory=list)

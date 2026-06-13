@@ -66,9 +66,11 @@ async def chat_conversational(
     turn = await chat_svc.chat(
         user_id=current_user.id,
         message=payload.message,
+        conversation_id=payload.conversation_id,
         conversation_history=payload.conversation_history,
     )
     return ConversationalChatResponse(
+        conversation_id=turn.conversation_id,
         user_message=turn.user_message,
         assistant_response=turn.assistant_response,
         sources=turn.sources or [],

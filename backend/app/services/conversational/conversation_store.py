@@ -1,0 +1,255 @@
+"""Server-authoritative conversation memory store (spec 022, A.3 + C.1).
+
+Persists chat threads and turns in PostgreSQL and provides the bounded
+recall used per turn:
+
+- **Recency (C.1):** last N turns verbatim, ordered by ``created_at``.
+- **Semantic (C.1):** top-K most similar past turns via native pgvector
+  (``embedding <=> query`` cosine distance), user-scoped, excluding turns
+  already in the recency window.
+
+Semantic recall runs only on PostgreSQL (``should_use_native_pgvector``); on
+SQLite (unit tests) embeddings are skipped and recall falls back to recency
+only. Vectors are written to ``conversation_turn_embeddings`` (migration-only
+table, mirroring ``chunk_embeddings``) — never computed in Python at query time.
+
+Privacy: callers must pass already-bounded text. Traces persisted to
+``tool_trace`` are sanitized to counts/ids only (no aggregated personal text).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.models.conversation import Conversation, ConversationTurn
+from app.services import semantic as semantic_service
+
+logger = logging.getLogger(__name__)
+
+RECENCY_WINDOW = 8
+SEMANTIC_TOP_K = 5
+
+# tool_trace keys that are safe to persist (counts/ids/flags only — never
+# aggregated user text such as personal_summary). See data-model.md.
+_SAFE_TRACE_KEYS = frozenset(
+    {
+        "phase",
+        "provider",
+        "model",
+        "retrieval_used",
+        "memory_used",
+        "memory_turns",
+        "context_trimmed_hits",
+        "context_trimmed_history",
+        "cost_estimate",
+        "tool_calls",
+        "tool_names",
+    }
+)
+
+
+def _to_pgvector_literal(vector: list[float]) -> str:
+    return "[" + ",".join(repr(float(v)) for v in vector) + "]"
+
+
+def sanitize_tool_trace(trace: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Keep only non-text observability fields from a retrieval/tool trace."""
+    if not isinstance(trace, dict):
+        return None
+    safe: dict[str, Any] = {}
+    for key in _SAFE_TRACE_KEYS:
+        if key in trace:
+            value = trace[key]
+            if isinstance(value, (int, float, bool)) or value is None:
+                safe[key] = value
+            elif isinstance(value, str) and len(value) <= 64:
+                safe[key] = value
+            elif isinstance(value, list):
+                safe[key] = [v for v in value if isinstance(v, (str, int)) and len(str(v)) <= 64]
+    return safe or None
+
+
+def get_or_create_active_conversation(
+    db: Session,
+    user_id: UUID,
+    conversation_id: UUID | None = None,
+    content_item_id: UUID | None = None,
+) -> Conversation:
+    """Resolve a user's conversation by id, or create a fresh active thread.
+
+    If ``conversation_id`` is given it must belong to ``user_id`` (else a new
+    conversation is created — never another user's thread, A.1).
+    """
+    if conversation_id is not None:
+        existing = db.scalars(
+            select(Conversation).where(
+                Conversation.id == conversation_id,
+                Conversation.user_id == user_id,
+            )
+        ).first()
+        if existing is not None:
+            return existing
+
+    conversation = Conversation(user_id=user_id, content_item_id=content_item_id)
+    db.add(conversation)
+    db.commit()
+    db.refresh(conversation)
+    return conversation
+
+
+def load_recent_turns(
+    db: Session,
+    conversation_id: UUID,
+    user_id: UUID,
+    limit: int = RECENCY_WINDOW,
+) -> list[ConversationTurn]:
+    """Most recent turns for a thread (chronological order), user-scoped."""
+    rows = db.scalars(
+        select(ConversationTurn)
+        .where(
+            ConversationTurn.conversation_id == conversation_id,
+            ConversationTurn.user_id == user_id,
+        )
+        .order_by(ConversationTurn.created_at.desc())
+        .limit(limit)
+    ).all()
+    return list(reversed(rows))
+
+
+def append_turn(
+    db: Session,
+    conversation: Conversation,
+    role: str,
+    content: str,
+    tool_trace: dict[str, Any] | None = None,
+    sources: list[dict[str, Any]] | None = None,
+) -> ConversationTurn:
+    """Persist one turn and (on PostgreSQL) its embedding for semantic recall."""
+    turn = ConversationTurn(
+        conversation_id=conversation.id,
+        user_id=conversation.user_id,
+        role=role,
+        content=content,
+        tool_trace=sanitize_tool_trace(tool_trace),
+        sources=sources,
+    )
+    db.add(turn)
+    # Bump thread activity for recency ordering / future proactivity hooks.
+    conversation.last_activity_at = turn.created_at or conversation.last_activity_at
+    db.commit()
+    db.refresh(turn)
+
+    _maybe_store_embedding(db, turn, content)
+    return turn
+
+
+def _maybe_store_embedding(db: Session, turn: ConversationTurn, content: str) -> None:
+    """Embed + persist the turn vector when native pgvector is available."""
+    if not semantic_service.should_use_native_pgvector(db):
+        return
+    try:
+        artifact = semantic_service.build_embeddings([content])[0]
+        db.execute(
+            text(
+                "INSERT INTO conversation_turn_embeddings "
+                "(turn_id, user_id, model_name, embedding) "
+                "VALUES (:turn_id, :user_id, :model_name, CAST(:embedding AS vector))"
+            ),
+            {
+                "turn_id": turn.id,
+                "user_id": turn.user_id,
+                "model_name": artifact.model_name,
+                "embedding": _to_pgvector_literal(artifact.vector),
+            },
+        )
+        db.commit()
+    except Exception as exc:  # best-effort: recall degrades to recency only
+        db.rollback()
+        logger.warning("conversation turn embedding skipped: %s", exc)
+
+
+def semantic_recall(
+    db: Session,
+    user_id: UUID,
+    conversation_id: UUID,
+    query: str,
+    top_k: int = SEMANTIC_TOP_K,
+    exclude_turn_ids: list[UUID] | None = None,
+) -> list[ConversationTurn]:
+    """Top-K semantically similar past turns via native pgvector (C.1).
+
+    PostgreSQL only. Returns an empty list off PostgreSQL or on any failure —
+    callers must always combine this with recency so recall never depends
+    solely on the vector path.
+    """
+    if not query or not semantic_service.should_use_native_pgvector(db):
+        return []
+
+    try:
+        artifact = semantic_service.build_embeddings([query])[0]
+    except Exception as exc:
+        logger.warning("conversation recall embedding failed: %s", exc)
+        return []
+
+    exclude = [str(t) for t in (exclude_turn_ids or [])]
+    sql = text(
+        """
+        SELECT cte.turn_id
+        FROM conversation_turn_embeddings cte
+        JOIN conversation_turns t ON t.id = cte.turn_id
+        WHERE cte.user_id = :user_id
+          AND t.conversation_id = :conversation_id
+          AND (:has_excludes = false OR cte.turn_id != ALL(CAST(:exclude_ids AS uuid[])))
+        ORDER BY cte.embedding <=> CAST(:query_embedding AS vector)
+        LIMIT :top_k
+        """
+    )
+    try:
+        rows = db.execute(
+            sql,
+            {
+                "user_id": user_id,
+                "conversation_id": conversation_id,
+                "has_excludes": bool(exclude),
+                "exclude_ids": exclude,
+                "query_embedding": _to_pgvector_literal(artifact.vector),
+                "top_k": top_k,
+            },
+        ).all()
+    except Exception as exc:
+        db.rollback()
+        logger.warning("conversation semantic recall query failed: %s", exc)
+        return []
+
+    turn_ids = [row[0] for row in rows]
+    if not turn_ids:
+        return []
+
+    turns = db.scalars(
+        select(ConversationTurn).where(
+            ConversationTurn.id.in_(turn_ids),
+            ConversationTurn.user_id == user_id,
+        )
+    ).all()
+    by_id = {turn.id: turn for turn in turns}
+    return [by_id[tid] for tid in turn_ids if tid in by_id]
+
+
+def delete_conversation(db: Session, user_id: UUID, conversation_id: UUID) -> bool:
+    """Delete a user's conversation (cascades turns + embeddings). User-scoped."""
+    conversation = db.scalars(
+        select(Conversation).where(
+            Conversation.id == conversation_id,
+            Conversation.user_id == user_id,
+        )
+    ).first()
+    if conversation is None:
+        return False
+    db.delete(conversation)
+    db.commit()
+    return True
