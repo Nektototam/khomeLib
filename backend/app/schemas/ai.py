@@ -45,10 +45,6 @@ class ConversationalChatRequest(BaseModel):
             "the server returns the resolved id."
         ),
     )
-    conversation_history: list[str] | None = Field(
-        default=None,
-        description="Recent turn texts for short-term memory (deprecated fallback; server-authoritative history is the target per A.1)"
-    )
 
 
 class ConversationalChatResponse(BaseModel):

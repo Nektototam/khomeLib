@@ -660,17 +660,18 @@ def test_conversational_chat_thread_is_user_scoped(client, db_session) -> None:
     assert str(other_threads[0].id) == other_conversation_id
 
 
-def test_conversational_chat_accepts_history(client, db_session) -> None:
+def test_conversational_chat_basic_message(client, db_session) -> None:
+    """Simple message without conversation_id creates a new thread (A.3)."""
     _login_user(client, db_session)
     response = client.post(
         "/api/v1/ai/chat",
         json={
             "message": "А что было в прошлый раз?",
-            "conversation_history": ["Предыдущий вопрос про Ницше", "Ответ про Übermensch"],
         },
     )
     assert response.status_code == 200
     assert response.json()["user_message"] == "А что было в прошлый раз?"
+    assert "conversation_id" in response.json()
 
 
 def test_conversational_chat_uses_personal_retrieval_for_session_user(

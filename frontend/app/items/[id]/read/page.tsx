@@ -52,7 +52,13 @@ export default async function ContentItemReaderPage({
               <Link href={catalogReturnHref ?? '/catalog'}>К каталогу</Link>
             </Button>
             <Button asChild variant="secondary">
-              <Link href={`/chat?from_reader=true&content_item_id=${id}`}>Обсудить с Аристотелем</Link>
+              <Link
+                href={`/?from_reader=1&content_item_id=${id}&title=${encodeURIComponent(
+                  descriptor.title,
+                )}`}
+              >
+                Обсудить с Аристотелем
+              </Link>
             </Button>
             {catalogReturnHref ? null : (
               <InfoTip

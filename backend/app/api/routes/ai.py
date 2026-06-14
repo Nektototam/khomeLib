@@ -72,7 +72,6 @@ async def chat_conversational(
         user_id=current_user.id,
         message=payload.message,
         conversation_id=payload.conversation_id,
-        conversation_history=payload.conversation_history,
     )
     return ConversationalChatResponse(
         conversation_id=turn.conversation_id,

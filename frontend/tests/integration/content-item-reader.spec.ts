@@ -170,6 +170,10 @@ describe('content item reader smoke flow', () => {
       'href',
       '/lyceum?mode=book&contentItemId=item-1&title=Roadside+Picnic',
     );
+    expect(screen.getByRole('link', { name: 'Обсудить с Аристотелем' })).toHaveAttribute(
+      'href',
+      '/?from_reader=1&content_item_id=item-1&title=Roadside%20Picnic',
+    );
     expect(screen.getByRole('button', { name: 'Объяснить выделение в Ликее' })).toBeInTheDocument();
     expect(saveReaderState).not.toHaveBeenCalled();
   });

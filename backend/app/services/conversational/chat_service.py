@@ -239,7 +239,7 @@ class ChatService:
             "personal_summary": (personal_ctx.summary[:200] if personal_ctx else None),
             "retrieval_trace": (retrieval_ctx.trace if retrieval_ctx else None),
             # Phase 3 basic eval traces
-            "memory_turns": len(long_term_history) if 'long_term_history' in locals() else 0,
+            "memory_turns": len(recency_turns) + len(recall_turns),
             "context_trimmed_hits": context_trimmed_hits,
             "context_trimmed_history": context_trimmed_history,
             "cost_estimate": "low (retrieval-time synthesis default)",
@@ -348,9 +348,22 @@ class ChatService:
                 elif name == "retrieve_chunks":
                     bids = args.get("book_ids", [])
                     q = args.get("query", "")
-                    lim = args.get("limit", 8)
                     cross_book = bool(args.get("cross_book", False))
                     depth = args.get("depth", "light")
+
+                    # B.4: hard cap on book count — cross-book synthesis is bounded
+                    # at 5 books max, single-book retrieval at 10.
+                    MAX_BOOKS_CROSS = 5
+                    MAX_BOOKS_SINGLE = 10
+                    max_books = MAX_BOOKS_CROSS if cross_book else MAX_BOOKS_SINGLE
+                    bids = bids[:max_books]
+
+                    # Depth budget: scale max_chunks by depth level so "deep"
+                    # retrieval actually fetches more material.
+                    DEPTH_CHUNK_BUDGET = {"light": 8, "medium": 16, "deep": 30}
+                    lim = args.get("limit", DEPTH_CHUNK_BUDGET.get(depth, 8))
+                    lim = min(lim, DEPTH_CHUNK_BUDGET.get(depth, 8))
+
                     if self.retrieval:
                         book_uuids = [UUID(b) if isinstance(b, str) else b for b in bids]
                         ch = await self.retrieval._retrieve_fine_chunks_for_books(

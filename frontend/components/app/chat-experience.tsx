@@ -275,7 +275,9 @@ export function ChatExperience() {
     const fromReader = searchParams.get('from_reader');
     const contentItemId = searchParams.get('content_item_id');
     if (fromReader && contentItemId && isAuthenticated && messages.length === 1) {
-      const starter = `Обсуди эту книгу (id=${contentItemId}) в контексте текущего чтения. Что важного здесь для меня?`;
+      const title = searchParams.get('title');
+      const subject = title ? `«${title}»` : `эту книгу (id=${contentItemId})`;
+      const starter = `Обсуди ${subject} в контексте текущего чтения. Что важного здесь для меня?`;
       setInput(starter);
       // Optionally auto-send for seamless:
       // handleSendWithMessage(starter);

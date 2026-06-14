@@ -1,7 +1,7 @@
 # Data Model: Conversational Core Memory & Retrieval
 
 **Spec**: [spec.md](spec.md) · **Plan**: [plan.md](plan.md) · **Architecture**: [../../docs/architecture-ai-conversational.md](../../docs/architecture-ai-conversational.md)
-**Status**: Design-approved (A.3 storage decision), schema/migration pending
+**Status**: Implemented (migration `20260408_0020`, ORM in `models/conversation.py`, store in `conversational/conversation_store.py`)
 
 This document defines where conversational state lives and — equally important — what
 must **never** enter the database. It is the authoritative reference for the memory
