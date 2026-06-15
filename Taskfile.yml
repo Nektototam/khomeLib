@@ -4,11 +4,30 @@ dotenv:
   - .env
 
 vars:
-  BACKEND_UV_CMD: env -u VIRTUAL_ENV uv
+  # Cross-platform backend runner.
+  # On POSIX shells (Linux, macOS, Git Bash on Windows) we explicitly unset
+  # VIRTUAL_ENV so uv always uses backend/.venv regardless of any activated venv.
+  # On Windows cmd/PowerShell without a POSIX shell we fall back to plain uv,
+  # which still resolves backend/.venv because every backend task sets dir: backend.
+  BACKEND_UV_CMD:
+    sh: 'printf "%s" "env -u VIRTUAL_ENV uv"'
+    default: 'uv'
   BACKEND_DIR: backend
   FRONTEND_DIR: frontend
   COMPOSE_FILE: infra/docker-compose.yml
-  COMPOSE_CMD: podman compose
+  # Auto-detect the available compose implementation. Prefer docker compose when
+  # both Docker and the compose plugin are present, otherwise try podman compose.
+  # Falls back to docker compose on bare Windows shells without POSIX sh.
+  COMPOSE_CMD:
+    sh: |
+      if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+        printf "%s" "docker compose"
+      elif command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
+        printf "%s" "podman compose"
+      else
+        printf "%s" "docker compose"
+      fi
+    default: 'docker compose'
 
 tasks:
   default:
@@ -141,7 +160,7 @@ tasks:
     desc: Показать текущую продуктовую версию и version surfaces
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python ../scripts/versioning/manage_version.py show'
+      - '{{.BACKEND_UV_CMD}} run python "{{.ROOT_DIR}}/scripts/versioning/manage_version.py" show'
 
   version:set:
     desc: Обновить продуктовую версию и синхронизировать product-version surfaces (task version:set VERSION=0.2.0)
@@ -149,13 +168,13 @@ tasks:
       vars: [VERSION]
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python ../scripts/versioning/manage_version.py set --version "{{.VERSION}}"'
+      - '{{.BACKEND_UV_CMD}} run python "{{.ROOT_DIR}}/scripts/versioning/manage_version.py" set --version "{{.VERSION}}"'
 
   version:check:
     desc: Проверить синхронность продуктовой версии и validation-only surfaces
     dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python ../scripts/versioning/manage_version.py check'
+      - '{{.BACKEND_UV_CMD}} run python "{{.ROOT_DIR}}/scripts/versioning/manage_version.py" check'
 
   release:check:
     desc: Прогнать release preflight для backend и frontend
