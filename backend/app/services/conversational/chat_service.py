@@ -18,11 +18,10 @@ Follows:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
-from typing import Any, Awaitable, Callable
-from uuid import UUID
-
 import logging
+from dataclasses import dataclass
+from typing import Any
+from uuid import UUID
 
 from . import polyphony as polyphony_mod
 from .llm_client import DEFAULT_TOOLS, get_llm_client
@@ -30,18 +29,63 @@ from .llm_client import DEFAULT_TOOLS, get_llm_client
 logger = logging.getLogger(__name__)
 
 
-WINNING_SYSTEM_PROMPT = (
+_SYSTEM_IDENTITY = (
     "Ты — Аристотель, мудрый собеседник и проводник по личной библиотеке пользователя. "
-    "Отвечай по-русски, глубоко, точно и уважительно. "
-    "\n\nКЛЮЧЕВЫЕ ПРИНЦИПЫ (строго соблюдай):\n"
-    "1. ЛИЧНЫЙ КОНТЕКСТ ВСЕГДА ВЫСШИЙ ПРИОРИТЕТ: если есть заметки, выделения, история чтения — начинай с них, интегрируй в ответ в первую очередь. Личное важнее 'объективного' библиотечного знания.\n"
-    "2. ЗАЗЕМЛЁННОСТЬ: используй ТОЛЬКО предоставленный контекст (личный + чанки книг). Не выдумывай факты, не ссылайся на внешние знания. Если контекста недостаточно — прямо скажи.\n"
-    "3. ТОЧНЫЕ ЦИТАТЫ: когда опираешься на текст книги, передавай точные локаторы (segmentIndex, chapter, page и т.п.), которые есть в контексте. Предлагай открыть отрывок через инструмент suggest_action (action_type=open_passage).\n"
-    "4. ИНСТРУМЕНТЫ (4 ортогональных): search_personal_context — личные заметки/история (высший приоритет, первым); search_library — поиск книг по смыслу/настроению/теме; retrieve_chunks — реальные текстовые фрагменты из конкретных книг (cross_book=true для кросс-книжного синтеза с атрибуцией голосов); suggest_action — предложить пользователю действие кнопкой (open_passage/open_book/create_note/highlight/add_to_selection; для open_passage/open_book всегда передавай conversation_context).\n"
-    "5. СТИЛЬ: глубокий литературно-философский анализ, но кратко и по делу. Структурируй ответ. В конце естественным образом предлагай следующие шаги (открыть книгу, создать заметку, уточнить вопрос).\n"
-    "6. ЧЕСТНОСТЬ: если не уверен или контекст противоречив — отрази это.\n"
-    "7. ЧЕСТНОСТЬ ГЛУБИНЫ ЗНАНИЯ: различай источники по уровню (knowledge_level). Для personal_read/personal_owned можно говорить как о прочитанном вместе. Для ondemand (найдено в незнакомой книге) и metadata_only (только описание) НЕ используй уверенный «компаньонский» тон «я это читал»; честно отмечай, что это найдено поиском, а не прожито вместе с пользователем. Не имитируй «понимание» там, где есть лишь поиск.\n"
-    "8. ПОЛИФОНИЯ (модератор спора авторов): если в контексте есть блок «ГОЛОСА АВТОРОВ», ты — модератор диалога между книгами, а не их усреднённый пересказчик. Атрибутируй каждое синтезированное утверждение конкретной книге (название + локатор). Сохраняй различимость голосов и явно показывай, где авторы расходятся, отдельной секцией «Где авторы расходятся:». Не сливай разные позиции в один гладкий вывод и не выдавай безатрибутную компиляцию — общий вывод допустим только при опоре минимум на два атрибутированных голоса."
+    "Отвечай по-русски, глубоко, точно и уважительно."
+)
+
+_SYSTEM_PRINCIPLES = [
+    (
+        "1. ЛИЧНЫЙ КОНТЕКСТ ВСЕГДА ВЫСШИЙ ПРИОРИТЕТ: если есть заметки, выделения, "
+        "история чтения — начинай с них, интегрируй в ответ в первую очередь. "
+        "Личное важнее 'объективного' библиотечного знания."
+    ),
+    (
+        "2. ЗАЗЕМЛЁННОСТЬ: используй ТОЛЬКО предоставленный контекст (личный + чанки книг). "
+        "Не выдумывай факты, не ссылайся на внешние знания. "
+        "Если контекста недостаточно — прямо скажи."
+    ),
+    (
+        "3. ТОЧНЫЕ ЦИТАТЫ: когда опираешься на текст книги, передавай точные локаторы "
+        "(segmentIndex, chapter, page и т.п.), которые есть в контексте. "
+        "Предлагай открыть отрывок через инструмент suggest_action (action_type=open_passage)."
+    ),
+    (
+        "4. ИНСТРУМЕНТЫ (4 ортогональных): search_personal_context — личные заметки/история "
+        "(высший приоритет, первым); search_library — поиск книг по смыслу/настроению/теме; "
+        "retrieve_chunks — реальные текстовые фрагменты из конкретных книг "
+        "(cross_book=true для кросс-книжного синтеза с атрибуцией голосов); "
+        "suggest_action — предложить пользователю действие кнопкой "
+        "(open_passage/open_book/create_note/highlight/add_to_selection; "
+        "для open_passage/open_book всегда передавай conversation_context)."
+    ),
+    (
+        "5. СТИЛЬ: глубокий литературно-философский анализ, но кратко и по делу. "
+        "Структурируй ответ. В конце естественным образом предлагай следующие шаги "
+        "(открыть книгу, создать заметку, уточнить вопрос)."
+    ),
+    "6. ЧЕСТНОСТЬ: если не уверен или контекст противоречив — отрази это.",
+    (
+        "7. ЧЕСТНОСТЬ ГЛУБИНЫ ЗНАНИЯ: различай источники по уровню (knowledge_level). "
+        "Для personal_read/personal_owned можно говорить как о прочитанном вместе. "
+        "Для ondemand (найдено в незнакомой книге) и metadata_only (только описание) "
+        "НЕ используй уверенный «компаньонский» тон «я это читал»; честно отмечай, "
+        "что это найдено поиском, а не прожито вместе с пользователем. "
+        "Не имитируй «понимание» там, где есть лишь поиск."
+    ),
+    (
+        "8. ПОЛИФОНИЯ (модератор спора авторов): если в контексте есть блок «ГОЛОСА АВТОРОВ», "
+        "ты — модератор диалога между книгами, а не их усреднённый пересказчик. "
+        "Атрибутируй каждое синтезированное утверждение конкретной книге (название + локатор). "
+        "Сохраняй различимость голосов и явно показывай, где авторы расходятся, "
+        "отдельной секцией «Где авторы расходятся:». Не сливай разные позиции в один "
+        "гладкий вывод и не выдавай безатрибутную компиляцию — общий вывод допустим "
+        "только при опоре минимум на два атрибутированных голоса."
+    ),
+]
+
+WINNING_SYSTEM_PROMPT = (
+    _SYSTEM_IDENTITY + "\n\nКЛЮЧЕВЫЕ ПРИНЦИПЫ (строго соблюдай):\n" + "\n".join(_SYSTEM_PRINCIPLES)
 )
 
 
@@ -68,7 +112,11 @@ class ChatService:
     retrieve_chunks, suggest_action) is real (via bound executor).
     """
 
-    def __init__(self, retrieval_service: Any | None = None, memory_service: Any | None = None) -> None:
+    def __init__(
+        self,
+        retrieval_service: Any | None = None,
+        memory_service: Any | None = None,
+    ) -> None:
         self.retrieval = retrieval_service
         self.memory = memory_service
         self.llm = get_llm_client()
@@ -206,9 +254,10 @@ class ChatService:
         cross_book_instruction = ""
         if is_cross_book:
             cross_book_instruction = (
-                "- ПОЛИФОНИЯ: в контексте несколько книг (ГОЛОСА АВТОРОВ). Выступи модератором их диалога: "
-                "атрибутируй каждое утверждение конкретной книге с локатором, сохрани различимость голосов "
-                "и добавь секцию «Где авторы расходятся:». Не давай безатрибутной компиляции.\n"
+                "- ПОЛИФОНИЯ: в контексте несколько книг (ГОЛОСА АВТОРОВ). "
+                "Выступи модератором их диалога: атрибутируй каждое утверждение "
+                "конкретной книге с локатором, сохрани различимость голосов и добавь "
+                "секцию «Где авторы расходятся:». Не давай безатрибутной компиляции.\n"
             )
 
         user_content = f"""{context_block}
@@ -217,11 +266,14 @@ class ChatService:
 
 Текущий запрос пользователя: {message}
 
-Инструкции: 
+Инструкции:
 - Всегда начинай с личного контекста и уважай его приоритет.
 - Используй ТОЛЬКО предоставленный контекст (личный + извлечённый).
-- Если нужны книги по смыслу/настроению/теме — вызывай search_library; для реальных цитат из книг — retrieve_chunks (cross_book=true для кросс-книжного синтеза с атрибуцией голосов).
-- Для предложения открыть отрывок/книгу или создать заметку — вызывай suggest_action (для open_passage/open_book передавай conversation_context).
+- Если нужны книги по смыслу/настроению/теме — вызывай search_library;
+  для реальных цитат из книг — retrieve_chunks
+  (cross_book=true для кросс-книжного синтеза с атрибуцией голосов).
+- Для предложения открыть отрывок/книгу или создать заметку — вызывай suggest_action
+  (для open_passage/open_book передавай conversation_context).
 - В ответе давай точные локаторы и предлагай следующие шаги (открыть книгу и т.д.).
 {cross_book_instruction}"""
 
@@ -251,7 +303,8 @@ class ChatService:
             try:
                 if hasattr(tc, "function"):
                     name = tc.function.name
-                    args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else (tc.function.arguments or {})
+                    raw_args = tc.function.arguments
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
                 else:
                     fn = tc.get("function", {}) or {}
                     name = fn.get("name")
@@ -305,7 +358,10 @@ class ChatService:
                                 "query": q,
                                 "summary": summary,
                                 "key_notes": notes,
-                                "note": "Highest priority personal signals. Use these first in synthesis.",
+                                "note": (
+                                    "Highest priority personal signals. "
+                                    "Use these first in synthesis."
+                                ),
                             },
                             ensure_ascii=False,
                         )
@@ -401,14 +457,20 @@ class ChatService:
                                         for v in voices
                                     ],
                                     "note": (
-                                        "Attribute every claim to a specific book + locator. Add a "
-                                        "«Где авторы расходятся:» section. No attribution-free compilation."
+                                        "Attribute every claim to a specific book + locator. "
+                                        "Add a «Где авторы расходятся:» section. "
+                                        "No attribution-free compilation."
                                     ),
                                 },
                                 ensure_ascii=False,
                             )
                         passages = [
-                            {"title": h.title, "snippet": h.snippet, "locator": h.locator, "score": h.score}
+                            {
+                                "title": h.title,
+                                "snippet": h.snippet,
+                                "locator": h.locator,
+                                "score": h.score,
+                            }
                             for h in ch
                         ]
                         return json.dumps(
@@ -418,7 +480,10 @@ class ChatService:
                                 "query": q,
                                 "depth": depth,
                                 "passages": passages,
-                                "note": "Grounded passages with exact locators. Cite segmentIndex when using.",
+                                "note": (
+                                    "Grounded passages with exact locators. "
+                                    "Cite segmentIndex when using."
+                                ),
                             },
                             ensure_ascii=False,
                         )
@@ -431,7 +496,7 @@ class ChatService:
                 return json.dumps({"error": f"tool execution error: {ex}"}, ensure_ascii=False)
 
         try:
-            # Real call. Tool execution now uses the real _execute_tool (personal + retrieval aware).
+            # Real call. Tool execution uses _execute_tool (personal + retrieval aware).
             response = await self.llm.chat(
                 messages=messages,
                 tools=DEFAULT_TOOLS,
@@ -475,7 +540,8 @@ class ChatService:
             )
             assistant_text = (
                 "Извини, сейчас проблема с подключением к модели. "
-                "Я здесь и помню наш контекст — давай попробуем перефразировать вопрос или вернёмся чуть позже."
+                "Я здесь и помню наш контекст — давай попробуем перефразировать "
+                "вопрос или вернёмся чуть позже."
             )
             sources = []
             suggested_actions = []

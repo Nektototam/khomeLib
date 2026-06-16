@@ -329,14 +329,23 @@ class ConversationalRetrievalService:
                     item.summary
                     or item.annotation
                     or item.description
-                    or (f"Personal copy, {art.char_count} chars" if art.char_count else "Personal engagement")
+                    or (
+                        f"Personal copy, {art.char_count} chars"
+                        if art.char_count
+                        else "Personal engagement"
+                    )
                 )
                 snippet = snippet[:220] if isinstance(snippet, str) else str(snippet)[:220]
 
+                last_accessed = (
+                    art.last_accessed_at.isoformat()
+                    if art.last_accessed_at
+                    else None
+                )
                 locator = {
                     "type": "personal_artifact",
                     "artifact_id": str(art.id),
-                    "last_accessed_at": art.last_accessed_at.isoformat() if art.last_accessed_at else None,
+                    "last_accessed_at": last_accessed,
                     "storage_path": art.storage_path,
                 }
 
@@ -353,8 +362,15 @@ class ConversationalRetrievalService:
 
             trace["personal_hits"] = len(hits)
             if hits:
-                personal_summary = f"Personal hits: {len(hits)} recent items from user's library (priority)."
-            logger.debug("conversational retrieval personal hits: %s for user %s", len(hits), user_id)
+                personal_summary = (
+                    f"Personal hits: {len(hits)} recent items "
+                    "from user's library (priority)."
+                )
+            logger.debug(
+                "conversational retrieval personal hits: %s for user %s",
+                len(hits),
+                user_id,
+            )
 
         except Exception as exc:
             logger.exception("personal retrieval failed: %s", exc)
@@ -405,9 +421,8 @@ class ConversationalRetrievalService:
             trace["coarse_error"] = str(exc)[:200]
 
         # === Basic on-demand / chunk ensure hook (start of Level 2) ===
-        # Triggered for "touched" books (top results or via tools like synthesize).
+        # Triggered for "touched" books (top results or via tools).
         # For now: ensure search assets for books that have personal artifacts.
-        # Full on-demand from storage roots for unread books + temp conversation cache is next iteration.
         ondemand_touched = 0
         top_book_ids = [h.content_item_id for h in hits[: min(5, len(hits))]]
         try:
@@ -420,8 +435,8 @@ class ConversationalRetrievalService:
         trace["total_hits_before_fine"] = len(hits)
 
         # === Fine chunk retrieval for top candidates (Level 2) ===
-        # For the top books (personal or coarse), ensure chunks and retrieve relevant passages.
-        # This gives the LLM actual text segments with locators (segmentIndex) instead of only book metadata.
+        # For the top books (personal or coarse), ensure chunks and retrieve
+        # relevant passages with locators (segmentIndex).
         fine_hits: list[RetrievalHit] = []
         try:
             candidate_book_ids = [h.content_item_id for h in hits[: min(max_books, len(hits))]]
@@ -468,7 +483,11 @@ class ConversationalRetrievalService:
         # Batch load titles for better fine hits
         titles = {}
         try:
-            items = self.db.query(ContentItem).filter(ContentItem.id.in_(book_ids[:10])).all()
+            items = (
+                self.db.query(ContentItem)
+                .filter(ContentItem.id.in_(book_ids[:10]))
+                .all()
+            )
             titles = {item.id: item.title or "Untitled" for item in items}
         except Exception:
             pass
@@ -487,9 +506,17 @@ class ConversationalRetrievalService:
                 if score <= 0:
                     continue
 
-                locator = seg.get("locator", {}) if isinstance(seg, dict) else {"segmentIndex": segments.index(seg)}
+                if isinstance(seg, dict):
+                    locator = seg.get("locator", {})
+                else:
+                    locator = {"segmentIndex": segments.index(seg)}
                 locator = {**locator, "content_item_id": str(bid)}
 
+                source = (
+                    "fine"
+                    if self._has_personal_artifact(user_id, bid)
+                    else "ondemand-fine"
+                )
                 hits.append(
                     RetrievalHit(
                         content_item_id=bid,
@@ -497,7 +524,7 @@ class ConversationalRetrievalService:
                         snippet=text[:350],
                         locator=locator,
                         score=score,
-                        source="fine" if self._has_personal_artifact(user_id, bid) else "ondemand-fine",
+                        source=source,
                     )
                 )
 
@@ -631,9 +658,10 @@ class ConversationalRetrievalService:
         """Ensure conversation-usable chunks exist for the given books.
 
         Current basic implementation:
-        - For books the user already has as personal artifact: ensure search segments (via personal_content).
+        - For books the user already has as personal artifact: ensure search
+          segments (via personal_content).
         - Count "touched".
-        - For unread (no artifact): log intent for full on-demand materialization from storage root.
+        - For unread (no artifact): log intent for on-demand materialization.
 
         This is called from retrieve (top hits) and from tool executor.
         """
@@ -666,7 +694,7 @@ class ConversationalRetrievalService:
                     touched += 1
                 else:
                     logger.info(
-                        "on-demand materialization intent for unread book %s (storage root extract + chunk)",
+                        "on-demand materialization intent for unread book %s",
                         bid,
                     )
                     touched += 1
@@ -681,10 +709,11 @@ class ConversationalRetrievalService:
         content_item_id: UUID,
         conversation_id: UUID | str | None = None,
     ) -> bool:
-        """Promote a conversation-cached book to permanent personal artifact (user-warm -> personal).
+        """Promote a conversation-cached book to permanent personal artifact.
 
-        If conv cache exists and no personal artifact yet, create a basic UserContentArtifact
-        entry and ensure search segments are available in personal storage (reuses personal_content logic where possible).
+        If conv cache exists and no personal artifact yet, create a basic
+        UserContentArtifact entry and ensure search segments are available in
+        personal storage (reuses personal_content logic where possible).
         This makes the on-demand materialization permanent for the user.
         """
         import shutil
@@ -713,10 +742,12 @@ class ConversationalRetrievalService:
             if not item:
                 return False
 
-            # Create minimal personal artifact pointing to conv cache (or copy)
-            # For simplicity in this slice: create artifact with storage pointing to conv cache dir as "personal"
-            # In real: would copy full text + segments to proper personal storage.
-            personal_storage = Path("data/personal-copies") / str(user_id) / str(content_item_id)
+            # Create minimal personal artifact from the conversation cache.
+            # For simplicity storage points to the cache dir; a real implementation
+            # would copy full text + segments to proper personal storage.
+            personal_storage = (
+                Path("data/personal-copies") / str(user_id) / str(content_item_id)
+            )
             personal_storage.mkdir(parents=True, exist_ok=True)
             search_dest = personal_storage / "search.json"
             if not search_dest.exists():
@@ -726,7 +757,9 @@ class ConversationalRetrievalService:
             artifact = UserContentArtifact(
                 user_id=user_id,
                 content_item_id=content_item_id,
-                storage_path=str(personal_storage / "content.txt"),  # placeholder, real would have full text
+                storage_path=str(
+                    personal_storage / "content.txt"
+                ),  # placeholder; real copy would go here
                 status="ready",
                 char_count=sum(len(s.get("text", "")) for s in segments),
                 search_segment_count=len(segments),
@@ -735,10 +768,15 @@ class ConversationalRetrievalService:
             self.db.commit()
             self.db.refresh(artifact)
 
-            # Ensure rich/search assets using the segments we have
-            pc.ensure_search_personal_copy_assets(personal_storage, "\n\n".join(s.get("text", "") for s in segments))
+            # Ensure rich/search assets using the segments we have.
+            full_text = "\n\n".join(s.get("text", "") for s in segments)
+            pc.ensure_search_personal_copy_assets(personal_storage, full_text)
 
-            logger.info("promoted book %s to personal for user %s", content_item_id, user_id)
+            logger.info(
+                "promoted book %s to personal for user %s",
+                content_item_id,
+                user_id,
+            )
             return True
         except Exception as exc:
             logger.exception("promote to personal failed: %s", exc)

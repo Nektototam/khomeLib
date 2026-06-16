@@ -30,9 +30,7 @@ from __future__ import annotations
 import json
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, AsyncIterator, Dict, List, Optional
-
-from app.core.config import get_settings
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -187,8 +185,8 @@ class BaseLlmAdapter(ABC):
     @abstractmethod
     async def chat(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         stream: bool = False,
         temperature: float = 0.2,
         max_tokens: int = 800,
@@ -235,8 +233,8 @@ class NativeOllamaAdapter(BaseLlmAdapter):
             with urlopen(req, timeout=300) as resp:
                 if not stream:
                     return json.loads(resp.read().decode("utf-8"))
-                # Streaming – return list of chunks (we'll make it async-iterable below).
-                # Note: for true token-by-token perceived streaming with native urllib we use a queue in the wrapper.
+                # Streaming – return list of chunks (async-iterable below).
+                # Note: native urllib cannot yield tokens live; we buffer here.
                 chunks = []
                 for raw_line in resp:
                     line = raw_line.decode("utf-8").strip()
@@ -247,12 +245,9 @@ class NativeOllamaAdapter(BaseLlmAdapter):
         if not stream:
             return await asyncio.to_thread(_call)
 
-        # Streaming for native: collect chunks in thread (full read happens there),
-        # then replay them quickly via async generator.
-        # This is "chunked" rather than pure live per-token (the socket read blocks until
-        # response completes). For snappy perceived streaming prefer the OpenAICompatibleAdapter
-        # (its SDK yields deltas as they arrive over the wire).
-        # TODO(conversational): replace urllib with httpx.AsyncClient for true async streaming on Ollama too.
+        # Streaming for native: collect chunks in thread, then replay via async generator.
+        # This is "chunked" rather than pure live per-token.
+        # TODO(conversational): switch to httpx.AsyncClient for true async streaming.
         chunks = await asyncio.to_thread(_call)
 
         async def _stream():
@@ -311,12 +306,13 @@ class TemplateAdapter(BaseLlmAdapter):
             "Это шаблонный (template) режим conversational чата. "
             "Настоящая модель не сконфигурирована (используй ollama или openrouter). "
             f"Твой запрос: {last_user}. "
-            "В продакшене здесь будет полный tool-loop + личный контекст + синтез с точными цитатами."
+            "В продакшене здесь будет полный tool-loop + личный контекст + "
+            "синтез с точными цитатами."
         )
 
         # Mimic the dict style that chat_service already handles for non-OpenAI responses
         if stream:
-            # For streaming template we just yield the whole thing as one chunk (tests rarely stream)
+            # For streaming template yield the whole content as one chunk.
             async def _s():
                 yield {"message": {"content": content}}
             return _s()
@@ -370,23 +366,22 @@ class LlmClient:
                 "api_key": settings.openrouter_api_key,
             }
         else:
-            # template / deterministic fallback – supported for tests and when no LLM backend configured
+            # template / deterministic fallback for tests and unconfigured backends
             kwargs = {}
 
         return cls(provider=provider, model=model, **kwargs)
 
     async def chat(
         self,
-        messages: List[Dict[str, Any]],
-        tools: Optional[List[Dict[str, Any]]] = None,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
         stream: bool = True,
         temperature: float = 0.2,
         max_tokens: int = 800,
-        tool_executor: Any = None,  # async callable(tc) -> result content (str or json-serializable)
+        tool_executor: Any = None,
     ) -> Any:
         """
         Main entry point. Runs a full tool loop when tools are provided.
-        If tool_executor is provided it will be awaited for each tool_call instead of the mock.
         tool_executor signature: async def execute(tc: dict | object) -> str | dict
         """
 
@@ -414,23 +409,35 @@ class LlmClient:
         if hasattr(planning_resp, "choices"):  # OpenAI style
             msg = planning_resp.choices[0].message
             tool_calls = msg.tool_calls or []
-            current_messages.append({"role": "assistant", "content": msg.content, "tool_calls": tool_calls})
+            current_messages.append({
+                "role": "assistant",
+                "content": msg.content,
+                "tool_calls": tool_calls,
+            })
         else:  # Native Ollama style
             msg = planning_resp.get("message", {})
             tool_calls = msg.get("tool_calls") or []
-            current_messages.append({"role": "assistant", "content": msg.get("content"), "tool_calls": tool_calls})
+            current_messages.append({
+                "role": "assistant",
+                "content": msg.get("content"),
+                "tool_calls": tool_calls,
+            })
 
         if tool_calls:
-            # Richer agentic: parallel support - LLM can request multiple tool_calls;
-            # here we execute sequential (for simplicity/safety if dependent), but can use
-            # asyncio.gather([executor(tc) for tc in tool_calls]) for independent (e.g. mood + links).
-            # Recovery: error results allow LLM to fallback (e.g. to retrieval-time synth).
+            # Agentic: LLM can request multiple tool_calls. Sequential execution keeps
+            # ordering simple; independent calls can be parallelized later.
             for tc in tool_calls:
                 if tool_executor:
                     try:
                         # Support both sync and async executors
                         import asyncio
-                        if asyncio.iscoroutinefunction(tool_executor) or hasattr(tool_executor, "__call__") and asyncio.iscoroutinefunction(tool_executor.__call__):
+
+                        is_async = (
+                            asyncio.iscoroutinefunction(tool_executor)
+                            or callable(tool_executor)
+                            and asyncio.iscoroutinefunction(tool_executor.__call__)
+                        )
+                        if is_async:
                             result = await tool_executor(tc)
                         else:
                             result = tool_executor(tc)
@@ -438,14 +445,22 @@ class LlmClient:
                         result = {"error": f"tool execution failed: {ex}"}
                 else:
                     # Legacy mock (used in early skeleton)
-                    name = tc.function.name if hasattr(tc, "function") else tc.get("function", {}).get("name")
+                    if hasattr(tc, "function"):
+                        name = tc.function.name
+                    else:
+                        name = tc.get("function", {}).get("name")
                     result = {"status": "executed", "name": name}
 
                 tool_call_id = tc.id if hasattr(tc, "id") else tc.get("id")
+                content = (
+                    result
+                    if isinstance(result, str)
+                    else json.dumps(result, ensure_ascii=False)
+                )
                 current_messages.append({
                     "role": "tool",
                     "tool_call_id": tool_call_id,
-                    "content": json.dumps(result, ensure_ascii=False) if not isinstance(result, str) else result,
+                    "content": content,
                 })
 
             # Final generation (now stream the answer)

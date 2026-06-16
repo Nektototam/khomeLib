@@ -53,7 +53,8 @@ class ConversationalChatResponse(BaseModel):
     Mirrors internal ChatTurn but as stable API contract.
     Includes suggested_actions for evolutionary handoff to reader/catalog.
     retrieval_trace for observability/cost (internal, may be trimmed later).
-    Sources are flexible dicts for now (personal + future coarse/ondemand have different shapes than legacy AiSourceDto).
+    Sources are flexible dicts for now (personal + future coarse/ondemand
+    have different shapes than legacy AiSourceDto).
     """
     conversation_id: UUID
     user_message: str

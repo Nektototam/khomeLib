@@ -57,7 +57,7 @@ def chat_content_item(
 async def chat_conversational(
     payload: ConversationalChatRequest,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> ConversationalChatResponse:
     """Primary conversational companion endpoint.
 
@@ -90,7 +90,7 @@ async def chat_conversational(
 @router.get("/conversations", response_model=ConversationListResponse)
 def list_conversations(
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> ConversationListResponse:
@@ -118,7 +118,7 @@ def list_conversations(
 def get_conversation(
     conversation_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> ConversationDetailResponse:
@@ -162,7 +162,7 @@ def get_conversation(
 def delete_conversation(
     conversation_id: UUID,
     current_user: CurrentUser,
-    db: DbSession = None,
+    db: DbSession,
 ) -> None:
     """Delete one of the user's threads (cascades turns + embeddings)."""
     deleted = conversation_store.delete_conversation(
