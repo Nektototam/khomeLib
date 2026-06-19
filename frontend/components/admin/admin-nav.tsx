@@ -8,6 +8,7 @@ const adminLinks = [
   { href: '/admin/storage-roots', label: 'Источники' },
   { href: '/admin/scan-jobs', label: 'Scan jobs' },
   { href: '/admin/ingest-events', label: 'Ingest events' },
+  { href: '/admin/eval', label: 'Eval' },
 ];
 
 export function AdminNav() {

@@ -68,3 +68,25 @@ class IngestEventDto(BaseModel):
     status: str
     payload_json: dict[str, Any] = Field(default_factory=dict)
     created_at: datetime
+
+
+class EvalMetricDto(BaseModel):
+    name: str
+    citation_score: float
+    citation_passed: bool
+    synthesis_score: float | None
+    synthesis_passed: bool | None
+    expected_citation_pass: bool
+    expected_synthesis_pass: bool | None
+
+
+class EvalRunResponse(BaseModel):
+    run_at: datetime
+    total: int
+    citation_passed: int
+    citation_failed: int
+    synthesis_passed: int
+    synthesis_failed: int
+    citation_accuracy: float
+    synthesis_accuracy: float | None
+    metrics: list[EvalMetricDto]

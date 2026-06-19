@@ -11,6 +11,7 @@ from app.schemas.admin import (
     ArchiveTerminalScanJobsResponse,
     EmbeddingBackfillRequest,
     EmbeddingBackfillResponse,
+    EvalRunResponse,
     IngestEventDto,
     ScanEnqueueResponse,
     ScanJobDto,
@@ -27,6 +28,7 @@ from app.schemas.common import (
 from app.services import admin as admin_service
 from app.services import auth as auth_service
 from app.services import users as users_service
+from app.services.conversational.eval_service import run_conversational_eval_dtos
 
 router = APIRouter(dependencies=[Depends(verify_admin_credentials)])
 DbSession = Annotated[Session, Depends(get_db)]
@@ -270,3 +272,10 @@ def update_user(
     except users_service.LastAdminProtectionError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return auth_service.to_user_summary(user)
+
+
+@router.post("/eval/conversational", response_model=EvalRunResponse)
+async def run_conversational_eval_endpoint() -> EvalRunResponse:
+    """Run the golden eval dataset through the LLM judge (admin only)."""
+    result = await run_conversational_eval_dtos()
+    return EvalRunResponse(**result)

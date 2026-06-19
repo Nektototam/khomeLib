@@ -4,6 +4,7 @@ import type {
   AdminUserUpdateInput,
   ArchiveTerminalScanJobsInput,
   ArchiveTerminalScanJobsResponse,
+  EvalRunResponse,
   IngestEventDto,
   PaginatedResponse,
   ScanEnqueueResponse,
@@ -292,6 +293,22 @@ export async function startScan(payload: {
       throw error;
     }
     throw new ApiError(500, 'Не удалось запустить scan job.');
+  }
+}
+
+export async function runConversationalEval(): Promise<EvalRunResponse> {
+  try {
+    return await fetchAdminApi<EvalRunResponse>('/admin/eval/conversational', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+    throw new ApiError(500, 'Не удалось запустить conversational eval.');
   }
 }
 

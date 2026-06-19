@@ -112,3 +112,26 @@ export type ScanJobsCatalogSummary = {
   documentsTotal: number;
   latestScanAt: string | null;
 };
+
+export type EvalMetricDto = {
+  name: string;
+  citation_score: number;
+  citation_passed: boolean;
+  synthesis_score: number | null;
+  synthesis_passed: boolean | null;
+  expected_citation_pass: boolean;
+  expected_synthesis_pass: boolean | null;
+};
+
+export type EvalRunResponse = {
+  run_at: string;
+  total: number;
+  citation_passed: number;
+  citation_failed: number;
+  synthesis_passed: number;
+  synthesis_failed: number;
+  citation_accuracy: number;
+  synthesis_accuracy: number | null;
+  metrics: EvalMetricDto[];
+};
+

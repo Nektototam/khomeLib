@@ -18,6 +18,7 @@ const ALLOWED_PROXY_PATHS = [
   /^admin\/scan-jobs(?:\/[^/]+)?$/,
   /^admin\/ingest-events$/,
   /^admin\/users(?:\/[^/]+)?$/,
+  /^admin\/eval\/conversational$/,
 ];
 
 function isAllowedProxyPath(pathname: string): boolean {

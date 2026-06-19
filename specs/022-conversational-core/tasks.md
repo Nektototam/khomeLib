@@ -145,7 +145,8 @@ Follow the tiered model:
 - [x] LLM-as-judge eval (MVP): `eval.py` with deterministic `CitationFaithfulnessJudge` and `SynthesisQualityJudge` + golden tests in `tests/test_conversational_eval_judges.py`.
 - [x] Scale: parallel on-demand materialization (`_ensure_chunks_for_books_async` with `asyncio.gather`), improved sentence-aware chunking with overlap (`chunking.py`), context window trimming (`context_window.py`).
 - [x] Richer agentic tools + recovery: parallel tool execution with `asyncio.gather`, one-retry recovery, thematic links via `retrieve_thematic_links`, mood parameter in `search_library`, `tests/test_agentic_tools.py`.
-- [ ] Full LLM-as-judge eval + human eval for synthesis/UX/companion "feel" (replace deterministic judges with LLM judge + eval UI).
+- [x] Full LLM-as-judge eval + admin eval UI: `backend/app/services/conversational/llm_judge.py` wrapping `LlmClient` with deterministic `template` fallback, golden dataset in `eval_dataset.py`, `POST /api/v1/admin/eval/conversational`, frontend `/admin/eval`, tests in `tests/test_llm_judge.py` and `tests/test_eval_service.py`.
+- [ ] Human eval for synthesis/UX/companion "feel".
 - [ ] Further evolution: semantic to full agentic multi-stage; ingestion for idea extraction; personalization feeds memory.
 - [ ] Polish: cost indicators (internal), advanced memory views, inline AI hints in reader (if value > cost), onboarding refinement.
 - [ ] Full human + automated evals. Production readiness on real library scale.
