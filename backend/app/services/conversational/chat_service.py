@@ -27,6 +27,7 @@ from uuid import UUID
 from . import polyphony as polyphony_mod
 from .llm_client import DEFAULT_TOOLS, get_llm_client
 from .metrics import extract_metrics_from_trace, log_turn_metrics
+from .synthesis import plan_synthesis
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,11 @@ class ChatService:
             except Exception as exc:
                 logger.exception("memory ensure_fresh_profile failed: %s", exc)
 
+        # === Cost-aware synthesis planning (E.2 / Phase 3) ===
+        # Decide retrieval budget before fetching. Stage 2 is triggered by explicit
+        # keywords ("сравни", "синтез" etc.) or by a tool depth parameter.
+        synth_plan = plan_synthesis(message, voice_count=0)
+
         if self.retrieval:
             try:
                 retrieval_ctx = await self.retrieval.retrieve_context(
@@ -172,6 +178,8 @@ class ChatService:
                     query=message,
                     conversation_id=conversation.id if conversation else None,
                     user_mood=user_mood,
+                    max_books=synth_plan.max_books,
+                    max_chunks=synth_plan.max_chunks,
                 )
             except Exception as exc:
                 logger.exception("retrieval retrieve_context failed: %s", exc)
@@ -274,12 +282,19 @@ class ChatService:
         # E.2: extra instruction only when several voices are in play.
         cross_book_instruction = ""
         if is_cross_book:
-            cross_book_instruction = (
+            base = (
                 "- ПОЛИФОНИЯ: в контексте несколько книг (ГОЛОСА АВТОРОВ). "
                 "Выступи модератором их диалога: атрибутируй каждое утверждение "
                 "конкретной книге с локатором, сохрани различимость голосов и добавь "
-                "секцию «Где авторы расходятся:». Не давай безатрибутной компиляции.\n"
+                "секцию «Где авторы расходятся:». Не давай безатрибутной компиляции."
             )
+            if synth_plan.stage.value >= 2:
+                base += (
+                    " Для этого глубокого сравнения структурируй ответ: "
+                    "(1) краткая сводка, (2) позиция каждого автора с цитатами, "
+                    "(3) явная секция расхождений, (4) возможные следующие шаги."
+                )
+            cross_book_instruction = base + "\n"
 
         user_content = f"""{context_block}
 
@@ -310,11 +325,19 @@ class ChatService:
             "retrieval_used": bool(retrieval_ctx and retrieval_ctx.hits),
             "memory_used": bool(personal_ctx),
             "profile_used": bool(user_profile),
+            # Phase 3 synthesis planning
+            "synthesis_stage": synth_plan.stage.value,
+            "synthesis_depth": synth_plan.depth.value,
+            "synthesis_reason": synth_plan.reason,
             # Phase 3 basic eval traces
             "memory_turns": len(recency_turns) + len(recall_turns),
             "context_trimmed_hits": context_trimmed_hits,
             "context_trimmed_history": context_trimmed_history,
-            "cost_estimate": "low (retrieval-time synthesis default)",
+            "cost_estimate": (
+                "medium (targeted on-demand synthesis)"
+                if synth_plan.stage.value >= 2
+                else "low (retrieval-time synthesis default)"
+            ),
             "polyphony": polyphony_mod.polyphony_trace(voices),
         }
 

@@ -38,6 +38,7 @@ Follow the tiered model:
 | Cost/latency observability dashboards | `metrics.py`, `retrieval_trace` | Phase 3 | ✅ structured TurnMetrics + log emission per turn |
 | Embeddings-based on-demand chunk retrieval (сейчас лексический score) | `retrieval_service.py` | B.1–B.4 | ✅ batch embeddings via build_embeddings + cosine_similarity |
 | Long-term memory / user profile persistence | `memory_service.py`, `user_profile.py`, `chat_service.py` | C.3 / Phase 3 | ✅ UserProfile model + migration + rebuild/persist/stale logic + prompt injection via `ChatService` |
+| Cost-aware cross-book synthesis strategy | `synthesis.py`, `chat_service.py`, `research/cost-cross-book-synthesis.md` | E.2 / Phase 3 | ✅ Staged strategy (Stage 1 in-prompt, Stage 2 on-demand with depth, Stage 3 reserved) + planner tests |
 
 ## Integrity Workstream — порядок реализации (E.1 → E.3 → E.2)
 
@@ -134,7 +135,8 @@ Follow the tiered model:
 - [x] True async streaming: `NativeOllamaAdapter` rewritten with `httpx.AsyncClient` for genuine per-token streaming (no thread-blocking urllib).
 - [x] Cost/latency observability: `TurnMetrics` dataclass + `extract_metrics_from_trace` + `log_turn_metrics` structured logging per turn.
 - [x] Eval framework (golden tests): `tests/test_conversational_eval.py` — cross-book attribution guard, knowledge level mapping, embedding quality, personal-first priority.
-- [ ] Synthesis: implement staged strategy per cost research (`research/cost-cross-book-synthesis.md`): retrieval-time default (in-prompt), targeted on-demand clustering (tool with depth), selective precompute only for personal engaged + small canon (lazy, consent-based backfill worker).
+- [x] Synthesis: implement staged strategy per cost research (`research/cost-cross-book-synthesis.md`): retrieval-time default (in-prompt), targeted on-demand clustering (tool with depth). `SynthesisPlanner` + `SynthesisDepth` + integration in `ChatService` + `tests/test_synthesis.py`.
+- [ ] Stage 3 selective precompute for personal engaged + small canon (lazy, consent-based backfill worker).
 - [ ] Richer agentic tools + recovery (thematic links, mood recs, parallel calls).
 - [ ] Full LLM-as-judge eval + human eval for synthesis/UX/companion "feel".
 - [ ] Scale: optimize on-demand (parallel, better chunking), caching, embeddings backfill for frequent/personal. Context window management for small models (qwen3.5:4b baseline).
