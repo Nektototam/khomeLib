@@ -56,7 +56,7 @@ class ConversationalChatResponse(BaseModel):
     Sources are flexible dicts for now (personal + future coarse/ondemand
     have different shapes than legacy AiSourceDto).
     """
-    conversation_id: UUID
+    conversation_id: UUID | None = None
     user_message: str
     assistant_response: str
     sources: list[dict[str, Any]] = Field(default_factory=list)

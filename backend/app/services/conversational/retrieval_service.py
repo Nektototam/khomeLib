@@ -374,6 +374,8 @@ class ConversationalRetrievalService:
         except Exception as exc:
             logger.exception("personal retrieval failed: %s", exc)
             trace["personal_error"] = str(exc)[:200]
+            if self.db:
+                self.db.rollback()
 
         # === Level 1: Coarse book-level semantic search (reuse semantic.py + pgvector) ===
         coarse_hits_added = 0
@@ -418,6 +420,8 @@ class ConversationalRetrievalService:
         except Exception as exc:
             logger.exception("coarse retrieval failed: %s", exc)
             trace["coarse_error"] = str(exc)[:200]
+            if self.db:
+                self.db.rollback()
 
         # === Basic on-demand / chunk ensure hook (start of Level 2) ===
         # Triggered for "touched" books (top results or via tools).
@@ -431,6 +435,8 @@ class ConversationalRetrievalService:
         except Exception as exc:
             logger.exception("on-demand ensure failed: %s", exc)
             trace["ondemand_error"] = str(exc)[:200]
+            if self.db:
+                self.db.rollback()
 
         trace["ondemand_books"] = ondemand_touched
         trace["total_hits_before_fine"] = len(hits)
@@ -450,6 +456,8 @@ class ConversationalRetrievalService:
         except Exception as exc:
             logger.exception("fine chunk retrieval failed: %s", exc)
             trace["fine_error"] = str(exc)[:200]
+            if self.db:
+                self.db.rollback()
 
         # Final note
         trace["note"] = "personal + coarse + fine chunks + on-demand ensure for touched books"

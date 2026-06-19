@@ -189,7 +189,9 @@ class MemoryService:
                 select(UserProfile).where(UserProfile.user_id == user_id)
             ).first()
             return row.profile_json if row else {}
-        except Exception:
+        except Exception as exc:
+            logger.exception("get_user_profile failed, rolling back: %s", exc)
+            self.db.rollback()
             return {}
 
     def rebuild_user_profile(self, user_id: UUID) -> dict[str, Any]:
@@ -293,6 +295,7 @@ class MemoryService:
                 ).total_seconds() / 3600
                 if age_hours < self._PROFILE_STALE_HOURS:
                     return row.profile_json
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.exception("ensure_fresh_profile failed, rolling back: %s", exc)
+            self.db.rollback()
         return self.rebuild_user_profile(user_id)

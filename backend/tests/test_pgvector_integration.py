@@ -13,7 +13,7 @@ from app.services import semantic
 
 pytestmark = pytest.mark.pg_integration
 
-REVISION_ID = "20260404_0007"
+REVISION_ID = "20260416_0023"
 SMOKE_ENV = "KHOMELIB_RUN_PG_SMOKE_TESTS"
 DATABASE_ENV = "KHOMELIB_PG_TEST_DATABASE_URL"
 

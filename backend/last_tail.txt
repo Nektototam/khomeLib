@@ -1,0 +1,973 @@
+2026-06-19 11:51:26 | INFO     | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.chat_service | chat_turn_start user_id=52bb4072-c0a9-482e-815f-2b71591da715 message_len=84 has_conversation=False
+2026-06-19 11:51:29 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.retrieval_service | coarse retrieval failed: (psycopg.errors.QueryCanceled) canceling statement due to statement timeout
+[SQL: SELECT content_items.id, content_items.storage_root_id, content_items.content_type, content_items.title, content_items.title_sort, content_items.normalized_title, content_items.language, content_items.publication_year, content_items.summary, content_items.annotation, content_items.description, content_items.searchable_metadata_text, content_items.canonical_file_id, content_items.cover_asset_path, content_items.has_text, content_items.has_cover, content_items.ingest_status, content_items.metadata_quality, content_items.dedupe_key, content_items.source_confidence, content_items.is_deleted, content_items.created_at, content_items.updated_at 
+FROM content_items 
+WHERE content_items.is_deleted IS false AND (content_items.title ILIKE %(title_1)s::VARCHAR OR content_items.summary ILIKE %(summary_1)s::VARCHAR OR content_items.annotation ILIKE %(annotation_1)s::VARCHAR OR content_items.description ILIKE %(description_1)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_1)s::VARCHAR OR content_items.title ILIKE %(title_2)s::VARCHAR OR content_items.summary ILIKE %(summary_2)s::VARCHAR OR content_items.annotation ILIKE %(annotation_2)s::VARCHAR OR content_items.description ILIKE %(description_2)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_2)s::VARCHAR OR content_items.title ILIKE %(title_3)s::VARCHAR OR content_items.summary ILIKE %(summary_3)s::VARCHAR OR content_items.annotation ILIKE %(annotation_3)s::VARCHAR OR content_items.description ILIKE %(description_3)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_3)s::VARCHAR OR content_items.title ILIKE %(title_4)s::VARCHAR OR content_items.summary ILIKE %(summary_4)s::VARCHAR OR content_items.annotation ILIKE %(annotation_4)s::VARCHAR OR content_items.description ILIKE %(description_4)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_4)s::VARCHAR OR content_items.title ILIKE %(title_5)s::VARCHAR OR content_items.summary ILIKE %(summary_5)s::VARCHAR OR content_items.annotation ILIKE %(annotation_5)s::VARCHAR OR content_items.description ILIKE %(description_5)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_5)s::VARCHAR OR content_items.title ILIKE %(title_6)s::VARCHAR OR content_items.summary ILIKE %(summary_6)s::VARCHAR OR content_items.annotation ILIKE %(annotation_6)s::VARCHAR OR content_items.description ILIKE %(description_6)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_6)s::VARCHAR) ORDER BY content_items.updated_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'title_1': '%мне%', 'summary_1': '%мне%', 'annotation_1': '%мне%', 'description_1': '%мне%', 'searchable_metadata_text_1': '%мне%', 'title_2': '%нравится%', 'summary_2': '%нравится%', 'annotation_2': '%нравится%', 'description_2': '%нравится%', 'searchable_metadata_text_2': '%нравится%', 'title_3': '%серия%', 'summary_3': '%серия%', 'annotation_3': '%серия%', 'description_3': '%серия%', 'searchable_metadata_text_3': '%серия%', 'title_4': '%книг%', 'summary_4': '%книг%', 'annotation_4': '%книг%', 'description_4': '%книг%', 'searchable_metadata_text_4': '%книг%', 'title_5': '%глена%', 'summary_5': '%глена%', 'annotation_5': '%глена%', 'description_5': '%глена%', 'searchable_metadata_text_5': '%глена%', 'title_6': '%кука%', 'summary_6': '%кука%', 'annotation_6': '%кука%', 'description_6': '%кука%', 'searchable_metadata_text_6': '%кука%', 'param_1': 400}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.QueryCanceled: canceling statement due to statement timeout
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 386, in retrieve_context
+    sem_results = semantic_service.semantic_search(self.db, payload)
+  File "D:\khomeLib\backend\app\services\semantic.py", line 379, in semantic_search
+    candidate_items = list(db.scalars(build_candidate_stmt(payload).limit(candidate_limit)))
+                           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2459, in scalars
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        **kw,
+        ^^^^^
+    ).scalars()
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2249, in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\context.py", line 306, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1419, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 527, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1641, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<8 lines>...
+        cache_hit=cache_hit,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1846, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1986, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2363, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.OperationalError: (psycopg.errors.QueryCanceled) canceling statement due to statement timeout
+[SQL: SELECT content_items.id, content_items.storage_root_id, content_items.content_type, content_items.title, content_items.title_sort, content_items.normalized_title, content_items.language, content_items.publication_year, content_items.summary, content_items.annotation, content_items.description, content_items.searchable_metadata_text, content_items.canonical_file_id, content_items.cover_asset_path, content_items.has_text, content_items.has_cover, content_items.ingest_status, content_items.metadata_quality, content_items.dedupe_key, content_items.source_confidence, content_items.is_deleted, content_items.created_at, content_items.updated_at 
+FROM content_items 
+WHERE content_items.is_deleted IS false AND (content_items.title ILIKE %(title_1)s::VARCHAR OR content_items.summary ILIKE %(summary_1)s::VARCHAR OR content_items.annotation ILIKE %(annotation_1)s::VARCHAR OR content_items.description ILIKE %(description_1)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_1)s::VARCHAR OR content_items.title ILIKE %(title_2)s::VARCHAR OR content_items.summary ILIKE %(summary_2)s::VARCHAR OR content_items.annotation ILIKE %(annotation_2)s::VARCHAR OR content_items.description ILIKE %(description_2)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_2)s::VARCHAR OR content_items.title ILIKE %(title_3)s::VARCHAR OR content_items.summary ILIKE %(summary_3)s::VARCHAR OR content_items.annotation ILIKE %(annotation_3)s::VARCHAR OR content_items.description ILIKE %(description_3)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_3)s::VARCHAR OR content_items.title ILIKE %(title_4)s::VARCHAR OR content_items.summary ILIKE %(summary_4)s::VARCHAR OR content_items.annotation ILIKE %(annotation_4)s::VARCHAR OR content_items.description ILIKE %(description_4)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_4)s::VARCHAR OR content_items.title ILIKE %(title_5)s::VARCHAR OR content_items.summary ILIKE %(summary_5)s::VARCHAR OR content_items.annotation ILIKE %(annotation_5)s::VARCHAR OR content_items.description ILIKE %(description_5)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_5)s::VARCHAR OR content_items.title ILIKE %(title_6)s::VARCHAR OR content_items.summary ILIKE %(summary_6)s::VARCHAR OR content_items.annotation ILIKE %(annotation_6)s::VARCHAR OR content_items.description ILIKE %(description_6)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_6)s::VARCHAR) ORDER BY content_items.updated_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'title_1': '%мне%', 'summary_1': '%мне%', 'annotation_1': '%мне%', 'description_1': '%мне%', 'searchable_metadata_text_1': '%мне%', 'title_2': '%нравится%', 'summary_2': '%нравится%', 'annotation_2': '%нравится%', 'description_2': '%нравится%', 'searchable_metadata_text_2': '%нравится%', 'title_3': '%серия%', 'summary_3': '%серия%', 'annotation_3': '%серия%', 'description_3': '%серия%', 'searchable_metadata_text_3': '%серия%', 'title_4': '%книг%', 'summary_4': '%книг%', 'annotation_4': '%книг%', 'description_4': '%книг%', 'searchable_metadata_text_4': '%книг%', 'title_5': '%глена%', 'summary_5': '%глена%', 'annotation_5': '%глена%', 'description_5': '%глена%', 'searchable_metadata_text_5': '%глена%', 'title_6': '%кука%', 'summary_6': '%кука%', 'annotation_6': '%кука%', 'description_6': '%кука%', 'searchable_metadata_text_6': '%кука%', 'param_1': 400}]
+(Background on this error at: https://sqlalche.me/e/20/e3q8)
+2026-06-19 11:51:29 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.retrieval_service | fine chunk retrieval failed: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT content_files.id AS content_files_id, content_files.content_item_id AS content_files_content_item_id, content_files.storage_root_id AS content_files_storage_root_id, content_files.relative_path AS content_files_relative_path, content_files.archive_relative_path AS content_files_archive_relative_path, content_files.archive_member_path AS content_files_archive_member_path, content_files.absolute_path_cache AS content_files_absolute_path_cache, content_files.file_name AS content_files_file_name, content_files.extension AS content_files_extension, content_files.media_format AS content_files_media_format, content_files.mime_type AS content_files_mime_type, content_files.file_size_bytes AS content_files_file_size_bytes, content_files.file_mtime AS content_files_file_mtime, content_files.file_ctime AS content_files_file_ctime, content_files.hash_sha256 AS content_files_hash_sha256, content_files.content_signature AS content_files_content_signature, content_files.parser_name AS content_files_parser_name, content_files.parser_version AS content_files_parser_version, content_files.extract_status AS content_files_extract_status, content_files.is_available AS content_files_is_available, content_files.is_primary AS content_files_is_primary, content_files.discovered_at AS content_files_discovered_at, content_files.indexed_at AS content_files_indexed_at, content_files.last_seen_at AS content_files_last_seen_at, content_files.raw_metadata_json AS content_files_raw_metadata_json, content_files.parse_error AS content_files_parse_error 
+FROM content_files 
+WHERE %(param_1)s::UUID = content_files.content_item_id]
+[parameters: {'param_1': UUID('9b80a0ee-e386-4f57-815b-2a4dba499cf7')}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 444, in retrieve_context
+    fine_hits = self._retrieve_fine_chunks_for_books(
+        user_id, candidate_book_ids, query, max_chunks, conversation_id
+    )
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 565, in _retrieve_fine_chunks_for_books
+    segments = self._get_search_segments(user_id, bid, conversation_id)
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 679, in _get_search_segments
+    return self._on_demand_extract_segments(user_id, content_item_id, conversation_id)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 699, in _on_demand_extract_segments
+    source_file = content_items_service.get_primary_file(item)
+  File "D:\khomeLib\backend\app\services\content_items.py", line 86, in get_primary_file
+    for content_file in model.content_files:
+                        ^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 569, in __get__
+    return self.impl.get(state, dict_)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 1096, in get
+    value = self._fire_loader_callables(state, key, passive)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 1131, in _fire_loader_callables
+    return self.callable_(state, passive)
+           ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\strategies.py", line 978, in _load_for_state
+    return self._emit_lazyload(
+           ~~~~~~~~~~~~~~~~~~~^
+        session,
+        ^^^^^^^^
+    ...<7 lines>...
+        execution_options,
+        ^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\strategies.py", line 1141, in _emit_lazyload
+    result = session.execute(
+        stmt, params, execution_options=execution_options
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2351, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2249, in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\context.py", line 306, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1419, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 527, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1641, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<8 lines>...
+        cache_hit=cache_hit,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1846, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1986, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2363, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.InternalError: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT content_files.id AS content_files_id, content_files.content_item_id AS content_files_content_item_id, content_files.storage_root_id AS content_files_storage_root_id, content_files.relative_path AS content_files_relative_path, content_files.archive_relative_path AS content_files_archive_relative_path, content_files.archive_member_path AS content_files_archive_member_path, content_files.absolute_path_cache AS content_files_absolute_path_cache, content_files.file_name AS content_files_file_name, content_files.extension AS content_files_extension, content_files.media_format AS content_files_media_format, content_files.mime_type AS content_files_mime_type, content_files.file_size_bytes AS content_files_file_size_bytes, content_files.file_mtime AS content_files_file_mtime, content_files.file_ctime AS content_files_file_ctime, content_files.hash_sha256 AS content_files_hash_sha256, content_files.content_signature AS content_files_content_signature, content_files.parser_name AS content_files_parser_name, content_files.parser_version AS content_files_parser_version, content_files.extract_status AS content_files_extract_status, content_files.is_available AS content_files_is_available, content_files.is_primary AS content_files_is_primary, content_files.discovered_at AS content_files_discovered_at, content_files.indexed_at AS content_files_indexed_at, content_files.last_seen_at AS content_files_last_seen_at, content_files.raw_metadata_json AS content_files_raw_metadata_json, content_files.parse_error AS content_files_parse_error 
+FROM content_files 
+WHERE %(param_1)s::UUID = content_files.content_item_id]
+[parameters: {'param_1': UUID('9b80a0ee-e386-4f57-815b-2a4dba499cf7')}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+2026-06-19 11:51:29 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.chat_service | conversation recall failed: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT conversation_turns.id, conversation_turns.conversation_id, conversation_turns.user_id, conversation_turns.role, conversation_turns.content, conversation_turns.tool_trace, conversation_turns.sources, conversation_turns.created_at 
+FROM conversation_turns 
+WHERE conversation_turns.conversation_id = %(conversation_id_1)s::UUID AND conversation_turns.user_id = %(user_id_1)s::UUID ORDER BY conversation_turns.created_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'conversation_id_1': UUID('34be7bc0-ba09-4625-9c96-b8a94bea22eb'), 'user_id_1': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'param_1': 8}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\services\conversational\chat_service.py", line 266, in chat
+    recency_turns = self.memory.get_recent_turns(conversation)
+  File "D:\khomeLib\backend\app\services\conversational\memory_service.py", line 144, in get_recent_turns
+    return conversation_store.load_recent_turns(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.db, conversation.id, conversation.user_id, limit=limit
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\app\services\conversational\conversation_store.py", line 112, in load_recent_turns
+    rows = db.scalars(
+           ~~~~~~~~~~^
+        select(ConversationTurn)
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<5 lines>...
+        .limit(limit)
+        ^^^^^^^^^^^^^
+    ).all()
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2459, in scalars
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        **kw,
+        ^^^^^
+    ).scalars()
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2249, in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\context.py", line 306, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1419, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 527, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1641, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<8 lines>...
+        cache_hit=cache_hit,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1846, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1986, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2363, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.InternalError: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT conversation_turns.id, conversation_turns.conversation_id, conversation_turns.user_id, conversation_turns.role, conversation_turns.content, conversation_turns.tool_trace, conversation_turns.sources, conversation_turns.created_at 
+FROM conversation_turns 
+WHERE conversation_turns.conversation_id = %(conversation_id_1)s::UUID AND conversation_turns.user_id = %(user_id_1)s::UUID ORDER BY conversation_turns.created_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'conversation_id_1': UUID('34be7bc0-ba09-4625-9c96-b8a94bea22eb'), 'user_id_1': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'param_1': 8}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+2026-06-19 11:51:34 | INFO     | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | httpx | HTTP Request: POST https://openrouter.ai/api/v1/chat/completions "HTTP/1.1 200 OK"
+2026-06-19 11:51:37 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.retrieval_service | personal retrieval failed: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT user_content_artifacts.id, user_content_artifacts.user_id, user_content_artifacts.content_item_id, user_content_artifacts.source_file_id, user_content_artifacts.storage_path, user_content_artifacts.source_signature, user_content_artifacts.media_format, user_content_artifacts.mime_type, user_content_artifacts.language, user_content_artifacts.extraction_method, user_content_artifacts.char_count, user_content_artifacts.search_segment_count, user_content_artifacts.status, user_content_artifacts.created_at, user_content_artifacts.updated_at, user_content_artifacts.last_accessed_at 
+FROM user_content_artifacts 
+WHERE user_content_artifacts.user_id = %(user_id_1)s::UUID ORDER BY user_content_artifacts.last_accessed_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'user_id_1': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'param_1': 15}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 318, in retrieve_context
+    artifacts = list(self.db.scalars(stmt).all())
+                     ~~~~~~~~~~~~~~~^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2459, in scalars
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        **kw,
+        ^^^^^
+    ).scalars()
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2249, in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\context.py", line 306, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1419, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 527, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1641, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<8 lines>...
+        cache_hit=cache_hit,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1846, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1986, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2363, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.InternalError: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT user_content_artifacts.id, user_content_artifacts.user_id, user_content_artifacts.content_item_id, user_content_artifacts.source_file_id, user_content_artifacts.storage_path, user_content_artifacts.source_signature, user_content_artifacts.media_format, user_content_artifacts.mime_type, user_content_artifacts.language, user_content_artifacts.extraction_method, user_content_artifacts.char_count, user_content_artifacts.search_segment_count, user_content_artifacts.status, user_content_artifacts.created_at, user_content_artifacts.updated_at, user_content_artifacts.last_accessed_at 
+FROM user_content_artifacts 
+WHERE user_content_artifacts.user_id = %(user_id_1)s::UUID ORDER BY user_content_artifacts.last_accessed_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'user_id_1': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'param_1': 15}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+2026-06-19 11:51:37 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.retrieval_service | coarse retrieval failed: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT content_items.id, content_items.storage_root_id, content_items.content_type, content_items.title, content_items.title_sort, content_items.normalized_title, content_items.language, content_items.publication_year, content_items.summary, content_items.annotation, content_items.description, content_items.searchable_metadata_text, content_items.canonical_file_id, content_items.cover_asset_path, content_items.has_text, content_items.has_cover, content_items.ingest_status, content_items.metadata_quality, content_items.dedupe_key, content_items.source_confidence, content_items.is_deleted, content_items.created_at, content_items.updated_at 
+FROM content_items 
+WHERE content_items.is_deleted IS false AND (content_items.title ILIKE %(title_1)s::VARCHAR OR content_items.summary ILIKE %(summary_1)s::VARCHAR OR content_items.annotation ILIKE %(annotation_1)s::VARCHAR OR content_items.description ILIKE %(description_1)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_1)s::VARCHAR OR content_items.title ILIKE %(title_2)s::VARCHAR OR content_items.summary ILIKE %(summary_2)s::VARCHAR OR content_items.annotation ILIKE %(annotation_2)s::VARCHAR OR content_items.description ILIKE %(description_2)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_2)s::VARCHAR OR content_items.title ILIKE %(title_3)s::VARCHAR OR content_items.summary ILIKE %(summary_3)s::VARCHAR OR content_items.annotation ILIKE %(annotation_3)s::VARCHAR OR content_items.description ILIKE %(description_3)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_3)s::VARCHAR OR content_items.title ILIKE %(title_4)s::VARCHAR OR content_items.summary ILIKE %(summary_4)s::VARCHAR OR content_items.annotation ILIKE %(annotation_4)s::VARCHAR OR content_items.description ILIKE %(description_4)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_4)s::VARCHAR OR content_items.title ILIKE %(title_5)s::VARCHAR OR content_items.summary ILIKE %(summary_5)s::VARCHAR OR content_items.annotation ILIKE %(annotation_5)s::VARCHAR OR content_items.description ILIKE %(description_5)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_5)s::VARCHAR OR content_items.title ILIKE %(title_6)s::VARCHAR OR content_items.summary ILIKE %(summary_6)s::VARCHAR OR content_items.annotation ILIKE %(annotation_6)s::VARCHAR OR content_items.description ILIKE %(description_6)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_6)s::VARCHAR) ORDER BY content_items.updated_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'title_1': '%детективное%', 'summary_1': '%детективное%', 'annotation_1': '%детективное%', 'description_1': '%детективное%', 'searchable_metadata_text_1': '%детективное%', 'title_2': '%фэнтези%', 'summary_2': '%фэнтези%', 'annotation_2': '%фэнтези%', 'description_2': '%фэнтези%', 'searchable_metadata_text_2': '%фэнтези%', 'title_3': '%стиле%', 'summary_3': '%стиле%', 'annotation_3': '%стиле%', 'description_3': '%стиле%', 'searchable_metadata_text_3': '%стиле%', 'title_4': '%нуар%', 'summary_4': '%нуар%', 'annotation_4': '%нуар%', 'description_4': '%нуар%', 'searchable_metadata_text_4': '%нуар%', 'title_5': '%городское%', 'summary_5': '%городское%', 'annotation_5': '%городское%', 'description_5': '%городское%', 'searchable_metadata_text_5': '%городское%', 'title_6': '%фэнтези%', 'summary_6': '%фэнтези%', 'annotation_6': '%фэнтези%', 'description_6': '%фэнтези%', 'searchable_metadata_text_6': '%фэнтези%', 'param_1': 400}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\services\conversational\retrieval_service.py", line 386, in retrieve_context
+    sem_results = semantic_service.semantic_search(self.db, payload)
+  File "D:\khomeLib\backend\app\services\semantic.py", line 379, in semantic_search
+    candidate_items = list(db.scalars(build_candidate_stmt(payload).limit(candidate_limit)))
+                           ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2459, in scalars
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        **kw,
+        ^^^^^
+    ).scalars()
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2249, in _execute_internal
+    result: Result[Any] = compile_state_cls.orm_execute_statement(
+                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self,
+        ^^^^^
+    ...<4 lines>...
+        conn,
+        ^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\context.py", line 306, in orm_execute_statement
+    result = conn.execute(
+        statement, params or {}, execution_options=execution_options
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1419, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 527, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1641, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<8 lines>...
+        cache_hit=cache_hit,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1846, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1986, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2363, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.InternalError: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: SELECT content_items.id, content_items.storage_root_id, content_items.content_type, content_items.title, content_items.title_sort, content_items.normalized_title, content_items.language, content_items.publication_year, content_items.summary, content_items.annotation, content_items.description, content_items.searchable_metadata_text, content_items.canonical_file_id, content_items.cover_asset_path, content_items.has_text, content_items.has_cover, content_items.ingest_status, content_items.metadata_quality, content_items.dedupe_key, content_items.source_confidence, content_items.is_deleted, content_items.created_at, content_items.updated_at 
+FROM content_items 
+WHERE content_items.is_deleted IS false AND (content_items.title ILIKE %(title_1)s::VARCHAR OR content_items.summary ILIKE %(summary_1)s::VARCHAR OR content_items.annotation ILIKE %(annotation_1)s::VARCHAR OR content_items.description ILIKE %(description_1)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_1)s::VARCHAR OR content_items.title ILIKE %(title_2)s::VARCHAR OR content_items.summary ILIKE %(summary_2)s::VARCHAR OR content_items.annotation ILIKE %(annotation_2)s::VARCHAR OR content_items.description ILIKE %(description_2)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_2)s::VARCHAR OR content_items.title ILIKE %(title_3)s::VARCHAR OR content_items.summary ILIKE %(summary_3)s::VARCHAR OR content_items.annotation ILIKE %(annotation_3)s::VARCHAR OR content_items.description ILIKE %(description_3)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_3)s::VARCHAR OR content_items.title ILIKE %(title_4)s::VARCHAR OR content_items.summary ILIKE %(summary_4)s::VARCHAR OR content_items.annotation ILIKE %(annotation_4)s::VARCHAR OR content_items.description ILIKE %(description_4)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_4)s::VARCHAR OR content_items.title ILIKE %(title_5)s::VARCHAR OR content_items.summary ILIKE %(summary_5)s::VARCHAR OR content_items.annotation ILIKE %(annotation_5)s::VARCHAR OR content_items.description ILIKE %(description_5)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_5)s::VARCHAR OR content_items.title ILIKE %(title_6)s::VARCHAR OR content_items.summary ILIKE %(summary_6)s::VARCHAR OR content_items.annotation ILIKE %(annotation_6)s::VARCHAR OR content_items.description ILIKE %(description_6)s::VARCHAR OR content_items.searchable_metadata_text ILIKE %(searchable_metadata_text_6)s::VARCHAR) ORDER BY content_items.updated_at DESC 
+ LIMIT %(param_1)s::INTEGER]
+[parameters: {'title_1': '%детективное%', 'summary_1': '%детективное%', 'annotation_1': '%детективное%', 'description_1': '%детективное%', 'searchable_metadata_text_1': '%детективное%', 'title_2': '%фэнтези%', 'summary_2': '%фэнтези%', 'annotation_2': '%фэнтези%', 'description_2': '%фэнтези%', 'searchable_metadata_text_2': '%фэнтези%', 'title_3': '%стиле%', 'summary_3': '%стиле%', 'annotation_3': '%стиле%', 'description_3': '%стиле%', 'searchable_metadata_text_3': '%стиле%', 'title_4': '%нуар%', 'summary_4': '%нуар%', 'annotation_4': '%нуар%', 'description_4': '%нуар%', 'searchable_metadata_text_4': '%нуар%', 'title_5': '%городское%', 'summary_5': '%городское%', 'annotation_5': '%городское%', 'description_5': '%городское%', 'searchable_metadata_text_5': '%городское%', 'title_6': '%фэнтези%', 'summary_6': '%фэнтези%', 'annotation_6': '%фэнтези%', 'description_6': '%фэнтези%', 'searchable_metadata_text_6': '%фэнтези%', 'param_1': 400}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+2026-06-19 11:51:40 | INFO     | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | httpx | HTTP Request: POST https://openrouter.ai/api/v1/chat/completions "HTTP/1.1 200 OK"
+2026-06-19 11:51:42 | INFO     | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.metrics | conversational_turn_metrics {'turn_id': '', 'provider': 'openrouter', 'model': 'deepseek/deepseek-v4-flash', 'personal_hits': 15, 'coarse_hits': 0, 'fine_hits': 0, 'ondemand_books': 0, 'embedding_calls': 0, 'tool_calls': 0, 'tool_names': [], 'retrieval_duration_s': 0.0, 'llm_duration_s': 0.0, 'total_duration_s': 16.193, 'memory_turns_used': 0, 'context_trimmed': True, 'cross_book': True, 'voice_count': 15}
+2026-06-19 11:51:42 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.services.conversational.chat_service | conversation turn persistence failed
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+psycopg.errors.InFailedSqlTransaction: current transaction is aborted, commands ignored until end of transaction block
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\services\conversational\chat_service.py", line 649, in chat
+    self.memory.append_turn(conversation, "user", message)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\app\services\conversational\memory_service.py", line 174, in append_turn
+    return conversation_store.append_turn(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.db, conversation, role, content, tool_trace=tool_trace, sources=sources
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\app\services\conversational\conversation_store.py", line 236, in append_turn
+    db.commit()
+    ~~~~~~~~~^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2030, in commit
+    trans.commit(_to_root=True)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^
+  File "<string>", line 2, in commit
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go
+    ret_value = fn(self, *arg, **kw)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1311, in commit
+    self._prepare_impl()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "<string>", line 2, in _prepare_impl
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 137, in _go
+    ret_value = fn(self, *arg, **kw)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 1286, in _prepare_impl
+    self.session.flush()
+    ~~~~~~~~~~~~~~~~~~^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4331, in flush
+    self._flush(objects)
+    ~~~~~~~~~~~^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4466, in _flush
+    with util.safe_reraise():
+         ~~~~~~~~~~~~~~~~~^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\util\langhelpers.py", line 121, in __exit__
+    raise exc_value.with_traceback(exc_tb)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 4427, in _flush
+    flush_context.execute()
+    ~~~~~~~~~~~~~~~~~~~~~^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 466, in execute
+    rec.execute(self)
+    ~~~~~~~~~~~^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\unitofwork.py", line 642, in execute
+    util.preloaded.orm_persistence.save_obj(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self.mapper,
+        ^^^^^^^^^^^^
+        uow.states_for_mapper_hierarchy(self.mapper, False, False),
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        uow,
+        ^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 93, in save_obj
+    _emit_insert_statements(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        base_mapper,
+        ^^^^^^^^^^^^
+    ...<3 lines>...
+        insert,
+        ^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\persistence.py", line 1233, in _emit_insert_statements
+    result = connection.execute(
+        statement,
+        params,
+        execution_options=execution_options,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1419, in execute
+    return meth(
+        self,
+        distilled_parameters,
+        execution_options or NO_OPTIONS,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\sql\elements.py", line 527, in _execute_on_connection
+    return connection._execute_clauseelement(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        self, distilled_params, execution_options
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1641, in _execute_clauseelement
+    ret = self._execute_context(
+        dialect,
+    ...<8 lines>...
+        cache_hit=cache_hit,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1846, in _execute_context
+    return self._exec_single_context(
+           ~~~~~~~~~~~~~~~~~~~~~~~~~^
+        dialect, context, statement, parameters
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1986, in _exec_single_context
+    self._handle_dbapi_exception(
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+        e, str_statement, effective_parameters, cursor, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 2363, in _handle_dbapi_exception
+    raise sqlalchemy_exception.with_traceback(exc_info[2]) from e
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\base.py", line 1967, in _exec_single_context
+    self.dialect.do_execute(
+    ~~~~~~~~~~~~~~~~~~~~~~~^
+        cursor, str_statement, effective_parameters, context
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\engine\default.py", line 952, in do_execute
+    cursor.execute(statement, parameters)
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\psycopg\cursor.py", line 117, in execute
+    raise ex.with_traceback(None)
+sqlalchemy.exc.InternalError: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: INSERT INTO conversation_turns (id, conversation_id, user_id, role, content, tool_trace, sources) VALUES (%(id)s::UUID, %(conversation_id)s::UUID, %(user_id)s::UUID, %(role)s::VARCHAR, %(content)s::VARCHAR, %(tool_trace)s::JSON, %(sources)s::JSON) RETURNING conversation_turns.created_at]
+[parameters: {'id': UUID('3901b664-b16b-431f-bb2d-1c8f1ccee60d'), 'conversation_id': UUID('34be7bc0-ba09-4625-9c96-b8a94bea22eb'), 'user_id': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'role': 'user', 'content': 'Мне нравится серия книг Глена Кука о Гаррете.  Хотелось бы почитать что-то подобное.', 'tool_trace': Json(None), 'sources': Json(None)}]
+(Background on this error at: https://sqlalche.me/e/20/2j85)
+2026-06-19 11:51:42 | ERROR    | 28132 | req=277f4773-65ee-4ee5-b166-0a71909ce491 | job=- | app.main | HTTP request failed method=POST path=/api/v1/ai/chat duration_ms=16289
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\app\main.py", line 68, in correlation_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\base.py", line 168, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\base.py", line 144, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\app\api\routes\ai.py", line 71, in chat_conversational
+    turn = await chat_svc.chat(
+           ^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "D:\khomeLib\backend\app\services\conversational\chat_service.py", line 663, in chat
+    conversation_id=conversation.id if conversation else None,
+                    ^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 569, in __get__
+    return self.impl.get(state, dict_)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 1096, in get
+    value = self._fire_loader_callables(state, key, passive)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 1126, in _fire_loader_callables
+    return state._load_expired(state, passive)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\state.py", line 828, in _load_expired
+    self.manager.expired_attribute_loader(self, toload, passive)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\loading.py", line 1674, in load_scalar_attributes
+    result = load_on_ident(
+        session,
+    ...<4 lines>...
+        no_autoflush=no_autoflush,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\loading.py", line 510, in load_on_ident
+    return load_on_pk_identity(
+        session,
+    ...<11 lines>...
+        is_user_refresh=is_user_refresh,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\loading.py", line 695, in load_on_pk_identity
+    session.execute(
+    ~~~~~~~~~~~~~~~^
+        q,
+        ^^
+    ...<2 lines>...
+        bind_arguments=bind_arguments,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2351, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2239, in _execute_internal
+    conn = self._connection_for_bind(bind)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2108, in _connection_for_bind
+    return trans._connection_for_bind(engine, execution_options)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 2, in _connection_for_bind
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 101, in _go
+    self._raise_for_prerequisite_state(fn.__name__, current_state)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 971, in _raise_for_prerequisite_state
+    raise sa_exc.PendingRollbackError(
+    ...<6 lines>...
+    )
+sqlalchemy.exc.PendingRollbackError: This Session's transaction has been rolled back due to a previous exception during flush. To begin a new transaction with this Session, first issue Session.rollback(). Original exception was: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: INSERT INTO conversation_turns (id, conversation_id, user_id, role, content, tool_trace, sources) VALUES (%(id)s::UUID, %(conversation_id)s::UUID, %(user_id)s::UUID, %(role)s::VARCHAR, %(content)s::VARCHAR, %(tool_trace)s::JSON, %(sources)s::JSON) RETURNING conversation_turns.created_at]
+[parameters: {'id': UUID('3901b664-b16b-431f-bb2d-1c8f1ccee60d'), 'conversation_id': UUID('34be7bc0-ba09-4625-9c96-b8a94bea22eb'), 'user_id': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'role': 'user', 'content': 'Мне нравится серия книг Глена Кука о Гаррете.  Хотелось бы почитать что-то подобное.', 'tool_trace': Json(None), 'sources': Json(None)}]
+(Background on this error at: https://sqlalche.me/e/20/2j85) (Background on this error at: https://sqlalche.me/e/20/7s2a)
+2026-06-19 11:51:42 | ERROR    | 28132 | req=- | job=- | uvicorn.error | Exception in ASGI application
+Traceback (most recent call last):
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\uvicorn\protocols\http\httptools_impl.py", line 416, in run_asgi
+    result = await app(  # type: ignore[func-returns-value]
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        self.scope, self.receive, self.send
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\uvicorn\middleware\proxy_headers.py", line 60, in __call__
+    return await self.app(scope, receive, send)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\applications.py", line 1159, in __call__
+    await super().__call__(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\applications.py", line 90, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\errors.py", line 186, in __call__
+    raise exc
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\errors.py", line 164, in __call__
+    await self.app(scope, receive, _send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\base.py", line 191, in __call__
+    with recv_stream, send_stream, collapse_excgroups():
+                                   ~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\abkat\AppData\Roaming\uv\python\cpython-3.13-windows-x86_64-none\Lib\contextlib.py", line 162, in __exit__
+    self.gen.throw(value)
+    ~~~~~~~~~~~~~~^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_utils.py", line 87, in collapse_excgroups
+    raise exc
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\base.py", line 193, in __call__
+    response = await self.dispatch_func(request, call_next)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\app\main.py", line 68, in correlation_middleware
+    response = await call_next(request)
+               ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\base.py", line 168, in call_next
+    raise app_exc from app_exc.__cause__ or app_exc.__context__
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\base.py", line 144, in coro
+    await self.app(scope, receive_or_disconnect, send_no_error)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\middleware\exceptions.py", line 63, in __call__
+    await wrap_app_handling_exceptions(self.app, conn)(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\middleware\asyncexitstack.py", line 18, in __call__
+    await self.app(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\routing.py", line 660, in __call__
+    await self.middleware_stack(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\routing.py", line 680, in app
+    await route.handle(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\routing.py", line 276, in handle
+    await self.app(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 134, in app
+    await wrap_app_handling_exceptions(app, request)(scope, receive, send)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 53, in wrapped_app
+    raise exc
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\starlette\_exception_handler.py", line 42, in wrapped_app
+    await app(scope, receive, sender)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 120, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 674, in app
+    raw_response = await run_endpoint_function(
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\fastapi\routing.py", line 328, in run_endpoint_function
+    return await dependant.call(**values)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\app\api\routes\ai.py", line 71, in chat_conversational
+    turn = await chat_svc.chat(
+           ^^^^^^^^^^^^^^^^^^^^
+    ...<3 lines>...
+    )
+    ^
+  File "D:\khomeLib\backend\app\services\conversational\chat_service.py", line 663, in chat
+    conversation_id=conversation.id if conversation else None,
+                    ^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 569, in __get__
+    return self.impl.get(state, dict_)  # type: ignore[no-any-return]
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 1096, in get
+    value = self._fire_loader_callables(state, key, passive)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\attributes.py", line 1126, in _fire_loader_callables
+    return state._load_expired(state, passive)
+           ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\state.py", line 828, in _load_expired
+    self.manager.expired_attribute_loader(self, toload, passive)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\loading.py", line 1674, in load_scalar_attributes
+    result = load_on_ident(
+        session,
+    ...<4 lines>...
+        no_autoflush=no_autoflush,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\loading.py", line 510, in load_on_ident
+    return load_on_pk_identity(
+        session,
+    ...<11 lines>...
+        is_user_refresh=is_user_refresh,
+    )
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\loading.py", line 695, in load_on_pk_identity
+    session.execute(
+    ~~~~~~~~~~~~~~~^
+        q,
+        ^^
+    ...<2 lines>...
+        bind_arguments=bind_arguments,
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2351, in execute
+    return self._execute_internal(
+           ~~~~~~~~~~~~~~~~~~~~~~^
+        statement,
+        ^^^^^^^^^^
+    ...<4 lines>...
+        _add_event=_add_event,
+        ^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2239, in _execute_internal
+    conn = self._connection_for_bind(bind)
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 2108, in _connection_for_bind
+    return trans._connection_for_bind(engine, execution_options)
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "<string>", line 2, in _connection_for_bind
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\state_changes.py", line 101, in _go
+    self._raise_for_prerequisite_state(fn.__name__, current_state)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\khomeLib\backend\.venv\Lib\site-packages\sqlalchemy\orm\session.py", line 971, in _raise_for_prerequisite_state
+    raise sa_exc.PendingRollbackError(
+    ...<6 lines>...
+    )
+sqlalchemy.exc.PendingRollbackError: This Session's transaction has been rolled back due to a previous exception during flush. To begin a new transaction with this Session, first issue Session.rollback(). Original exception was: (psycopg.errors.InFailedSqlTransaction) current transaction is aborted, commands ignored until end of transaction block
+[SQL: INSERT INTO conversation_turns (id, conversation_id, user_id, role, content, tool_trace, sources) VALUES (%(id)s::UUID, %(conversation_id)s::UUID, %(user_id)s::UUID, %(role)s::VARCHAR, %(content)s::VARCHAR, %(tool_trace)s::JSON, %(sources)s::JSON) RETURNING conversation_turns.created_at]
+[parameters: {'id': UUID('3901b664-b16b-431f-bb2d-1c8f1ccee60d'), 'conversation_id': UUID('34be7bc0-ba09-4625-9c96-b8a94bea22eb'), 'user_id': UUID('52bb4072-c0a9-482e-815f-2b71591da715'), 'role': 'user', 'content': 'Мне нравится серия книг Глена Кука о Гаррете.  Хотелось бы почитать что-то подобное.', 'tool_trace': Json(None), 'sources': Json(None)}]
+(Background on this error at: https://sqlalche.me/e/20/2j85) (Background on this error at: https://sqlalche.me/e/20/7s2a)

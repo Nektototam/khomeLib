@@ -161,7 +161,7 @@ def test_delete_conversation_is_user_scoped(db_session) -> None:
 
 # --- Native pgvector semantic recall (live PostgreSQL smoke test) ---
 
-REVISION_ID = "20260408_0020"
+REVISION_ID = "20260416_0023"
 SMOKE_ENV = "KHOMELIB_RUN_PG_SMOKE_TESTS"
 DATABASE_ENV = "KHOMELIB_PG_TEST_DATABASE_URL"
 

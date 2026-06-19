@@ -152,6 +152,8 @@ class ChatService:
                 )
             except Exception as exc:
                 logger.exception("memory get_or_create_conversation failed: %s", exc)
+                if self.memory and self.memory.db:
+                    self.memory.db.rollback()
 
         # === Real personal + retrieval context (personal always first) ===
         personal_ctx = None
@@ -162,10 +164,14 @@ class ChatService:
                 personal_ctx = await self.memory.get_personal_context(user_id)
             except Exception as exc:
                 logger.exception("memory get_personal_context failed: %s", exc)
+                if self.memory and self.memory.db:
+                    self.memory.db.rollback()
             try:
                 user_profile = self.memory.ensure_fresh_profile(user_id)
             except Exception as exc:
                 logger.exception("memory ensure_fresh_profile failed: %s", exc)
+                if self.memory and self.memory.db:
+                    self.memory.db.rollback()
 
         # === Cost-aware synthesis planning (E.2 / Phase 3) ===
         # Decide retrieval budget before fetching. Stage 2 is triggered by explicit
@@ -185,6 +191,8 @@ class ChatService:
                 )
             except Exception as exc:
                 logger.exception("retrieval retrieve_context failed: %s", exc)
+                if self.retrieval and self.retrieval.db:
+                    self.retrieval.db.rollback()
                 # Recovery: retry with a simplified query and lower budget.
                 try:
                     simplified = " ".join(
@@ -200,6 +208,8 @@ class ChatService:
                     )
                 except Exception as recovery_exc:
                     logger.exception("retrieval recovery also failed: %s", recovery_exc)
+                    if self.retrieval and self.retrieval.db:
+                        self.retrieval.db.rollback()
 
         # Build rich context block for the prompt (personal priority + retrieved hits)
         context_parts: list[str] = []
@@ -270,6 +280,8 @@ class ChatService:
                 )
             except Exception as exc:
                 logger.exception("conversation recall failed: %s", exc)
+                if self.memory and self.memory.db:
+                    self.memory.db.rollback()
 
         if recall_turns:
             context_parts.append(
@@ -654,8 +666,10 @@ class ChatService:
                     tool_trace=trace,
                     sources=sources,
                 )
-            except Exception:
-                logger.exception("conversation turn persistence failed")
+            except Exception as exc:
+                logger.exception("conversation turn persistence failed: %s", exc)
+                if self.memory and self.memory.db:
+                    self.memory.db.rollback()
 
         return ChatTurn(
             user_message=message,

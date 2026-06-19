@@ -85,21 +85,26 @@ def get_or_create_active_conversation(
     If ``conversation_id`` is given it must belong to ``user_id`` (else a new
     conversation is created — never another user's thread, A.1).
     """
-    if conversation_id is not None:
-        existing = db.scalars(
-            select(Conversation).where(
-                Conversation.id == conversation_id,
-                Conversation.user_id == user_id,
-            )
-        ).first()
-        if existing is not None:
-            return existing
+    try:
+        if conversation_id is not None:
+            existing = db.scalars(
+                select(Conversation).where(
+                    Conversation.id == conversation_id,
+                    Conversation.user_id == user_id,
+                )
+            ).first()
+            if existing is not None:
+                return existing
 
-    conversation = Conversation(user_id=user_id, content_item_id=content_item_id)
-    db.add(conversation)
-    db.commit()
-    db.refresh(conversation)
-    return conversation
+        conversation = Conversation(user_id=user_id, content_item_id=content_item_id)
+        db.add(conversation)
+        db.commit()
+        db.refresh(conversation)
+        return conversation
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to get or create active conversation, rolling back: %s", exc)
+        raise
 
 
 def load_recent_turns(
@@ -222,19 +227,24 @@ def append_turn(
     sources: list[dict[str, Any]] | None = None,
 ) -> ConversationTurn:
     """Persist one turn and (on PostgreSQL) its embedding for semantic recall."""
-    turn = ConversationTurn(
-        conversation_id=conversation.id,
-        user_id=conversation.user_id,
-        role=role,
-        content=content,
-        tool_trace=sanitize_tool_trace(tool_trace),
-        sources=sources,
-    )
-    db.add(turn)
-    # Bump thread activity for recency ordering / future proactivity hooks.
-    conversation.last_activity_at = turn.created_at or conversation.last_activity_at
-    db.commit()
-    db.refresh(turn)
+    try:
+        turn = ConversationTurn(
+            conversation_id=conversation.id,
+            user_id=conversation.user_id,
+            role=role,
+            content=content,
+            tool_trace=sanitize_tool_trace(tool_trace),
+            sources=sources,
+        )
+        db.add(turn)
+        # Bump thread activity for recency ordering / future proactivity hooks.
+        conversation.last_activity_at = turn.created_at or conversation.last_activity_at
+        db.commit()
+        db.refresh(turn)
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to append turn, rolling back: %s", exc)
+        raise
 
     _maybe_store_embedding(db, turn, content)
     return turn
