@@ -25,6 +25,7 @@ from typing import Any
 from uuid import UUID
 
 from . import polyphony as polyphony_mod
+from .context_window import trim_context_parts
 from .llm_client import DEFAULT_TOOLS, get_llm_client
 from .metrics import extract_metrics_from_trace, log_turn_metrics
 from .synthesis import plan_synthesis
@@ -266,7 +267,12 @@ class ChatService:
         if not context_parts:
             context_parts.append("Контекст: личная библиотека пользователя (пока нет записей).")
 
-        context_block = "\n\n".join(context_parts)
+        # Scale: trim context parts to fit small-model context windows while
+        # preserving priority order (personal > hits > polyphony > recall).
+        trimmed = trim_context_parts(context_parts, budget_chars=6000)
+        context_block = "\n\n".join(trimmed.parts)
+        if trimmed.dropped_parts:
+            context_trimmed_hits = True
 
         history_block = ""
         # Scale: trim recency window for context window (small models baseline)

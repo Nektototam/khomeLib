@@ -34,9 +34,9 @@ from app.models.user_content_artifact import UserContentArtifact
 from app.schemas.search import SemanticSearchRequest
 from app.services import content_items as content_items_service
 from app.services import semantic as semantic_service
+from app.services.conversational.chunking import build_conversational_chunks
 from app.services.ingestion.archive import extract_text_on_demand
 from app.services.personal_content import (
-    build_search_segments,
     get_personal_copy,
     read_personal_copy_search_segments,
 )
@@ -425,7 +425,9 @@ class ConversationalRetrievalService:
         ondemand_touched = 0
         top_book_ids = [h.content_item_id for h in hits[: min(5, len(hits))]]
         try:
-            ondemand_touched = self._ensure_chunks_for_books(user_id, top_book_ids)
+            ondemand_touched = await self._ensure_chunks_for_books_async(
+                user_id, top_book_ids
+            )
         except Exception as exc:
             logger.exception("on-demand ensure failed: %s", exc)
             trace["ondemand_error"] = str(exc)[:200]
@@ -651,7 +653,7 @@ class ConversationalRetrievalService:
                 return []
 
             full_text = extracted.full_text
-            segments = build_search_segments(full_text)
+            segments = build_conversational_chunks(full_text)
 
             write_cache_segments(cache_dir, segments, source_hash)
             logger.info(
@@ -677,16 +679,6 @@ class ConversationalRetrievalService:
         except (TypeError, ValueError):
             return DEFAULT_CONVERSATION_CACHE_TTL_MINUTES
         return ttl if ttl > 0 else DEFAULT_CONVERSATION_CACHE_TTL_MINUTES
-
-    def _build_simple_segments(self, text: str) -> list[dict[str, object]]:
-        """Fallback chunker if build_search_segments not directly available."""
-        paragraphs = [p.strip() for p in text.split("\n\n") if p.strip()]
-        if not paragraphs:
-            paragraphs = [text.strip()] if text.strip() else []
-        return [
-            {"locator": {"segmentIndex": i}, "text": p}
-            for i, p in enumerate(paragraphs)
-        ]
 
     def _score_text_against_query(self, text: str, query: str) -> float:
         """Score a chunk against the query using embeddings with lexical fallback.
@@ -736,19 +728,29 @@ class ConversationalRetrievalService:
             return False
 
     def _ensure_chunks_for_books(self, user_id: UUID, book_ids: list[UUID]) -> int:
-        """Ensure conversation-usable chunks exist for the given books.
+        """Ensure conversation-usable chunks exist for the given books (sync wrapper).
 
-        Current basic implementation:
-        - For books the user already has as personal artifact: ensure search
-          segments (via personal_content).
-        - Count "touched".
-        - For unread (no artifact): log intent for on-demand materialization.
-
-        This is called from retrieve (top hits) and from tool executor.
+        For parallel execution use :meth:`_ensure_chunks_for_books_async`.
         """
+
+        import asyncio
+
+        return asyncio.run(self._ensure_chunks_for_books_async(user_id, book_ids))
+
+    async def _ensure_chunks_for_books_async(
+        self, user_id: UUID, book_ids: list[UUID]
+    ) -> int:
+        """Ensure conversation-usable chunks exist for the given books in parallel.
+
+        Uses asyncio.gather so on-demand materialization / asset checks for
+        independent books run concurrently. This is the default path from
+        :meth:`retrieve_context`.
+        """
+
         if self.db is None or not book_ids:
             return 0
 
+        import asyncio
         from datetime import UTC, datetime
         from pathlib import Path
 
@@ -757,32 +759,38 @@ class ConversationalRetrievalService:
         def _now() -> datetime:
             return datetime.now(UTC)
 
-        touched = 0
-        for bid in book_ids:
+        async def _ensure_one(bid: UUID) -> int:
             try:
                 artifact = pc.get_personal_copy(self.db, user_id, bid)
-                if artifact and artifact.status == "ready" and artifact.search_segment_count > 0:
-                    touched += 1
-                    continue
+                if (
+                    artifact
+                    and artifact.status == "ready"
+                    and artifact.search_segment_count > 0
+                ):
+                    return 1
 
                 if artifact:
-                    pc.ensure_search_personal_copy_assets(
+                    # CPU-bound asset build; run in thread to avoid blocking event loop.
+                    await asyncio.to_thread(
+                        pc.ensure_search_personal_copy_assets,
                         Path(artifact.storage_path),
                         pc.read_personal_copy_text(artifact) or "",
                     )
                     artifact.last_accessed_at = _now()
                     self.db.commit()
-                    touched += 1
-                else:
-                    logger.info(
-                        "on-demand materialization intent for unread book %s",
-                        bid,
-                    )
-                    touched += 1
+                    return 1
+
+                logger.info(
+                    "on-demand materialization intent for unread book %s",
+                    bid,
+                )
+                return 1
             except Exception as ex:
                 logger.debug("ensure chunks skip for %s: %s", bid, ex)
+                return 0
 
-        return touched
+        results = await asyncio.gather(*(_ensure_one(bid) for bid in book_ids))
+        return sum(results)
 
     async def promote_to_personal(
         self,

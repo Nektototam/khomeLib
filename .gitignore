@@ -36,6 +36,7 @@ data/runtime/
 backend/data/conversation-history/
 backend/data/conversation-caches/
 backend/data/personal-copies/
+backend/data/conversation-precompute/
 
 # Python build outputs
 *.egg-info/
