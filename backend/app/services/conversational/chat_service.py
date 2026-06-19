@@ -153,12 +153,17 @@ class ChatService:
 
         # === Real personal + retrieval context (personal always first) ===
         personal_ctx = None
+        user_profile: dict[str, Any] = {}
         retrieval_ctx = None
         if self.memory:
             try:
                 personal_ctx = await self.memory.get_personal_context(user_id)
             except Exception as exc:
                 logger.exception("memory get_personal_context failed: %s", exc)
+            try:
+                user_profile = self.memory.ensure_fresh_profile(user_id)
+            except Exception as exc:
+                logger.exception("memory ensure_fresh_profile failed: %s", exc)
 
         if self.retrieval:
             try:
@@ -182,6 +187,26 @@ class ChatService:
         if personal_ctx and personal_ctx.key_notes:
             notes_block = "\n".join(f"- {n}" for n in personal_ctx.key_notes[:5])
             context_parts.append(f"ЛИЧНЫЕ ЗАМЕТКИ И ВЫДЕЛЕНИЯ (высший приоритет):\n{notes_block}")
+
+        # Long-term user profile (C.3): lightweight signal injected after immediate
+        # personal context. Never raw user text; only derived aggregates.
+        if user_profile:
+            profile_lines: list[str] = []
+            top_authors = user_profile.get("top_authors") or []
+            top_languages = user_profile.get("top_languages") or []
+            note_themes = user_profile.get("note_theme_hints") or []
+            if top_authors:
+                profile_lines.append(f"- Предпочитаемые авторы: {', '.join(top_authors[:3])}")
+            if top_languages:
+                profile_lines.append(f"- Языки библиотеки: {', '.join(top_languages[:3])}")
+            if note_themes:
+                profile_lines.append(
+                    "- Повторяющиеся темы в заметках: " + "; ".join(note_themes[:3])
+                )
+            if profile_lines:
+                context_parts.append(
+                    "ДОЛГОСРОЧНЫЙ ПРОФИЛЬ ЧИТАТЕЛЯ:\n" + "\n".join(profile_lines)
+                )
 
         if retrieval_ctx and retrieval_ctx.hits:
             # Scale: context window trim
@@ -284,6 +309,7 @@ class ChatService:
             "model": getattr(self.llm, "model", "unknown"),
             "retrieval_used": bool(retrieval_ctx and retrieval_ctx.hits),
             "memory_used": bool(personal_ctx),
+            "profile_used": bool(user_profile),
             # Phase 3 basic eval traces
             "memory_turns": len(recency_turns) + len(recall_turns),
             "context_trimmed_hits": context_trimmed_hits,

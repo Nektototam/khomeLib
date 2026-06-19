@@ -37,7 +37,7 @@ Follow the tiered model:
 | True async streaming для Ollama (urllib → httpx.AsyncClient) | `llm_client.py` | E.3 / Phase 3 | ✅ httpx.AsyncClient (true per-token streaming) |
 | Cost/latency observability dashboards | `metrics.py`, `retrieval_trace` | Phase 3 | ✅ structured TurnMetrics + log emission per turn |
 | Embeddings-based on-demand chunk retrieval (сейчас лексический score) | `retrieval_service.py` | B.1–B.4 | ✅ batch embeddings via build_embeddings + cosine_similarity |
-| Long-term memory / user profile persistence | `memory_service.py`, `user_profile.py` | C.3 / Phase 3 | ✅ UserProfile model + migration + rebuild/persist/stale logic |
+| Long-term memory / user profile persistence | `memory_service.py`, `user_profile.py`, `chat_service.py` | C.3 / Phase 3 | ✅ UserProfile model + migration + rebuild/persist/stale logic + prompt injection via `ChatService` |
 
 ## Integrity Workstream — порядок реализации (E.1 → E.3 → E.2)
 
@@ -127,7 +127,9 @@ Follow the tiered model:
 
 **Goal**: Rich memory, cost-aware cross-book synthesis, agentic depth, full eval, scale optimizations. Production-ready on 600k+.
 
-- [x] Memory layer: full conv history + personal profile building; long-term recall across sessions. `UserProfile` model with lazy refresh (stale after 24h). Migration `20260416_0023`.
+- [x] Memory layer: full conv history + long-term recall across sessions.
+- [x] `UserProfile` persistence (C.3): model, migration `20260416_0023`, lazy rebuild with 24h stale TTL.
+- [x] Integrate `UserProfile` into `ChatService` prompt: top authors/languages/note themes injected as "ДОЛГОСРОЧНЫЙ ПРОФИЛЬ ЧИТАТЕЛЯ".
 - [x] Embeddings-based chunk retrieval: `_batch_score_segments()` uses `build_embeddings` + `cosine_similarity` for all chunk scoring; lexical fallback on failure.
 - [x] True async streaming: `NativeOllamaAdapter` rewritten with `httpx.AsyncClient` for genuine per-token streaming (no thread-blocking urllib).
 - [x] Cost/latency observability: `TurnMetrics` dataclass + `extract_metrics_from_trace` + `log_turn_metrics` structured logging per turn.
