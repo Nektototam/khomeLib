@@ -9,9 +9,7 @@ vars:
   # VIRTUAL_ENV so uv always uses backend/.venv regardless of any activated venv.
   # On Windows cmd/PowerShell without a POSIX shell we fall back to plain uv,
   # which still resolves backend/.venv because every backend task sets dir: backend.
-  BACKEND_UV_CMD:
-    sh: 'printf "%s" "env -u VIRTUAL_ENV uv"'
-    default: 'uv'
+  BACKEND_UV_CMD: '{{if or (eq .OS "windows") (eq .OS "Windows_NT")}}uv{{else}}env -u VIRTUAL_ENV uv{{end}}'
   BACKEND_DIR: backend
   FRONTEND_DIR: frontend
   COMPOSE_FILE: infra/docker-compose.yml
