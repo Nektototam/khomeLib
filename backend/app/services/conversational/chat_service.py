@@ -19,12 +19,14 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from . import polyphony as polyphony_mod
 from .llm_client import DEFAULT_TOOLS, get_llm_client
+from .metrics import extract_metrics_from_trace, log_turn_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -127,15 +129,14 @@ class ChatService:
         user_id: UUID,
         message: str,
         conversation_id: UUID | None = None,
-        conversation_history: list[str] | None = None,
         user_mood: str | None = None,
     ) -> ChatTurn:
+        _turn_start = time.perf_counter()
         logger.info(
-            "chat_turn_start user_id=%s message_len=%s has_conversation=%s has_history=%s",
+            "chat_turn_start user_id=%s message_len=%s has_conversation=%s",
             str(user_id),
             len(message),
             bool(conversation_id),
-            bool(conversation_history),
         )
 
         self._suggested_actions = []
@@ -164,7 +165,6 @@ class ChatService:
                 retrieval_ctx = await self.retrieval.retrieve_context(
                     user_id=user_id,
                     query=message,
-                    conversation_history=conversation_history,
                     conversation_id=conversation.id if conversation else None,
                     user_mood=user_mood,
                 )
@@ -245,10 +245,6 @@ class ChatService:
                 f"- {('Ты' if t.role == 'assistant' else 'Пользователь')}: {t.content[:120]}"
                 for t in trimmed_history
             )
-        elif conversation_history:
-            history_block = "\nНедавняя история разговора (для continuity):\n" + "\n".join(
-                f"- {t}" for t in conversation_history[-4:]
-            )
 
         # E.2: extra instruction only when several voices are in play.
         cross_book_instruction = ""
@@ -288,8 +284,6 @@ class ChatService:
             "model": getattr(self.llm, "model", "unknown"),
             "retrieval_used": bool(retrieval_ctx and retrieval_ctx.hits),
             "memory_used": bool(personal_ctx),
-            "personal_summary": (personal_ctx.summary[:200] if personal_ctx else None),
-            "retrieval_trace": (retrieval_ctx.trace if retrieval_ctx else None),
             # Phase 3 basic eval traces
             "memory_turns": len(recency_turns) + len(recall_turns),
             "context_trimmed_hits": context_trimmed_hits,
@@ -549,6 +543,13 @@ class ChatService:
         # Merge any retrieval trace
         if retrieval_ctx and retrieval_ctx.trace:
             trace.update({"retrieval": retrieval_ctx.trace})
+
+        # Emit structured metrics for cost/latency observability (Phase 3).
+        turn_duration = time.perf_counter() - _turn_start
+        trace["total_duration_s"] = round(turn_duration, 3)
+        metrics = extract_metrics_from_trace(trace)
+        metrics.total_duration_s = turn_duration
+        log_turn_metrics(metrics)
 
         # Persist both turns server-side (A.3); embeddings stored on PostgreSQL
         # for future semantic recall. Best-effort: chat still returns on failure.

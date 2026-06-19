@@ -576,10 +576,10 @@ export function ChatExperience() {
               </div>
             )}
 
-            {m.role === 'assistant' && m.retrieval_trace && Boolean(m.retrieval_trace.personal_summary) && (
+            {m.role === 'assistant' && m.retrieval_trace && Boolean(m.retrieval_trace.memory_used) && (
               <details className="mt-1 text-xs text-muted-foreground">
-                <summary>Memory profile (click to expand)</summary>
-                <div className="italic pl-2">{String(m.retrieval_trace.personal_summary).substring(0, 200)}...</div>
+                <summary>Memory context active</summary>
+                <div className="italic pl-2">Личный контекст использован ({String(m.retrieval_trace.memory_turns || 0)} ходов recall)</div>
               </details>
             )}
 

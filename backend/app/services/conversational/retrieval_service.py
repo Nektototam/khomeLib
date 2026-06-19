@@ -275,7 +275,6 @@ class ConversationalRetrievalService:
         self,
         user_id: UUID,
         query: str,
-        conversation_history: list[str] | None = None,
         user_mood: str | None = None,
         max_books: int = 15,
         max_chunks: int = 40,
@@ -471,9 +470,9 @@ class ConversationalRetrievalService:
     ) -> list[RetrievalHit]:
         """For the given books, get relevant chunks/passages.
 
-        Uses personal search segments when available, falls back to on-demand materialization
-        (extract from storage root, chunk on the fly for this retrieval).
-        Simple lexical scoring for now.
+        Uses embedding-based scoring (B.1): embeds the query once and scores all
+        candidate segments via cosine similarity. Falls back to lexical overlap
+        when the embedding provider is unavailable (resilient path).
         """
         if not self.db or not book_ids or not query:
             return []
@@ -481,7 +480,7 @@ class ConversationalRetrievalService:
         hits: list[RetrievalHit] = []
 
         # Batch load titles for better fine hits
-        titles = {}
+        titles: dict[UUID, str] = {}
         try:
             items = (
                 self.db.query(ContentItem)
@@ -492,44 +491,101 @@ class ConversationalRetrievalService:
         except Exception:
             pass
 
+        # Collect all segments across books with their metadata
+        candidate_segments: list[tuple[UUID, dict, str]] = []  # (book_id, seg, text)
         for bid in book_ids[:10]:  # safety
             segments = self._get_search_segments(user_id, bid, conversation_id)
             if not segments:
                 continue
-
             for seg in segments:
                 text = seg.get("text") if isinstance(seg, dict) else str(seg)
-                if not isinstance(text, str) or not text.strip():
-                    continue
+                if isinstance(text, str) and text.strip():
+                    candidate_segments.append((bid, seg, text))
 
-                score = self._score_text_against_query(text, query)
-                if score <= 0:
-                    continue
+        if not candidate_segments:
+            return []
 
-                if isinstance(seg, dict):
-                    locator = seg.get("locator", {})
-                else:
-                    locator = {"segmentIndex": segments.index(seg)}
-                locator = {**locator, "content_item_id": str(bid)}
+        # Batch scoring: embed query + all chunk texts together (one provider call)
+        scores = self._batch_score_segments(query, [s[2] for s in candidate_segments])
 
-                source = (
-                    "fine"
-                    if self._has_personal_artifact(user_id, bid)
-                    else "ondemand-fine"
+        for idx, (bid, seg, text) in enumerate(candidate_segments):
+            score = scores[idx]
+            if score <= 0:
+                continue
+
+            if isinstance(seg, dict):
+                locator = seg.get("locator", {})
+            else:
+                locator = {"segmentIndex": idx}
+            locator = {**locator, "content_item_id": str(bid)}
+
+            source = (
+                "fine"
+                if self._has_personal_artifact(user_id, bid)
+                else "ondemand-fine"
+            )
+            hits.append(
+                RetrievalHit(
+                    content_item_id=bid,
+                    title=titles.get(bid, "Untitled"),
+                    snippet=text[:350],
+                    locator=locator,
+                    score=score,
+                    source=source,
                 )
-                hits.append(
-                    RetrievalHit(
-                        content_item_id=bid,
-                        title=titles.get(bid, "Untitled"),
-                        snippet=text[:350],
-                        locator=locator,
-                        score=score,
-                        source=source,
-                    )
-                )
+            )
 
         hits.sort(key=lambda h: h.score, reverse=True)
         return hits[:max_chunks]
+
+    def _batch_score_segments(
+        self,
+        query: str,
+        texts: list[str],
+    ) -> list[float]:
+        """Score all candidate texts against query using batch embeddings.
+
+        Embeds query + all texts in one call for efficiency. Falls back to
+        per-text lexical scoring on failure.
+        """
+        from app.services.semantic import (
+            build_embeddings,
+            cosine_similarity,
+            tokenize_text,
+        )
+
+        try:
+            # Batch embed: [query, text_0, text_1, ...] in a single provider call
+            all_texts = [query] + texts
+            artifacts = build_embeddings(all_texts)
+            if len(artifacts) == len(all_texts):
+                query_vec = artifacts[0].vector
+                scores: list[float] = []
+                qtokens = set(tokenize_text(query))
+                for i, text in enumerate(texts, start=1):
+                    sim = cosine_similarity(query_vec, artifacts[i].vector)
+                    # Slight lexical bonus for exact keyword overlap
+                    if qtokens:
+                        ttokens = set(tokenize_text(text))
+                        lexical = len(qtokens.intersection(ttokens)) / len(qtokens)
+                        sim += lexical * 0.1
+                    scores.append(sim)
+                return scores
+        except Exception:
+            pass
+
+        # Fallback: pure lexical scoring
+        scores = []
+        qtokens = set(tokenize_text(query))
+        for text in texts:
+            if not qtokens:
+                scores.append(0.0)
+                continue
+            ttokens = set(tokenize_text(text))
+            overlap = len(qtokens.intersection(ttokens)) / len(qtokens)
+            length_bonus = min(len(text) / 800.0, 0.3)
+            scores.append(overlap + length_bonus)
+        return scores
 
     def _get_search_segments(
         self,
@@ -633,15 +689,40 @@ class ConversationalRetrievalService:
         ]
 
     def _score_text_against_query(self, text: str, query: str) -> float:
-        """Simple lexical score. Can be replaced by chunk embeddings later."""
+        """Score a chunk against the query using embeddings with lexical fallback.
+
+        Uses the same embedding provider as the semantic service (Ollama or local
+        hash). Falls back to lexical overlap when embedding fails (resilient path).
+        """
+        try:
+            from app.services.semantic import (
+                build_embeddings,
+                cosine_similarity,
+                tokenize_text,
+            )
+
+            artifacts = build_embeddings([query, text])
+            if len(artifacts) == 2:
+                score = cosine_similarity(artifacts[0].vector, artifacts[1].vector)
+                # Slight lexical bonus to reward exact keyword matches
+                qtokens = set(tokenize_text(query))
+                ttokens = set(tokenize_text(text))
+                if qtokens:
+                    lexical = len(qtokens.intersection(ttokens)) / len(qtokens)
+                    score += lexical * 0.1
+                return score
+        except Exception:
+            pass
+
+        # Fallback: pure lexical scoring (same as before)
         try:
             from app.services.semantic import tokenize_text
+
             qtokens = set(tokenize_text(query))
             ttokens = set(tokenize_text(text))
             if not qtokens:
                 return 0.0
             overlap = len(qtokens.intersection(ttokens)) / len(qtokens)
-            # length bonus for longer meaningful passages
             length_bonus = min(len(text) / 800.0, 0.3)
             return overlap + length_bonus
         except Exception:

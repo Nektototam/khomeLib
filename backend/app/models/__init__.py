@@ -13,6 +13,7 @@ from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
 from app.models.user_lyceum_trail_entry import UserLyceumTrailEntry
 from app.models.user_note import UserNote
+from app.models.user_profile import UserProfile
 from app.models.user_reader_state import UserReaderState
 from app.models.user_session import UserSession
 
@@ -31,6 +32,7 @@ __all__ = [
 	"UserContentArtifact",
 	"UserLyceumTrailEntry",
 	"UserNote",
+	"UserProfile",
 	"UserSession",
 	"UserReaderState",
 ]

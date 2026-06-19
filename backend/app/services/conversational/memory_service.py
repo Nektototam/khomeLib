@@ -4,7 +4,7 @@ Handles:
 - Injection of personal context (notes, highlights, reading history) as highest priority.
 - Server-authoritative conversation history (recency + semantic recall) via the
   PostgreSQL-backed conversation store (spec 022, A.3 / C.1).
-- Long-term user profile building (future).
+- Long-term user profile building and persistence (C.3).
 
 See /conversational-memory skill and plan.md Phase 3 (advanced memory layer).
 
@@ -14,7 +14,9 @@ for thread persistence and bounded recall.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -24,7 +26,10 @@ from sqlalchemy.orm import selectinload
 from app.models.conversation import Conversation, ConversationTurn
 from app.models.user_content_artifact import UserContentArtifact
 from app.models.user_note import UserNote
+from app.models.user_profile import UserProfile
 from app.services.conversational import conversation_store
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -169,3 +174,125 @@ class MemoryService:
         return conversation_store.append_turn(
             self.db, conversation, role, content, tool_trace=tool_trace, sources=sources
         )
+
+    # === Long-term user profile (C.3) ===
+
+    # Stale threshold: rebuild the profile if it hasn't been updated in this many hours.
+    _PROFILE_STALE_HOURS = 24
+
+    def get_user_profile(self, user_id: UUID) -> dict[str, Any]:
+        """Load the persisted user profile (C.3), or return empty if none."""
+        if self.db is None:
+            return {}
+        try:
+            row = self.db.scalars(
+                select(UserProfile).where(UserProfile.user_id == user_id)
+            ).first()
+            return row.profile_json if row else {}
+        except Exception:
+            return {}
+
+    def rebuild_user_profile(self, user_id: UUID) -> dict[str, Any]:
+        """Rebuild and persist the user profile from current signals.
+
+        Extracts recurring themes, preferred genres/languages, engagement counts,
+        and top authors from the user's artifacts and notes. The result is a
+        structured dict (never raw user text) safe to include in system prompts.
+        """
+        if self.db is None:
+            return {}
+
+        # Gather engagement signals
+        artifacts = list(
+            self.db.scalars(
+                select(UserContentArtifact)
+                .where(UserContentArtifact.user_id == user_id)
+                .options(selectinload(UserContentArtifact.content_item))
+                .order_by(UserContentArtifact.last_accessed_at.desc())
+                .limit(50)
+            ).all()
+        )
+        notes = list(
+            self.db.scalars(
+                select(UserNote)
+                .where(UserNote.user_id == user_id)
+                .order_by(UserNote.created_at.desc())
+                .limit(50)
+            ).all()
+        )
+
+        # Derive signals
+        languages: dict[str, int] = {}
+        authors: dict[str, int] = {}
+        titles: list[str] = []
+
+        for art in artifacts:
+            item = art.content_item
+            if not item or item.is_deleted:
+                continue
+            if item.title:
+                titles.append(item.title)
+            if item.language:
+                languages[item.language] = languages.get(item.language, 0) + 1
+            # Extract authors from searchable_metadata_text if available
+            meta = item.searchable_metadata_text or ""
+            if "author:" in meta.lower():
+                for part in meta.split("\n"):
+                    if part.lower().startswith("author:"):
+                        author = part.split(":", 1)[1].strip()
+                        if author:
+                            authors[author] = authors.get(author, 0) + 1
+
+        note_themes: list[str] = []
+        for note in notes[:20]:
+            body = (note.body or "").strip()
+            if body and len(body) > 10:
+                # Take first sentence as a theme hint (never full text)
+                first_sentence = body.split(".")[0][:80]
+                note_themes.append(first_sentence)
+
+        profile: dict[str, Any] = {
+            "total_artifacts": len(artifacts),
+            "total_notes": len(notes),
+            "top_languages": sorted(languages, key=languages.get, reverse=True)[:5],
+            "top_authors": sorted(authors, key=authors.get, reverse=True)[:10],
+            "recent_titles": titles[:10],
+            "note_theme_hints": note_themes[:5],
+        }
+
+        # Persist
+        try:
+            existing = self.db.scalars(
+                select(UserProfile).where(UserProfile.user_id == user_id)
+            ).first()
+            if existing:
+                existing.profile_json = profile
+                existing.updated_at = datetime.now(UTC)
+            else:
+                self.db.add(
+                    UserProfile(user_id=user_id, profile_json=profile)
+                )
+            self.db.commit()
+        except Exception:
+            logger.exception("user profile persist failed")
+            self.db.rollback()
+
+        return profile
+
+    def ensure_fresh_profile(self, user_id: UUID) -> dict[str, Any]:
+        """Return profile, rebuilding if stale or missing (lazy refresh)."""
+        if self.db is None:
+            return {}
+        try:
+            row = self.db.scalars(
+                select(UserProfile).where(UserProfile.user_id == user_id)
+            ).first()
+            if row:
+                age_hours = (
+                    datetime.now(UTC) - row.updated_at.replace(tzinfo=UTC)
+                ).total_seconds() / 3600
+                if age_hours < self._PROFILE_STALE_HOURS:
+                    return row.profile_json
+        except Exception:
+            pass
+        return self.rebuild_user_profile(user_id)

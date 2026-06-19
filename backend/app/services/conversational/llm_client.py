@@ -196,7 +196,7 @@ class BaseLlmAdapter(ABC):
 
 
 class NativeOllamaAdapter(BaseLlmAdapter):
-    """Adapter for native Ollama /api/chat (matches our diagnostic script)."""
+    """Adapter for native Ollama /api/chat using httpx.AsyncClient for true async."""
 
     def __init__(self, base_url: str, model: str, keep_alive: str = "-1"):
         self.base_url = base_url.rstrip("/")
@@ -204,12 +204,9 @@ class NativeOllamaAdapter(BaseLlmAdapter):
         self.keep_alive = keep_alive
 
     async def chat(self, messages, tools=None, stream=False, temperature=0.2, max_tokens=800):
-        # For simplicity in first implementation we use the synchronous urllib style
-        # wrapped in a thread. In real code we can switch to httpx or the official ollama package.
-        import asyncio
-        from urllib.request import Request, urlopen
+        import httpx
 
-        payload = {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": messages,
             "stream": stream,
@@ -223,36 +220,32 @@ class NativeOllamaAdapter(BaseLlmAdapter):
         if tools:
             payload["tools"] = tools
 
-        def _call():
-            req = Request(
-                f"{self.base_url}/api/chat",
-                data=json.dumps(payload).encode("utf-8"),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urlopen(req, timeout=300) as resp:
-                if not stream:
-                    return json.loads(resp.read().decode("utf-8"))
-                # Streaming – return list of chunks (async-iterable below).
-                # Note: native urllib cannot yield tokens live; we buffer here.
-                chunks = []
-                for raw_line in resp:
-                    line = raw_line.decode("utf-8").strip()
-                    if line:
-                        chunks.append(json.loads(line))
-                return chunks
+        url = f"{self.base_url}/api/chat"
 
         if not stream:
-            return await asyncio.to_thread(_call)
+            async with httpx.AsyncClient(timeout=300) as client:
+                resp = await client.post(
+                    url,
+                    json=payload,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp.raise_for_status()
+                return resp.json()
 
-        # Streaming for native: collect chunks in thread, then replay via async generator.
-        # This is "chunked" rather than pure live per-token.
-        # TODO(conversational): switch to httpx.AsyncClient for true async streaming.
-        chunks = await asyncio.to_thread(_call)
-
+        # True async streaming: yield parsed JSON chunks as they arrive.
         async def _stream():
-            for item in chunks or []:
-                yield item
+            async with httpx.AsyncClient(timeout=300) as client:
+                async with client.stream(
+                    "POST",
+                    url,
+                    json=payload,
+                    headers={"Content-Type": "application/json"},
+                ) as resp:
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        line = line.strip()
+                        if line:
+                            yield json.loads(line)
 
         return _stream()
 

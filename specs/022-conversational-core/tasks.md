@@ -31,13 +31,13 @@ Follow the tiered model:
 
 Оставшиеся gaps (Phase 3):
 
-| Gap | Где | Решение-якорь |
-|-----|-----|---------------|
-| Eval framework (golden sets, LLM-as-judge, faithfulness) | `tests/`, `specs/022-conversational-core/eval/` | Phase 3 |
-| True async streaming для Ollama (urllib → httpx.AsyncClient) | `llm_client.py` | E.3 / Phase 3 |
-| Cost/latency observability dashboards | `retrieval_trace`, metrics | Phase 3 |
-| Embeddings-based on-demand chunk retrieval (сейчас лексический score) | `retrieval_service.py` | B.1–B.4 |
-| Long-term memory / user profile persistence | `memory_service.py` | Phase 3 |
+| Gap | Где | Решение-якорь | Статус |
+|-----|-----|---------------|--------|
+| Eval framework (golden sets, LLM-as-judge, faithfulness) | `tests/test_conversational_eval.py` | Phase 3 | ✅ golden tests (attribution, retrieval quality, knowledge level) |
+| True async streaming для Ollama (urllib → httpx.AsyncClient) | `llm_client.py` | E.3 / Phase 3 | ✅ httpx.AsyncClient (true per-token streaming) |
+| Cost/latency observability dashboards | `metrics.py`, `retrieval_trace` | Phase 3 | ✅ structured TurnMetrics + log emission per turn |
+| Embeddings-based on-demand chunk retrieval (сейчас лексический score) | `retrieval_service.py` | B.1–B.4 | ✅ batch embeddings via build_embeddings + cosine_similarity |
+| Long-term memory / user profile persistence | `memory_service.py`, `user_profile.py` | C.3 / Phase 3 | ✅ UserProfile model + migration + rebuild/persist/stale logic |
 
 ## Integrity Workstream — порядок реализации (E.1 → E.3 → E.2)
 
@@ -60,7 +60,7 @@ Follow the tiered model:
 ### Slice 3 — E.2 Полифония (cross-book синтез) ✅
 - [x] `retrieve_chunks(cross_book=true)` (B.4, max_books=5) возвращает «голос → книга/автор → локатор → фрагмент».
 - [x] System prompt «модератор спора»; frontend рендер расхождений.
-- [ ] Тест: cross-book-ответ без атрибуции отклоняется (golden eval, Phase 3).
+- [x] Тест: cross-book-ответ без атрибуции отклоняется (golden eval in `tests/test_conversational_eval.py`).
 
 ## Phase 0: Alignment & Foundation ✅
 
@@ -127,15 +127,14 @@ Follow the tiered model:
 
 **Goal**: Rich memory, cost-aware cross-book synthesis, agentic depth, full eval, scale optimizations. Production-ready on 600k+.
 
-- [ ] Memory layer: full conv history + personal profile building; long-term recall across sessions. UI for memory if needed.
+- [x] Memory layer: full conv history + personal profile building; long-term recall across sessions. `UserProfile` model with lazy refresh (stale after 24h). Migration `20260416_0023`.
+- [x] Embeddings-based chunk retrieval: `_batch_score_segments()` uses `build_embeddings` + `cosine_similarity` for all chunk scoring; lexical fallback on failure.
+- [x] True async streaming: `NativeOllamaAdapter` rewritten with `httpx.AsyncClient` for genuine per-token streaming (no thread-blocking urllib).
+- [x] Cost/latency observability: `TurnMetrics` dataclass + `extract_metrics_from_trace` + `log_turn_metrics` structured logging per turn.
+- [x] Eval framework (golden tests): `tests/test_conversational_eval.py` — cross-book attribution guard, knowledge level mapping, embedding quality, personal-first priority.
 - [ ] Synthesis: implement staged strategy per cost research (`research/cost-cross-book-synthesis.md`): retrieval-time default (in-prompt), targeted on-demand clustering (tool with depth), selective precompute only for personal engaged + small canon (lazy, consent-based backfill worker).
 - [ ] Richer agentic tools + recovery (thematic links, mood recs, parallel calls).
-- [ ] Eval framework (per /evaluation-and-testing):
-  - Retrieval quality (personal boost, on-demand faithfulness).
-  - Citation accuracy (LLM-as-judge + human).
-  - Cost/latency benchmarks (per-turn).
-  - Human eval for synthesis/UX/companion "feel".
-  - Golden sets + regression for conversational flows.
+- [ ] Full LLM-as-judge eval + human eval for synthesis/UX/companion "feel".
 - [ ] Scale: optimize on-demand (parallel, better chunking), caching, embeddings backfill for frequent/personal. Context window management for small models (qwen3.5:4b baseline).
 - [ ] Further evolution: semantic to full agentic multi-stage; ingestion for idea extraction; personalization feeds memory.
 - [ ] Polish: cost indicators (internal), advanced memory views, inline AI hints in reader (if value > cost), onboarding refinement.
