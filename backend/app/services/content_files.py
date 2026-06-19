@@ -55,8 +55,12 @@ def resolve_download_path(content_file: ContentFile) -> Path | None:
         )
 
     for candidate in candidates:
-        if candidate.exists() and candidate.is_file():
-            return candidate
+        try:
+            if candidate.exists() and candidate.is_file():
+                return candidate
+        except OSError:
+            # Network paths or removed drives can raise instead of returning False.
+            continue
 
     return None
 
@@ -81,8 +85,11 @@ def _resolve_archive_member_reference(
         )
 
     for candidate in candidates:
-        if candidate.exists() and candidate.is_file():
-            return candidate, archive_member_path
+        try:
+            if candidate.exists() and candidate.is_file():
+                return candidate, archive_member_path
+        except OSError:
+            continue
 
     return None
 
