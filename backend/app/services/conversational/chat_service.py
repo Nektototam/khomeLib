@@ -173,6 +173,7 @@ class ChatService:
         synth_plan = plan_synthesis(message, voice_count=0)
 
         if self.retrieval:
+            retrieval_ctx = None
             try:
                 retrieval_ctx = await self.retrieval.retrieve_context(
                     user_id=user_id,
@@ -184,6 +185,21 @@ class ChatService:
                 )
             except Exception as exc:
                 logger.exception("retrieval retrieve_context failed: %s", exc)
+                # Recovery: retry with a simplified query and lower budget.
+                try:
+                    simplified = " ".join(
+                        w for w in message.split() if len(w) > 3
+                    )[:120]
+                    retrieval_ctx = await self.retrieval.retrieve_context(
+                        user_id=user_id,
+                        query=simplified or message,
+                        conversation_id=conversation.id if conversation else None,
+                        user_mood=None,
+                        max_books=min(synth_plan.max_books, 5),
+                        max_chunks=min(synth_plan.max_chunks, 10),
+                    )
+                except Exception as recovery_exc:
+                    logger.exception("retrieval recovery also failed: %s", recovery_exc)
 
         # Build rich context block for the prompt (personal priority + retrieved hits)
         context_parts: list[str] = []
@@ -419,12 +435,34 @@ class ChatService:
                 elif name == "search_library":
                     q = args.get("query", message)
                     mood = args.get("mood")
+                    thematic = bool(args.get("thematic", False))
+                    seed_ids = args.get("seed_book_ids", [])
                     max_results = args.get("max_results", 20)
                     if self.retrieval:
-                        effective_query = f"{q} {mood}".strip() if mood else q
-                        ctx = await self.retrieval.retrieve_context(
-                            user_id=user_id, query=effective_query, user_mood=mood
-                        )
+                        if thematic and seed_ids:
+                            seed_uuids = [
+                                UUID(s) if isinstance(s, str) else s for s in seed_ids
+                            ]
+                            hits = await self.retrieval.retrieve_thematic_links(
+                                user_id=user_id,
+                                seed_book_ids=seed_uuids,
+                                query=q,
+                                limit=max_results,
+                            )
+                            note = (
+                                "Thematic links: books semantically close to the seed set. "
+                                "Use retrieve_chunks for actual passages."
+                            )
+                        else:
+                            effective_query = f"{q} {mood}".strip() if mood else q
+                            ctx = await self.retrieval.retrieve_context(
+                                user_id=user_id, query=effective_query, user_mood=mood
+                            )
+                            hits = (ctx.hits or [])[:max_results]
+                            note = (
+                                "Coarse book candidates (no full text). Use retrieve_chunks "
+                                "for actual passages when you need quotes or deep analysis."
+                            )
                         books = [
                             {
                                 "content_item_id": str(h.content_item_id),
@@ -433,18 +471,16 @@ class ChatService:
                                 "score": h.score,
                                 "source": h.source,
                             }
-                            for h in (ctx.hits or [])[:max_results]
+                            for h in hits
                         ]
                         return json.dumps(
                             {
                                 "status": "library_results",
                                 "query": q,
                                 "mood": mood,
+                                "thematic": thematic,
                                 "books": books,
-                                "note": (
-                                    "Coarse book candidates (no full text). Use retrieve_chunks "
-                                    "for actual passages when you need quotes or deep analysis."
-                                ),
+                                "note": note,
                             },
                             ensure_ascii=False,
                         )

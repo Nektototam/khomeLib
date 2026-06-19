@@ -460,6 +460,72 @@ class ConversationalRetrievalService:
             trace=trace,
         )
 
+    async def retrieve_thematic_links(
+        self,
+        user_id: UUID,
+        seed_book_ids: list[UUID],
+        *,
+        query: str | None = None,
+        limit: int = 10,
+    ) -> list[RetrievalHit]:
+        """Find books thematically close to a seed set.
+
+        Builds a synthetic query from the seed books' titles and summaries, then
+        runs a coarse semantic search. Seed books themselves are excluded from
+        results.
+        """
+
+        if not self.db or not seed_book_ids:
+            return []
+
+        try:
+            seed_items = list(
+                self.db.scalars(
+                    select(ContentItem).where(ContentItem.id.in_(seed_book_ids))
+                ).all()
+            )
+            if not seed_items:
+                return []
+
+            seed_texts = [
+                " ".join(
+                    filter(
+                        None,
+                        [item.title, item.summary, item.annotation, item.description],
+                    )
+                )
+                for item in seed_items
+            ]
+            synthetic_query = " ".join(seed_texts[:5])
+            if query:
+                synthetic_query = f"{query} {synthetic_query}".strip()
+
+            payload = SemanticSearchRequest(query=synthetic_query, limit=limit + len(seed_book_ids))
+            sem_results = semantic_service.semantic_search(self.db, payload)
+            seen_ids: set[UUID] = set(seed_book_ids)
+            hits: list[RetrievalHit] = []
+            for res in getattr(sem_results, "items", []) or []:
+                cid = res.content_item_id
+                if cid in seen_ids:
+                    continue
+                seen_ids.add(cid)
+                hits.append(
+                    RetrievalHit(
+                        content_item_id=cid,
+                        title=res.title or "Untitled",
+                        snippet=res.snippet or (res.reason or "")[:220],
+                        locator={"type": "thematic_link"},
+                        score=getattr(res, "semantic_score", 0.5) or 0.5,
+                        source="thematic",
+                    )
+                )
+                if len(hits) >= limit:
+                    break
+            return hits
+        except Exception as exc:
+            logger.exception("thematic links retrieval failed: %s", exc)
+            return []
+
     # --- Helpers for fine + on-demand ---
 
     def _retrieve_fine_chunks_for_books(

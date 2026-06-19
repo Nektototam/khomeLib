@@ -75,6 +75,19 @@ SEARCH_LIBRARY_TOOL = {
                     "type": "string",
                     "description": "Опц. настроение: лёгкое, мрачное, вдохновляющее и т.д.",
                 },
+                "thematic": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": (
+                        "Если true — найти книги, тематически близкие к seed_book_ids, "
+                        "а не по произвольному запросу."
+                    ),
+                },
+                "seed_book_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Список id книг-якорей для thematic поиска.",
+                },
                 "filters": {
                     "type": "object",
                     "description": "Опц. author, language, genre, year_range",
@@ -378,7 +391,7 @@ class LlmClient:
         tool_executor signature: async def execute(tc: dict | object) -> str | dict
         """
 
-        if not tools:
+        if tools is None:
             # Simple case – no tools requested
             return await self._adapter.chat(
                 messages=messages,
@@ -417,34 +430,36 @@ class LlmClient:
             })
 
         if tool_calls:
-            # Agentic: LLM can request multiple tool_calls. Sequential execution keeps
-            # ordering simple; independent calls can be parallelized later.
-            for tc in tool_calls:
-                if tool_executor:
-                    try:
-                        # Support both sync and async executors
-                        import asyncio
+            # Agentic: execute independent tool_calls in parallel with best-effort retry.
+            import asyncio
 
-                        is_async = (
-                            asyncio.iscoroutinefunction(tool_executor)
-                            or callable(tool_executor)
-                            and asyncio.iscoroutinefunction(tool_executor.__call__)
-                        )
-                        if is_async:
-                            result = await tool_executor(tc)
-                        else:
-                            result = tool_executor(tc)
-                    except Exception as ex:
-                        result = {"error": f"tool execution failed: {ex}"}
-                else:
-                    # Legacy mock (used in early skeleton)
+            async def _execute_one(tc: Any, attempt: int = 0) -> tuple[str | None, Any]:
+                tool_call_id = tc.id if hasattr(tc, "id") else tc.get("id")
+                if not tool_executor:
+                    # Legacy mock
                     if hasattr(tc, "function"):
                         name = tc.function.name
                     else:
                         name = tc.get("function", {}).get("name")
-                    result = {"status": "executed", "name": name}
+                    return tool_call_id, {"status": "executed", "name": name}
 
-                tool_call_id = tc.id if hasattr(tc, "id") else tc.get("id")
+                try:
+                    is_async = (
+                        asyncio.iscoroutinefunction(tool_executor)
+                        or callable(tool_executor)
+                        and asyncio.iscoroutinefunction(tool_executor.__call__)
+                    )
+                    result = await tool_executor(tc) if is_async else tool_executor(tc)
+                    return tool_call_id, result
+                except Exception as ex:
+                    if attempt < 1:
+                        # One retry after a short delay for transient failures.
+                        await asyncio.sleep(0.2)
+                        return await _execute_one(tc, attempt=attempt + 1)
+                    return tool_call_id, {"error": f"tool execution failed: {ex}"}
+
+            results = await asyncio.gather(*(_execute_one(tc) for tc in tool_calls))
+            for tool_call_id, result in results:
                 content = (
                     result
                     if isinstance(result, str)

@@ -43,6 +43,7 @@ Follow the tiered model:
 | Scale: parallel on-demand materialization | `retrieval_service.py` | Phase 3 | ✅ `_ensure_chunks_for_books_async` with `asyncio.gather` |
 | Scale: context window management | `context_window.py`, `chat_service.py` | Phase 3 | ✅ Priority-based context trimming with token budget |
 | Scale: improved chunking | `chunking.py`, `retrieval_service.py` | Phase 3 | ✅ Sentence-aware chunks with overlap and max size |
+| Richer agentic tools + recovery | `llm_client.py`, `chat_service.py`, `retrieval_service.py` | Phase 3 | ✅ Parallel tool execution, retry, thematic links, mood search, recovery loop |
 
 ## Integrity Workstream — порядок реализации (E.1 → E.3 → E.2)
 
@@ -143,7 +144,7 @@ Follow the tiered model:
 - [x] Stage 3 selective precompute for personal engaged + small canon: `precompute.py` + `app/conversational_precompute.py` CLI + topic clustering with connected components + `tests/test_precompute.py`.
 - [x] LLM-as-judge eval (MVP): `eval.py` with deterministic `CitationFaithfulnessJudge` and `SynthesisQualityJudge` + golden tests in `tests/test_conversational_eval_judges.py`.
 - [x] Scale: parallel on-demand materialization (`_ensure_chunks_for_books_async` with `asyncio.gather`), improved sentence-aware chunking with overlap (`chunking.py`), context window trimming (`context_window.py`).
-- [ ] Richer agentic tools + recovery (thematic links, mood recs, parallel tool execution in LLM loop).
+- [x] Richer agentic tools + recovery: parallel tool execution with `asyncio.gather`, one-retry recovery, thematic links via `retrieve_thematic_links`, mood parameter in `search_library`, `tests/test_agentic_tools.py`.
 - [ ] Full LLM-as-judge eval + human eval for synthesis/UX/companion "feel" (replace deterministic judges with LLM judge + eval UI).
 - [ ] Further evolution: semantic to full agentic multi-stage; ingestion for idea extraction; personalization feeds memory.
 - [ ] Polish: cost indicators (internal), advanced memory views, inline AI hints in reader (if value > cost), onboarding refinement.
