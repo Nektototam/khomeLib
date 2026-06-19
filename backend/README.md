@@ -124,7 +124,7 @@ Ollama больше не является единственным runtime-пу�
 Новые runtime-переменные окружения:
 
 - `KHOMELIB_AI_CHAT_PROVIDER` — `template | ollama | openrouter`
-- `KHOMELIB_AI_CHAT_MODEL` — например `google/gemini-3-flash-preview`
+- `KHOMELIB_AI_CHAT_MODEL` — например `deepseek/deepseek-v4-flash`
 - `KHOMELIB_AI_CHAT_TEMPERATURE` — температура user-facing chat generation
 - `KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS` — верхняя граница длины ответа
 - `KHOMELIB_AI_CHAT_REASONING_EFFORT` — `none|minimal|low|medium|high|xhigh`
@@ -137,7 +137,7 @@ Ollama больше не является единственным runtime-пу�
 Рекомендуемый стартовый профиль для проекта:
 
 - `KHOMELIB_AI_CHAT_PROVIDER=openrouter`
-- `KHOMELIB_AI_CHAT_MODEL=google/gemini-3-flash-preview`
+- `KHOMELIB_AI_CHAT_MODEL=deepseek/deepseek-v4-flash`
 - `KHOMELIB_AI_CHAT_REASONING_EFFORT=low`
 
 Для улучшения retrieval перед grounded answer можно отдельно включить rerank:

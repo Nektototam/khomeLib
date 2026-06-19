@@ -218,12 +218,12 @@ def test_library_chat_uses_openrouter_provider_when_configured(
     db_session.commit()
 
     monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openrouter")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "google/gemini-3-flash-preview")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "deepseek/deepseek-v4-flash")
     monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(
         ai_service,
         "_chat_with_openrouter",
-        lambda **_: "Gemini через OpenRouter подготовил grounded-ответ.",
+        lambda **_: "DeepSeek через OpenRouter подготовил grounded-ответ.",
     )
     get_settings.cache_clear()
 
@@ -237,7 +237,7 @@ def test_library_chat_uses_openrouter_provider_when_configured(
         )
         assert response.status_code == 200
         payload = response.json()
-        assert payload["content"] == "Gemini через OpenRouter подготовил grounded-ответ."
+        assert payload["content"] == "DeepSeek через OpenRouter подготовил grounded-ответ."
         assert len(payload["sources"]) == 1
     finally:
         get_settings.cache_clear()
@@ -260,7 +260,7 @@ def test_library_chat_falls_back_when_openrouter_provider_fails(
     db_session.commit()
 
     monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openrouter")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "google/gemini-3-flash-preview")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "deepseek/deepseek-v4-flash")
     monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
     monkeypatch.setattr(
         ai_service,
@@ -418,7 +418,7 @@ def test_chat_with_openrouter_uses_reasoning_and_headers(monkeypatch) -> None:
     monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
     monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_URL", "https://khome.example")
     monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_NAME", "khomeLib")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "google/gemini-3-flash-preview")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "deepseek/deepseek-v4-flash")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.15")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "777")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_EFFORT", "low")
@@ -439,7 +439,7 @@ def test_chat_with_openrouter_uses_reasoning_and_headers(monkeypatch) -> None:
         assert captured["headers"]["Http-referer"] == "https://khome.example"
         assert captured["headers"]["X-openrouter-title"] == "khomeLib"
         assert captured["payload"] == {
-            "model": "google/gemini-3-flash-preview",
+            "model": "deepseek/deepseek-v4-flash",
             "messages": [
                 {"role": "system", "content": "system"},
                 {"role": "user", "content": "user"},
