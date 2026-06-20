@@ -397,7 +397,7 @@ Load relevant `.grok/skills/` at the start of sessions:
   - OpenAI-compatible providers (OpenRouter)
   - Deterministic `template` fallback
 - Retrieval is hierarchical: personal context (level 0) -> coarse book-level semantic (level 1) -> fine chunk retrieval + on-demand materialization (level 2).
-- Memory includes persistent conversation history (`data/conversation-history/`) and a basic user profile built from artifacts and history.
+- Memory includes PostgreSQL-backed conversation history (`conversations`, `conversation_turns`, PostgreSQL-only `conversation_turn_embeddings`) and a basic user profile built from artifacts and history.
 - When modifying conversational code, run `tests/test_ai_api.py` and any conversational tests; keep retrieval traceability and source attribution intact.
 
 ## Non-Interactive Shell Commands

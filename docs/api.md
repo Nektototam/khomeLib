@@ -90,8 +90,8 @@
 ### `scan_jobs`
 Сканирование и переиндексация.
 
-### `ai_chat_sessions`
-История AI-взаимодействия.
+### `conversations`
+Server-side история AI-взаимодействия для conversational core.
 
 ## Auth и роли для MVP
 
@@ -199,7 +199,7 @@ Response:
 
 ```json
 {
-  "jobId": "uuid",
+  "job_id": "uuid",
   "status": "queued"
 }
 ```
@@ -213,10 +213,10 @@ Response:
 
 ```json
 {
-  "storageRootIds": ["uuid"],
+  "storage_root_ids": ["uuid"],
   "mode": "incremental",
-  "maxFiles": 25,
-  "maxArchiveMembersPerArchive": 5
+  "max_files": 25,
+  "max_archive_members_per_archive": 5
 }
 ```
 
@@ -675,15 +675,127 @@ Endpoint используется только для derived export files и н
 
 ## 8. AI API
 
+Текущий AI surface состоит из двух слоёв:
+
+- **primary conversational core (022)** — `POST /api/v1/ai/chat` и conversation history endpoints; это основной UI/UX путь для `/chat` и главной страницы.
+- **legacy helper chat** — `POST /api/v1/ai/chat/library` и `POST /api/v1/ai/chat/content-items/{contentItemId}`; сохранены для совместимости и простых smoke-сценариев.
+
+Conversational core routes требуют активную user session cookie. `user_id` не принимается из request body: backend всегда берёт identity из `khomelib_session`.
+
+HTTP streaming для chat пока не выставлен отдельным route: ответ возвращается обычным JSON после завершения model/tool loop. Streaming внутри LLM client остаётся implementation detail.
+
+### `POST /api/v1/ai/chat`
+Основной companion chat поверх `ChatService`, `MemoryService`, `ConversationalRetrievalService` и LLM tool loop.
+
+Request:
+
+```json
+{
+  "message": "Сравни мотив памяти у Пруста и Набокова, с цитируемыми местами.",
+  "conversation_id": null
+}
+```
+
+Поведение:
+
+- если `conversation_id` не передан, создаётся новый thread и его id возвращается в ответе;
+- если `conversation_id` передан, thread должен принадлежать текущему пользователю;
+- retrieval сначала учитывает личный контекст пользователя, затем библиотечный metadata/semantic слой и, при необходимости, on-demand chunks;
+- tool schema держится минимальным и ортогональным: `search_personal_context`, `search_library`, `retrieve_chunks`, `suggest_action` (см. `specs/022-conversational-core/contracts/chat-tools.md`).
+
+Response:
+
+```json
+{
+  "conversation_id": "uuid",
+  "user_message": "Сравни мотив памяти у Пруста и Набокова, с цитируемыми местами.",
+  "assistant_response": "Краткий синтез с опорой на найденные фрагменты...",
+  "sources": [
+    {
+      "content_item_id": "uuid",
+      "title": "В поисках утраченного времени",
+      "snippet": "...",
+      "locator": {
+        "segment_id": "p-42"
+      },
+      "reason": "personal_context"
+    }
+  ],
+  "suggested_actions": [
+    {
+      "type": "open_passage",
+      "content_item_id": "uuid",
+      "locator": {
+        "segment_id": "p-42"
+      },
+      "reason": "Открыть процитированный фрагмент"
+    }
+  ],
+  "retrieval_trace": {
+    "personal_hits": 2,
+    "library_hits": 5,
+    "cost_estimate": "template/offline"
+  }
+}
+```
+
+Ограничения:
+
+- `message` обязателен, длина 1–4000 символов;
+- `sources`, `suggested_actions` и `retrieval_trace` остаются расширяемыми JSON-структурами, потому что personal, semantic и on-demand источники имеют разные атрибуты;
+- unauthenticated запрос возвращает `401`.
+
+### `GET /api/v1/ai/conversations`
+Список conversation threads текущего пользователя, отсортированный по последней активности.
+
+Query params:
+
+- `limit` — 1..100, default `20`;
+- `offset` — default `0`.
+
+Response:
+
+```json
+{
+  "items": [
+    {
+      "id": "uuid",
+      "title": "Сравнение мотивов памяти",
+      "content_item_id": null,
+      "turn_count": 4,
+      "created_at": "2026-06-20T07:00:00Z",
+      "updated_at": "2026-06-20T07:05:00Z",
+      "last_activity_at": "2026-06-20T07:05:00Z"
+    }
+  ],
+  "total": 1,
+  "limit": 20,
+  "offset": 0
+}
+```
+
+### `GET /api/v1/ai/conversations/{conversationId}`
+Загрузка одного thread с ограниченным списком turns для восстановления UI.
+
+Query params:
+
+- `limit` — 1..200, default `100`;
+- `offset` — default `0`.
+
+Если thread не принадлежит текущему пользователю, backend отвечает `404`, чтобы не раскрывать наличие чужих conversation ids.
+
+### `DELETE /api/v1/ai/conversations/{conversationId}`
+Архивирует/удаляет thread текущего пользователя. Возвращает `204`; turns и embeddings удаляются каскадно.
+
 ### `POST /api/v1/ai/chat/library`
-Чат по библиотеке целиком.
+Legacy чат по библиотеке целиком.
 
 Request:
 
 ```json
 {
   "message": "Что у меня есть по античной философии для начинающего?",
-  "sessionId": null,
+  "session_id": null,
   "filters": {
     "contentType": ["book", "document"],
     "language": ["ru"]
@@ -701,10 +813,10 @@ Response:
   "content": "В вашей библиотеке есть несколько подходящих книг и документов...",
   "sources": [
     {
-      "contentItemId": "uuid",
+      "content_item_id": "uuid",
       "title": "История античной философии",
-      "sourceFileId": "uuid",
-      "semanticScore": 0.731,
+      "source_file_id": "uuid",
+      "semantic_score": 0.731,
       "reason": "Matched subject and introductory level",
       "snippet": "...",
       "locator": {
@@ -716,7 +828,7 @@ Response:
 ```
 
 ### `POST /api/v1/ai/chat/content-items/{contentItemId}`
-Чат по конкретной книге или документу.
+Legacy чат по конкретной книге или документу.
 
 Примеры запросов:
 - краткое содержание;
@@ -724,34 +836,13 @@ Response:
 - сравнение с другой книгой;
 - поиск мест по теме.
 
-### `GET /api/v1/ai/chat/sessions`
-Список AI-сессий пользователя.
+### Planned / not implemented as separate routes
 
-### `GET /api/v1/ai/chat/sessions/{sessionId}`
-История сообщений в конкретной сессии.
+Эти сценарии выполняются через primary chat или остаются будущими endpoint-кандидатами:
 
-### `POST /api/v1/ai/recommend`
-Генерация рекомендаций.
-
-```json
-{
-  "prompt": "Подбери 5 коротких книг на выходные",
-  "filters": {
-    "contentType": ["book"]
-  },
-  "limit": 5
-}
-```
-
-Ответ должен включать:
-- список рекомендаций;
-- rationale по каждой рекомендации;
-- источники/основания, если использовались retrieval-данные.
-
-### `POST /api/v1/ai/summarize/{contentItemId}`
-Опциональный endpoint для генерации краткого summary по книге или документу.
-
-Для MVP можно оставить как внутренний endpoint, если summary будет генерироваться on demand в UI через chat endpoint.
+- `GET /api/v1/ai/chat/sessions` и `GET /api/v1/ai/chat/sessions/{sessionId}` — заменены на `/api/v1/ai/conversations`;
+- `POST /api/v1/ai/recommend` — рекомендации идут через chat/tool loop;
+- `POST /api/v1/ai/summarize/{contentItemId}` — summary запрашивается через chat по книге или через `suggest_action`/reader handoff.
 
 ---
 
@@ -764,21 +855,21 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 
 ```json
 {
-  "storageRootIds": ["uuid", "uuid"],
+  "storage_root_ids": ["uuid", "uuid"],
   "mode": "incremental"
 }
 ```
 
 Дополнительно для щадящих smoke-прогонов на больших archive-backed источниках поддерживаются:
 
-- `maxFiles`
-- `maxArchiveMembersPerArchive`
+- `max_files`
+- `max_archive_members_per_archive`
 
 Типичный ответ:
 
 ```json
 {
-  "jobId": "uuid",
+  "job_id": "uuid",
   "status": "queued"
 }
 ```
@@ -788,7 +879,7 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 
 Параметры:
 - `status`
-- `storageRootId`
+- `storage_root_id`
 - `limit`
 - `offset`
 
@@ -796,6 +887,31 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 Статус одной задачи.
 
 Во время выполнения `stats` обновляются инкрементально: например, `rootsScanned`, `archivesScanned`, `filesDiscovered`, `contentItemsCreated`, `ingestEventsCreated`, `scanLimitReached`.
+
+Scan job lifecycle controls:
+
+- `POST /api/v1/admin/scan-jobs/{jobId}/pause` — ставит running/queued job в paused/requested state, если переход допустим.
+- `POST /api/v1/admin/scan-jobs/{jobId}/cancel` — запрашивает отмену job.
+- `POST /api/v1/admin/scan-jobs/{jobId}/resume` — возвращает paused job в очередь; может вернуть `503`, если Redis queue недоступна.
+- `DELETE /api/v1/admin/scan-jobs/{jobId}` — архивирует terminal job и возвращает `204`; running/queued job удалять нельзя.
+- `POST /api/v1/admin/scan-jobs/archive-terminal` — bulk archive terminal jobs.
+
+Request для bulk archive:
+
+```json
+{
+  "statuses": ["completed", "cancelled", "error"],
+  "storage_root_id": null
+}
+```
+
+Response:
+
+```json
+{
+  "archived_count": 12
+}
+```
 
 ### `POST /api/v1/admin/embeddings/backfill`
 Совместимый endpoint для admin UI. В текущей реализации возвращает no-op статус и не запускает отдельный background indexing pipeline.
@@ -813,18 +929,62 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 ```json
 {
   "status": "disabled",
-  "itemCount": 0
+  "item_count": 0
 }
 ```
 
-### `POST /api/v1/admin/reindex/{contentItemId}`
-Повторная индексация одного объекта.
-
-### `POST /api/v1/admin/reindex-file/{contentFileId}`
-Повторная обработка одного файла.
-
 ### `GET /api/v1/admin/ingest-events`
 Журнал проблем и статусов ingestion.
+
+Параметры:
+
+- `content_file_id`
+- `status`
+- `limit`
+- `offset`
+
+### `POST /api/v1/admin/eval/conversational`
+Admin-only запуск golden conversational eval dataset через текущий LLM judge/provider.
+
+Назначение:
+
+- smoke/regression проверка citation faithfulness и synthesis behavior;
+- offline-friendly режим при `KHOMELIB_AI_CHAT_PROVIDER=template`;
+- operator UI surface: `/admin/eval`.
+
+Endpoint выполняется синхронно в request/response цикле; не используйте его как long-running batch runner для больших датасетов.
+
+Response:
+
+```json
+{
+  "run_at": "2026-06-20T07:05:00Z",
+  "total": 3,
+  "citation_passed": 3,
+  "citation_failed": 0,
+  "synthesis_passed": 2,
+  "synthesis_failed": 1,
+  "citation_accuracy": 1.0,
+  "synthesis_accuracy": 0.67,
+  "metrics": [
+    {
+      "name": "personal-context-citation",
+      "citation_score": 0.91,
+      "citation_passed": true,
+      "synthesis_score": null,
+      "synthesis_passed": null,
+      "expected_citation_pass": true,
+      "expected_synthesis_pass": null
+    }
+  ]
+}
+```
+
+### Planned / not implemented admin routes
+
+- `POST /api/v1/admin/reindex/{contentItemId}`;
+- `POST /api/v1/admin/reindex-file/{contentFileId}`;
+- `GET /api/v1/system/stats`.
 
 ---
 
@@ -834,20 +994,35 @@ Endpoint создаёт persisted `scan_job`, ставит его в Redis-backe
 Простой liveness probe.
 
 ### `GET /api/v1/health/ready`
-Readiness probe, должен проверять:
-- PostgreSQL;
-- очередь/Redis;
-- доступность vector layer;
-- доступность configured storage roots.
+Readiness probe для runtime-зависимостей API. В текущей реализации проверяет:
 
-### `GET /api/v1/system/stats`
-Системная агрегированная статистика:
-- total items;
-- books/documents split;
-- total files;
-- indexed text count;
-- broken files count;
-- last scans.
+- PostgreSQL (`database`);
+- Redis queue/runtime state (`redis`).
+
+Если хотя бы одна проверка падает, endpoint возвращает HTTP `503` и `status: "degraded"`.
+
+Пример:
+
+```json
+{
+  "status": "ok",
+  "service": "khomeLib",
+  "version": "0.1.0",
+  "timestamp": "2026-06-20T07:00:00Z",
+  "checks": {
+    "database": {
+      "status": "ok",
+      "detail": "reachable",
+      "error_type": null
+    },
+    "redis": {
+      "status": "ok",
+      "detail": "reachable",
+      "error_type": null
+    }
+  }
+}
+```
 
 ---
 
@@ -971,18 +1146,19 @@ OPDS search.
 - каталог `content_items`
 - files/download/read
 - progress/bookmarks/collections
-- basic admin scan endpoints
-- AI library chat
-- AI item chat
+- admin scan endpoints, scan job lifecycle controls and ingestion event listing
+- conversational AI chat (`/api/v1/ai/chat`) with server-side conversations
+- legacy AI library/item chat
+- admin conversational eval smoke endpoint
 - OPDS basic navigation
 
 ### Можно отложить
 - explain ranking endpoint
-- summarize endpoint
+- standalone recommend/summarize endpoints outside chat
 - сложные bulk-операции над источниками
 - streaming AI responses через SSE/WebSocket
 - advanced per-user recommendation tuning
 
 ## Рекомендация для следующего шага
 
-Следующим шагом логично описать `docs/ingestion.md` или сразу создать backend skeleton с маршрутами, отражающими этот контракт.
+Следующим шагом для API-документации логично держать этот файл синхронизированным с route registration в `backend/app/api/router.py` и схемами `backend/app/schemas/`. Новые operator-facing или chat-facing endpoints должны попадать сюда в том же PR, где меняется публичный контракт.

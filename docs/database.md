@@ -412,50 +412,88 @@ PK:
 PK:
 - (`collection_id`, `content_item_id`)
 
-## AI interaction и traceability
+## AI interaction, conversational memory и traceability
 
-### `ai_chat_sessions`
+Ранний эскиз `ai_chat_sessions` / `ai_chat_messages` заменён в spec 022 на server-authoritative conversational memory. История живёт в PostgreSQL и всегда фильтруется по `user_id`; JSONL-прототип в `data/conversation-history/` больше не является активным хранилищем.
+
+### `conversations`
 
 Поля:
 - `id` UUID PK
-- `user_id` UUID not null FK -> `users.id`
-- `scope_type` text not null
-- `scope_id` UUID null
+- `user_id` UUID not null FK -> `user_accounts.id` on delete cascade
 - `title` text null
+- `content_item_id` UUID null FK -> `content_items.id` on delete set null
+- `is_archived` boolean not null default false
+- `created_at` timestamptz not null
+- `updated_at` timestamptz not null
+- `last_activity_at` timestamptz not null
+
+Назначение:
+- один chat thread текущего пользователя;
+- восстановление `/chat` через `GET /api/v1/ai/conversations`;
+- optional привязка к книге/документу, когда thread возник из reader handoff.
+
+### `conversation_turns`
+
+Поля:
+- `id` UUID PK
+- `conversation_id` UUID not null FK -> `conversations.id` on delete cascade
+- `user_id` UUID not null FK -> `user_accounts.id` on delete cascade
+- `role` text not null (`user` или `assistant`)
+- `content` text not null
+- `tool_trace` json null
+- `sources` json null
+- `created_at` timestamptz not null
+
+Назначение:
+- хранить сообщения пользователя и ассистента;
+- сохранять tool/retrieval traceability для explainability и eval;
+- возвращать bounded history в conversation detail API.
+
+### `conversation_turn_embeddings`
+
+PostgreSQL-only таблица из Alembic migration, не моделируется в ORM `Base`, чтобы SQLite unit tests могли создавать схему без pgvector.
+
+Поля:
+- `turn_id` UUID PK/FK -> `conversation_turns.id` on delete cascade
+- `user_id` UUID not null FK -> `user_accounts.id` on delete cascade
+- `model_name` text not null
+- `embedding` vector(64) not null
+
+Назначение:
+- semantic recall по прошлым turns пользователя;
+- HNSW cosine index для pgvector;
+- изоляция recall по `user_id`.
+
+### `user_notes`
+
+Поля:
+- `id` UUID PK
+- `user_id` UUID not null FK -> `user_accounts.id` on delete cascade
+- `content_item_id` UUID not null FK -> `content_items.id` on delete cascade
+- `kind` text not null (`note` или `highlight`)
+- `body` text not null
+- `locator` json null
+- `source` text null
 - `created_at` timestamptz not null
 - `updated_at` timestamptz not null
 
-Примеры `scope_type`:
-- `library`
-- `content_item`
-- `collection`
+Назначение:
+- явные заметки и выделения из reader или chat `suggest_action`;
+- Level 0 personal context для conversational retrieval;
+- user-scoped доступ без смешивания заметок разных пользователей.
 
-### `ai_chat_messages`
-
-Поля:
-- `id` UUID PK
-- `session_id` UUID not null FK -> `ai_chat_sessions.id`
-- `role` text not null
-- `content` text not null
-- `model_name` text null
-- `retrieval_json` jsonb not null default '{}'
-- `created_at` timestamptz not null
-
-### `ai_message_sources`
+### `user_profiles`
 
 Поля:
-- `message_id` UUID not null FK -> `ai_chat_messages.id`
-- `content_item_id` UUID not null FK -> `content_items.id`
-- `locator_json` jsonb not null default '{}'
-- `rank` integer not null default 0
-- `reason` text null
-
-PK:
-- (`message_id`, `content_item_id`, `rank`)
+- `user_id` UUID PK/FK -> `user_accounts.id` on delete cascade
+- `profile_json` json not null default `{}`
+- `updated_at` timestamptz not null
 
 Назначение:
-- хранить источники, на которые опирался AI-ответ;
-- показывать пользователю объяснимость и цитаты.
+- derived long-term signals для AI companion: recurring themes, preferences, engagement patterns;
+- хранит структурные сигналы, а не raw text;
+- используется в prompts и weighting в `MemoryService`.
 
 ## Служебные таблицы ingestion
 
@@ -465,11 +503,21 @@ PK:
 - `id` UUID PK
 - `storage_root_id` UUID null FK -> `storage_roots.id`
 - `job_type` text not null
+- `mode` text not null (`full` или `incremental`)
 - `status` text not null
 - `started_at` timestamptz not null
+- `heartbeat_at` timestamptz null
 - `finished_at` timestamptz null
-- `stats_json` jsonb not null default '{}'
-- `error_text` text null
+- `stats` json/jsonb not null default '{}'
+- `request_payload_json` json/jsonb not null default '{}'
+- `checkpoint_json` json/jsonb null
+- `control_request_json` json/jsonb null
+- `archived_at` timestamptz null
+
+Назначение:
+- persisted scan queue state для `/api/v1/admin/scan-jobs`;
+- lifecycle controls (`pause`, `cancel`, `resume`) через status + control request;
+- bounded scan options сохраняются в request payload для audit/retry.
 
 ### `ingest_events`
 
@@ -490,7 +538,11 @@ PK:
 - один `content_item` -> много `content_contributors`
 - один `content_item` -> много `content_genres`
 - один `content_item` -> много `content_texts`
-- один `ai_chat_message` -> много `ai_message_sources`
+- один `user_account` -> много `conversations`
+- один `conversation` -> много `conversation_turns`
+- один `conversation_turn` -> ноль или один `conversation_turn_embeddings`
+- один `user_account` -> ноль или один `user_profiles`
+- один `user_account` -> много `user_notes`
 
 ## Ключевые инварианты
 
@@ -534,6 +586,13 @@ PK:
 ### На пользовательских таблицах
 - unique index on `user_reader_states(user_id, content_item_id)`
 - unique index on `user_content_artifacts(user_id, content_item_id)`
+- index on `conversations(user_id, last_activity_at)`
+- index on `conversation_turns(conversation_id, created_at)`
+- index on `conversation_turns(user_id, created_at)`
+- index on `conversation_turn_embeddings(user_id)`
+- HNSW index on `conversation_turn_embeddings.embedding`
+- index on `user_notes(user_id, created_at)`
+- index on `user_notes(user_id, content_item_id)`
 
 ## Дедупликация
 

@@ -199,6 +199,6 @@ class ConversationalRetrievalService:
 - **B.3 — Время жизни transient-чанков непрочитанных книг.** **Session-scoped + TTL 30–60 мин** неактивности. Путь `data/conversation-caches/<user_id>/<conversation_id>/<content_item_id>/`, фоновая чистка по TTL. Сверх одного разговора данные живут **только по явному consent** пользователя → перенос в постоянный `UserContentArtifact`. Бессрочное per-user-per-book хранение запрещено (privacy + scale).
 - **B.4 — Кросс-книжный синтез.** Дефолт — retrieval-time synthesis (модель синтезирует из уже полученных чанков в финальном промпте). Targeted on-demand clustering — только по явному сигналу через `retrieve_chunks(cross_book=true)` с жёстким лимитом **max_books = 5**. Предвычисленный концептуальный слой / GraphRAG — out of scope.
 
-> Расхождение, устранённое этим решением: текущая реализация в `backend/app/services/conversational/retrieval_service.py` кэширует per-user-per-book бессрочно без TTL/consent — это подлежит приведению к B.3 при имплементации.
+> Реализация: `backend/app/services/conversational/retrieval_service.py` использует session-scoped cache path `data/conversation-caches/<user_id>/<conversation_id>/<content_item_id>/`, инвалидирует сегменты по source content hash и TTL неактивности. TTL настраивается через `KHOMELIB_CONVERSATION_CACHE_TTL_MINUTES` (default: 45).
 
 Этот документ является живым и будет уточняться по мере реализации.
