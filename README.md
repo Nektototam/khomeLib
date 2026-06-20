@@ -52,7 +52,7 @@
 
 - Backend/runtime: Python `3.13.x`, `FastAPI`, `SQLAlchemy 2`, `Alembic`, `psycopg 3`, `uvicorn`, `uv`.
 - Database/vector layer: PostgreSQL `17.x` + `pgvector` как основной vector backend; `Qdrant` остаётся опциональным расширением, а не дефолтом.
-- Background jobs: отдельный Redis-backed worker для `scan`, `embedding`, `reindex` и `backfill`; тяжёлые задачи не выполняются внутри HTTP request/response цикла.
+- Background jobs: отдельный Redis-backed worker сейчас обрабатывает `scan` jobs; embeddings/reindex/backfill остаются будущими worker stages. Тяжёлые ingest-операции не выполняются внутри HTTP request/response цикла.
 - Frontend/runtime: Node.js `22.x`, `Next.js 16.x` (actual: 16.2.4 per package.json), `React 19`, `TypeScript 5.8`.
 - Frontend UI baseline для следующей итерации UX: `Tailwind CSS`, `Radix UI`, `shadcn/ui`, `react-hook-form`, `Zod`, `TanStack Table`, `Lucide`; не развивать собственные UI primitives и form/table infrastructure без крайней необходимости.
 - Local AI runtime: `Ollama` как опциональный локальный провайдер моделей; локальный deterministic fallback остаётся допустимым для dev/smoke-сценариев.
@@ -77,9 +77,9 @@
 
 - `docs/` — vision, MVP, архитектура, roadmap, ADR, схема БД, API-контракт и ingestion pipeline
 - `specs/` — SDD-спецификации продуктовых и платформенных vertical slices
-- `backend/` — будущий API и ingestion layer
-- `frontend/` — будущий web UI
-- `worker/` — фоновые задачи индексации и AI pipeline
+- `backend/` — FastAPI API, ORM/Alembic, ingestion services и worker entrypoint (`backend/app/worker.py`)
+- `frontend/` — Next.js web UI
+- `worker/` — краткая operator/developer документация по worker runtime
 - `infra/` — deployment и инфраструктурные артефакты
 - `scripts/` — служебные скрипты
 - `data/` — локальные runtime-данные и заглушки
@@ -118,17 +118,21 @@
 
 Рабочий entrypoint Spec Kit в этом репозитории — `specify` через `uvx`, а в Copilot доступны slash-команды семейства `/speckit.*`, добавленные при инициализации.
 
-## Ближайшие шаги
+## Текущий фокус
 
-1. Зафиксировать и принять `constitution` проекта.
-2. Запустить следующий официальный шаг по `specs/002-catalog-frontend-mvp`: clarification/plan/tasks.
-3. После frontend slice продолжить `specs/003-reader-mvp`.
-4. Затем вернуться к `specs/001-admin-ingestion-mvp` для admin UI и background worker migration.
-5. После этого открыть следующий Spec Kit feature для embeddings / semantic search.
+Проект уже прошёл начальные catalog/reader/admin slices и сейчас развивается вокруг `specs/022-conversational-core/`:
+
+1. chat как основной интерфейс (`/` и `/chat`);
+2. server-side conversation history в PostgreSQL;
+3. hierarchical retrieval: personal context -> library metadata/semantic search -> on-demand chunks;
+4. tool-calling companion с reader handoff через `suggested_actions`;
+5. operator/eval surface для conversational regression checks.
+
+Новые крупные user-facing изменения по-прежнему стоит фиксировать в `specs/`, но стартовый roadmap 001-003 больше не описывает актуальное состояние проекта.
 
 ## Статус
 
-Сейчас это documentation-first проект с уже созданным backend skeleton на FastAPI, локальной dev-конфигурацией сервисов и стартовым ORM/Alembic слоем. Backend синхронизирован через `uv`, использует Python `3.13`, проходит тесты и чистый `ruff check`, а `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events` и `ai` уже переведены на реальные SQLAlchemy-backed handlers с поддержкой физических `content_files`; `admin/scan` извлекает richer metadata и сохраняет metadata-only текстовый слой в `content_texts`, общий каталог ищет только по metadata projection и использует author-gated grouped list UX, а reader materializes user-scoped personal copies и personal full-text search вне основной БД.
+Сейчас это рабочий backend/frontend skeleton с реальными SQLAlchemy-backed handlers для `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events`, auth/session, reader и AI routes. `admin/scan` ставит persisted job в Redis-backed очередь, worker выполняет scan и обновляет `scan_jobs.stats`; каталог остаётся metadata-only, reader materializes user-scoped personal copies, а conversational core хранит threads/turns в PostgreSQL и использует `template`, `ollama` или `openrouter` chat provider.
 
 ## Локальный запуск: контейнеры + локальный код
 
@@ -243,7 +247,29 @@
 
 В ней уже лежат простые sample-файлы, подходящие для первого ingest-прогона.
 
-### 6. Что именно работает контейнерами
+### 6. Chat, AI provider и admin eval smoke
+
+Чат использует session auth. Если `POST /api/v1/ai/chat` или frontend `/chat` возвращает `401`, сначала зарегистрируйте пользователя и войдите в систему; первый зарегистрированный пользователь автоматически получает admin role.
+
+Для offline/dev smoke без внешней модели используйте deterministic fallback:
+
+- `KHOMELIB_AI_CHAT_PROVIDER=template`
+
+Для cloud-модели через OpenRouter нужны как минимум:
+
+- `KHOMELIB_AI_CHAT_PROVIDER=openrouter`
+- `KHOMELIB_AI_CHAT_MODEL=deepseek/deepseek-v4-flash`
+- `KHOMELIB_OPENROUTER_API_KEY=...`
+
+Admin conversational eval доступен в UI на `/admin/eval` и через `POST /api/v1/admin/eval/conversational`. Он выполняется синхронно и подходит для небольшого golden smoke/regression набора, а не для большого batch runner.
+
+Если scan job создан, но не продвигается:
+
+1. проверьте readiness backend: `GET /api/v1/health/ready` должен видеть PostgreSQL и Redis;
+2. убедитесь, что worker запущен (`uv run python -m app.worker` из `backend/`);
+3. смотрите `backend/logs/worker/worker.log` и `backend/logs/backend/backend.log`.
+
+### 7. Что именно работает контейнерами
 
 На текущем этапе контейнеры нужны прежде всего как инфраструктурная подложка:
 

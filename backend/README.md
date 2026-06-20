@@ -1,14 +1,14 @@
 # Backend
 
-Здесь размещён стартовый FastAPI skeleton для проекта `Аристотель`.
+Здесь размещён FastAPI backend для проекта `Аристотель`.
 
 ## Что уже есть
 
 - приложение `FastAPI` в `app/main.py`;
 - маршруты для `health`, `storage_roots`, `content_items`, `admin`, `ai`;
 - типизированные Pydantic-схемы;
-- demo service layer для проверки API surface;
-- базовый smoke-тест.
+- SQLAlchemy-backed service layer для catalog, ingestion/admin, auth, reader и conversational core;
+- pytest coverage для основных API и service flows.
 
 На текущем этапе backend уже удерживает продуктовую границу:
 - общий каталог и OPDS ищут только по metadata (`searchable_metadata_text`);
@@ -116,6 +116,34 @@ Admin runtime теперь трактуется так:
 
 - для обычной локальной работы с уже инициализированными пользователями предпочитать session-backed admin access;
 - Basic fallback держать только для controlled operator scenarios, а не как постоянный ежедневный путь.
+
+## Conversational core API
+
+Primary chat surface реализован в `app/api/routes/ai.py`:
+
+- `POST /api/v1/ai/chat` — session-auth companion chat; `user_id` всегда берётся из `khomelib_session`, а не из body.
+- `GET /api/v1/ai/conversations` — bounded list текущего пользователя.
+- `GET /api/v1/ai/conversations/{conversation_id}` — один thread с turns.
+- `DELETE /api/v1/ai/conversations/{conversation_id}` — удаление thread владельца.
+
+Ответ `/ai/chat` возвращает:
+
+- `conversation_id`;
+- `assistant_response`;
+- `sources`;
+- `suggested_actions` для reader/catalog handoff;
+- `retrieval_trace` для observability/cost/debug.
+
+Legacy routes `/api/v1/ai/chat/library` и `/api/v1/ai/chat/content-items/{content_item_id}` сохранены для совместимости и простых smoke-сценариев, но новая frontend chat surface использует primary conversational route.
+
+Conversation history хранится в PostgreSQL (`conversations`, `conversation_turns`, PostgreSQL-only `conversation_turn_embeddings`), а не в JSONL. Подробный публичный контракт: `docs/api.md`, схема хранения: `docs/database.md`.
+
+Admin eval surface:
+
+- `POST /api/v1/admin/eval/conversational`
+- frontend page: `/admin/eval`
+
+Endpoint запускает небольшой golden eval dataset синхронно через текущий LLM judge/provider. Для offline smoke подходит `KHOMELIB_AI_CHAT_PROVIDER=template`; для quality-сценариев используйте `openrouter`/`ollama` с явно настроенной моделью.
 
 ## Cloud AI через OpenRouter
 
@@ -259,11 +287,12 @@ Restore — операция разрушающая текущее содерж�
 
 ## Что уже проверено
 
-На текущем этапе подтверждено, что:
+На текущем этапе ожидаемый backend baseline:
 
-- `uv sync --dev` успешно создаёт окружение;
+- `uv sync --dev` создаёт окружение;
 - используется `Python 3.13`;
-- `./.venv/Scripts/python.exe -m pytest tests` проходит успешно для полного backend test suite (`184 passed, 1 skipped`).
+- `uv run pytest` запускает полный backend test suite;
+- targeted conversational checks живут в `tests/test_ai_api.py`, `tests/test_conversation_history.py`, `tests/test_eval_service.py`.
 
 ## Что добавлено для БД
 
@@ -276,7 +305,7 @@ Restore — операция разрушающая текущее содерж�
 - миграция `user_content_artifacts` для пользовательских личных копий reader-текста;
 - стартовые ORM-модели для этих таблиц.
 
-## Что уже переведено с demo на БД
+## Основные DB-backed surfaces
 
 - `storage_roots` routes теперь работают через реальную `SQLAlchemy` session и service layer;
 - `content_items` routes теперь читают реальные записи из БД для list/detail/files/text-status/read;
@@ -294,6 +323,9 @@ Restore — операция разрушающая текущее содерж�
 - `/api/v1/me/search/full-text` теперь ищет только по runtime-артефактам текущего пользователя и не использует hidden global-text fallback;
 - `POST /admin/embeddings/backfill` сейчас сохранён как совместимый no-op endpoint и не запускает отдельный background indexing pipeline;
 - embeddings provider теперь переключается через `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER`: локальный `local-hash-v2` остаётся дефолтом, а `ollama` можно включить для более качественных векторов без изменения API-контракта;
+- primary conversational route `/api/v1/ai/chat` теперь использует `ChatService`, DB-backed memory, hierarchical retrieval и возвращает `sources` / `suggested_actions` / `retrieval_trace`;
+- `/api/v1/ai/conversations` хранит и читает server-authoritative conversation threads/turns из PostgreSQL;
+- `/api/v1/admin/eval/conversational` запускает bounded golden eval smoke через текущий LLM judge/provider;
 - добавлены API-тесты для create/list/update/stats/conflict сценариев;
 - добавлены API-тесты для list/detail/text-status/read/404 сценариев `content_items`;
 - добавлены API-тесты для enqueue/list/detail/filter/404 сценариев `admin/scan-jobs`;
@@ -316,5 +348,3 @@ Restore — операция разрушающая текущее содерж�
 - scan runner уже вынесен в background worker, но пока остаётся coarse-grained job без разбиения на finer-grained stages;
 - pipeline покрывает discovery/classification, metadata extraction, semantic MVP с metadata-aware локальными embeddings и optional `Ollama` provider, но ещё без retry orchestration и richer job graph;
 - базовый OPDS-каталог теперь доступен через `/opds/v1`, включая root feed, recent, search и acquisition redirect для внешних читалок.
-
-Следующий шаг после этого skeleton — подключить модели, миграции и настоящий storage-root scan flow.

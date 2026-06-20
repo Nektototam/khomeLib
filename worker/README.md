@@ -1,14 +1,12 @@
 # Worker
 
-Здесь размещаются фоновые задачи: сканирование, парсинг форматов, извлечение текста, embeddings и переиндексация.
+Здесь зафиксированы developer/operator notes по фоновой обработке. Реальный entrypoint worker живёт в backend-коде: `backend/app/worker.py`.
 
 ## Что уже есть
 
 - Redis-backed очередь для `scan_job`;
-- Redis-backed очередь для `embedding` jobs;
 - worker entrypoint на базе backend-кода: `python -m app.worker`;
 - queued execution path для `POST /api/v1/admin/scan`;
-- queued execution path для bounded embeddings backfill и background semantic prep;
 - инкрементальное обновление `scan_jobs.stats` во время фонового scan.
 
 ## Локальный запуск
@@ -25,7 +23,7 @@
 
 - `uv run python -m app.worker --once`
 
-Для явного пакетного режима: обработать накопившиеся `scan` и `embedding` jobs и завершиться, когда обе очереди опустеют:
+Для явного пакетного режима: обработать накопившиеся `scan` jobs и завершиться, когда очередь опустеет:
 
 - `uv run python -m app.worker --batch`
 
@@ -45,5 +43,5 @@
 
 - finer-grained worker stages для тяжёлых шагов ingest;
 - retry/backoff policy;
-- embeddings/reindex jobs;
+- embeddings/reindex/backfill jobs как отдельные будущие stages;
 - отдельный operator-facing admin UI для наблюдения progress.

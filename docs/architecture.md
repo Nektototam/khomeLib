@@ -80,10 +80,7 @@ User question -> retrieval -> context build -> LLM answer -> cited sources
 
 ### 2. Политика по фоновых задачах
 
-На текущем этапе baseline для background processing — отдельный Redis-backed worker process, который обрабатывает ограниченный набор доменных задач:
-- `scan`;
-- `embedding` / `backfill`;
-- `reindex`.
+На текущем этапе baseline для background processing — отдельный Redis-backed worker process. Реализованный runtime scope сейчас ограничен `scan` jobs; `embedding` / `backfill` / `reindex` остаются будущими worker stages и не должны документироваться как активные очереди.
 
 Система сознательно не использует `FastAPI BackgroundTasks` для тяжёлых ingest/semantic операций, потому что они должны жить вне lifecycle HTTP-процесса.
 
