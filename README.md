@@ -4,6 +4,8 @@
 
 Мета-проект для разработки локальной AI-ориентированной книжной системы поверх NAS-библиотеки в стиле Flibusta и других подключаемых каталогов с книгами и документами.
 
+**Полная документация:** [docs/index.md](docs/index.md) — пользовательская, операторская и техническая документация с навигацией по аудиториям.
+
 ## Зачем этот репозиторий
 
 Этот репозиторий фиксирует отправную точку проекта:
@@ -134,147 +136,30 @@
 
 Сейчас это рабочий backend/frontend skeleton с реальными SQLAlchemy-backed handlers для `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events`, auth/session, reader и AI routes. `admin/scan` ставит persisted job в Redis-backed очередь, worker выполняет scan и обновляет `scan_jobs.stats`; каталог остаётся metadata-only, reader materializes user-scoped personal copies, а conversational core хранит threads/turns в PostgreSQL и использует `template`, `ollama` или `openrouter` chat provider.
 
-## Локальный запуск: контейнеры + локальный код
-
-Рекомендуемый dev-режим на текущем этапе — **гибридный**:
-
-- `postgres` и `redis` запускаются контейнерами;
-- `backend` запускается локально из `backend/`;
-- `worker` запускается локально из `backend/` или контейнером из `infra/`;
-- `frontend` запускается локально из `frontend/`.
-
-Это даёт быстрый цикл разработки UI/API без потери нормальной инфраструктуры.
-
-### 1. Поднять инфраструктуру
-
-Из `infra/`:
-
-- `podman compose up -d postgres redis`
-
-Если нужен полный async ingestion-контур в контейнерах:
-
-- `podman compose up -d postgres redis backend worker`
-
-Ожидаемые локальные порты:
-
-- PostgreSQL: `127.0.0.1:5432`
-- Redis: `127.0.0.1:6379`
-
-### 2. Применить миграции backend
-
-Из `backend/`:
-
-- `uv run alembic upgrade head`
-
-### 3. Запустить backend
-
-Из `backend/`:
-
-- `uv run uvicorn app.main:app --reload`
-
-Логи API будут доступны в:
-
-- `backend/logs/backend/backend.log`
-- `backend/logs/backend/access.log`
-
-Ожидаемый API base URL:
-
-- `http://127.0.0.1:8000/api/v1`
-
-### 3a. Запустить worker
-
-Из `backend/`:
-
-- `uv run python -m app.worker`
-
-Логи worker будут доступны в:
-
-- `backend/logs/worker/worker.log`
-
-### 4. Запустить frontend
-
-Из `frontend/`:
-
-- `npm install`
-- `npm run dev`
-
-Логи frontend будут доступны в:
-
-- `frontend/logs/frontend-dev.log`
-
-Для `npm run build` и `npm run start` создаются отдельные rotating log-файлы в том же каталоге.
-
-Ожидаемый UI URL:
-
-- `http://127.0.0.1:3000`
-
-В глобальной оболочке frontend отображается текущая продуктовая версия, синхронизированная от корневого `version.json` через `frontend/package.json`.
-
-По умолчанию frontend использует:
-
-- `NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000/api/v1`
-
-### 5. Если каталог пуст
-
-Пустой frontend обычно означает не проблему в Next.js, а отсутствие данных в Postgres.
-
-Минимальная рабочая последовательность такая:
-
-1. создать `storage_root` через API;
-2. указать реальную локальную папку с файлами (`fb2`, `txt`, `pdf`, `epub`);
-3. запустить `POST /api/v1/admin/scan`;
-4. после этого открыть каталог в браузере повторно.
-
-Ниже — минимальный пример для Windows PowerShell.
-
-Сначала создать `storage_root`:
-
-- `Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/storage-roots -Method Post -ContentType 'application/json' -Body (@{ name = 'Local Smoke Library'; source_type = 'documents'; root_path = 'D:\khomeLib\data\smoke-library'; scan_mode = 'manual'; trust_level = 'normal'; priority = 100 } | ConvertTo-Json)`
-
-Ожидаемый результат — JSON с `id` созданного источника.
-
-Затем запустить scan, подставив этот `id`:
-
-- `Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/admin/scan -Method Post -ContentType 'application/json' -Body (@{ storage_root_ids = @('<STORAGE_ROOT_ID>'); mode = 'full' } | ConvertTo-Json)`
-
-Если scan завершился успешно, каталог можно проверить так:
-
-- `Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/content-items`
-
-Для быстрого smoke-сценария можно использовать уже созданную в репозитории папку:
-
-- `D:\khomeLib\data\smoke-library`
-
-В ней уже лежат простые sample-файлы, подходящие для первого ingest-прогона.
-
-### 6. Chat, AI provider и admin eval smoke
-
-Чат использует session auth. Если `POST /api/v1/ai/chat` или frontend `/chat` возвращает `401`, сначала зарегистрируйте пользователя и войдите в систему; первый зарегистрированный пользователь автоматически получает admin role.
-
-Для offline/dev smoke без внешней модели используйте deterministic fallback:
-
-- `KHOMELIB_AI_CHAT_PROVIDER=template`
-
-Для cloud-модели через OpenRouter нужны как минимум:
-
-- `KHOMELIB_AI_CHAT_PROVIDER=openrouter`
-- `KHOMELIB_AI_CHAT_MODEL=deepseek/deepseek-v4-flash`
-- `KHOMELIB_OPENROUTER_API_KEY=...`
-
-Admin conversational eval доступен в UI на `/admin/eval` и через `POST /api/v1/admin/eval/conversational`. Он выполняется синхронно и подходит для небольшого golden smoke/regression набора, а не для большого batch runner.
-
-Если scan job создан, но не продвигается:
-
-1. проверьте readiness backend: `GET /api/v1/health/ready` должен видеть PostgreSQL и Redis;
-2. убедитесь, что worker запущен (`uv run python -m app.worker` из `backend/`);
-3. смотрите `backend/logs/worker/worker.log` и `backend/logs/backend/backend.log`.
-
-### 7. Что именно работает контейнерами
-
-На текущем этапе контейнеры нужны прежде всего как инфраструктурная подложка:
-
-- `postgres`
-- `redis`
-- опционально позже: `qdrant`, `ollama`
-
-Сам `backend` можно запускать либо локально, либо контейнером, но для активной разработки удобнее локальный процесс поверх контейнеризированной инфраструктуры.
+## Локальный запуск
+
+Рекомендуемый режим — **гибридный**: `postgres` + `redis` в контейнерах, backend/worker/frontend локально.
+
+```bash
+task setup
+task infra:up
+task backend:migrate
+task backend:dev      # terminal 1
+task backend:worker   # terminal 2
+task frontend:dev     # terminal 3
+```
+
+| URL | Назначение |
+|-----|------------|
+| `http://127.0.0.1:3000` | Frontend |
+| `http://127.0.0.1:8000/api/v1` | Backend API |
+| `http://127.0.0.1:8000/opds/v1` | OPDS |
+
+**Подробные инструкции** (setup, compose, smoke library, AI, troubleshooting):
+
+- [docs/operator/install.md](docs/operator/install.md)
+- [docs/operator/storage-roots-and-scan.md](docs/operator/storage-roots-and-scan.md)
+- [docs/operator/ai-providers.md](docs/operator/ai-providers.md)
+- [docs/operator/troubleshooting.md](docs/operator/troubleshooting.md)
+
+Quality gates: `task quality`, `task release:check`.
