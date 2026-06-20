@@ -1,6 +1,9 @@
 # Worker
 
-Здесь зафиксированы developer/operator notes по фоновой обработке. Реальный entrypoint worker живёт в backend-коде: `backend/app/worker.py`.
+> **Operator guide:** scan jobs, очередь, smoke — [docs/operator/storage-roots-and-scan.md](../docs/operator/storage-roots-and-scan.md).  
+> **Этот файл** — worker CLI flags и compose-заметки; entrypoint в коде: `backend/app/worker.py`.
+
+Здесь зафиксированы developer/operator notes по фоновой обработке.
 
 ## Что уже есть
 

@@ -1,5 +1,8 @@
 # Infra
 
+> **Operator guides:** install, backup, troubleshooting — [docs/operator/](../docs/operator/).  
+> **Этот файл** — compose-specific детали, pinned images и infra-only заметки (export conversion, health semantics).
+
 Здесь хранятся локальные инфраструктурные артефакты для разработки.
 
 ## Что уже есть

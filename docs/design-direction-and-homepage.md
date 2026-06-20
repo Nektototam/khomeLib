@@ -7,6 +7,10 @@
 > визуального характера («calm editorial library + clear operator console»), карточки,
 > empty/error states и operator shell сохраняют силу. При расхождении приоритет за
 > Design Decisions Log в spec 022 (D.1–D.4).
+>
+> **Актуальный user-facing UX:** [getting-started.md](product/getting-started.md),
+> [chat-and-ai.md](product/chat-and-ai.md), [catalog.md](product/catalog.md).
+> Ниже — исторический design brief (search-first homepage); сохранён для visual tone и operator/catalog patterns.
 
 ## Зачем этот документ
 

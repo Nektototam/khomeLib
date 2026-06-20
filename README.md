@@ -77,7 +77,7 @@
 
 ## Структура репозитория
 
-- `docs/` — vision, MVP, архитектура, roadmap, ADR, схема БД, API-контракт и ingestion pipeline
+- `docs/` — [карта документации](docs/index.md): `product/`, `operator/`, vision, архитектура, API, ADR
 - `specs/` — SDD-спецификации продуктовых и платформенных vertical slices
 - `backend/` — FastAPI API, ORM/Alembic, ingestion services и worker entrypoint (`backend/app/worker.py`)
 - `frontend/` — Next.js web UI
@@ -88,37 +88,13 @@
 
 ## Процесс разработки
 
-Дальше проект ведётся в режиме **Spec Kit / SDD (Specification-Driven Development)** для всех крупных инкрементов.
+Проект ведётся по **tiered process** (Tier 0 / 1 / 2): от тактических правок до полного SDD для архитектурных срезов. Spec Kit (`specs/`) — для крупных vertical slices; beads и `worklog/` — lightweight tracking.
 
-Параллельно с этим допустимо использовать **`beads` как слой управления тикетами и backlog**, не конкурирующий со `specs/`:
+- [docs/process.md](docs/process.md) — актуальные правила процесса
+- [AGENTS.md](AGENTS.md) — onboarding для разработчиков и AI-агентов
+- [docs/index.md](docs/index.md) — карта документации
 
-- `beads` отвечает за входящий поток работы: новые идеи, баги, follow-up задачи, техдолг, приоритизацию и связи между тикетами;
-- `specs/` используются, когда тикет уже созрел до отдельного product/technical slice и требует формального `spec.md`;
-- `plan.md` и `tasks.md` остаются execution-артефактами для конкретной спецификации, а не общей очередью задач.
-
-Иными словами, рабочая цепочка выглядит так: **`bead -> spec -> plan/tasks -> implementation`**.
-
-Это означает:
-
-- проект инициализирован официальным GitHub Spec Kit;
-- конституция проекта хранится в `.specify/memory/constitution.md`;
-- новые эпики и крупные vertical slices сначала фиксируются в `specs/` в формате Spec Kit;
-- сначала согласуются user stories, requirements и success criteria;
-- затем строятся plan/tasks и только после этого идёт реализация.
-
-Практическое правило простое:
-
-- не каждая бусина обязана становиться спецификацией;
-- но каждая существенная cross-cutting или user-facing задача должна пройти через `specs/` перед реализацией;
-- задачи, уже разложенные в `specs/*/tasks.md`, не нужно дублировать в `beads` как отдельный execution-plan.
-
-Стартовые спецификации уже заведены:
-
-- `specs/001-admin-ingestion-mvp/spec.md`
-- `specs/002-catalog-frontend-mvp/spec.md`
-- `specs/003-reader-mvp/spec.md`
-
-Рабочий entrypoint Spec Kit в этом репозитории — `specify` через `uvx`, а в Copilot доступны slash-команды семейства `/speckit.*`, добавленные при инициализации.
+Kрупные эпики фиксируются в `specs/` (текущий фокус: [022-conversational-core](specs/022-conversational-core/)). Конституция: `.specify/memory/constitution.md`.
 
 ## Текущий фокус
 

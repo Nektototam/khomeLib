@@ -60,7 +60,7 @@
 | [ingestion.md](ingestion.md) | Pipeline индексации из storage roots |
 | [catalog-search-workspace.md](catalog-search-workspace.md) | Каталог: metadata-only search workspace |
 | [frontend-ui-baseline.md](frontend-ui-baseline.md) | UI stack и политика компонентов |
-| [design-direction-and-homepage.md](design-direction-and-homepage.md) | Продуктовый UX и homepage direction |
+| [design-direction-and-homepage.md](design-direction-and-homepage.md) | Продуктовый UX (historical; см. product docs) |
 
 ### Контракты и данные
 
@@ -99,6 +99,22 @@
 | [process.md](process.md) | Tier 0/1/2, beads, worklog, quality gates |
 
 Для AI-агентов и onboarding разработчиков: [AGENTS.md](../AGENTS.md).
+
+---
+
+## Canonical vs legacy docs
+
+Некоторые файлы **намеренно остаются** рядом с новым слоем `product/` / `operator/`:
+
+| Роль | Где | Заметка |
+|------|-----|---------|
+| User / operator guides | `docs/product/`, `docs/operator/` | Короткие инструкции по аудиториям |
+| Tech contracts | `api.md`, `database.md`, `ingestion.md`, ADR | Canonical для разработки |
+| UX deep dives | `catalog-search-workspace.md` | Developer contract; user summary → `product/catalog.md` |
+| Compose / worker notes | `infra/README.md`, `worker/README.md` | Infra-specific; общий operator flow → `docs/operator/` |
+| Historical design | `design-direction-and-homepage.md` | Search-first brief; актуальный UX → `product/getting-started.md` |
+
+При расхождении: **operator/user** — `docs/product/` и `docs/operator/`; **process** — `process.md` + `AGENTS.md`; **architecture** — `architecture.md`.
 
 ---
 
