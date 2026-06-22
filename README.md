@@ -1,5 +1,9 @@
 # Аристотель (khomeLib)
 
+[![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
+[![Version](https://img.shields.io/badge/version-1.0.0--beta-brightgreen)](version.json)
+[![CI Status](https://github.com/Nektototam/khomeLib/actions/workflows/ci.yml/badge.svg)](https://github.com/Nektototam/khomeLib/actions)
+
 `khomeLib` остаётся именем репозитория и рабочим codename, а пользовательское имя продукта фиксируется как **`Аристотель`**.
 
 Мета-проект для разработки локальной AI-ориентированной книжной системы поверх NAS-библиотеки в стиле Flibusta и других подключаемых каталогов с книгами и документами.
