@@ -4,142 +4,168 @@
 [![Version](https://img.shields.io/badge/version-1.0.0--beta-brightgreen)](version.json)
 [![CI Status](https://github.com/Nektototam/khomeLib/actions/workflows/ci.yml/badge.svg)](https://github.com/Nektototam/khomeLib/actions)
 
-`khomeLib` остаётся именем репозитория и рабочим codename, а пользовательское имя продукта фиксируется как **`Аристотель`**.
+**Аристотель** — локальная AI-первая система управления библиотекой книг и документов с поддержкой семантического поиска, чтения и многомодальных диалогов.
 
-Мета-проект для разработки локальной AI-ориентированной книжной системы поверх NAS-библиотеки в стиле Flibusta и других подключаемых каталогов с книгами и документами.
+Проект находится в **активной разработке** (v1.0.0-beta). Это полнофункциональный backend/frontend skeleton с реальными обработчиками хранения, аутентификации, чтения и AI возможностями.
 
-**Полная документация:** [docs/index.md](docs/index.md) — пользовательская, операторская и техническая документация с навигацией по аудиториям.
+---
 
-## Зачем этот репозиторий
+## 📦 Возможности
 
-Этот репозиторий фиксирует отправную точку проекта:
+- **📚 Индексирование библиотеки** — поддержка NAS, локальных папок и подключаемых хранилищ
+- **🔍 Поиск по метаданным** — metadata-only каталог, полнотекстовый поиск в персональной библиотеке
+- **📖 Полноценная читалка** — прогресс, закладки, выделения, заметки и статистика чтения
+- **🤖 AI-помощник** — вопросы к тексту, объяснения сложных мест, семантический поиск
+- **💬 Conversational Core** — чат с историей, иерархическая retrieval, инструментальные действия
+- **🔐 Аутентификация и роли** — базовые роли (пользователь/админ), персонализированная библиотека
+- **📡 OPDS API** — интеграция с внешними читалками
 
-- продуктовую идею;
-- границы MVP;
-- архитектуру;
-- технические решения;
-- дорожную карту реализации;
-- каркас каталогов для дальнейшей разработки.
+---
 
-## Целевой результат
+## 🚀 Быстрый старт
 
-Собрать локальную систему `Аристотель`, которая:
+### Требования
 
-- индексирует библиотеку книг и документов, размещённых на NAS и в других подключаемых каталогах;
-- предоставляет современный веб-интерфейс для metadata-only поиска по общему каталогу, чтения и персональной работы с текстом;
-- поддерживает базовую аутентификацию, персонализацию и простую модель ролей, где админ — это один из пользователей;
-- поддерживает OPDS-доступ для внешних читалок;
-- добавляет AI-возможности: retrieval/semantic-инструменты вне catalog fallback, вопросы к конкретной книге и объяснение сложных мест.
+- **Python 3.13**+, **Node.js 22**+
+- **PostgreSQL 17** + **pgvector** (в контейнерах или локально)
+- **Redis 7.4** для фоновых задач
+- **Ollama** или доступ к OpenRouter API (для AI функций)
 
-## Продуктовый фокус
+### Локальный запуск
 
-На текущем этапе зафиксированы три главные цели продукта `Аристотель`:
-
-1. **Персонализированная библиотека с базовой аутентификацией**  
-   Все пользователи входят в систему под личным аккаунтом, а админ отличается только ролью. Настройки, scan/ingestion и операторские действия доступны только админу.
-   Общий каталог остаётся metadata-only, author-first и показывает results workspace только после выбора автора, а полнотекстовый поиск работает только в личной библиотеке пользователя.
-2. **Полноценная читалка как личное рабочее пространство**  
-   В приоритете прогресс чтения, история, заметки, выделения, закладки, статистика и другой личный контекст вокруг книги.
-3. **"Школа Аристотеля" как первый AI-слой поверх чтения**  
-   Начальный AI-MVP фокусируется на вопросах к тексту и объяснении сложных мест, а затем начинает использовать накопленный пользовательский контекст.
-
-## Принцип хранения
-
-Система должна работать не только с NAS, но и с несколькими источниками данных одновременно. Базовая модель хранения — это список подключаемых `storage roots`, например:
-
-- NAS share;
-- локальная папка на хосте сервера;
-- внешний диск;
-- отдельный каталог с документами вне основной книжной библиотеки.
-
-Каждый такой источник индексируется единообразно, но сохраняет информацию о своём типе и физическом расположении.
-
-## Зафиксированный baseline стека
-
-- Backend/runtime: Python `3.13.x`, `FastAPI`, `SQLAlchemy 2`, `Alembic`, `psycopg 3`, `uvicorn`, `uv`.
-- Database/vector layer: PostgreSQL `17.x` + `pgvector` как основной vector backend; `Qdrant` остаётся опциональным расширением, а не дефолтом.
-- Background jobs: отдельный Redis-backed worker сейчас обрабатывает `scan` jobs; embeddings/reindex/backfill остаются будущими worker stages. Тяжёлые ingest-операции не выполняются внутри HTTP request/response цикла.
-- Frontend/runtime: Node.js `22.x`, `Next.js 16.x` (actual: 16.2.4 per package.json), `React 19`, `TypeScript 5.8`.
-- Frontend UI baseline для следующей итерации UX: `Tailwind CSS`, `Radix UI`, `shadcn/ui`, `react-hook-form`, `Zod`, `TanStack Table`, `Lucide`; не развивать собственные UI primitives и form/table infrastructure без крайней необходимости.
-- Local AI runtime: `Ollama` как опциональный локальный провайдер моделей; локальный deterministic fallback остаётся допустимым для dev/smoke-сценариев.
-- Deployment: контейнеризированная инфраструктура с явно зафиксированными версиями образов; политика проекта — без `latest` tags для runtime-сервисов.
-
-Детали baseline, правил по самодельщине, фоновых задачах и версионированию зафиксированы в `docs/adr/0001-initial-technical-stack.md` и `docs/adr/0004-platform-baseline-and-versioning.md`.
-
-## Версионная политика и release workflow
-
-Каноническая продуктовая версия хранится в корневом `version.json`. От неё синхронизируются product-version surfaces репозитория, а чувствительные release surfaces вроде API namespace, `alembic head`, parser traceability, AI runtime contract и pinned infra images проверяются как validation-only surfaces.
-
-Основные команды из корня репозитория:
-
-- `task version:show`
-- `task version:set VERSION=0.2.0`
-- `task version:check`
-- `task release:check`
-
-`task release:check` теперь сначала валидирует version policy, а затем прогоняет backend/frontend quality gate. GUI также показывает текущую продуктовую версию в глобальной оболочке frontend, чтобы релизный срез можно было проверить не только по терминалу, но и глазами.
-
-## Структура репозитория
-
-- `docs/` — [карта документации](docs/index.md): `product/`, `operator/`, vision, архитектура, API, ADR
-- `specs/` — SDD-спецификации продуктовых и платформенных vertical slices
-- `backend/` — FastAPI API, ORM/Alembic, ingestion services и worker entrypoint (`backend/app/worker.py`)
-- `frontend/` — Next.js web UI
-- `worker/` — краткая operator/developer документация по worker runtime
-- `infra/` — deployment и инфраструктурные артефакты
-- `scripts/` — служебные скрипты
-- `data/` — локальные runtime-данные и заглушки
-
-## Процесс разработки
-
-Проект ведётся по **tiered process** (Tier 0 / 1 / 2): от тактических правок до полного SDD для архитектурных срезов. Spec Kit (`specs/`) — для крупных vertical slices; beads и `worklog/` — lightweight tracking.
-
-- [docs/process.md](docs/process.md) — актуальные правила процесса
-- [AGENTS.md](AGENTS.md) — onboarding для разработчиков и AI-агентов
-- [docs/index.md](docs/index.md) — карта документации
-
-Kрупные эпики фиксируются в `specs/` (текущий фокус: [022-conversational-core](specs/022-conversational-core/)). Конституция: `.specify/memory/constitution.md`.
-
-## Текущий фокус
-
-Проект уже прошёл начальные catalog/reader/admin slices и сейчас развивается вокруг `specs/022-conversational-core/`:
-
-1. chat как основной интерфейс (`/` и `/chat`);
-2. server-side conversation history в PostgreSQL;
-3. hierarchical retrieval: personal context -> library metadata/semantic search -> on-demand chunks;
-4. tool-calling companion с reader handoff через `suggested_actions`;
-5. operator/eval surface для conversational regression checks.
-
-Новые крупные user-facing изменения по-прежнему стоит фиксировать в `specs/`, но стартовый roadmap 001-003 больше не описывает актуальное состояние проекта.
-
-## Статус
-
-Сейчас это рабочий backend/frontend skeleton с реальными SQLAlchemy-backed handlers для `storage_roots`, `content_items`, `admin/scan-jobs`, `admin/ingest-events`, auth/session, reader и AI routes. `admin/scan` ставит persisted job в Redis-backed очередь, worker выполняет scan и обновляет `scan_jobs.stats`; каталог остаётся metadata-only, reader materializes user-scoped personal copies, а conversational core хранит threads/turns в PostgreSQL и использует `template`, `ollama` или `openrouter` chat provider.
-
-## Локальный запуск
-
-Рекомендуемый режим — **гибридный**: `postgres` + `redis` в контейнерах, backend/worker/frontend локально.
+**Гибридный режим**: контейнеры PostgreSQL/Redis + локальная разработка backend/frontend.
 
 ```bash
+# Установка зависимостей
 task setup
+
+# Запуск контейнеров
 task infra:up
+
+# Миграция БД
 task backend:migrate
-task backend:dev      # terminal 1
-task backend:worker   # terminal 2
-task frontend:dev     # terminal 3
+
+# В трёх разных терминалах:
+task backend:dev      # Terminal 1: Backend API
+task backend:worker   # Terminal 2: Background worker
+task frontend:dev     # Terminal 3: Frontend
 ```
 
-| URL | Назначение |
-|-----|------------|
-| `http://127.0.0.1:3000` | Frontend |
-| `http://127.0.0.1:8000/api/v1` | Backend API |
-| `http://127.0.0.1:8000/opds/v1` | OPDS |
+**Приложение доступно на:**
+- 🌐 Frontend: `http://127.0.0.1:3000`
+- 🔌 API: `http://127.0.0.1:8000/api/v1`
+- 📖 OPDS: `http://127.0.0.1:8000/opds/v1`
 
-**Подробные инструкции** (setup, compose, smoke library, AI, troubleshooting):
+Детальные инструкции: [docs/operator/install.md](docs/operator/install.md)
 
-- [docs/operator/install.md](docs/operator/install.md)
-- [docs/operator/storage-roots-and-scan.md](docs/operator/storage-roots-and-scan.md)
-- [docs/operator/ai-providers.md](docs/operator/ai-providers.md)
-- [docs/operator/troubleshooting.md](docs/operator/troubleshooting.md)
+---
 
-Quality gates: `task quality`, `task release:check`.
+## 🏗 Архитектура
+
+| Компонент | Технология | Назначение |
+|-----------|-----------|-----------|
+| **Frontend** | Next.js 16, React 19, TypeScript | Web UI с reader и conversational interface |
+| **Backend** | FastAPI, SQLAlchemy 2, Alembic | REST API, ORM, миграции БД |
+| **Database** | PostgreSQL 17 + pgvector | Каталог, контекст пользователей, embeddings |
+| **Cache/Queue** | Redis 7.4 | Background jobs (scan, index), session cache |
+| **AI Runtime** | Ollama / OpenRouter | Local или cloud chat models, embeddings |
+
+Подробнее: [docs/architecture.md](docs/architecture.md)
+
+---
+
+## 📚 Документация
+
+- **[docs/index.md](docs/index.md)** — навигация по всей документации
+- **[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)** — для разработчиков и контрибьюторов
+- **[docs/operator/](docs/operator/)** — для операторов и пользователей
+- **[specs/](specs/)** — детальные спецификации feature slices
+
+---
+
+## 🛠 Разработка и контрибьюции
+
+### Запуск тестов
+
+```bash
+# Backend: pytest (332 тестов)
+cd backend && uv run pytest
+
+# Frontend: Vitest
+cd frontend && npm run test
+```
+
+### Quality gates
+
+```bash
+task quality          # Все тесты + линтеры
+task version:check    # Валидация версионной политики
+task release:check    # Полная pre-release валидация
+```
+
+### Процесс разработки
+
+1. Создайте ветку: `git checkout -b feature/description`
+2. Пишите код, следуя [Conventional Commits](https://www.conventionalcommits.org/)
+3. Запустите `task quality` локально
+4. Откройте Pull Request
+
+Подробнее: [CONTRIBUTING.md](CONTRIBUTING.md) и [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+
+---
+
+## 🔧 Конфигурация
+
+### Переменные окружения
+
+```bash
+# Database
+DATABASE_URL=postgresql://user:pass@localhost/khomelib
+
+# Redis
+REDIS_URL=redis://localhost:6379
+
+# AI (опционально)
+KHOMELIB_AI_CHAT_PROVIDER=template      # или: ollama, openrouter
+KHOMELIB_OPENROUTER_API_KEY=...         # если используется OpenRouter
+```
+
+Полный пример: [.env.example](.env.example)
+
+---
+
+## 📋 Tech Stack
+
+- **Backend**: Python 3.13, FastAPI, SQLAlchemy 2, Alembic
+- **Database**: PostgreSQL 17 + pgvector
+- **Frontend**: Node.js 22, Next.js 16, React 19, TypeScript
+- **UI**: Tailwind CSS, Radix UI, shadcn/ui
+- **AI**: Ollama (local) / OpenRouter (cloud)
+- **Deployment**: Docker Compose (pinned image versions, no `latest`)
+
+Детальнее: [docs/adr/](docs/adr/)
+
+---
+
+## 🤝 Контрибьюции
+
+Приветствуем issue, PR и feedback!
+
+Прежде чем начинать:
+1. Прочитайте [CONTRIBUTING.md](CONTRIBUTING.md)
+2. Запустите `task quality` локально
+3. Откройте PR с чётким описанием изменений
+
+---
+
+## 📝 Лицензия
+
+Проект распространяется под лицензией **Apache 2.0**. Подробнее: [LICENSE](LICENSE)
+
+---
+
+## 💬 Контакт и поддержка
+
+- **🔒 Security Issues**: [SECURITY.md](SECURITY.md)
+- **❓ Вопросы и идеи**: GitHub Issues
+- **💭 Дискуссии**: GitHub Discussions
