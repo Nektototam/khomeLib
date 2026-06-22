@@ -1,0 +1,50 @@
+name: Feature request
+description: Предложить улучшение или новую возможность
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за идею! Опишите ценность и сценарий использования.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Какую проблему решаем?
+      placeholder: Какую текущую боль это закрывает?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предложение
+      placeholder: Как вы видите решение?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы
+      placeholder: Какие альтернативы рассматривались?
+  - type: dropdown
+    id: impact
+    attributes:
+      label: Ожидаемое влияние
+      options:
+        - low
+        - medium
+        - high
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Область
+      options:
+        - backend
+        - frontend
+        - docs
+        - infra
+        - ai/runtime
+        - cross-cutting
+    validations:
+      required: true

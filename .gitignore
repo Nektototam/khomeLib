@@ -30,6 +30,7 @@ cache/
 logs/
 backend/logs/
 frontend/logs/
+backend/last_tail.txt
 tmp/
 data/runtime/
 # Conversational runtime artifacts (may contain raw user text — keep out of VCS)

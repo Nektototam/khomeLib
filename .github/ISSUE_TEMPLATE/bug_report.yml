@@ -1,0 +1,62 @@
+name: Bug report
+description: Сообщить о воспроизводимой проблеме
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Спасибо за отчёт! Пожалуйста, заполните поля максимально конкретно.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Краткое описание
+      description: Что сломалось?
+      placeholder: Коротко опишите наблюдаемое поведение.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Шаги воспроизведения
+      description: Как воспроизвести проблему?
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Фактическое поведение
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия проекта
+      placeholder: "например, 1.0.0-beta"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Затронутая область
+      options:
+        - backend
+        - frontend
+        - docs
+        - infra
+        - ai/runtime
+        - unknown
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Логи / скриншоты / трассировка
+      description: Не добавляйте секреты и персональные данные.

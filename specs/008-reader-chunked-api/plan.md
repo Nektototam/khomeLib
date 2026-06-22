@@ -1,6 +1,6 @@
 # Implementation Plan: Reader Chunked API
 
-**Branch**: `[008-reader-chunked-api]` | **Date**: 2026-04-02 | **Spec**: `D:\khomeLib\specs\008-reader-chunked-api\spec.md`  
+**Branch**: `[008-reader-chunked-api]` | **Date**: 2026-04-02 | **Spec**: `/specs/008-reader-chunked-api/spec.md`  
 **Input**: Feature specification from `/specs/008-reader-chunked-api/spec.md`
 
 ## Summary

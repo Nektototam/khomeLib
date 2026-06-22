@@ -1,6 +1,6 @@
 # Implementation Plan: Catalog frontend MVP
 
-**Branch**: `[002-catalog-frontend-mvp]` | **Date**: 2026-04-01 | **Spec**: `D:\khomeLib\specs\002-catalog-frontend-mvp\spec.md`
+**Branch**: `[002-catalog-frontend-mvp]` | **Date**: 2026-04-01 | **Spec**: `/specs/002-catalog-frontend-mvp/spec.md`
 **Input**: Feature specification from `/specs/002-catalog-frontend-mvp/spec.md`
 
 ## Summary

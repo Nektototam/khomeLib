@@ -1,6 +1,6 @@
 # Implementation Plan: Versioning policy implementation
 
-**Branch**: `[010-versioning-policy]` | **Date**: 2026-04-04 | **Spec**: `D:\khomeLib\specs\010-versioning-policy\spec.md`
+**Branch**: `[010-versioning-policy]` | **Date**: 2026-04-04 | **Spec**: `/specs/010-versioning-policy/spec.md`
 **Input**: Feature specification from `/specs/010-versioning-policy/spec.md`
 
 ## Summary
@@ -13,7 +13,7 @@
 **Primary Dependencies**: Taskfile, `uv`, FastAPI, Pydantic Settings, Next.js 16 App Router, React 19, Vitest, pytest, Python standard library JSON/TOML tooling  
 **Storage**: Root `version.json` for canonical product version + declarative surface descriptors; existing PostgreSQL/Alembic, parser metadata, AI settings, and `infra/docker-compose.yml` remain validation surfaces rather than new persisted stores  
 **Testing**: pytest for version helper/task logic and backend metadata sync, Vitest for GUI-visible version behavior, terminal/task smoke for version workflows, existing `release:check` gate for end-to-end preflight  
-**Target Platform**: Local Windows development, Linux/container runtime, and repo-root task execution from `D:\khomeLib`  
+**Target Platform**: Local Windows development, Linux/container runtime, and repo-root task execution from `<repo-root>`  
 **Project Type**: Multi-surface web product repository with backend, frontend, worker, infra, docs, and Taskfile automation  
 **Performance Goals**: `task version:show` and `task version:check` should complete in a few seconds on a ready local workspace; `task version:set VERSION=x.y.z` should complete in under 10 seconds before optional quality gates; full release preflight should remain within the current <15 minute success criterion  
 **Constraints**: Local-first release workflow; no silent API namespace changes; auto-update only product-version surfaces; validation-only surfaces must never be rewritten automatically; pinned image policy must remain enforceable; existing `task release:check` remains the canonical preflight entry point  

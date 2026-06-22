@@ -8,7 +8,7 @@
 
 ## 1. Start backend
 
-From `D:\khomeLib\backend`:
+From `backend/`:
 
 - install/update dependencies via `uv sync --dev`
 - run API via `uv run uvicorn app.main:app --reload`
@@ -19,7 +19,7 @@ Expected backend base URL:
 
 ## 2. Prepare frontend
 
-From `D:\khomeLib\frontend`:
+From `frontend/`:
 
 - install frontend dependencies via `npm install`
 - optionally copy `.env.example` to `.env.local`

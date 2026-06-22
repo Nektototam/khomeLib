@@ -1,6 +1,6 @@
 # Implementation Plan: Scan Job Lifecycle Controls
 
-**Branch**: `[009-scan-job-controls]` | **Date**: 2026-04-03 | **Spec**: `D:\khomeLib\specs\009-scan-job-controls\spec.md`  
+**Branch**: `[009-scan-job-controls]` | **Date**: 2026-04-03 | **Spec**: `/specs/009-scan-job-controls/spec.md`  
 **Input**: Feature specification from `/specs/009-scan-job-controls/spec.md`
 
 **Note**: This template is filled in by the `/speckit.plan` command. See `.specify/templates/plan-template.md` for the execution workflow.

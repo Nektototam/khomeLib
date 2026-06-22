@@ -1,6 +1,6 @@
 # Implementation Plan: Reader MVP
 
-**Branch**: `[003-reader-mvp]` | **Date**: 2026-04-01 | **Spec**: `D:\khomeLib\specs\003-reader-mvp\spec.md`
+**Branch**: `[003-reader-mvp]` | **Date**: 2026-04-01 | **Spec**: `/specs/003-reader-mvp/spec.md`
 **Input**: Feature specification from `/specs/003-reader-mvp/spec.md`
 
 ## Summary

@@ -223,12 +223,12 @@ Expected local URLs:
 
 ### If the catalog is empty
 
-Create a `storage_root`, point it at real files (`fb2`, `txt`, `pdf`, `epub`), and run a scan. A sample folder is provided at `D:/khomeLib/data/smoke-library`.
+Create a `storage_root`, point it at real files (`fb2`, `txt`, `pdf`, `epub`), and run a scan. A sample folder is provided at `<repo-root>/data/smoke-library`.
 
 PowerShell example:
 
 ```powershell
-$root = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/storage-roots -Method Post -ContentType 'application/json' -Body (@{ name = 'Local Smoke Library'; source_type = 'documents'; root_path = 'D:\khomeLib\data\smoke-library'; scan_mode = 'manual'; trust_level = 'normal'; priority = 100 } | ConvertTo-Json)
+$root = Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/storage-roots -Method Post -ContentType 'application/json' -Body (@{ name = 'Local Smoke Library'; source_type = 'documents'; root_path = 'C:\path\to\khomeLib\data\smoke-library'; scan_mode = 'manual'; trust_level = 'normal'; priority = 100 } | ConvertTo-Json)
 Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/admin/scan -Method Post -ContentType 'application/json' -Body (@{ storage_root_ids = @($root.id); mode = 'full' } | ConvertTo-Json)
 Invoke-RestMethod -Uri http://127.0.0.1:8000/api/v1/content-items
 ```

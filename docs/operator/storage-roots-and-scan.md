@@ -77,7 +77,7 @@ $root = Invoke-RestMethod `
   -Body (@{
     name = 'Local Smoke Library'
     source_type = 'documents'
-    root_path = 'D:\khomeLib\data\smoke-library'
+    root_path = 'C:\path\to\khomeLib\data\smoke-library'
     scan_mode = 'manual'
     trust_level = 'normal'
     priority = 100
@@ -210,7 +210,7 @@ GET /api/v1/storage-roots/{storageRootId}/stats
 В репозитории есть готовая папка с sample-файлами:
 
 ```
-D:\khomeLib\data\smoke-library
+<repo-root>/data/smoke-library
 ```
 
 Поддерживаемые форматы для MVP: `fb2`, `epub`, `txt`, ограниченно `pdf`.

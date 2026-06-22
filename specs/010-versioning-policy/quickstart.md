@@ -9,7 +9,7 @@
 
 ## 1. Inspect the current release version state
 
-From `D:\khomeLib`:
+From repository root (`<repo-root>`):
 
 - run `task version:show`
 
@@ -22,7 +22,7 @@ Expected result:
 
 ## 2. Prepare the next product version
 
-From `D:\khomeLib`:
+From repository root (`<repo-root>`):
 
 - run `task version:set VERSION=0.2.0`
 
@@ -34,7 +34,7 @@ Expected result:
 
 ## 3. Validate version consistency
 
-From `D:\khomeLib`:
+From repository root (`<repo-root>`):
 
 - run `task version:check`
 
@@ -47,7 +47,7 @@ Expected result:
 
 ## 4. Run release preflight
 
-From `D:\khomeLib`:
+From repository root (`<repo-root>`):
 
 - run `task release:check`
 

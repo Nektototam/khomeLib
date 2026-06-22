@@ -127,7 +127,7 @@ task infra:up-ai
 Smoke library без NAS:
 
 ```
-D:\khomeLib\data\smoke-library
+<repo-root>/data/smoke-library
 ```
 
 ---

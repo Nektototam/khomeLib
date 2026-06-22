@@ -101,7 +101,7 @@ pg_dump -Fc -h 127.0.0.1 -U khomelib -d khomelib -f khomelib-backup.dump
 
 ```bash
 # Пример: архив runtime (PowerShell)
-Compress-Archive -Path D:\khomeLib\data\runtime -DestinationPath D:\backups\aristotle-runtime.zip
+Compress-Archive -Path C:\path\to\khomeLib\data\runtime -DestinationPath C:\path\to\backups\aristotle-runtime.zip
 ```
 
 При restore PG **и** runtime personal artifacts пользователи сохранят materialized copies без повторного extraction.
