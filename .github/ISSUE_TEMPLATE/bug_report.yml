@@ -41,7 +41,7 @@ body:
     id: version
     attributes:
       label: Версия проекта
-      placeholder: "например, 1.0.0-beta"
+      placeholder: "например, 1.1.0-beta"
   - type: dropdown
     id: area
     attributes:
