@@ -90,17 +90,17 @@ describe('admin dashboard flow', () => {
     render(await AdminIndexPage());
 
     expect(screen.getByRole('heading', { name: 'Быстрые действия оператора' })).toBeInTheDocument();
-    expect(screen.getByText('Live dashboard')).toBeInTheDocument();
+    expect(screen.getByText('Автообновление')).toBeInTheDocument();
     expect(screen.getByText('Оператору нужно внимание')).toBeInTheDocument();
     expect(screen.getByText('источников 2')).toBeInTheDocument();
-    expect(screen.getByText('enabled 1')).toBeInTheDocument();
-    expect(screen.getByText('active jobs 1')).toBeInTheDocument();
-    expect(screen.getByText('recent ingest errors 1')).toBeInTheDocument();
+    expect(screen.getByText('включено 1')).toBeInTheDocument();
+    expect(screen.getByText('активных заданий 1')).toBeInTheDocument();
+    expect(screen.getByText('ошибок журнала 1')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Incremental scan всех enabled' }),
+      screen.getByRole('button', { name: 'Досканировать все источники' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Full scan всех enabled' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Открыть ingest events' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Полное сканирование всех источников' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Журнал' })).toHaveAttribute(
       'href',
       '/admin/ingest-events',
     );

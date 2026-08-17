@@ -40,7 +40,7 @@ The backend skeleton on FastAPI is functional, the frontend on Next.js is evolvi
 - **Styling**: Tailwind CSS `4.1.13` with CSS-based configuration.
 - **UI primitives**: Radix UI + shadcn/ui-style components in `components/ui/`.
 - **Forms / validation**: `react-hook-form`, Zod `4.1.8`.
-- **Tables**: TanStack Table.
+- **Tables**: TanStack Table via shared `DataTable` in `frontend/components/ui/data-table.tsx`.
 - **Icons**: Lucide.
 - **Testing**: Vitest + `@testing-library/react` + `jsdom`.
 - **Linting / formatting**: ESLint (Next.js flat config) + Prettier.
@@ -134,6 +134,8 @@ task infra:up-ai        # optional Ollama profile
 task infra:down
 ```
 
+`task infra:*` выбирает `docker compose` или `podman compose` автоматически (Windows/macOS/Linux). Принудительно: `task infra:up COMPOSE_CMD="podman compose"` или `COMPOSE_CMD` в `.env`.
+
 ### Backend
 
 ```bash
@@ -202,6 +204,8 @@ Recommended hybrid dev mode:
 3. In one terminal: `task backend:dev`.
 4. In another terminal (optional): `task backend:worker`.
 5. In a third terminal: `task frontend:dev`.
+
+В Cursor/VS Code **Run Task** по умолчанию шлёт все задачи в один terminal. Для `backend:dev` / `frontend:dev` / `backend:worker` в репозитории есть `.vscode/tasks.json` с `panel: dedicated`. Либо запускайте их из отдельных терминалов, либо одной задачей `dev` (все три параллельно).
 
 **Expected local URLs:**
 - Frontend: `http://127.0.0.1:3000`

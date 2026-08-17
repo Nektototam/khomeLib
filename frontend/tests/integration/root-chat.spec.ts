@@ -50,6 +50,28 @@ describe('root chat surface (D.1)', () => {
       expect(screen.getByRole('link', { name: 'Каталог' })).toHaveAttribute('href', '/catalog');
     });
     expect(screen.getByRole('link', { name: 'Моё чтение' })).toHaveAttribute('href', '/me');
-    expect(screen.getByRole('link', { name: 'Обзор' })).toHaveAttribute('href', '/home');
+    expect(screen.getByRole('link', { name: 'Личный поиск' })).toHaveAttribute('href', '/me/search');
+    expect(screen.getByRole('link', { name: 'Сценарии' })).toHaveAttribute('href', '/home');
+    expect(screen.getByRole('link', { name: 'Лицей' })).toHaveAttribute('href', '/lyceum');
+    expect(screen.queryByRole('link', { name: 'Обзор' })).not.toBeInTheDocument();
+  });
+
+  it('offers login and registration when the chat session is missing', async () => {
+    getCurrentUser.mockResolvedValue(null);
+
+    render(createElement(HomePage));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Чтобы разговаривать с Аристотелем, войдите' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Войти' })).toHaveAttribute(
+      'href',
+      '/login?return_to=%2F',
+    );
+    expect(screen.getByRole('link', { name: 'Создать аккаунт' })).toHaveAttribute(
+      'href',
+      '/register?return_to=%2F',
+    );
+    expect(screen.queryByRole('button', { name: 'Отправить' })).not.toBeInTheDocument();
   });
 });

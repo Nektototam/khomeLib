@@ -72,6 +72,10 @@ export type CatalogSearchParams = {
   selected: string;
 };
 
+export function hasCatalogAuthorSelection(params: Pick<CatalogSearchParams, 'author'>): boolean {
+  return params.author.trim().length > 0;
+}
+
 export function getDefaultCatalogSearchParams(): CatalogSearchParams {
   return {
     q: '',

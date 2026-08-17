@@ -57,8 +57,8 @@ describe('admin storage root detail flow', () => {
     expect(screen.getByText('152')).toBeInTheDocument();
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сохранить настройки' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Запустить incremental scan' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Запустить full scan' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Запустить досканирование' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Запустить полное сканирование' })).toBeInTheDocument();
     const rootPathInput = container.querySelector('input[name="root_path"]');
     expect(rootPathInput).not.toBeNull();
     expect(rootPathInput).toHaveValue('Z:\\fb2.Flibusta.Net\\');

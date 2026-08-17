@@ -27,6 +27,7 @@ export type AiChatResponse = {
 export type ConversationalChatRequest = {
   message: string;
   conversation_id?: string | null;
+  replace?: 'none' | 'assistant' | 'exchange';
 };
 
 // Honest knowledge-level marker (E.1): how deeply the system actually knows a source.

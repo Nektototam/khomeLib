@@ -51,8 +51,15 @@ cp .env.example .env   # Linux/macOS; на Windows: Copy-Item .env.example .env
 **Идея:** инфраструктура в контейнерах, код backend/frontend/worker — локально (быстрый hot reload).
 
 ```bash
-task infra:up           # postgres + redis
+task infra:up           # postgres + redis (docker compose или podman compose — автоопределение)
 task backend:migrate    # alembic upgrade head
+```
+
+Если автоопределение выбрало не тот runtime:
+
+```bash
+task infra:up COMPOSE_CMD="podman compose"
+# или в .env: COMPOSE_CMD=podman compose
 ```
 
 Три терминала:

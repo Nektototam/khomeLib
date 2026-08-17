@@ -47,6 +47,15 @@ export function buildLoginHref(returnTo?: string): string {
   return `/login?${searchParams.toString()}`;
 }
 
+export function buildRegisterHref(returnTo?: string): string {
+  if (!returnTo || returnTo === '/register' || returnTo === '/login') {
+    return '/register';
+  }
+
+  const searchParams = new URLSearchParams({ return_to: returnTo });
+  return `/register?${searchParams.toString()}`;
+}
+
 export function redirectToLogin(returnTo?: string): void {
   if (typeof window === 'undefined') {
     return;

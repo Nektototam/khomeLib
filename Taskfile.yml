@@ -4,28 +4,35 @@ dotenv:
   - .env
 
 vars:
-  # Cross-platform backend runner.
-  # On POSIX shells (Linux, macOS, Git Bash on Windows) we explicitly unset
-  # VIRTUAL_ENV so uv always uses backend/.venv regardless of any activated venv.
-  # On Windows cmd/PowerShell without a POSIX shell we fall back to plain uv,
-  # which still resolves backend/.venv because every backend task sets dir: backend.
-  BACKEND_UV_CMD: '{{if or (eq .OS "windows") (eq .OS "Windows_NT")}}uv{{else}}env -u VIRTUAL_ENV uv{{end}}'
   BACKEND_DIR: backend
   FRONTEND_DIR: frontend
   COMPOSE_FILE: infra/docker-compose.yml
-  # Auto-detect the available compose implementation. Prefer docker compose when
-  # both Docker and the compose plugin are present, otherwise try podman compose.
-  # Falls back to docker compose on bare Windows shells without POSIX sh.
+  # Prefer an explicit override (CLI or .env), then docker compose, then podman compose.
+  # Detection uses Task's POSIX interpreter, so it works on Windows, macOS, and Linux
+  # without Git Bash or cmd-specific syntax.
   COMPOSE_CMD:
     sh: |
-      if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
-        printf "%s" "docker compose"
-      elif command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
-        printf "%s" "podman compose"
-      else
-        printf "%s" "docker compose"
+      if [ -n "${COMPOSE_CMD:-}" ]; then
+        printf '%s' "${COMPOSE_CMD}"
+        exit 0
       fi
-    default: 'docker compose'
+      if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+        printf '%s' 'docker compose'
+        exit 0
+      fi
+      if command -v podman >/dev/null 2>&1 && podman compose version >/dev/null 2>&1; then
+        printf '%s' 'podman compose'
+        exit 0
+      fi
+      if command -v podman.exe >/dev/null 2>&1 && podman.exe compose version >/dev/null 2>&1; then
+        printf '%s' 'podman.exe compose'
+        exit 0
+      fi
+      if command -v docker.exe >/dev/null 2>&1 && docker.exe compose version >/dev/null 2>&1; then
+        printf '%s' 'docker.exe compose'
+        exit 0
+      fi
+      printf '%s' 'docker compose'
 
 tasks:
   default:
@@ -34,89 +41,111 @@ tasks:
     cmds:
       - task --list-all
 
+  # Internal helper: run uv in backend/ without inheriting a foreign VIRTUAL_ENV.
+  # POSIX unsets it; Windows relies on `dir: backend` so uv uses backend/.venv.
+  _backend:uv:
+    internal: true
+    dir: '{{.BACKEND_DIR}}'
+    cmds:
+      - cmd: env -u VIRTUAL_ENV uv {{.UV_ARGS}}
+        platforms: [linux, darwin]
+      - cmd: uv {{.UV_ARGS}}
+        platforms: [windows]
+
   setup:
     desc: Подготовить backend и frontend зависимости
     cmds:
-      - task backend:setup
-      - task frontend:setup
+      - task: backend:setup
+      - task: frontend:setup
 
   dev:bootstrap:
     desc: Подготовить рекомендуемый гибридный dev-режим
     cmds:
-      - task infra:up
-      - task backend:setup
-      - task backend:migrate
-      - task frontend:setup
+      - task: infra:up
+      - task: backend:setup
+      - task: backend:migrate
+      - task: frontend:setup
 
   backend:setup:
     desc: Синхронизировать backend окружение через uv
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} sync --dev'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: sync --dev
 
   backend:dev:
     desc: Запустить FastAPI backend в dev-режиме
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run uvicorn app.main:app --reload'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run uvicorn app.main:app --reload
 
   backend:worker:
     desc: Запустить background worker
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python -m app.worker'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run python -m app.worker
 
   backend:worker-batch:
     desc: Обработать накопившуюся очередь worker и завершиться после idle
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python -m app.worker --batch'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run python -m app.worker --batch
 
   backend:worker-once:
     desc: Обработать одну задачу очереди и завершиться
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python -m app.worker --once'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run python -m app.worker --once
 
   backend:migrate:
     desc: Применить миграции Alembic
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run alembic upgrade head'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run alembic upgrade head
 
   backend:db-dump:
     desc: Создать dump текущей БД в runtime backup-каталог
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python -m app.db_admin dump'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run python -m app.db_admin dump
 
   backend:db-restore:
     desc: Восстановить текущую БД из dump-файла (task backend:db-restore FILE=path)
     requires:
       vars: [FILE]
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python -m app.db_admin restore "{{.FILE}}" --force'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python -m app.db_admin restore "{{.FILE}}" --force'
 
   backend:revision:
     desc: Создать новую Alembic миграцию (task backend:revision NAME=add_feature)
     requires:
       vars: [NAME]
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run alembic revision -m "{{.NAME}}"'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'revision -m "{{.NAME}}"'
 
   backend:test:
     desc: Запустить backend тесты
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run pytest'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run pytest
 
   backend:lint:
     desc: Запустить Ruff для backend
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run ruff check .'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: run ruff check .
 
   frontend:setup:
     desc: Установить frontend зависимости
@@ -156,30 +185,33 @@ tasks:
 
   version:show:
     desc: Показать текущую продуктовую версию и version surfaces
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python "{{.ROOT_DIR}}/scripts/versioning/manage_version.py" show'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python {{joinPath .ROOT_DIR "scripts" "versioning" "manage_version.py"}} show'
 
   version:set:
     desc: Обновить продуктовую версию и синхронизировать product-version surfaces (task version:set VERSION=0.2.0)
     requires:
       vars: [VERSION]
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python "{{.ROOT_DIR}}/scripts/versioning/manage_version.py" set --version "{{.VERSION}}"'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python {{joinPath .ROOT_DIR "scripts" "versioning" "manage_version.py"}} set --version "{{.VERSION}}"'
 
   version:check:
     desc: Проверить синхронность продуктовой версии и validation-only surfaces
-    dir: '{{.BACKEND_DIR}}'
     cmds:
-      - '{{.BACKEND_UV_CMD}} run python "{{.ROOT_DIR}}/scripts/versioning/manage_version.py" check'
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python {{joinPath .ROOT_DIR "scripts" "versioning" "manage_version.py"}} check'
 
   release:check:
     desc: Прогнать release preflight для backend и frontend
     cmds:
-      - task version:check
-      - task quality
-      - task frontend:build
+      - task: version:check
+      - task: quality
+      - task: frontend:build
 
   infra:up:
     desc: Поднять PostgreSQL и Redis через compose
@@ -214,8 +246,8 @@ tasks:
   quality:
     desc: Прогнать основной quality-набор backend и frontend (strict gates)
     cmds:
-      - task backend:lint
-      - task backend:test
-      - task frontend:typecheck
-      - task frontend:lint
-      - task frontend:test
+      - task: backend:lint
+      - task: backend:test
+      - task: frontend:typecheck
+      - task: frontend:lint
+      - task: frontend:test

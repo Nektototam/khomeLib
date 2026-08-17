@@ -1,23 +1,26 @@
 import type { ScanJobDto } from '@/lib/types/admin';
 import { Card } from '@/components/ui/card';
 import {
+  formatDuration,
+  formatScanJobRate,
   formatScanMetricValue,
   formatScanProgressTimestamp,
   getScanJobHealthDiagnosis,
-  getNumericScanJobStat,
   getOutcomeScanJobMetrics,
   getPrimaryScanJobMetrics,
-  getLatestProgressTimestamp,
-  getScanJobProgressNarrative,
+  getScanJobPace,
   getSecondaryScanJobMetrics,
+  getScanJobProgressNarrative,
 } from '@/lib/formatters/scan-job-progress';
 
 type ScanJobProgressPanelProps = {
   job: ScanJobDto;
+  siblingJobs?: ScanJobDto[];
 };
 
-type ScanJobsProgressOverviewProps = {
-  items: ScanJobDto[];
+type ScanJobPaceStripProps = {
+  job: ScanJobDto;
+  siblingJobs?: ScanJobDto[];
 };
 
 function getHealthBadgeClassName(
@@ -37,16 +40,77 @@ function getHealthBadgeClassName(
   }
 }
 
-function sumMetric(items: ScanJobDto[], key: string): number {
-  return items.reduce((total, job) => total + getNumericScanJobStat(job.stats, key), 0);
+function getEtaCopy(job: ScanJobDto, siblingJobs: ScanJobDto[] = []) {
+  const pace = getScanJobPace(job, { siblingJobs });
+
+  if (pace.expectedTotal === null) {
+    return {
+      value: 'пока нет',
+      summary: 'объём первого полного прохода ещё неизвестен',
+    };
+  }
+
+  if (job.status === 'running' && pace.remainingFiles === 0) {
+    return {
+      value: '—',
+      summary: 'уже больше прошлого прохода; ETA нет',
+    };
+  }
+
+  if (pace.etaSeconds !== null) {
+    return {
+      value: formatDuration(pace.etaSeconds),
+      summary: `ещё ${formatScanMetricValue(pace.remainingFiles ?? 0)} из ${formatScanMetricValue(pace.expectedTotal)}`,
+    };
+  }
+
+  return {
+    value: '—',
+    summary: 'темп ещё считается',
+  };
 }
 
-export function ScanJobProgressPanel({ job }: ScanJobProgressPanelProps) {
+export function ScanJobPaceStrip({ job, siblingJobs = [] }: ScanJobPaceStripProps) {
+  const pace = getScanJobPace(job, { siblingJobs });
+  const eta = getEtaCopy(job, siblingJobs);
+
+  return (
+    <section className="scan-live-metrics" aria-label="Темп сканирования">
+      <article className="admin-stat-card">
+        <span className="kicker">elapsed</span>
+        <strong className="admin-stat-value">{formatDuration(pace.elapsedSeconds)}</strong>
+        <p className="card-summary">с начала задания</p>
+      </article>
+      <article className="admin-stat-card">
+        <span className="kicker">files</span>
+        <strong className="admin-stat-value">{formatScanMetricValue(pace.filesProcessed)}</strong>
+        <p className="card-summary">обработано в этом проходе</p>
+      </article>
+      <article className="admin-stat-card">
+        <span className="kicker">rate</span>
+        <strong className="admin-stat-value">{formatScanJobRate(pace.filesPerMinute)}</strong>
+        <p className="card-summary">
+          {pace.filesPerMinute === null
+            ? 'появится после первых десятков секунд'
+            : 'файлов в минуту'}
+        </p>
+      </article>
+      <article className="admin-stat-card">
+        <span className="kicker">eta</span>
+        <strong className="admin-stat-value">{eta.value}</strong>
+        <p className="card-summary">{eta.summary}</p>
+      </article>
+    </section>
+  );
+}
+
+export function ScanJobProgressPanel({ job, siblingJobs = [] }: ScanJobProgressPanelProps) {
   const narrative = getScanJobProgressNarrative(job);
   const diagnosis = getScanJobHealthDiagnosis(job);
   const primaryMetrics = getPrimaryScanJobMetrics(job.stats);
   const outcomeMetrics = getOutcomeScanJobMetrics(job.stats);
   const secondaryMetrics = getSecondaryScanJobMetrics(job.stats);
+  const pace = getScanJobPace(job, { siblingJobs });
 
   return (
     <Card asChild className="stack p-6">
@@ -62,6 +126,15 @@ export function ScanJobProgressPanel({ job }: ScanJobProgressPanelProps) {
             <span className="muted">{diagnosis.detail}</span>
           </div>
         </div>
+
+        <ScanJobPaceStrip job={job} siblingJobs={siblingJobs} />
+
+        {pace.currentPath ? (
+          <p className="scan-live-path-row">
+            <span className="kicker">now</span>
+            <span className="scan-live-path">{pace.currentPath}</span>
+          </p>
+        ) : null}
 
         <section className="admin-stat-grid">
           {primaryMetrics.map((metric) => (
@@ -109,152 +182,5 @@ export function ScanJobProgressPanel({ job }: ScanJobProgressPanelProps) {
         ) : null}
       </section>
     </Card>
-  );
-}
-
-export function ScanJobsProgressOverview({ items }: ScanJobsProgressOverviewProps) {
-  const runningItems = items.filter((job) => job.status === 'running');
-  const runningJobs = items.filter((job) => job.status === 'running').length;
-  const queuedJobs = items.filter((job) => job.status === 'queued').length;
-  const pausedJobs = items.filter((job) => job.status === 'paused').length;
-  const activeJobs = runningJobs + queuedJobs + pausedJobs;
-  const runningDiagnoses = runningItems.map((job) => getScanJobHealthDiagnosis(job));
-  const healthyRunning = runningDiagnoses.filter((job) => job.tone === 'success').length;
-  const slowRunning = runningDiagnoses.filter((job) => job.tone === 'caution').length;
-  const stalledRunning = runningDiagnoses.filter((job) => job.tone === 'warn').length;
-  const pendingRunning = runningDiagnoses.filter((job) => job.tone === 'info').length;
-
-  const totalFiles = sumMetric(items, 'filesDiscovered');
-  const totalTexts = sumMetric(items, 'textsExtracted');
-  const totalEvents = sumMetric(items, 'ingestEventsCreated');
-  const outcomeMetrics = getOutcomeScanJobMetrics({
-    contentFilesCreated: sumMetric(items, 'contentFilesCreated'),
-    contentFilesUpdated: sumMetric(items, 'contentFilesUpdated'),
-    contentFilesSkipped: sumMetric(items, 'contentFilesSkipped'),
-    contentFilesMarkedMissing: sumMetric(items, 'contentFilesMarkedMissing'),
-    contentItemsMarkedDeleted: sumMetric(items, 'contentItemsMarkedDeleted'),
-    contentItemsRestored: sumMetric(items, 'contentItemsRestored'),
-  });
-  const lastProgressTs = getLatestProgressTimestamp(items);
-
-  const overviewDiagnosis = (() => {
-    if (stalledRunning > 0) {
-      return {
-        tone: 'warn' as const,
-        value: stalledRunning,
-        label: 'похоже зависло',
-        description: `У ${stalledRunning} running job последний checkpoint старше минуты.`,
-      };
-    }
-    if (slowRunning > 0) {
-      return {
-        tone: 'caution' as const,
-        value: slowRunning,
-        label: 'есть замедление',
-        description: `У ${slowRunning} running job checkpoint не обновлялся уже больше 15 секунд.`,
-      };
-    }
-    if (healthyRunning > 0) {
-      return {
-        tone: 'success' as const,
-        value: healthyRunning,
-        label: 'worker активен',
-        description: `У ${healthyRunning} running job недавно был свежий checkpoint.`,
-      };
-    }
-    if (pendingRunning > 0) {
-      return {
-        tone: 'info' as const,
-        value: pendingRunning,
-        label: 'ждём первый checkpoint',
-        description: `У ${pendingRunning} running job worker уже стартовал, но heartbeat ещё не записан.`,
-      };
-    }
-    if (queuedJobs > 0) {
-      return {
-        tone: 'info' as const,
-        value: queuedJobs,
-        label: 'очередь ждёт worker',
-        description: `Сейчас ${queuedJobs} job ожидают старта.`,
-      };
-    }
-
-    return {
-      tone: 'subtle' as const,
-      value: 0,
-      label: 'активной работы нет',
-      description:
-        'В текущей выборке нет running job, которые должны накапливать прогресс прямо сейчас.',
-    };
-  })();
-
-  return (
-    <div className="stack">
-      <section className="admin-stat-grid admin-summary-grid">
-        <article className="admin-stat-card">
-          <span className="kicker">worker health</span>
-          <strong className="admin-stat-value">
-            {formatScanMetricValue(overviewDiagnosis.value)}
-          </strong>
-          <div className="meta-list">
-            <span className={getHealthBadgeClassName(overviewDiagnosis.tone)}>
-              {overviewDiagnosis.label}
-            </span>
-          </div>
-          <p className="card-summary">{overviewDiagnosis.description}</p>
-          {lastProgressTs ? (
-            <p className="muted">
-              Последний checkpoint: {formatScanProgressTimestamp(lastProgressTs)}
-            </p>
-          ) : null}
-        </article>
-        <article className="admin-stat-card">
-          <span className="kicker">activity</span>
-          <strong className="admin-stat-value">{formatScanMetricValue(activeJobs)}</strong>
-          <p className="card-summary">
-            {activeJobs > 0
-              ? `Активные job на экране: running ${runningJobs}, queued ${queuedJobs}, paused ${pausedJobs}.`
-              : 'Сейчас активных job в текущей выборке нет.'}
-          </p>
-        </article>
-        <article className="admin-stat-card">
-          <span className="kicker">scan</span>
-          <strong className="admin-stat-value">{formatScanMetricValue(totalFiles)}</strong>
-          <p className="card-summary">Файлов обработано в видимой выборке job.</p>
-        </article>
-        <article className="admin-stat-card">
-          <span className="kicker">text</span>
-          <strong className="admin-stat-value">{formatScanMetricValue(totalTexts)}</strong>
-          <p className="card-summary">
-            Текстов извлечено; для running job счётчик обновляется live.
-          </p>
-        </article>
-        <article className="admin-stat-card">
-          <span className="kicker">events</span>
-          <strong className="admin-stat-value">{formatScanMetricValue(totalEvents)}</strong>
-          <p className="card-summary">Ingest events, записанные по видимой выборке job.</p>
-        </article>
-      </section>
-
-      <section className="stack compact-gap">
-        <div className="stack compact-gap">
-          <span className="kicker">incremental breakdown</span>
-          <h3 className="card-title">Итог incremental-прохода</h3>
-          <p className="card-summary admin-section-summary">
-            Отдельно показываем new / updated / skipped / missing / restored по видимой выборке job,
-            чтобы оператор сразу видел характер изменений, а не только общий объём.
-          </p>
-        </div>
-        <section className="admin-stat-grid">
-          {outcomeMetrics.map((metric) => (
-            <article key={metric.key} className="admin-stat-card">
-              <span className="kicker">outcome</span>
-              <strong className="admin-stat-value">{formatScanMetricValue(metric.value)}</strong>
-              <p className="card-summary">{metric.label}</p>
-            </article>
-          ))}
-        </section>
-      </section>
-    </div>
   );
 }

@@ -145,6 +145,40 @@ def test_scan_runner_discovers_files_and_creates_events(
     assert content_items[1].content_type == "document"
 
 
+def test_scan_runner_reads_json_escaped_windows_path(
+    client,
+    db_session: Session,
+    tmp_path,
+    monkeypatch,
+) -> None:
+    install_fake_scan_queue(monkeypatch)
+
+    root_dir = tmp_path / "escaped-library"
+    root_dir.mkdir()
+    (root_dir / "alpha.fb2").write_text("demo fb2", encoding="utf-8")
+    stored_path = str(root_dir).replace("\\", "\\\\")
+
+    storage_root = StorageRoot(
+        name="Escaped Path Root",
+        source_type="nas",
+        root_path=stored_path,
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post(
+        "/api/v1/admin/scan",
+        json={"storage_root_ids": [str(storage_root.id)], "mode": "full"},
+    )
+    assert response.status_code == 202
+    stored_job = process_single_queued_scan(db_session)
+    assert stored_job is not None
+    assert stored_job.status == "completed"
+    assert stored_job.stats["filesDiscovered"] == 1
+    assert stored_job.stats["missingRoots"] == 0
+
+
 def test_incremental_scan_skips_unchanged_existing_files(
     client,
     db_session: Session,
@@ -678,9 +712,10 @@ def test_scan_runner_marks_missing_root_in_stats(
     assert response.status_code == 202
     stored_job = process_single_queued_scan(db_session)
     assert stored_job is not None
-    assert stored_job.status == "completed"
+    assert stored_job.status == "error"
     assert stored_job.stats["missingRoots"] == 1
     assert stored_job.stats["filesDiscovered"] == 0
+    assert stored_job.stats["errorReason"] == "missingStorageRoots"
 
 
 def test_scan_runner_respects_max_files_limit(

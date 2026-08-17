@@ -1,19 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import { type ColumnDef } from '@tanstack/react-table';
 
 import { AdminSectionCard } from '@/components/admin/admin-shell';
-import type { StorageRootDto } from '@/lib/types/admin';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { DataTable } from '@/components/ui/data-table';
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
+import type { StorageRootDto } from '@/lib/types/admin';
 
 type StorageRootsTableProps = {
   items: StorageRootDto[];
@@ -21,23 +15,11 @@ type StorageRootsTableProps = {
   toggleEnabledAction: (formData: FormData) => void | Promise<void>;
 };
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return 'ещё не сканировался';
-  }
-
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
-export function StorageRootsTable({
-  items,
-  startScanAction,
-  toggleEnabledAction,
-}: StorageRootsTableProps) {
-  const columns: ColumnDef<StorageRootDto>[] = [
+function buildColumns(
+  startScanAction: StorageRootsTableProps['startScanAction'],
+  toggleEnabledAction: StorageRootsTableProps['toggleEnabledAction'],
+): ColumnDef<StorageRootDto>[] {
+  return [
     {
       accessorKey: 'name',
       header: 'Источник',
@@ -89,7 +71,7 @@ export function StorageRootsTable({
     {
       accessorKey: 'last_scan_at',
       header: 'Последний scan',
-      cell: ({ row }) => formatDateTime(row.original.last_scan_at),
+      cell: ({ row }) => formatAdminDateTime(row.original.last_scan_at, 'ещё не сканировался'),
     },
     {
       id: 'actions',
@@ -104,7 +86,7 @@ export function StorageRootsTable({
               <input type="hidden" name="mode" value="incremental" />
               <input type="hidden" name="return_path" value="/admin/storage-roots" />
               <Button type="submit" variant="secondary">
-                Incremental scan
+                Досканировать
               </Button>
             </form>
             <form action={startScanAction}>
@@ -112,7 +94,7 @@ export function StorageRootsTable({
               <input type="hidden" name="mode" value="full" />
               <input type="hidden" name="return_path" value="/admin/storage-roots" />
               <Button type="submit" variant="secondary">
-                Full scan
+                Полное сканирование
               </Button>
             </form>
             <form action={toggleEnabledAction}>
@@ -120,11 +102,11 @@ export function StorageRootsTable({
               <input type="hidden" name="next_enabled" value={item.is_enabled ? 'false' : 'true'} />
               <input type="hidden" name="return_path" value="/admin/storage-roots" />
               <Button type="submit" variant="secondary">
-                {item.is_enabled ? 'Disable' : 'Enable'}
+                {item.is_enabled ? 'Выключить' : 'Включить'}
               </Button>
             </form>
             <Button asChild variant="secondary">
-              <Link href={`/admin/scan-jobs?storage_root_id=${item.id}`}>История jobs</Link>
+              <Link href={`/admin/scan-jobs?storage_root_id=${item.id}`}>История заданий</Link>
             </Button>
             <Button asChild variant="secondary">
               <Link href={`/admin/storage-roots/${item.id}`}>Детали</Link>
@@ -134,13 +116,13 @@ export function StorageRootsTable({
       },
     },
   ];
+}
 
-  const table = useReactTable({
-    data: items,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
-
+export function StorageRootsTable({
+  items,
+  startScanAction,
+  toggleEnabledAction,
+}: StorageRootsTableProps) {
   if (items.length === 0) {
     return (
       <AdminSectionCard
@@ -148,11 +130,11 @@ export function StorageRootsTable({
         title="Источники пока не добавлены"
         summary="Сначала подключите хотя бы один NAS share или каталог документов, затем запустите scan."
       >
-          <div>
-            <Button asChild>
-              <Link href="/admin/storage-roots/new">Добавить первый источник</Link>
-            </Button>
-          </div>
+        <div>
+          <Button asChild>
+            <Link href="/admin/storage-roots/new">Добавить первый источник</Link>
+          </Button>
+        </div>
       </AdminSectionCard>
     );
   }
@@ -168,35 +150,11 @@ export function StorageRootsTable({
         </Button>
       }
     >
-
-        <div className="admin-table-wrapper">
-          <Table className="admin-table">
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+      <DataTable
+        columns={buildColumns(startScanAction, toggleEnabledAction)}
+        data={items}
+        getRowId={(row) => row.id}
+      />
     </AdminSectionCard>
   );
 }

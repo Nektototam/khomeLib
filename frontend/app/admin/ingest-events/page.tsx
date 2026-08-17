@@ -49,6 +49,6 @@ export default async function AdminIngestEventsPage({ searchParams }: IngestEven
     const message =
       error instanceof ApiError ? error.message : 'Не удалось загрузить ingest events.';
 
-    return <ErrorState title="Ingest events недоступны" description={message} />;
+    return <ErrorState title="Журнал недоступен" description={message} />;
   }
 }

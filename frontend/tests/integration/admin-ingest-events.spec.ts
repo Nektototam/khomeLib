@@ -40,7 +40,7 @@ describe('admin ingest events flow', () => {
     );
 
     expect(screen.getByRole('heading', { name: 'Фильтры ingest events' })).toBeInTheDocument();
-    expect(screen.getByText('Live ingest events')).toBeInTheDocument();
+    expect(screen.getByText('Автообновление')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'История ingest events' })).toBeInTheDocument();
     expect(screen.getByText('parse')).toBeInTheDocument();
     expect(screen.getByText(/bad zip member/)).toBeInTheDocument();

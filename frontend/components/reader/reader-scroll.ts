@@ -160,25 +160,80 @@ export function useResumeAnchorScroll(
   scrollKey = 'default',
   scrollContainerRef?: RefObject<HTMLElement | null>,
 ) {
-  const lastScrollKeyRef = useRef<string | null>(null);
+  const didRestoreRef = useRef(false);
+  const initialLocatorRef = useRef<Record<string, unknown> | null | undefined>(undefined);
+  const activeScrollKeyRef = useRef(scrollKey);
+
+  if (activeScrollKeyRef.current !== scrollKey) {
+    activeScrollKeyRef.current = scrollKey;
+    didRestoreRef.current = false;
+    initialLocatorRef.current = undefined;
+  }
+
+  if (readerStateHydrated && initialLocatorRef.current === undefined) {
+    initialLocatorRef.current = locator ?? null;
+  }
 
   useLayoutEffect(() => {
-    if (!readerStateHydrated || globalThis.window === undefined) {
+    if (globalThis.window === undefined || !globalThis.history) {
       return;
     }
 
-    const resumeTarget = resolveResumeTarget(locator, scrollKey);
-    if (!resumeTarget || lastScrollKeyRef.current === resumeTarget.key) {
+    const previousRestoration = globalThis.history.scrollRestoration;
+    try {
+      globalThis.history.scrollRestoration = 'manual';
+    } catch {
       return;
     }
 
+    return () => {
+      try {
+        globalThis.history.scrollRestoration = previousRestoration;
+      } catch {
+        // Some browsers expose scrollRestoration as read-only.
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!readerStateHydrated || globalThis.window === undefined || didRestoreRef.current) {
+      return;
+    }
+
+    const initialLocator = initialLocatorRef.current ?? null;
     const scrollContainer =
       scrollContainerRef?.current ??
+      document.querySelector<HTMLElement>('[data-reader-scroll-container="true"]') ??
+      document.querySelector<HTMLElement>('.reader-body');
+    const resumeTarget = resolveResumeTarget(initialLocator, scrollKey);
+
+    if (!resumeTarget) {
+      if (locatorHasResumeHint(initialLocator)) {
+        return;
+      }
+
+      if (scrollContainer) {
+        scrollContainer.scrollTop = 0;
+      }
+      didRestoreRef.current = true;
+      return;
+    }
+
+    const restoreContainer =
+      scrollContainer ??
       resumeTarget.target.closest<HTMLElement>('[data-reader-scroll-container="true"]') ??
       resumeTarget.target.closest<HTMLElement>('.reader-body');
-    if (!scrollReaderTargetIntoView(scrollContainer, resumeTarget.target)) {
+    if (!scrollReaderTargetIntoView(restoreContainer, resumeTarget.target)) {
       scrollElementIntoView(resumeTarget.target);
     }
-    lastScrollKeyRef.current = resumeTarget.key;
+    didRestoreRef.current = true;
   }, [locator, readerStateHydrated, scrollContainerRef, scrollKey]);
+}
+
+function locatorHasResumeHint(locator: Record<string, unknown> | null | undefined): boolean {
+  if (!locator) {
+    return false;
+  }
+
+  return coerceFiniteInteger(locator.paragraph_index) !== null || resolveResumeAnchorId(locator) !== null;
 }

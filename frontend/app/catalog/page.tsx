@@ -6,6 +6,7 @@ import { CatalogHero } from '@/components/catalog/catalog-hero';
 import { CatalogList } from '@/components/catalog/catalog-list';
 import { CatalogLoadingShell } from '@/components/catalog/catalog-loading-shell';
 import { CatalogPagination } from '@/components/catalog/catalog-pagination';
+import { CatalogWorkspace } from '@/components/catalog/catalog-workspace';
 import { SemanticSearchResults } from '@/components/catalog/semantic-search-results';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -21,6 +22,7 @@ import {
   type CatalogSearchParams,
   type CatalogActiveFilter,
   getActiveCatalogFilters,
+  hasCatalogAuthorSelection,
   normalizeCatalogSearchParams,
 } from '@/lib/formatters/catalog-query';
 import type { PaginatedContentItemsResponse } from '@/lib/types/content-items';
@@ -122,6 +124,37 @@ function CatalogSemanticSection({
   return <SemanticSearchResults query={currentParams.q} />;
 }
 
+function CatalogGatedEmpty({
+  currentParams,
+  hasActiveConstraints,
+}: Readonly<{
+  currentParams: CatalogSearchParams;
+  hasActiveConstraints: boolean;
+}>) {
+  const query = currentParams.q.trim();
+
+  return (
+    <EmptyState
+      kicker="каталог"
+      title="Сначала выберите автора"
+      description={
+        query
+          ? `Запрос «${query}» сохранён. Выберите автора слева, чтобы открыть список. Каталог ищет по карточкам, не по тексту книг.`
+          : 'Общий каталог не показывает всю библиотеку сразу. Выберите автора слева — затем можно уточнить серию, название, жанр и язык. Поиск здесь идёт по карточкам, не по тексту книг.'
+      }
+      action={
+        hasActiveConstraints ? (
+          <Button asChild variant="secondary">
+            <Link prefetch={false} href="/catalog">
+              Сбросить поиск
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+}
+
 function CatalogExplorerContent({
   currentParams,
   activeFilters,
@@ -130,14 +163,14 @@ function CatalogExplorerContent({
 }: Readonly<CatalogExplorerContentProps>) {
   if (response.total === 0) {
     return (
-      <section className="explorer-layout" aria-label="Каталог">
+      <CatalogWorkspace>
         <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
-
         <EmptyState
+          kicker="каталог"
           title={hasActiveConstraints ? 'Ничего не найдено' : 'Каталог пока пуст'}
           description={
             hasActiveConstraints
-              ? 'Попробуйте другой запрос, снимите часть уточнений или очистите текущий набор условий.'
+              ? 'Попробуйте другого автора, снимите часть уточнений или очистите текущий набор условий.'
               : 'Как только книги и документы появятся в библиотеке, они будут показаны здесь.'
           }
           action={
@@ -150,16 +183,16 @@ function CatalogExplorerContent({
             ) : undefined
           }
         />
-      </section>
+      </CatalogWorkspace>
     );
   }
 
   if (currentParams.offset >= response.total && currentParams.offset > 0) {
     return (
-      <section className="explorer-layout" aria-label="Каталог">
+      <CatalogWorkspace>
         <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
-
         <EmptyState
+          kicker="каталог"
           title="Страница больше недоступна"
           description="Вероятно, поисковый запрос или размер выдачи изменились. Вернитесь на первую страницу."
           action={
@@ -177,7 +210,7 @@ function CatalogExplorerContent({
             </Button>
           }
         />
-      </section>
+      </CatalogWorkspace>
     );
   }
 
@@ -185,10 +218,10 @@ function CatalogExplorerContent({
 
   return (
     <>
-      <section className="explorer-layout" aria-label="Каталог">
+      <CatalogWorkspace>
         <CatalogExplorerSidebar currentParams={currentParams} facets={response.facets} />
 
-        <Card asChild className="explorer-results explorer-results-panel p-6">
+        <Card asChild className="catalog-results catalog-results-panel p-6">
           <section>
             <div className="explorer-results-header">
               <div className="explorer-results-title-row">
@@ -227,7 +260,7 @@ function CatalogExplorerContent({
             <CatalogList items={response.items} currentParams={currentParams} />
           </section>
         </Card>
-      </section>
+      </CatalogWorkspace>
 
       <CatalogPagination
         total={response.total}
@@ -259,33 +292,19 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
   const currentParams = normalizeCatalogSearchParams((await searchParams) ?? {});
   const activeFilters = getActiveCatalogFilters(currentParams);
   const hasActiveConstraints = Boolean(currentParams.q) || activeFilters.length > 0;
-  const hasMainSelection =
-    currentParams.q.trim().length > 0 ||
-    currentParams.author.trim().length > 0 ||
-    currentParams.series.trim().length > 0;
+  const hasAuthorSelection = hasCatalogAuthorSelection(currentParams);
 
-  if (!hasMainSelection) {
+  if (!hasAuthorSelection) {
     return (
       <div className="stack">
         <CatalogHero currentParams={currentParams} />
-
-        <section className="explorer-layout" aria-label="Каталог">
+        <CatalogWorkspace>
           <CatalogExplorerSidebar currentParams={currentParams} facets={emptyCatalogFacets} />
-
-          <EmptyState
-            title="Сначала задайте поиск, автора или серию"
-            description="Список каталога открывается, когда задано название, автор или серия. После этого можно дополнительно уточнить выдачу по жанру, языку и другим параметрам."
-            action={
-              hasActiveConstraints ? (
-                <Button asChild variant="secondary">
-                  <Link prefetch={false} href="/catalog">
-                    Сбросить поиск
-                  </Link>
-                </Button>
-              ) : undefined
-            }
+          <CatalogGatedEmpty
+            currentParams={currentParams}
+            hasActiveConstraints={hasActiveConstraints}
           />
-        </section>
+        </CatalogWorkspace>
       </div>
     );
   }
@@ -327,10 +346,11 @@ export default async function CatalogPage({ searchParams }: Readonly<CatalogPage
         : 'Не удалось загрузить список материалов с сервера библиотеки.';
 
     return (
-      <section className="explorer-layout" aria-label="Каталог">
+      <div className="stack">
         <CatalogHero currentParams={currentParams} />
         <ErrorState title="Каталог недоступен" description={message} />
-      </section>
+      </div>
     );
   }
 }
+

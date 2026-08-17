@@ -7,7 +7,7 @@ export function PersonalContextEmptyState() {
   return (
     <Card asChild className="stack p-6">
       <section>
-        <span className="kicker">personal library</span>
+        <span className="kicker">личная библиотека</span>
         <h2 className="detail-title">Ваше личное пространство пока пусто</h2>
         <p className="muted">
           Откройте книгу и действительно продвиньтесь по тексту — тогда здесь появятся точки

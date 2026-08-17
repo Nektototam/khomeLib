@@ -48,7 +48,7 @@ export default async function AdminStorageRootDetailPage({
               value={`/admin/storage-roots/${storageRoot.id}`}
             />
             <Button type="submit" variant="secondary">
-              Запустить incremental scan
+              Запустить досканирование
             </Button>
           </form>
           <form action={startScanAction}>
@@ -60,11 +60,11 @@ export default async function AdminStorageRootDetailPage({
               value={`/admin/storage-roots/${storageRoot.id}`}
             />
             <Button type="submit" variant="secondary">
-              Запустить full scan
+              Запустить полное сканирование
             </Button>
           </form>
           <Button asChild variant="secondary">
-            <Link href={`/admin/scan-jobs?storage_root_id=${storageRoot.id}`}>История jobs</Link>
+            <Link href={`/admin/scan-jobs?storage_root_id=${storageRoot.id}`}>История заданий</Link>
           </Button>
         </AdminPageActions>
 

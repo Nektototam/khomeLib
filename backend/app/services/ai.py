@@ -1,3 +1,10 @@
+"""Legacy retrieval-backed chat helpers.
+
+Product chat (spec 022) lives in `app.services.conversational.chat_service`.
+These helpers remain for Lyceum / catalog AI panel and smoke tests; do not
+grow a second conversational stack here.
+"""
+
 from __future__ import annotations
 
 import json

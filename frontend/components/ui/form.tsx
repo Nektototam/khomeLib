@@ -1,69 +1,148 @@
-import * as React from 'react';
+'use client';
 
+import * as React from 'react';
+import { Slot } from '@radix-ui/react-slot';
+import {
+  Controller,
+  FormProvider,
+  useFormContext,
+  type ControllerProps,
+  type FieldPath,
+  type FieldValues,
+} from 'react-hook-form';
+
+import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
-type FormGridProps = React.ComponentProps<'div'> & {
-  columns?: 'default' | 'two';
+const Form = FormProvider;
+
+type FormFieldContextValue<
+  TFieldValues extends FieldValues = FieldValues,
+  TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
+> = {
+  name: TName;
 };
 
-function FormGrid({ className, columns = 'default', ...props }: FormGridProps) {
+const FormFieldContext = React.createContext<FormFieldContextValue>({} as FormFieldContextValue);
+
+function FormField<
+  TFieldValues extends FieldValues = FieldValues,
+  TName extends FieldPath<TFieldValues> = FieldPath<TFieldValues>,
+>({ ...props }: ControllerProps<TFieldValues, TName>) {
   return (
-    <div
-      data-slot="form-grid"
-      className={cn('grid gap-4', columns === 'two' ? 'grid-cols-1 md:grid-cols-2' : '', className)}
-      {...props}
-    />
+    <FormFieldContext.Provider value={{ name: props.name }}>
+      <Controller {...props} />
+    </FormFieldContext.Provider>
   );
 }
 
-type FormFieldProps = React.ComponentProps<'label'> & {
-  fullWidth?: boolean;
+type FormItemContextValue = {
+  id: string;
 };
 
-function FormField({ className, fullWidth = false, ...props }: FormFieldProps) {
+const FormItemContext = React.createContext<FormItemContextValue>({} as FormItemContextValue);
+
+function useFormField() {
+  const fieldContext = React.useContext(FormFieldContext);
+  const itemContext = React.useContext(FormItemContext);
+  const { getFieldState, formState } = useFormContext();
+  const fieldState = getFieldState(fieldContext.name, formState);
+
+  if (!fieldContext.name) {
+    throw new Error('useFormField must be used within <FormField>');
+  }
+
+  const { id } = itemContext;
+
+  return {
+    id,
+    name: fieldContext.name,
+    formItemId: `${id}-form-item`,
+    formDescriptionId: `${id}-form-item-description`,
+    formMessageId: `${id}-form-item-message`,
+    ...fieldState,
+  };
+}
+
+function FormItem({ className, ...props }: React.ComponentProps<'div'>) {
+  const id = React.useId();
+
   return (
-    <label
-      data-slot="form-field"
-      className={cn('grid gap-2', fullWidth ? 'md:col-span-2' : '', className)}
-      {...props}
-    />
+    <FormItemContext.Provider value={{ id }}>
+      <div data-slot="form-item" className={cn('grid gap-2', className)} {...props} />
+    </FormItemContext.Provider>
   );
 }
 
-function FormLabel({ className, ...props }: React.ComponentProps<'span'>) {
+function FormLabel({ className, ...props }: React.ComponentProps<typeof Label>) {
+  const { error, formItemId } = useFormField();
+
   return (
-    <span
+    <Label
       data-slot="form-label"
-      className={cn('text-sm font-semibold leading-tight text-foreground', className)}
+      data-error={Boolean(error)}
+      className={cn(error ? 'text-[var(--danger)]' : '', className)}
+      htmlFor={formItemId}
       {...props}
     />
   );
 }
 
-function FormHint({ className, ...props }: React.ComponentProps<'small'>) {
+function FormControl({ ...props }: React.ComponentProps<typeof Slot>) {
+  const { error, formItemId, formDescriptionId, formMessageId } = useFormField();
+
   return (
-    <small
-      data-slot="form-hint"
+    <Slot
+      data-slot="form-control"
+      id={formItemId}
+      aria-describedby={error ? `${formDescriptionId} ${formMessageId}` : formDescriptionId}
+      aria-invalid={Boolean(error)}
+      {...props}
+    />
+  );
+}
+
+function FormDescription({ className, ...props }: React.ComponentProps<'p'>) {
+  const { formDescriptionId } = useFormField();
+
+  return (
+    <p
+      data-slot="form-description"
+      id={formDescriptionId}
       className={cn('text-sm leading-[1.45] text-muted', className)}
       {...props}
     />
   );
 }
 
-function FormError({ className, ...props }: React.ComponentProps<'small'>) {
+function FormMessage({ className, ...props }: React.ComponentProps<'p'>) {
+  const { error, formMessageId } = useFormField();
+  const body = error ? String(error.message ?? '') : props.children;
+
+  if (!body) {
+    return null;
+  }
+
   return (
-    <small
-      data-slot="form-error"
+    <p
+      data-slot="form-message"
+      id={formMessageId}
+      role="alert"
       className={cn('text-sm leading-[1.4] text-[var(--danger)]', className)}
       {...props}
-    />
+    >
+      {body}
+    </p>
   );
 }
 
-function FormActions({ className, ...props }: React.ComponentProps<'div'>) {
-  return (
-    <div data-slot="form-actions" className={cn('flex flex-wrap gap-3', className)} {...props} />
-  );
-}
-
-export { FormActions, FormError, FormField, FormGrid, FormHint, FormLabel };
+export {
+  Form,
+  FormControl,
+  FormDescription,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+  useFormField,
+};

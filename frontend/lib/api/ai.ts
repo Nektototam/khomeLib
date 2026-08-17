@@ -1,5 +1,6 @@
-import { fetchApi, fetchApiByUrl } from '@/lib/api/client';
-import type { AiChatResponse, LibraryChatRequest } from '@/lib/types/ai';
+import { ApiError, fetchApi, fetchApiByUrl, getApiBaseUrl } from '@/lib/api/client';
+import { parseSseBlock, splitSseBuffer } from '@/lib/chat-sse';
+import type { AiChatResponse, ConversationalChatResponse, LibraryChatRequest } from '@/lib/types/ai';
 
 const INTERNAL_AI_PROXY_PREFIX = '/api/internal/ai-proxy';
 
@@ -35,16 +36,96 @@ export async function chatAboutContentItem(
 }
 
 // New primary conversational endpoint (spec 022)
+export type ChatConversationalOptions = {
+  signal?: AbortSignal;
+  onToken?: (text: string) => void;
+};
+
+function conversationalStreamUrl(): string {
+  if (typeof globalThis.window === 'undefined') {
+    return `${getApiBaseUrl()}/ai/chat/stream`;
+  }
+
+  return `${INTERNAL_AI_PROXY_PREFIX}/ai/chat/stream`;
+}
+
 export async function chatConversational(
   payload: import('@/lib/types/ai').ConversationalChatRequest,
-): Promise<import('@/lib/types/ai').ConversationalChatResponse> {
-  return fetchAiApi<import('@/lib/types/ai').ConversationalChatResponse>('/ai/chat', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(payload),
-  });
+  options: ChatConversationalOptions = {},
+): Promise<ConversationalChatResponse> {
+  let response: Response;
+  try {
+    response = await fetch(conversationalStreamUrl(), {
+      method: 'POST',
+      cache: 'no-store',
+      signal: options.signal,
+      headers: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw error;
+    }
+    throw new ApiError(0, 'API временно недоступен. Проверьте, что backend запущен.');
+  }
+
+  if (!response.ok) {
+    let message = `API request failed with status ${response.status}`;
+    try {
+      const payloadJson = (await response.json()) as { detail?: string };
+      message = payloadJson.detail ?? message;
+    } catch {
+      // Keep the status fallback when the error body is not JSON.
+    }
+    throw new ApiError(response.status, message);
+  }
+
+  if (!response.body) {
+    throw new ApiError(0, 'Поток ответа пуст.');
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let donePayload: ConversationalChatResponse | null = null;
+  let streamError: string | null = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const { frames, rest } = splitSseBuffer(buffer);
+    buffer = rest;
+    for (const frame of frames) {
+      const parsed = parseSseBlock(frame);
+      if (!parsed) {
+        continue;
+      }
+      if (parsed.event === 'token') {
+        const text = (parsed.data as { text?: string } | null)?.text;
+        if (text) {
+          options.onToken?.(text);
+        }
+      } else if (parsed.event === 'done') {
+        donePayload = parsed.data as ConversationalChatResponse;
+      } else if (parsed.event === 'error') {
+        streamError = (parsed.data as { message?: string } | null)?.message ?? 'Ошибка потока.';
+      }
+    }
+  }
+
+  if (streamError) {
+    throw new ApiError(0, streamError);
+  }
+  if (!donePayload) {
+    throw new ApiError(0, 'Поток завершился без ответа Аристотеля.');
+  }
+  return donePayload;
 }
 
 // Server-authoritative conversation history read API (A.3 / D.4)

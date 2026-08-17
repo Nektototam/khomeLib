@@ -91,6 +91,26 @@ describe('reader scroll helpers', () => {
     container.remove();
   });
 
+  it('useResumeAnchorScroll starts at the top when there is no saved locator', () => {
+    const container = document.createElement('article');
+    container.className = 'reader-body';
+    container.setAttribute('data-reader-scroll-container', 'true');
+    let currentScrollTop = 640;
+    Object.defineProperty(container, 'scrollTop', {
+      configurable: true,
+      get: () => currentScrollTop,
+      set: (value: number) => {
+        currentScrollTop = value;
+      },
+    });
+    document.body.appendChild(container);
+
+    renderHook(() => useResumeAnchorScroll(true, null, 'reader-surface'));
+
+    expect(currentScrollTop).toBe(0);
+    container.remove();
+  });
+
   it('useResumeAnchorScroll does not repeat scrolling for the same restore key', () => {
     const container = document.createElement('article');
     container.className = 'reader-body';
@@ -124,6 +144,51 @@ describe('reader scroll helpers', () => {
     });
 
     expect(anchorScrollIntoView).toHaveBeenCalledTimes(1);
+
+    container.remove();
+  });
+
+  it('useResumeAnchorScroll does not keep snapping to autosaved paragraphs', () => {
+    const container = document.createElement('article');
+    container.className = 'reader-body';
+
+    const firstParagraph = document.createElement('p');
+    firstParagraph.id = 'paragraph-2';
+    const firstScrollIntoView = vi.fn();
+    firstParagraph.scrollIntoView = firstScrollIntoView;
+
+    const secondParagraph = document.createElement('p');
+    secondParagraph.id = 'paragraph-5';
+    const secondScrollIntoView = vi.fn();
+    secondParagraph.scrollIntoView = secondScrollIntoView;
+
+    container.appendChild(firstParagraph);
+    container.appendChild(secondParagraph);
+    document.body.appendChild(container);
+
+    const { rerender } = renderHook(
+      ({ locator }: { locator: Record<string, unknown> | null }) =>
+        useResumeAnchorScroll(true, locator, 'reader-surface'),
+      {
+        initialProps: {
+          locator: {
+            paragraph_index: 2,
+          },
+        },
+      },
+    );
+
+    expect(firstScrollIntoView).toHaveBeenCalledTimes(1);
+    expect(secondScrollIntoView).not.toHaveBeenCalled();
+
+    rerender({
+      locator: {
+        paragraph_index: 5,
+      },
+    });
+
+    expect(firstScrollIntoView).toHaveBeenCalledTimes(1);
+    expect(secondScrollIntoView).not.toHaveBeenCalled();
 
     container.remove();
   });

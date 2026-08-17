@@ -2,7 +2,9 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from app.core.storage_paths import normalize_storage_root_path
 
 SourceType = Literal["nas", "local", "external", "documents"]
 ScanMode = Literal["scheduled", "manual", "watch"]
@@ -30,6 +32,11 @@ class StorageRootCreate(BaseModel):
     priority: int = 100
     notes: str | None = None
 
+    @field_validator("root_path")
+    @classmethod
+    def normalize_root_path(cls, value: str) -> str:
+        return normalize_storage_root_path(value)
+
 
 class StorageRootUpdate(BaseModel):
     name: str | None = None
@@ -39,6 +46,13 @@ class StorageRootUpdate(BaseModel):
     trust_level: TrustLevel | None = None
     priority: int | None = None
     notes: str | None = None
+
+    @field_validator("root_path")
+    @classmethod
+    def normalize_root_path(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        return normalize_storage_root_path(value)
 
 
 class StorageRootStatsDto(BaseModel):

@@ -1,15 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { NoteDto } from '@/lib/types/notes';
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type {
   ReaderDescriptor,
   ReaderSavedPlace,
 } from '@/lib/types/reader';
+
+import { buildNoteHref, READER_HIGHLIGHT_SAVED_FEEDBACK, READER_NOTE_SAVED_FEEDBACK } from './reader-notes';
 
 import type {
   ReaderViewContentState,
@@ -20,7 +25,7 @@ import type {
   ReaderViewSelectionState,
   ReaderViewZenState,
 } from './reader-view-result';
-import { buildSavedPlaceHref, getChapterHint } from './reader-state';
+import { buildSavedPlaceHref, getChapterHint, isReaderCharacterCountHint } from './reader-state';
 
 const READER_PAGE_NAVIGATION_HINT = '← → · PgUp / PgDn';
 const READER_PREVIOUS_PAGE_SHORTCUTS = 'ArrowLeft PageUp';
@@ -37,11 +42,14 @@ export type ReaderSavedPlacesCardProps = Readonly<{
   basePath: string;
   currentPlace: ReaderViewContentState['currentPlace'];
   currentSavedPlaceId: ReaderViewSelectionState['currentSavedPlaceId'];
+  feedback: ReaderViewSelectionState['feedback'];
   isSavingPlace: ReaderViewSelectionState['isSavingPlace'];
   readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
   savedPlaces: ReaderViewSelectionState['savedPlaces'];
+  notes: ReaderViewSelectionState['notes'];
   onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
   onClearSavedPlaces: ReaderViewSelectionState['onClearSavedPlaces'];
+  onDeleteNote: ReaderViewSelectionState['onDeleteNote'];
   onSaveMarkedPlace: ReaderViewSelectionState['onSaveCurrentPlace'];
 }>;
 
@@ -127,7 +135,9 @@ export type ReaderSelectionPopoverProps = Readonly<{
   onClose: ReaderViewSelectionState['onClosePopover'];
   onCopySelection: ReaderViewSelectionState['onCopySelection'];
   onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
+  onSaveHighlight: ReaderViewSelectionState['onSaveHighlight'];
   onSaveMarkedPlace: ReaderViewSelectionState['onSaveMarkedPlace'];
+  onSaveNote: ReaderViewSelectionState['onSaveNote'];
 }>;
 
 export type ReaderReadingSurfaceProps = Readonly<Omit<ReaderContentProps, 'onSelectionGestureStart'> & {
@@ -149,7 +159,9 @@ export type ReaderReadingSurfaceProps = Readonly<Omit<ReaderContentProps, 'onSel
   onCloseSelectionPopover: ReaderViewSelectionState['onClosePopover'];
   onCopySelection: ReaderViewSelectionState['onCopySelection'];
   onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
+  onSaveHighlight: ReaderViewSelectionState['onSaveHighlight'];
   onSaveMarkedPlace: ReaderViewSelectionState['onSaveMarkedPlace'];
+  onSaveNote: ReaderViewSelectionState['onSaveNote'];
 }>;
 
 export type ReaderPageControlsProps = Readonly<{
@@ -168,12 +180,15 @@ export type ReaderZenToolbarProps = {
   hideFrontMatter: ReaderViewZenState['hideFrontMatter'];
   isPreferencesOpen: boolean;
   isSavedPlacesOpen: ReaderViewZenState['isSavedPlacesOpen'];
+  isSearchOpen: boolean;
   onExit: ReaderViewZenState['close'];
   onFontScaleChange: ReaderViewPreferencesState['onTextScaleChange'];
+  locationLabel: string | null;
   readingProgressLabel: ReaderViewNavigationState['currentProgressLabel'];
   onTogglePreferences: () => void;
   onToggleSavedPlaces: ReaderViewZenState['toggleSavedPlaces'];
   onToggleFrontMatter: ReaderViewZenState['toggleFrontMatter'];
+  onToggleSearch: () => void;
 };
 
 export function ReaderPageControls({
@@ -270,7 +285,7 @@ export function ReaderResumeBanner({
   return (
     <section className="reader-resume-banner reader-toolbar-panel">
       <div className="stack reader-toolbar-copy compact-gap">
-        <span className="kicker">resume</span>
+        <span className="kicker">продолжить</span>
         <h2 className="card-title">Вы остановились здесь</h2>
         <p className="muted">
           {resumeTarget.hint ?? 'Вернитесь к последнему сохранённому месту одним нажатием.'}
@@ -308,14 +323,7 @@ export function ReaderSearchControls({
   zenMode = false,
 }: Readonly<ReaderSearchControlsProps>) {
   if (!isOpen) {
-    return (
-      <ReaderSearchControlsCollapsed
-        presentation={presentation}
-        submittedQuery={submittedQuery}
-        zenMode={zenMode}
-        onShow={onShow}
-      />
-    );
+    return null;
   }
 
   return (
@@ -333,29 +341,6 @@ export function ReaderSearchControls({
       onSelectResult={onSelectResult}
       onSubmit={onSubmit}
     />
-  );
-}
-
-function ReaderSearchControlsCollapsed({
-  presentation,
-  submittedQuery,
-  zenMode,
-  onShow,
-}: Readonly<Pick<ReaderSearchControlsProps, 'presentation' | 'submittedQuery' | 'zenMode' | 'onShow'>>) {
-  const collapsedSummary = buildReaderSearchCollapsedSummary(submittedQuery, presentation);
-
-  return (
-    <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
-      <div className="reader-toolbar-collapsed">
-        <div className="reader-toolbar-collapsed-copy">
-          <span className="reader-toolbar-collapsed-title">Поиск по книге</span>
-          <span className="reader-toolbar-collapsed-summary">{collapsedSummary}</span>
-        </div>
-        <Button type="button" variant="secondary" size="sm" onClick={onShow}>
-          Показать поиск
-        </Button>
-      </div>
-    </section>
   );
 }
 
@@ -378,7 +363,7 @@ function ReaderSearchControlsExpanded({
   return (
     <section className={`reader-toolbar-panel reader-search-panel${zenMode ? ' reader-search-panel-zen' : ''}`}>
       <div className="stack compact-gap reader-search-heading">
-        <span className="kicker">search</span>
+        <span className="kicker">поиск</span>
         <h2 className="card-title">Поиск по книге</h2>
         <p className="muted">
           Ищет по текущему открытому тексту и переводит к найденному месту без выхода из reader-а.
@@ -394,10 +379,12 @@ function ReaderSearchControlsExpanded({
         }}
       >
         <input
+          id="reader-search-input"
           type="text"
           className="reader-inline-input reader-search-input"
           aria-label="Поиск по книге"
           placeholder="Слово или фраза"
+          autoFocus
           value={query}
           onChange={(event) => {
             onQueryChange(event.target.value);
@@ -408,15 +395,11 @@ function ReaderSearchControlsExpanded({
             Искать
           </Button>
           {hasSearchState ? (
-            <>
-              <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-                Очистить
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={onHide}>
-                Скрыть поиск
-              </Button>
-            </>
-          ) : (
+            <Button type="button" variant="ghost" size="sm" onClick={onClear}>
+              Очистить
+            </Button>
+          ) : null}
+          {zenMode ? null : (
             <Button type="button" variant="ghost" size="sm" onClick={onHide}>
               Скрыть поиск
             </Button>
@@ -495,20 +478,6 @@ function ReaderSearchStatus({
   );
 }
 
-function buildReaderSearchCollapsedSummary(
-  submittedQuery: ReaderSearchControlsProps['submittedQuery'],
-  presentation: ReaderSearchControlsProps['presentation'],
-): string {
-  if (!submittedQuery) {
-    return 'Открыть поиск по текущему тексту и быстро перейти к нужному месту.';
-  }
-
-  const statusSuffix = presentation.countLabel ?? presentation.statusLabel;
-  return statusSuffix
-    ? `Запрос «${submittedQuery}» сохранён · ${statusSuffix}`
-    : `Запрос «${submittedQuery}» сохранён`;
-}
-
 export function ReaderPreferencesControls({
   className,
   collapsed = false,
@@ -549,7 +518,7 @@ export function ReaderPreferencesControls({
     <section className={panelClassName} aria-label={title}>
       <div className="reader-panel-heading-row">
         <div className="stack compact-gap reader-preferences-heading">
-          <span className="kicker">comfort</span>
+          <span className="kicker">комфорт</span>
           <h2 className="card-title">{title}</h2>
           <p className="muted">{description}</p>
         </div>
@@ -664,10 +633,13 @@ function ReaderContent({
     [readerBodyRef, readerScrollContainerRef, zenMode],
   );
 
+  const readerLang = descriptor.content?.language?.trim() || undefined;
+
   if (hasRenderableHtml) {
     return (
       <article
         ref={setReaderBodyElement}
+        lang={readerLang}
         className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
         data-reader-scroll-container={zenMode ? undefined : 'true'}
         onMouseDownCapture={onSelectionGestureStart}
@@ -681,7 +653,8 @@ function ReaderContent({
     return (
       <article
         ref={setReaderBodyElement}
-        className="reader-document reader-document-plain reader-body stack compact-gap"
+        lang={readerLang}
+        className="reader-document reader-document-plain reader-body reader-scroll-frame stack compact-gap"
         data-reader-scroll-container={zenMode ? undefined : 'true'}
         onMouseDownCapture={onSelectionGestureStart}
         onPointerDownCapture={onSelectionGestureStart}
@@ -715,7 +688,9 @@ function ReaderSelectionPopover({
   onClose,
   onCopySelection,
   onExplainSelection,
+  onSaveHighlight,
   onSaveMarkedPlace,
+  onSaveNote,
 }: Readonly<ReaderSelectionPopoverProps>) {
   const canSaveSelection = Boolean(currentPlace) && readerStateHydrated;
   const popoverRef = useRef<HTMLDialogElement | null>(null);
@@ -777,6 +752,40 @@ function ReaderSelectionPopover({
           type="button"
           variant="secondary"
           size="sm"
+          disabled={!canSaveSelection || isSavingPlace}
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onSaveHighlight}
+        >
+          Выделить
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={!canSaveSelection || isSavingPlace}
+          onMouseDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onPointerDownCapture={(event) => {
+            event.preventDefault();
+            onCaptureSelection();
+          }}
+          onClick={onSaveNote}
+        >
+          Заметка
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
           onMouseDownCapture={(event) => {
             event.preventDefault();
             onCaptureSelection();
@@ -819,19 +828,54 @@ export function ReaderZenToolbar({
   hideFrontMatter,
   isPreferencesOpen,
   isSavedPlacesOpen,
+  isSearchOpen,
   onExit,
   onFontScaleChange,
+  locationLabel,
   readingProgressLabel,
   onTogglePreferences,
   onToggleSavedPlaces,
   onToggleFrontMatter,
+  onToggleSearch,
 }: Readonly<ReaderZenToolbarProps>) {
   return (
     <div className="reader-zen-toolbar-shell">
-      <div className="reader-zen-toolbar-group" aria-label="Настройки zen-режима">
-        <span className="reader-zen-toolbar-label">Текст</span>
-        <span className="reader-zen-progress">{readingProgressLabel}</span>
+      <div className="reader-zen-toolbar-primary">
+        <div
+          className="reader-zen-progress-group"
+          aria-label={
+            locationLabel ? `${locationLabel}, ${readingProgressLabel}` : readingProgressLabel
+          }
+        >
+          {locationLabel ? (
+            <span className="reader-zen-progress reader-zen-location" title={locationLabel}>
+              {locationLabel}
+            </span>
+          ) : null}
+          <span className="reader-zen-progress">{readingProgressLabel}</span>
+        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="reader-zen-exit-button"
+          onClick={onExit}
+        >
+          Вернуться к обычному режиму
+        </Button>
+      </div>
+      <div className="reader-zen-toolbar-tools" aria-label="Настройки zen-режима">
         <span className="reader-zen-toolbar-hint">{READER_PAGE_NAVIGATION_HINT}</span>
+        <Button
+          type="button"
+          variant={isSearchOpen ? 'secondary' : 'ghost'}
+          size="sm"
+          className="reader-zen-control-button"
+          aria-pressed={isSearchOpen}
+          onClick={onToggleSearch}
+        >
+          {isSearchOpen ? 'Скрыть поиск' : 'Показать поиск'}
+        </Button>
         <Button
           type="button"
           variant={isPreferencesOpen ? 'secondary' : 'ghost'}
@@ -904,15 +948,6 @@ export function ReaderZenToolbar({
           {isSavedPlacesOpen ? 'Скрыть пометки' : 'Показать пометки'}
         </Button>
       </div>
-      <Button
-        type="button"
-        variant="secondary"
-        size="sm"
-        className="reader-zen-exit-button"
-        onClick={onExit}
-      >
-        Вернуться к обычному режиму
-      </Button>
     </div>
   );
 }
@@ -941,7 +976,9 @@ export function ReaderReadingSurface({
   onCloseSelectionPopover,
   onCopySelection,
   onExplainSelection,
+  onSaveHighlight,
   onSaveMarkedPlace,
+  onSaveNote,
 }: Readonly<ReaderReadingSurfaceProps>) {
   return (
     <div
@@ -1008,7 +1045,7 @@ export function ReaderReadingSurface({
               <span className="reader-reading-footer-secondary">{secondaryProgressLabel}</span>
             ) : null}
             <span className="reader-reading-footer-location">{currentPlace?.label ?? 'Текущее место'}</span>
-            {currentPlace?.hint ? (
+            {currentPlace?.hint && !isReaderCharacterCountHint(currentPlace.hint) ? (
               <span className="reader-reading-footer-hint">{currentPlace.hint}</span>
             ) : null}
           </div>
@@ -1025,7 +1062,9 @@ export function ReaderReadingSurface({
           onClose={onCloseSelectionPopover}
           onCopySelection={onCopySelection}
           onExplainSelection={onExplainSelection}
+          onSaveHighlight={onSaveHighlight}
           onSaveMarkedPlace={onSaveMarkedPlace}
+          onSaveNote={onSaveNote}
         />
       ) : null}
     </div>
@@ -1045,7 +1084,7 @@ export function ReaderChapterNavigation({
   return (
     <Card asChild className="stack reader-sidebar-card p-6">
       <section>
-        <span className="kicker">navigation</span>
+        <span className="kicker">навигация</span>
         <h2 className="card-title">Разделы</h2>
         <div className="reader-sidebar-list scrollable" aria-label="Навигация по разделам">
           {chapters.map((chapter) => {
@@ -1126,25 +1165,88 @@ function ReaderSavedPlacesList({
   );
 }
 
-export function ReaderSavedPlacesCard({
+function ReaderNotesList({
+  basePath,
+  notes,
+  onDeleteNote,
+}: Readonly<{
+  basePath: string;
+  notes: NoteDto[];
+  onDeleteNote: (noteId: string) => void;
+}>) {
+  if (notes.length === 0) {
+    return (
+      <div className="reader-sidebar-link static">
+        <strong>Пока нет заметок</strong>
+        <span className="muted">
+          Выделите фрагмент в тексте и нажмите «Выделить» или «Заметка».
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="reader-sidebar-list scrollable">
+      {notes.map((note) => (
+        <div key={note.id} className="reader-sidebar-link reader-note-row">
+          <a href={buildNoteHref(basePath, note)}>
+            <strong>{note.kind === 'highlight' ? 'Выделение' : 'Заметка'}</strong>
+            <span className="muted">{note.body}</span>
+          </a>
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button type="button" variant="ghost" size="sm" aria-label="Действия с заметкой">
+                ···
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onDeleteNote(note.id)}>
+                Удалить
+              </Button>
+            </PopoverContent>
+          </Popover>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ReaderPlacesAndNotes({
   basePath,
   currentPlace,
   currentSavedPlaceId,
+  emptyHint,
+  feedback,
   isSavingPlace,
+  notes,
   readerStateHydrated,
   savedPlaces,
   onCaptureSelection,
   onClearSavedPlaces,
+  onDeleteNote,
   onSaveMarkedPlace,
-}: Readonly<ReaderSavedPlacesCardProps>) {
+}: ReaderSavedPlacesCardProps & { emptyHint?: string }) {
   const hasSavedPlaces = savedPlaces.length > 0;
+  const [tab, setTab] = useState('places');
+
+  useEffect(() => {
+    if (feedback === READER_HIGHLIGHT_SAVED_FEEDBACK || feedback === READER_NOTE_SAVED_FEEDBACK) {
+      setTab('notes');
+    }
+  }, [feedback]);
 
   return (
-    <Card asChild className="stack reader-sidebar-card p-6">
-      <section>
-        <span className="kicker">saved places</span>
-        <h2 className="card-title">Пометки</h2>
-        <p className="muted">Здесь сохраняются ваши выделения и быстрые точки возврата по книге.</p>
+    <Tabs value={tab} onValueChange={setTab}>
+      <TabsList aria-label="Пометки и заметки">
+        <TabsTrigger value="places">Пометки</TabsTrigger>
+        <TabsTrigger value="notes">Заметки</TabsTrigger>
+      </TabsList>
+      {feedback ? <p className="reader-selection-feedback">{feedback}</p> : null}
+      <TabsContent value="places">
+        <p className="muted">
+          Точки возврата по книге: текущее место или выделенный фрагмент. Это не текстовые
+          выделения для AI.
+        </p>
         <div className="detail-actions">
           <Button
             type="button"
@@ -1168,58 +1270,39 @@ export function ReaderSavedPlacesCard({
         <ReaderSavedPlacesList
           basePath={basePath}
           currentSavedPlaceId={currentSavedPlaceId}
+          emptyHint={emptyHint}
           savedPlaces={savedPlaces}
         />
+      </TabsContent>
+      <TabsContent value="notes">
+        <p className="muted">Заметки и выделения хранятся в личном списке и доступны AI как контекст.</p>
+        <ReaderNotesList basePath={basePath} notes={notes} onDeleteNote={onDeleteNote} />
+      </TabsContent>
+    </Tabs>
+  );
+}
+
+export function ReaderSavedPlacesCard(props: Readonly<ReaderSavedPlacesCardProps>) {
+  return (
+    <Card asChild className="stack reader-sidebar-card p-6">
+      <section>
+        <span className="kicker">пометки</span>
+        <h2 className="card-title">Пометки и заметки</h2>
+        <ReaderPlacesAndNotes {...props} />
       </section>
     </Card>
   );
 }
 
-export function ReaderZenSavedPlacesCard({
-  basePath,
-  currentPlace,
-  currentSavedPlaceId,
-  isSavingPlace,
-  onCaptureSelection,
-  onClearSavedPlaces,
-  onSaveMarkedPlace,
-  readerStateHydrated,
-  savedPlaces,
-}: ReaderSavedPlacesCardProps) {
-  const hasSavedPlaces = savedPlaces.length > 0;
-
+export function ReaderZenSavedPlacesCard(props: ReaderSavedPlacesCardProps) {
   return (
     <Card asChild className="stack reader-sidebar-card reader-zen-saved-places p-6">
       <section>
-        <span className="kicker">saved places</span>
-        <h2 className="card-title">Пометки</h2>
-        <p className="muted">Последние отмеченные места и выделения доступны и в zen-режиме.</p>
-        <div className="detail-actions">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={isSavingPlace || currentPlace === null || !readerStateHydrated}
-            onMouseDownCapture={onCaptureSelection}
-            onPointerDownCapture={onCaptureSelection}
-            onClick={onSaveMarkedPlace}
-          >
-            {isSavingPlace ? 'Сохраняем отметку…' : 'Отметить текущее место'}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={isSavingPlace || !readerStateHydrated || !hasSavedPlaces}
-            onClick={onClearSavedPlaces}
-          >
-            Очистить пометки
-          </Button>
-        </div>
-        <ReaderSavedPlacesList
-          basePath={basePath}
-          currentSavedPlaceId={currentSavedPlaceId}
+        <span className="kicker">пометки</span>
+        <h2 className="card-title">Пометки и заметки</h2>
+        <ReaderPlacesAndNotes
+          {...props}
           emptyHint="Выделите фрагмент или отметьте текущее место, чтобы видеть эти точки возврата и в zen-режиме."
-          savedPlaces={savedPlaces}
-          scrollable={false}
         />
       </section>
     </Card>
@@ -1238,7 +1321,7 @@ export function ReaderPersonalCopyCard({
 
   return (
     <Card className="stack reader-sidebar-card reader-copy-card p-6">
-      <span className="kicker">personal copy</span>
+      <span className="kicker">личная копия</span>
       <h2 className="card-title">Личная копия</h2>
       <p className="muted">
         Копия готова для чтения и полнотекстового поиска в вашей личной библиотеке.

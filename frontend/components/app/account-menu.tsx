@@ -31,10 +31,6 @@ function getAccountLabel(currentUser: UserSummary | null): string {
   return currentUser.is_admin ? `${currentUser.username} · admin` : currentUser.username;
 }
 
-function getAccountHref(currentUser: UserSummary | null): string {
-  return currentUser ? '/me' : '/login';
-}
-
 function getAccountDescription(currentUser: UserSummary | null): string {
   if (!currentUser) {
     return 'Гость без активной сессии';
@@ -53,6 +49,7 @@ export function AccountMenu({ currentUser }: AccountMenuProps) {
     pathname === '/login' ||
     pathname === '/register' ||
     pathname === '/me' ||
+    pathname.startsWith('/me/') ||
     pathname.startsWith('/admin');
 
   async function handleLogout() {
@@ -69,20 +66,16 @@ export function AccountMenu({ currentUser }: AccountMenuProps) {
 
   return (
     <div className="account-menu">
-      <Button asChild variant={isAccountRoute ? 'default' : 'secondary'}>
-        <Link href={getAccountHref(currentUser)} className="account-menu-primary-link">
-          {getAccountLabel(currentUser)}
-        </Link>
-      </Button>
       <DropdownMenu open={isOpen} onOpenChange={setIsOpen} modal={false}>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
-            variant="secondary"
+            variant={isAccountRoute ? 'default' : 'secondary'}
             size="sm"
             className="account-menu-toggle"
             aria-label={isOpen ? 'Скрыть меню аккаунта' : 'Открыть меню аккаунта'}
           >
+            <span className="account-menu-label">{getAccountLabel(currentUser)}</span>
             <ChevronDown
               className={cn(
                 'account-menu-toggle-icon',
@@ -104,10 +97,21 @@ export function AccountMenu({ currentUser }: AccountMenuProps) {
                 <DropdownMenuItem asChild className="account-menu-item">
                   <Link href="/me">Личный кабинет</Link>
                 </DropdownMenuItem>
+                <DropdownMenuItem asChild className="account-menu-item">
+                  <Link href="/me/search">Личный поиск</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild className="account-menu-item">
+                  <Link href="/lyceum">Лицей</Link>
+                </DropdownMenuItem>
                 {currentUser.is_admin ? (
-                  <DropdownMenuItem asChild className="account-menu-item">
-                    <Link href="/admin/storage-roots">Операторская консоль</Link>
-                  </DropdownMenuItem>
+                  <>
+                    <DropdownMenuItem asChild className="account-menu-item">
+                      <Link href="/admin">Операторская консоль</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild className="account-menu-item">
+                      <Link href="/admin/eval">Оценка качества</Link>
+                    </DropdownMenuItem>
+                  </>
                 ) : null}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

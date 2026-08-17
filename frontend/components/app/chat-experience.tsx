@@ -6,8 +6,10 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { chatConversational, deleteConversation, getConversation, listConversations } from '@/lib/api/ai';
 import { getCurrentUser } from '@/lib/api/auth';
+import { buildLoginHref, buildRegisterHref } from '@/lib/api/client';
 import { createNote } from '@/lib/api/notes';
 import { addToSelection } from '@/lib/api/selections';
+import { buildChatSourceHref } from '@/lib/chat-sources';
 import type { NoteKind } from '@/lib/types/notes';
 import type {
   ConversationalChatResponse,
@@ -17,8 +19,11 @@ import type {
 } from '@/lib/types/ai';
 
 import { Button } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Textarea } from '@/components/ui/textarea';
+import { ChatMarkdown } from '@/components/app/chat-markdown';
 import { ChatOnboarding } from '@/components/app/chat-onboarding';
+import { ChatRail } from '@/components/app/chat-rail';
 
 // D.3: localStorage key for the dismissable first-screen explainer. localStorage
 // is a UI-only cache here (history stays server-authoritative per D.4).
@@ -39,15 +44,34 @@ type Message = {
   sources?: ConversationalSourceDto[];
   suggested_actions?: SuggestedAction[];
   retrieval_trace?: Record<string, unknown> | null;
+  ephemeral?: boolean;
 };
 
 // Shared opening line for a fresh thread (D.4 history is server-authoritative,
 // so this greeting is presentation-only and never persisted).
 const GREETING_MESSAGE: Message = {
   role: 'assistant',
+  ephemeral: true,
   content:
     'Привет! Я Аристотель — проводник по твоей библиотеке. Спрашивай о прочитанном, ищи связи, проси открыть отрывки. Личный контекст всегда в приоритете.',
 };
+
+function dropLastAssistant(messages: Message[]): Message[] {
+  const last = messages[messages.length - 1];
+  if (last?.role === 'assistant' && !last.ephemeral) {
+    return messages.slice(0, -1);
+  }
+  return messages;
+}
+
+function dropLastExchange(messages: Message[]): Message[] {
+  let next = dropLastAssistant(messages);
+  const last = next[next.length - 1];
+  if (last?.role === 'user') {
+    next = next.slice(0, -1);
+  }
+  return next;
+}
 
 // E.1: honest, human-readable label for how deeply the system knows a source.
 const KNOWLEDGE_LEVEL_LABEL: Record<KnowledgeLevel, string> = {
@@ -133,11 +157,14 @@ export function ChatExperience() {
   // Tracks which thread has already been hydrated (or created locally) so the
   // load effect never refetches or cancels itself on re-render.
   const loadedConversationRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
   // Sidebar of past threads (server-authoritative list).
   const [conversations, setConversations] = useState<ConversationSummaryDto[]>([]);
   // D.3: first-run onboarding explainer. Dismissal is remembered in localStorage
   // (UI-only) so returning users see a compact starter strip instead.
   const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+  const [railOpen, setRailOpen] = useState(false);
+  const [editingLastExchange, setEditingLastExchange] = useState(false);
 
   useEffect(() => {
     try {
@@ -189,6 +216,7 @@ export function ChatExperience() {
     getConversation(conversationId)
       .then((detail) => {
         if (cancelled || detail.turns.length === 0) return;
+        setEditingLastExchange(false);
         setMessages(
           detail.turns.map((turn) => ({
             role: turn.role,
@@ -244,6 +272,7 @@ export function ChatExperience() {
     setConversationId(null);
     setMessages([GREETING_MESSAGE]);
     setInput('');
+    setEditingLastExchange(false);
     router.replace('/');
   }
 
@@ -253,6 +282,7 @@ export function ChatExperience() {
     setConversationId(id);
     setMessages([GREETING_MESSAGE]);
     setInput('');
+    setEditingLastExchange(false);
     const params = new URLSearchParams(searchParams.toString());
     params.set('conversation_id', id);
     router.replace(`/?${params.toString()}`);
@@ -292,24 +322,81 @@ export function ChatExperience() {
   }, [searchParams, isAuthenticated, messages.length]);
 
   async function handleSend() {
-    await handleSendWithMessage(input.trim());
+    const replace = editingLastExchange ? 'exchange' : undefined;
+    setEditingLastExchange(false);
+    await handleSendWithMessage(input.trim(), { replace });
   }
 
-  async function handleSendWithMessage(message: string) {
+  async function handleRegenerate() {
+    if (!conversationId || isLoading) return;
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    if (!lastUser?.content.trim()) return;
+    setEditingLastExchange(false);
+    await handleSendWithMessage(lastUser.content, { replace: 'assistant' });
+  }
+
+  function startEditLast() {
+    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+    if (!lastUser) return;
+    setInput(lastUser.content);
+    setEditingLastExchange(true);
+  }
+
+  function cancelEdit() {
+    setEditingLastExchange(false);
+    setInput('');
+  }
+
+  async function handleSendWithMessage(
+    message: string,
+    options: { replace?: 'assistant' | 'exchange' } = {},
+  ) {
     const trimmed = message.trim();
     if (!trimmed || !isAuthenticated || isLoading) return;
 
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const replace = options.replace ?? 'none';
+    let base = messages;
+    if (replace === 'assistant') {
+      base = dropLastAssistant(base);
+    } else if (replace === 'exchange') {
+      base = dropLastExchange(base);
+    }
+
     const userMessage: Message = { role: 'user', content: trimmed };
-    const nextMessages = [...messages, userMessage];
+    const streamingAssistant: Message = { role: 'assistant', content: '' };
+    const nextMessages =
+      replace === 'assistant'
+        ? [...base, streamingAssistant]
+        : [...base, userMessage, streamingAssistant];
     setMessages(nextMessages);
     setInput('');
     setIsLoading(true);
 
     try {
-      const result: ConversationalChatResponse = await chatConversational({
-        message: trimmed,
-        conversation_id: conversationId,
-      });
+      const result: ConversationalChatResponse = await chatConversational(
+        {
+          message: trimmed,
+          conversation_id: conversationId,
+          ...(replace !== 'none' ? { replace } : {}),
+        },
+        {
+          signal: controller.signal,
+          onToken: (text) => {
+            setMessages((prev) => {
+              const copy = [...prev];
+              const last = copy[copy.length - 1];
+              if (last?.role === 'assistant') {
+                copy[copy.length - 1] = { ...last, content: last.content + text };
+              }
+              return copy;
+            });
+          },
+        },
+      );
 
       // Persist the server-assigned thread id so subsequent turns and reloads
       // stay attached to the same conversation (D.4).
@@ -334,19 +421,42 @@ export function ChatExperience() {
         suggested_actions: result.suggested_actions as SuggestedAction[],
         retrieval_trace: result.retrieval_trace,
       };
-      setMessages((prev) => [...prev, assistantMessage]);
+      setMessages((prev) => {
+        const copy = [...prev];
+        copy[copy.length - 1] = assistantMessage;
+        return copy;
+      });
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last?.role === 'assistant' && last.content.trim().length === 0) {
+            return prev.slice(0, -1);
+          }
+          return prev;
+        });
+        return;
+      }
       const errMsg = e instanceof Error ? e.message : 'Ошибка при обращении к Аристотелю.';
-      setMessages((prev) => [
-        ...prev,
-        {
+      setMessages((prev) => {
+        const copy = [...prev];
+        copy[copy.length - 1] = {
           role: 'assistant',
           content: `Извини, возникла проблема: ${errMsg}. Попробуй перефразировать.`,
-        },
-      ]);
+        };
+        return copy;
+      });
     } finally {
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+      }
       setIsLoading(false);
     }
+  }
+
+  function handleStop() {
+    abortRef.current?.abort();
+    setIsLoading(false);
   }
 
   // Onboarding examples from vision (mood, "я уже где-то встречал", Nietzsche-style)
@@ -446,113 +556,112 @@ export function ChatExperience() {
     }
   }
 
+  const lastIdx = messages.length - 1;
+  const lastMessage = messages[lastIdx];
+  const canMutateLastExchange =
+    !isLoading &&
+    !editingLastExchange &&
+    Boolean(conversationId) &&
+    lastMessage?.role === 'assistant' &&
+    !lastMessage.ephemeral &&
+    lastMessage.content.trim().length > 0;
+  let lastUserIdx = -1;
+  if (canMutateLastExchange) {
+    for (let i = lastIdx - 1; i >= 0; i -= 1) {
+      if (messages[i].role === 'user') {
+        lastUserIdx = i;
+        break;
+      }
+    }
+  }
+
   return (
-    <div className="max-w-5xl mx-auto p-6 flex gap-6 items-start">
-      <aside className="w-60 shrink-0 stack gap-3 sticky top-6">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={startNewThread}
-          disabled={!!userError}
-          className="w-full"
-        >
-          + Новый диалог
+    <div className="companion-workspace">
+      <ChatRail
+        open={railOpen}
+        onOpenChange={setRailOpen}
+        conversations={conversations}
+        conversationId={conversationId}
+        disabled={!!userError}
+        onNewThread={startNewThread}
+        onSwitchThread={switchThread}
+        onDeleteThread={(id) => {
+          void handleDeleteThread(id);
+        }}
+      />
+
+      <div className="companion-main">
+      <div className="companion-rail-mobile-bar">
+        <Button type="button" variant="secondary" size="sm" onClick={() => setRailOpen(true)}>
+          Диалоги
         </Button>
-        <div className="stack gap-1">
-          {conversations.length === 0 ? (
-            <p className="text-xs text-muted-foreground px-1">Пока нет сохранённых диалогов.</p>
-          ) : (
-            conversations.map((c) => {
-              const isActive = c.id === conversationId;
-              const label = c.title?.trim() || `Диалог от ${new Date(c.created_at).toLocaleDateString()}`;
-              return (
-                <div
-                  key={c.id}
-                  className={`group flex items-center gap-1 rounded px-2 py-1.5 text-sm ${
-                    isActive ? 'bg-muted' : 'hover:bg-muted/60'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => switchThread(c.id)}
-                    className="flex-1 truncate text-left"
-                    title={label}
-                  >
-                    {label}
-                    <span className="ml-1 text-[10px] text-muted-foreground">({c.turn_count})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteThread(c.id)}
-                    className="text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 hover:text-red-600"
-                    title="Удалить диалог"
-                    aria-label="Удалить диалог"
-                  >
-                    ✕
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-
-        {/* D.1: library/catalog/personal stay reachable as secondary navigation
-            from the persistent chat sidebar — chat is primary, these are tools. */}
-        <nav className="mt-2 border-t pt-3 stack gap-1" aria-label="Разделы библиотеки">
-          <span className="px-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-            Библиотека
-          </span>
-          <Link
-            href="/catalog"
-            className="rounded px-2 py-1.5 text-sm text-left hover:bg-muted/60"
-          >
-            Каталог
-          </Link>
-          <Link href="/me" className="rounded px-2 py-1.5 text-sm text-left hover:bg-muted/60">
-            Моё чтение
-          </Link>
-          <Link
-            href="/me/search"
-            className="rounded px-2 py-1.5 text-sm text-left hover:bg-muted/60"
-          >
-            Личный поиск
-          </Link>
-          <Link href="/home" className="rounded px-2 py-1.5 text-sm text-left hover:bg-muted/60">
-            Обзор
-          </Link>
-        </nav>
-      </aside>
-
-      <div className="flex-1 min-w-0 stack">
-      <div className="stack compact-gap">
-        <h1 className="text-2xl font-semibold">Чат с Аристотелем</h1>
-        <p className="text-muted-foreground">
-          Первичный интерфейс. Личный контекст приоритетен. Источники и suggested actions — прямо здесь.
-        </p>
-        {userError && <p className="text-red-600 text-sm">{userError}</p>}
       </div>
+      <h1 className="sr-only">Чат с Аристотелем</h1>
+      {isAuthenticated === null ? (
+        <p className="text-sm text-muted-foreground">Проверяем сессию…</p>
+      ) : null}
+      {userError ? (
+        <EmptyState
+          kicker="вход"
+          title="Чтобы разговаривать с Аристотелем, войдите"
+          description="Чат опирается на вашу библиотеку и личный контекст, поэтому нужна сессия. После входа вы вернётесь сюда."
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button asChild>
+                <Link href={buildLoginHref('/')}>Войти</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link href={buildRegisterHref('/')}>Создать аккаунт</Link>
+              </Button>
+            </div>
+          }
+        />
+      ) : null}
 
-      {messages.length <= 1 && (
+      {isAuthenticated ? (
+        <>
+      {messages.length <= 1 ? (
         <ChatOnboarding
           examples={onboardingExamples}
           dismissed={onboardingDismissed}
-          disabled={isLoading || !!userError}
+          disabled={isLoading}
           onPick={handleSendWithMessage}
           onDismiss={dismissOnboarding}
         />
-      )}
+      ) : null}
 
-      <div className="border rounded-md p-4 min-h-[420px] stack gap-4 bg-background">
+      <div
+        className="companion-transcript"
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-label="Переписка с Аристотелем"
+      >
         {messages.map((m, idx) => (
           <div key={idx} className={m.role === 'user' ? 'text-right' : ''}>
             <div
-              className={`inline-block max-w-[85%] rounded px-3 py-2 text-sm whitespace-pre-wrap ${
-                m.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+              className={`inline-block max-w-[85%] rounded px-3 py-2 text-sm ${
+                m.role === 'user'
+                  ? 'bg-primary text-primary-foreground whitespace-pre-wrap'
+                  : 'bg-muted'
               }`}
             >
-              {m.content}
+              {m.role === 'assistant' ? <ChatMarkdown>{m.content}</ChatMarkdown> : m.content}
             </div>
+
+            {idx === lastUserIdx ? (
+              <div className="companion-turn-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs"
+                  onClick={startEditLast}
+                >
+                  Изменить
+                </Button>
+              </div>
+            ) : null}
 
             {m.role === 'assistant' && m.sources && m.sources.length > 0 && (
               <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -561,9 +670,19 @@ export function ChatExperience() {
                   const label = s.title || s.content_item_id || `src${i}`;
                   const level = s.knowledge_level;
                   const levelLabel = level ? KNOWLEDGE_LEVEL_LABEL[level] : null;
+                  const href = buildChatSourceHref(s);
                   return (
                     <span key={i} className="inline-flex items-center gap-1">
-                      <span>{label}</span>
+                      {href ? (
+                        <Link
+                          href={href}
+                          className="font-medium text-foreground underline underline-offset-2 hover:text-accent-foreground"
+                        >
+                          {label}
+                        </Link>
+                      ) : (
+                        <span>{label}</span>
+                      )}
                       {levelLabel && (
                         <span className="rounded-full border px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
                           {levelLabel}
@@ -577,16 +696,7 @@ export function ChatExperience() {
             )}
 
             {m.role === 'assistant' && m.retrieval_trace && Boolean(m.retrieval_trace.memory_used) && (
-              <details className="mt-1 text-xs text-muted-foreground">
-                <summary>Memory context active</summary>
-                <div className="italic pl-2">Личный контекст использован ({String(m.retrieval_trace.memory_turns || 0)} ходов recall)</div>
-              </details>
-            )}
-
-            {m.role === 'assistant' && m.retrieval_trace && Boolean(m.retrieval_trace.cost_estimate) && (
-              <div className="mt-1 text-[10px] text-muted-foreground">
-                Cost: {String(m.retrieval_trace.cost_estimate)} (Phase 3 indicator)
-              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Учтён личный контекст</p>
             )}
 
             {m.role === 'assistant' &&
@@ -653,7 +763,7 @@ export function ChatExperience() {
 
             {m.role === 'assistant' && m.suggested_actions && m.suggested_actions.length > 0 && (
               <div className="mt-2">
-                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Предлагаемые действия (инструменты чата):</div>
+                <div className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Можно сделать</div>
                 <div className="flex flex-wrap gap-2">
                   {m.suggested_actions.map((act: SuggestedAction, i) => {
                     const meta = act.type ? ACTION_META[act.type] : undefined;
@@ -698,10 +808,28 @@ export function ChatExperience() {
                 </div>
               </div>
             )}
+
+            {idx === lastIdx && canMutateLastExchange ? (
+              <div className="companion-turn-actions">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-xs"
+                  onClick={() => {
+                    void handleRegenerate();
+                  }}
+                >
+                  Ещё раз
+                </Button>
+              </div>
+            ) : null}
           </div>
         ))}
 
-        {isLoading && <div className="text-sm text-muted-foreground">Думаю глубже...</div>}
+        {isLoading && messages[messages.length - 1]?.content === '' ? (
+          <div className="text-sm text-muted-foreground">Думаю глубже...</div>
+        ) : null}
       </div>
 
       <form
@@ -709,32 +837,50 @@ export function ChatExperience() {
           e.preventDefault();
           handleSend();
         }}
-        className="stack gap-2"
+        className="companion-composer"
       >
+        {editingLastExchange ? (
+          <p className="text-xs text-muted-foreground">Редактирование последнего вопроса</p>
+        ) : null}
         <Textarea
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Спроси о связях в библиотеке, личных заметках, попроси синтез или открыть отрывок..."
-          disabled={isLoading || !!userError}
-          className="min-h-[80px]"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void handleSend();
+            }
+          }}
+          placeholder={
+            editingLastExchange
+              ? 'Исправьте вопрос и отправьте снова'
+              : 'Спроси о связях в библиотеке, личных заметках, попроси синтез или открыть отрывок...'
+          }
+          disabled={isLoading}
+          className="companion-composer-input"
+          aria-keyshortcuts="Enter"
         />
-        <div className="flex justify-end">
-          <Button type="submit" disabled={!input.trim() || isLoading || !!userError}>
-            Отправить
-          </Button>
+        <div className="companion-composer-actions">
+          {isLoading ? (
+            <Button type="button" variant="secondary" onClick={handleStop}>
+              Остановить
+            </Button>
+          ) : (
+            <>
+              {editingLastExchange ? (
+                <Button type="button" variant="ghost" onClick={cancelEdit}>
+                  Отмена
+                </Button>
+              ) : null}
+              <Button type="submit" disabled={!input.trim()}>
+                Отправить
+              </Button>
+            </>
+          )}
         </div>
       </form>
-
-      {isLoading && (
-        <div className="text-sm text-muted-foreground italic">
-          Думаю глубже... (on-demand чанки для затронутых книг загружаются при необходимости)
-        </div>
-      )}
-
-      <p className="text-[10px] text-muted-foreground">
-        Phase 2: чат — primary surface. Reader и каталог — инструменты через suggested actions. История диалога
-        ведётся на сервере. Backend conversational core полностью подключен.
-      </p>
+        </>
+      ) : null}
       </div>
     </div>
   );

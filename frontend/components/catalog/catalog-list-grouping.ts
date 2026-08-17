@@ -181,15 +181,16 @@ export function getLanguageGroupTitle(language: string | null): string {
   return languageLabelMap[language.trim().toLowerCase()] ?? humanizeLooseValue(language);
 }
 
+export function formatGenreLabel(genre: string): string {
+  return genreLabelMap[genre.trim().toLowerCase()] ?? humanizeLooseValue(genre);
+}
+
 export function getGenreLabel(item: ContentItemCardDto): string | null {
   if (!item.genres || item.genres.length === 0) {
     return null;
   }
 
-  return item.genres
-    .slice(0, 2)
-    .map((genre) => genreLabelMap[genre.trim().toLowerCase()] ?? humanizeLooseValue(genre))
-    .join(', ');
+  return item.genres.slice(0, 2).map(formatGenreLabel).join(', ');
 }
 
 export function formatItemCount(count: number): string {
@@ -404,6 +405,115 @@ function sortSeriesGroups(left: CatalogSeriesGroup, right: CatalogSeriesGroup): 
   return left.title.localeCompare(right.title, 'ru');
 }
 
+function normalizeSeriesNameForGrouping(value: string): string {
+  const stripped = value
+    .trim()
+    .toLocaleLowerCase('ru-RU')
+    .replaceAll('ё', 'е')
+    .replace(/\s*\[[^\]]*\]/g, ' ')
+    .replace(/\s*\([^)]*\)/g, ' ');
+  const tokens = stripped.match(/\p{L}[\p{L}\p{N}]*|\p{N}+/gu) ?? [];
+  return tokens.join(' ');
+}
+
+function seriesNameTokens(normalizedKey: string): string[] {
+  return normalizedKey.split(' ').filter(Boolean);
+}
+
+function canMergeSeriesKeys(shortKey: string, longKey: string): boolean {
+  if (!shortKey || shortKey === longKey || shortKey.length >= longKey.length) {
+    return false;
+  }
+
+  const shortTokens = seriesNameTokens(shortKey);
+  const longTokens = seriesNameTokens(longKey);
+  if (shortTokens.length === 0 || longTokens.length === 0) {
+    return false;
+  }
+
+  const covered = shortTokens.every((shortToken) =>
+    longTokens.some(
+      (longToken) => longToken.startsWith(shortToken) || shortToken.startsWith(longToken),
+    ),
+  );
+  if (!covered) {
+    return false;
+  }
+
+  return shortTokens.length >= 2 || shortTokens.some((token) => token.length >= 5);
+}
+
+function pickSeriesDisplayTitle(names: string[]): string {
+  const withoutAnnotation = names.filter((name) => !/[[\]]/.test(name));
+  const pool = withoutAnnotation.length > 0 ? withoutAnnotation : names;
+  const counts = new Map<string, number>();
+
+  for (const name of pool) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+
+  return [...counts.entries()].sort((left, right) => {
+    if (right[1] !== left[1]) {
+      return right[1] - left[1];
+    }
+
+    const tokenDelta =
+      seriesNameTokens(normalizeSeriesNameForGrouping(right[0])).length -
+      seriesNameTokens(normalizeSeriesNameForGrouping(left[0])).length;
+    if (tokenDelta !== 0) {
+      return tokenDelta;
+    }
+
+    return left[0].localeCompare(right[0], 'ru');
+  })[0][0];
+}
+
+function mergeSeriesBuckets(
+  buckets: Map<string, { names: string[]; items: ContentItemCardDto[] }>,
+): Map<string, { names: string[]; items: ContentItemCardDto[] }> {
+  const parent = new Map<string, string>();
+  for (const key of buckets.keys()) {
+    parent.set(key, key);
+  }
+
+  const find = (key: string): string => {
+    const current = parent.get(key) ?? key;
+    if (current !== key) {
+      const root = find(current);
+      parent.set(key, root);
+      return root;
+    }
+
+    return key;
+  };
+
+  const keysByLength = [...buckets.keys()].sort((left, right) => left.length - right.length);
+  for (const shortKey of keysByLength) {
+    const hosts = [...buckets.keys()]
+      .filter((longKey) => canMergeSeriesKeys(shortKey, longKey))
+      .sort(
+        (left, right) =>
+          (buckets.get(right)?.items.length ?? 0) - (buckets.get(left)?.items.length ?? 0),
+      );
+    if (hosts.length === 0) {
+      continue;
+    }
+
+    parent.set(find(shortKey), find(hosts[0]));
+  }
+
+  const merged = new Map<string, { names: string[]; items: ContentItemCardDto[] }>();
+  for (const [key, bucket] of buckets) {
+    const root = find(key);
+    const target = merged.get(root) ?? { names: [], items: [] };
+    target.names.push(...bucket.names);
+    target.items.push(...bucket.items);
+    merged.set(root, target);
+  }
+
+  return merged;
+}
+
 function buildEditionGroups(items: ContentItemCardDto[]): CatalogEditionGroup[] {
   const sortedItems = sortItems(items);
   const repeatedIdentifierKeys = new Set<string>();
@@ -576,29 +686,31 @@ function buildWorkGroups(items: ContentItemCardDto[]): CatalogWorkGroup[] {
 }
 
 function buildSeriesGroups(items: ContentItemCardDto[]): CatalogSeriesGroup[] {
-  const seriesMap = new Map<string, ContentItemCardDto[]>();
+  const seriesBuckets = new Map<string, { names: string[]; items: ContentItemCardDto[] }>();
   const standaloneItems: ContentItemCardDto[] = [];
 
   for (const item of items) {
     const seriesName = item.series_name?.trim();
-    if (seriesName) {
-      const existing = seriesMap.get(seriesName) ?? [];
-      existing.push(item);
-      seriesMap.set(seriesName, existing);
+    if (!seriesName) {
+      standaloneItems.push(item);
       continue;
     }
 
-    standaloneItems.push(item);
+    const key = normalizeSeriesNameForGrouping(seriesName) || seriesName.toLocaleLowerCase('ru-RU');
+    const bucket = seriesBuckets.get(key) ?? { names: [], items: [] };
+    bucket.names.push(seriesName);
+    bucket.items.push(item);
+    seriesBuckets.set(key, bucket);
   }
 
-  const seriesGroups = Array.from(seriesMap.entries())
-    .map(([seriesName, groupItems]) => ({
-      key: `series:${seriesName}`,
-      title: seriesName,
-      workGroups: buildWorkGroups(groupItems),
-      itemsCount: groupItems.length,
+  const seriesGroups = Array.from(mergeSeriesBuckets(seriesBuckets).entries())
+    .map(([key, bucket]) => ({
+      key: `series:${key}`,
+      title: pickSeriesDisplayTitle(bucket.names),
+      workGroups: buildWorkGroups(bucket.items),
+      itemsCount: bucket.items.length,
       isSeries: true,
-      hasNumberedItems: groupItems.some((item) => typeof item.series_position === 'number'),
+      hasNumberedItems: bucket.items.some((item) => typeof item.series_position === 'number'),
     }))
     .sort(sortSeriesGroups);
 

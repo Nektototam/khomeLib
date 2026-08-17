@@ -3,14 +3,15 @@
 import { useLayoutEffect } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
-import type { ReaderState } from '@/lib/types/personalization';
 import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 
 import {
   annotateReaderParagraphElements,
   buildChapterReaderPositionMetrics,
+  buildChunkOffset,
   buildReaderPositionMetricsForTotalChars,
   findVisibleReaderParagraph,
+  resolveReaderPlaceFromElement,
   type ReaderPositionMetrics,
 } from './reader-state';
 
@@ -27,7 +28,6 @@ type UseReaderReadingPositionLifecycleParams = {
   currentPlace: ReaderCurrentPlace | null;
   descriptor: ReaderDescriptor;
   isZenMode: boolean;
-  persistedReaderState: ReaderState | null;
   readerBodyRef: RefObject<HTMLElement | null>;
   readerScrollContainerRef: RefObject<HTMLElement | null>;
   readerPreferences: {
@@ -38,6 +38,7 @@ type UseReaderReadingPositionLifecycleParams = {
   };
   readerStateHydrated: boolean;
   readingPosition: ReaderPositionMetrics;
+  setActiveSection: Dispatch<SetStateAction<ReaderCurrentPlace | null>>;
   setLiveReadingPosition: Dispatch<SetStateAction<ReaderPositionMetrics | null>>;
   setSectionReadingPosition: Dispatch<SetStateAction<ReaderPositionMetrics | null>>;
 };
@@ -46,12 +47,12 @@ export function useReaderReadingPositionLifecycle({
   currentPlace,
   descriptor,
   isZenMode,
-  persistedReaderState,
   readerBodyRef,
   readerScrollContainerRef,
   readerPreferences,
   readerStateHydrated,
   readingPosition,
+  setActiveSection,
   setLiveReadingPosition,
   setSectionReadingPosition,
 }: Readonly<UseReaderReadingPositionLifecycleParams>) {
@@ -96,23 +97,39 @@ export function useReaderReadingPositionLifecycle({
       return;
     }
 
-    const renderedCharCount = getRenderedReaderCharCount(paragraphs);
-
     const updateReadingPosition = () => {
-      const paragraph = findVisibleReaderParagraph(readerScrollContainerElement, paragraphs);
+      const visibleParagraphs = annotateReaderParagraphElements(readerBodyElement);
+      const paragraph = findVisibleReaderParagraph(readerScrollContainerElement, visibleParagraphs);
       if (!paragraph) {
         return;
       }
 
+      const nextPlace = resolveReaderPlaceFromElement(descriptor, paragraph.element);
+      if (nextPlace) {
+        setActiveSection((currentValue) => {
+          if (
+            currentValue?.anchorId === nextPlace.anchorId &&
+            currentValue.label === nextPlace.label &&
+            currentValue.hint === nextPlace.hint
+          ) {
+            return currentValue;
+          }
+
+          return nextPlace;
+        });
+      }
+
+      const renderedCharCount = getRenderedReaderCharCount(visibleParagraphs);
+      const totalChars = Math.max(descriptor.content?.char_count ?? 0, renderedCharCount);
       const nextReadingPosition = buildReaderPositionMetricsForTotalChars(
-        renderedCharCount,
+        totalChars,
         {
           paragraph_index: paragraph.paragraphIndex,
           char_offset: paragraph.charOffset,
-          chunk_offset: paragraph.charOffset,
+          chunk_offset: buildChunkOffset(paragraph.charOffset, readingPosition.chunkLimit),
           chunk_limit: readingPosition.chunkLimit,
         },
-        persistedReaderState?.progress_percent ?? null,
+        null,
       );
 
       setLiveReadingPosition((currentValue) => {
@@ -124,7 +141,7 @@ export function useReaderReadingPositionLifecycle({
       });
     };
 
-    readerScrollContainerElement.addEventListener('scroll', updateReadingPosition);
+    readerScrollContainerElement.addEventListener('scroll', updateReadingPosition, { passive: true });
 
     return () => {
       readerScrollContainerElement.removeEventListener('scroll', updateReadingPosition);
@@ -132,7 +149,6 @@ export function useReaderReadingPositionLifecycle({
   }, [
     descriptor,
     isZenMode,
-    persistedReaderState?.progress_percent,
     readerBodyRef,
     readerScrollContainerRef,
     readerPreferences.content_width,
@@ -141,6 +157,7 @@ export function useReaderReadingPositionLifecycle({
     readerPreferences.text_scale,
     readerStateHydrated,
     readingPosition.chunkLimit,
+    setActiveSection,
     setLiveReadingPosition,
   ]);
 }
@@ -164,6 +181,7 @@ function areReaderPositionsEqual(
     currentValue.chunkLimit === nextValue.chunkLimit &&
     currentValue.pageNumber === nextValue.pageNumber &&
     currentValue.totalPages === nextValue.totalPages &&
-    currentValue.progressPercent === nextValue.progressPercent
+    currentValue.progressPercent === nextValue.progressPercent &&
+    currentValue.totalChars === nextValue.totalChars
   );
 }

@@ -43,12 +43,13 @@ describe('catalog list smoke flow', () => {
     vi.clearAllMocks();
   });
 
-  it('does not show the catalog list until a title, author, or series filter is selected', async () => {
+  it('does not show the catalog list until an author is selected', async () => {
     await renderCatalogPage({ offset: '20' });
 
     expect(listContentItems).not.toHaveBeenCalled();
-    expect(await screen.findByText('Сначала задайте поиск, автора или серию')).toBeInTheDocument();
-    expect(screen.getByRole('searchbox', { name: 'Поиск по локальной библиотеке' })).toHaveValue('');
+    expect(await screen.findByText('Сначала выберите автора')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Поиск по каталогу: название, авторы, серия' })).toHaveValue('');
+    expect(screen.getByRole('link', { name: 'личном поиске' })).toHaveAttribute('href', '/me/search');
     expect(screen.queryByRole('heading', { name: 'English' })).not.toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     expect(screen.queryByText('Быстрый просмотр')).not.toBeInTheDocument();
@@ -57,56 +58,18 @@ describe('catalog list smoke flow', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders catalog results for a title query without requiring an author filter', async () => {
-    listContentItems.mockResolvedValue({
-      items: [
-        {
-          id: 'item-1',
-          content_type: 'book',
-          title: 'Roadside Picnic',
-          search_scope: 'catalog-metadata',
-          language: 'en',
-          publication_year: 1972,
-          summary: 'Запрос по части названия тоже должен открывать каталог.',
-          has_text: true,
-          has_cover: false,
-          metadata_quality: 'verified',
-          contributors: [
-            { person_id: 'person-1', display_name: 'Arkady Strugatsky', role: 'author' },
-          ],
-          genres: ['sf'],
-          keywords: ['zone'],
-          series_name: null,
-          series_position: null,
-          file_size_bytes: 262144,
-          primary_file: {
-            id: 'file-1',
-            media_format: 'fb2',
-            storage_root_id: 'root-1',
-          },
-          cover_url: null,
-        },
-      ],
-      total: 1,
-      limit: 20,
-      offset: 0,
-      facets: buildFacets({
-        authors: [{ value: 'arkady strugatsky', label: 'Arkady Strugatsky', count: 1 }],
-      }),
-    });
-
+  it('keeps a title query gated until an author is selected', async () => {
     await renderCatalogPage({ q: 'Roadside' });
 
-    expect(listContentItems).toHaveBeenCalledWith(
-      expect.objectContaining({
-        q: 'Roadside',
-        author: undefined,
-        series: undefined,
-      }),
+    expect(listContentItems).not.toHaveBeenCalled();
+    expect(await screen.findByText('Сначала выберите автора')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Запрос «Roadside» сохранён/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Поиск по каталогу: название, авторы, серия' })).toHaveValue(
+      'Roadside',
     );
-    expect(await screen.findByRole('heading', { name: 'Результаты каталога' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Roadside Picnic' })).toBeInTheDocument();
-    expect(screen.getByText('по запросу «Roadside»')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Roadside Picnic' })).not.toBeInTheDocument();
   });
 
   it('renders detailed mode with summary and hides author chip when author filter is set', async () => {
@@ -211,7 +174,7 @@ describe('catalog list smoke flow', () => {
     expect(screen.getByRole('heading', { name: 'Stoic Cycle' })).toBeInTheDocument();
   });
 
-  it('toggles row checkboxes for batch selection', async () => {
+  it('does not show row checkboxes or a batch-selection toolbar', async () => {
     listContentItems.mockResolvedValue({
       items: [
         {
@@ -243,12 +206,10 @@ describe('catalog list smoke flow', () => {
 
     await renderCatalogPage({ author: 'Quiet Author' });
 
-    const checkbox = screen.getByRole('checkbox', { name: /Выбрать вариант «Checked Book»/i });
-    fireEvent.click(checkbox);
-    expect(screen.getByText('Выбрано 1')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Снять выбор' }));
-    expect(screen.getByText('Отмечайте книги для групповых операций')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Checked Book' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByText('Отмечайте книги для групповых операций')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Выбрано/)).not.toBeInTheDocument();
   });
 
   it('groups similar works under the most common title and expands variants on demand', async () => {
@@ -370,13 +331,10 @@ describe('catalog list smoke flow', () => {
     expect(screen.getByText('2 формата')).toBeInTheDocument();
     expect(screen.getAllByText('1 пер.').length).toBeGreaterThan(0);
     expect(await screen.findByRole('link', { name: 'Picnic by the Roadside' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Выбрать вариант «Picnic by the Roadside»/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Выбрать вариант «Picnic by the Roadside»/)).not.toBeInTheDocument();
     expect(screen.getAllByText('пер. Antonina Bouis').length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: 'Roadside Picnic' }).length).toBeGreaterThanOrEqual(
       2,
     );
-
-    fireEvent.click(screen.getByLabelText(/Выбрать вариант «Picnic by the Roadside»/));
-    expect(screen.getByText('Выбрано 1')).toBeInTheDocument();
   });
 });

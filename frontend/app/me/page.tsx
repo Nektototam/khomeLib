@@ -4,8 +4,8 @@ import { LogoutButton } from '@/components/auth/logout-button';
 import { PersonalContextView } from '@/components/app/personal-context';
 import { SavedLibrary } from '@/components/app/saved-library';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ErrorState } from '@/components/ui/error-state';
+import { PageSection, SectionHeader } from '@/components/ui/page-shell';
 import { ApiError } from '@/lib/api/client';
 import {
   getPersonalContext,
@@ -28,30 +28,29 @@ export default async function MePage() {
 
     return (
       <div className="stack">
-        <Card asChild className="stack p-6">
-          <section>
-            <span className="kicker">personal library</span>
-            <h1 className="detail-title">Здравствуйте, {context.user.username}</h1>
-            <p className="muted">
-              Здесь живут ваши continue-reading точки, недавняя активность, личные копии и отдельный
-              полнотекстовый поиск без смешения с другими пользователями.
-            </p>
-            <div className="admin-actions-group">
+        <PageSection>
+          <SectionHeader
+            kicker="личная библиотека"
+            title={`Здравствуйте, ${context.user.username}`}
+            titleAs="h1"
+            summary="Здесь живут continue-reading, недавняя активность и отдельный полнотекстовый поиск по вашим книгам — без смешения с общим каталогом."
+            summaryClassName="muted"
+          />
+          <div className="admin-actions-group">
+            <Button asChild variant="secondary">
+              <Link href="/catalog">Каталог</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/me/search">Личный поиск</Link>
+            </Button>
+            {context.admin_capabilities?.can_access_admin ? (
               <Button asChild variant="secondary">
-                <Link href="/catalog">Каталог</Link>
+                <Link href="/admin">Операторская консоль</Link>
               </Button>
-              <Button asChild variant="secondary">
-                <Link href="/me/search">Личный поиск</Link>
-              </Button>
-              {context.admin_capabilities?.can_access_admin ? (
-                <Button asChild variant="secondary">
-                  <Link href="/admin">Операторская консоль</Link>
-                </Button>
-              ) : null}
-              <LogoutButton redirectTo="/" />
-            </div>
-          </section>
-        </Card>
+            ) : null}
+            <LogoutButton redirectTo="/" />
+          </div>
+        </PageSection>
         <PersonalContextView context={context} />
         <SavedLibrary
           initialSelection={selectionResult?.items ?? []}

@@ -120,4 +120,51 @@ describe('catalog list grouping', () => {
       'series-2',
     ]);
   });
+
+  it('merges annotated and short series labels into one bibliography group', () => {
+    const groups = buildLanguageGroups([
+      buildItem({
+        id: 'black-1',
+        title: 'Десять поверженных',
+        language: 'ru',
+        series_name: 'Черный отряд [Кук]',
+        series_position: 1,
+      }),
+      buildItem({
+        id: 'black-2',
+        title: 'Тени сгущаются',
+        language: 'ru',
+        series_name: 'Черный отряд',
+        series_position: 2,
+      }),
+      buildItem({
+        id: 'garrett-short',
+        title: 'Позолоченные латунные кости',
+        language: 'ru',
+        series_name: 'Гаррет',
+        series_position: 13,
+      }),
+      buildItem({
+        id: 'garrett-long',
+        title: 'Золотые сердца с червоточинкой',
+        language: 'ru',
+        series_name: 'Приключения Гаррета',
+        series_position: 2,
+      }),
+    ]);
+
+    expect(groups[0].seriesGroups.map((group) => group.title)).toEqual([
+      'Черный отряд',
+      'Приключения Гаррета',
+    ]);
+    expect(groups[0].seriesGroups[0].itemsCount).toBe(2);
+    expect(groups[0].seriesGroups[0].workGroups.map((group) => group.representativeItem.id)).toEqual([
+      'black-1',
+      'black-2',
+    ]);
+    expect(groups[0].seriesGroups[1].workGroups.map((group) => group.representativeItem.id)).toEqual([
+      'garrett-long',
+      'garrett-short',
+    ]);
+  });
 });

@@ -567,6 +567,29 @@ def test_conversational_chat_requires_authentication(client) -> None:
     assert response.status_code == 401
 
 
+def test_conversational_chat_stream_requires_authentication(client) -> None:
+    response = client.post(
+        "/api/v1/ai/chat/stream",
+        json={"message": "Привет"},
+    )
+    assert response.status_code == 401
+
+
+def test_conversational_chat_stream_emits_token_and_done_events(client, db_session) -> None:
+    _login_user(client, db_session)
+    response = client.post(
+        "/api/v1/ai/chat/stream",
+        json={"message": "Привет"},
+    )
+    assert response.status_code == 200
+    assert "text/event-stream" in response.headers["content-type"]
+    body = response.text
+    assert "event: token" in body
+    assert "event: done" in body
+    assert "assistant_response" in body
+    assert "conversation_id" in body
+
+
 def test_conversational_chat_ignores_user_id_in_body(client, db_session) -> None:
     """A.1: a spoofed user_id in the body must not be accepted (extra field ignored)."""
     _login_user(client, db_session)
@@ -633,6 +656,104 @@ def test_conversational_chat_persists_and_continues_thread(client, db_session) -
     # 2 user + 2 assistant turns
     assert len(turns) == 4
     assert sorted(t.role for t in turns) == ["assistant", "assistant", "user", "user"]
+
+
+def test_conversational_chat_replace_assistant_does_not_duplicate_user(
+    client, db_session
+) -> None:
+    from uuid import UUID
+
+    from app.models.conversation import ConversationTurn
+
+    _login_user(client, db_session)
+    first = client.post("/api/v1/ai/chat", json={"message": "Первый вопрос"})
+    assert first.status_code == 200
+    conversation_id = UUID(first.json()["conversation_id"])
+
+    regen = client.post(
+        "/api/v1/ai/chat",
+        json={
+            "message": "Первый вопрос",
+            "conversation_id": str(conversation_id),
+            "replace": "assistant",
+        },
+    )
+    assert regen.status_code == 200
+    assert UUID(regen.json()["conversation_id"]) == conversation_id
+
+    db_session.expire_all()
+    turns = (
+        db_session.query(ConversationTurn)
+        .filter(ConversationTurn.conversation_id == conversation_id)
+        .order_by(ConversationTurn.created_at.asc())
+        .all()
+    )
+    assert [t.role for t in turns] == ["user", "assistant"]
+    assert turns[0].content == "Первый вопрос"
+
+
+def test_conversational_chat_replace_exchange_rewrites_last_pair(
+    client, db_session
+) -> None:
+    from uuid import UUID
+
+    from app.models.conversation import ConversationTurn
+
+    _login_user(client, db_session)
+    first = client.post("/api/v1/ai/chat", json={"message": "Первый вопрос"})
+    conversation_id = UUID(first.json()["conversation_id"])
+    second = client.post(
+        "/api/v1/ai/chat",
+        json={"message": "Второй вопрос", "conversation_id": str(conversation_id)},
+    )
+    assert second.status_code == 200
+
+    edited = client.post(
+        "/api/v1/ai/chat",
+        json={
+            "message": "Исправленный вопрос",
+            "conversation_id": str(conversation_id),
+            "replace": "exchange",
+        },
+    )
+    assert edited.status_code == 200
+
+    db_session.expire_all()
+    turns = (
+        db_session.query(ConversationTurn)
+        .filter(ConversationTurn.conversation_id == conversation_id)
+        .order_by(ConversationTurn.created_at.asc())
+        .all()
+    )
+    assert [t.role for t in turns] == ["user", "assistant", "user", "assistant"]
+    assert [t.content for t in turns if t.role == "user"] == [
+        "Первый вопрос",
+        "Исправленный вопрос",
+    ]
+
+
+def test_conversational_chat_replace_without_conversation_id_is_400(
+    client, db_session
+) -> None:
+    _login_user(client, db_session)
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={"message": "Повтор", "replace": "assistant"},
+    )
+    assert response.status_code == 400
+
+
+def test_conversational_chat_replace_wrong_shape_is_409(client, db_session) -> None:
+    _login_user(client, db_session)
+    response = client.post(
+        "/api/v1/ai/chat",
+        json={
+            "message": "Повтор",
+            "conversation_id": str(uuid4()),
+            "replace": "assistant",
+        },
+    )
+    assert response.status_code == 409
 
 
 def test_conversational_chat_thread_is_user_scoped(client, db_session) -> None:

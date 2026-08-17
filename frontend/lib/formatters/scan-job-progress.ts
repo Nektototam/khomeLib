@@ -1,4 +1,4 @@
-import type { ScanJobDto, ScanJobStats } from '@/lib/types/admin';
+import type { ScanJobDto, ScanJobStats, ScanJobStatus } from '@/lib/types/admin';
 
 export type ScanJobSnapshot = Pick<ScanJobDto, 'status' | 'requested_action' | 'stats'>;
 export type ScanJobHealthTone = 'success' | 'caution' | 'warn' | 'info' | 'subtle';
@@ -18,6 +18,26 @@ export type ScanJobHealthDiagnosis = {
 };
 
 const numberFormatter = new Intl.NumberFormat('ru-RU');
+
+export function formatScanJobMode(mode: string): string {
+  if (mode === 'full') {
+    return 'Полное сканирование';
+  }
+
+  if (mode === 'incremental') {
+    return 'Досканирование';
+  }
+
+  return mode;
+}
+
+export function formatScanJobTitle(
+  job: Pick<ScanJobDto, 'mode'>,
+  sourceName?: string | null,
+): string {
+  const source = sourceName?.trim() || 'несколько источников';
+  return `${formatScanJobMode(job.mode)} · ${source}`;
+}
 
 const PRIMARY_METRICS = [
   { key: 'filesDiscovered', label: 'Файлов обработано', shortLabel: 'файлы' },
@@ -63,7 +83,7 @@ const SECONDARY_METRICS = [
   { key: 'requestedStorageRoots', label: 'Источников в запросе', shortLabel: 'источники' },
   { key: 'rootsScanned', label: 'Источников затронуто', shortLabel: 'roots' },
   { key: 'metadataExtracted', label: 'Метаданных извлечено', shortLabel: 'metadata' },
-  { key: 'ingestEventsCreated', label: 'Ingest events создано', shortLabel: 'events' },
+  { key: 'ingestEventsCreated', label: 'Записей журнала создано', shortLabel: 'журнал' },
   { key: 'missingRoots', label: 'Недоступных источников', shortLabel: 'missing roots' },
   { key: 'pauseCount', label: 'Пауза подтверждена', shortLabel: 'pauses' },
   { key: 'resumeCount', label: 'Возобновлений', shortLabel: 'resumes' },
@@ -72,6 +92,7 @@ const SECONDARY_METRICS = [
 
 const FAILURE_REASON_LABELS: Record<string, string> = {
   workerException: 'сбой внутри worker',
+  missingStorageRoots: 'источник недоступен',
   queueUnavailable: 'очередь Redis недоступна',
   queueOrphaned: 'job пропала из очереди',
   duplicateSuppressed: 'дубликат подавлен',
@@ -467,4 +488,169 @@ export function getScanJobProgressNarrative(job: ScanJobSnapshot): {
         description: 'Статистика пока не накоплена.',
       };
   }
+}
+
+const MIN_ELAPSED_SECONDS_FOR_RATE = 30;
+const CLOSE_TAB_HINT =
+  'Вкладку можно закрыть — worker продолжает на сервере.';
+
+export type ScanJobPaceSibling = Pick<ScanJobDto, 'id' | 'storage_root_id' | 'status' | 'stats'>;
+
+export type ScanJobPaceInput = Pick<
+  ScanJobDto,
+  'id' | 'status' | 'started_at' | 'finished_at' | 'storage_root_id' | 'stats'
+>;
+
+export type ScanJobPace = {
+  elapsedSeconds: number | null;
+  filesProcessed: number;
+  filesPerMinute: number | null;
+  expectedTotal: number | null;
+  remainingFiles: number | null;
+  etaSeconds: number | null;
+  currentPath: string | null;
+  canCloseTab: boolean;
+};
+
+export function isLiveScanJobStatus(status: ScanJobStatus): boolean {
+  return status === 'queued' || status === 'running' || status === 'paused';
+}
+
+export function formatDuration(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) {
+    return '—';
+  }
+
+  const total = Math.floor(seconds);
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+
+  if (hours > 0) {
+    return `${hours} ч ${minutes} мин`;
+  }
+
+  if (minutes > 0) {
+    return `${minutes} мин ${secs} сек`;
+  }
+
+  return `${secs} сек`;
+}
+
+export function formatScanJobRate(filesPerMinute: number | null): string {
+  if (filesPerMinute === null || !Number.isFinite(filesPerMinute) || filesPerMinute <= 0) {
+    return '—';
+  }
+
+  if (filesPerMinute >= 10) {
+    return numberFormatter.format(Math.round(filesPerMinute));
+  }
+
+  if (filesPerMinute < 0.1) {
+    return '< 0,1';
+  }
+
+  return filesPerMinute.toLocaleString('ru-RU', { maximumFractionDigits: 1 });
+}
+
+export function getScanJobCurrentPath(stats: ScanJobStats): string | null {
+  const relative = getTextScanJobStat(stats, 'lastCompletedRelativePath');
+  const member = getTextScanJobStat(stats, 'lastCompletedArchiveMemberPath');
+
+  if (relative && member) {
+    return `${relative} → ${member}`;
+  }
+
+  return relative ?? member;
+}
+
+export function getExpectedFileTotal(
+  job: Pick<ScanJobDto, 'id' | 'storage_root_id' | 'stats'>,
+  siblingJobs: ReadonlyArray<ScanJobPaceSibling> = [],
+): number | null {
+  const maxFiles = getNumericScanJobStat(job.stats, 'maxFiles');
+  if (maxFiles > 0) {
+    return maxFiles;
+  }
+
+  let best = 0;
+  for (const sibling of siblingJobs) {
+    if (sibling.id === job.id) {
+      continue;
+    }
+    if (sibling.storage_root_id !== job.storage_root_id) {
+      continue;
+    }
+    if (sibling.status !== 'completed') {
+      continue;
+    }
+    best = Math.max(best, getNumericScanJobStat(sibling.stats, 'filesDiscovered'));
+  }
+
+  return best > 0 ? best : null;
+}
+
+export function getScanJobPace(
+  job: ScanJobPaceInput,
+  options: {
+    nowMs?: number;
+    siblingJobs?: ReadonlyArray<ScanJobPaceSibling>;
+  } = {},
+): ScanJobPace {
+  const nowMs = options.nowMs ?? Date.now();
+  const filesProcessed = getNumericScanJobStat(job.stats, 'filesDiscovered');
+  const lastProgressAtTs = getNumericScanJobStat(job.stats, 'lastProgressAtTs');
+  const startedMs = Date.parse(job.started_at);
+  const finishedMs = job.finished_at ? Date.parse(job.finished_at) : Number.NaN;
+
+  let endMs = nowMs;
+  if (Number.isFinite(finishedMs)) {
+    endMs = finishedMs;
+  } else if (job.status === 'paused' && lastProgressAtTs > 0) {
+    endMs = lastProgressAtTs * 1000;
+  }
+
+  const elapsedSeconds = Number.isFinite(startedMs)
+    ? Math.max(0, Math.floor((endMs - startedMs) / 1000))
+    : null;
+
+  let filesPerMinute: number | null = null;
+  if (
+    job.status !== 'queued' &&
+    elapsedSeconds !== null &&
+    elapsedSeconds >= MIN_ELAPSED_SECONDS_FOR_RATE &&
+    filesProcessed > 0
+  ) {
+    filesPerMinute = filesProcessed / (elapsedSeconds / 60);
+  }
+
+  const expectedTotal = getExpectedFileTotal(job, options.siblingJobs ?? []);
+  const remainingFiles =
+    expectedTotal !== null ? Math.max(0, expectedTotal - filesProcessed) : null;
+
+  let etaSeconds: number | null = null;
+  if (
+    job.status === 'running' &&
+    filesPerMinute !== null &&
+    filesPerMinute > 0 &&
+    remainingFiles !== null &&
+    remainingFiles > 0
+  ) {
+    etaSeconds = Math.round((remainingFiles / filesPerMinute) * 60);
+  }
+
+  return {
+    elapsedSeconds,
+    filesProcessed,
+    filesPerMinute,
+    expectedTotal,
+    remainingFiles,
+    etaSeconds,
+    currentPath: getScanJobCurrentPath(job.stats),
+    canCloseTab: isLiveScanJobStatus(job.status),
+  };
+}
+
+export function getScanJobCloseTabHint(): string {
+  return CLOSE_TAB_HINT;
 }

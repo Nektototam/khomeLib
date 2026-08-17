@@ -692,7 +692,8 @@ Request:
 ```json
 {
   "message": "Сравни мотив памяти у Пруста и Набокова, с цитируемыми местами.",
-  "conversation_id": null
+  "conversation_id": null,
+  "replace": "none"
 }
 ```
 
@@ -700,6 +701,7 @@ Request:
 
 - если `conversation_id` не передан, создаётся новый thread и его id возвращается в ответе;
 - если `conversation_id` передан, thread должен принадлежать текущему пользователю;
+- `replace` (optional, default `none`): `assistant` удаляет последний ответ и генерирует новый для того же вопроса; `exchange` удаляет последнюю пару user+assistant и трактует `message` как исправленный вопрос. Без `conversation_id` — `400`; если последние turn'ы не того роли — `409`;
 - retrieval сначала учитывает личный контекст пользователя, затем библиотечный metadata/semantic слой и, при необходимости, on-demand chunks;
 - tool schema держится минимальным и ортогональным: `search_personal_context`, `search_library`, `retrieve_chunks`, `suggest_action` (см. `specs/022-conversational-core/contracts/chat-tools.md`).
 

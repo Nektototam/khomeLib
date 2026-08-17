@@ -6,7 +6,8 @@ import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 
 import {
-  buildReaderPositionMetrics,
+  buildChunkOffset,
+  buildReaderPositionMetricsForTotalChars,
   getChapterHint,
   type ReaderPositionMetrics,
 } from './reader-navigation';
@@ -121,12 +122,12 @@ export function useReaderSearchActions({
         return false;
       }
 
-      const nextReadingPosition = buildReaderPositionMetrics(
-        descriptor,
+      const nextReadingPosition = buildReaderPositionMetricsForTotalChars(
+        Math.max(readingPosition.totalChars, descriptor.content?.char_count ?? 0),
         {
           paragraph_index: activeResult.paragraphIndex ?? readingPosition.paragraphIndex,
           char_offset: activeResult.absoluteCharOffset,
-          chunk_offset: activeResult.absoluteCharOffset,
+          chunk_offset: buildChunkOffset(activeResult.absoluteCharOffset, readingPosition.chunkLimit),
           chunk_limit: readingPosition.chunkLimit,
         },
         persistedProgressPercent ?? null,

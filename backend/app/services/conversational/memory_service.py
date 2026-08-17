@@ -137,6 +137,12 @@ class MemoryService:
             self.db, user_id, conversation_id=conversation_id, content_item_id=content_item_id
         )
 
+    def load_conversation(
+        self, user_id: UUID, conversation_id: UUID
+    ) -> Conversation | None:
+        """Resolve an existing owned thread, or None (never creates)."""
+        return conversation_store.load_conversation(self.db, user_id, conversation_id)
+
     def get_recent_turns(
         self, conversation: Conversation, limit: int = conversation_store.RECENCY_WINDOW
     ) -> list[ConversationTurn]:
@@ -173,6 +179,16 @@ class MemoryService:
         """Persist one turn (and its embedding on PostgreSQL)."""
         return conversation_store.append_turn(
             self.db, conversation, role, content, tool_trace=tool_trace, sources=sources
+        )
+
+    def rewind_last_turns(
+        self,
+        conversation: Conversation,
+        roles: tuple[str, ...],
+    ) -> None:
+        """Drop the newest matching turns before a regenerate/edit."""
+        conversation_store.rewind_last_turns(
+            self.db, conversation.id, conversation.user_id, roles
         )
 
     # === Long-term user profile (C.3) ===

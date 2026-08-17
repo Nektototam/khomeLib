@@ -86,17 +86,18 @@ describe('admin scan jobs flow', () => {
       }),
     );
 
-    expect(screen.getByRole('heading', { name: 'Корпус и persistent ingest' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'В каталоге' })).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Единиц хранения в каталоге по текущему scope. Это persistent-метрика, а не сумма по истории job.',
-      ),
+      screen.getByText('Единиц хранения в библиотеке по текущему scope.'),
     ).toBeInTheDocument();
     expect(screen.getByText(/11\s*146/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Прогресс по видимым job' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'История scan jobs' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Фильтры scan jobs' })).toBeInTheDocument();
-    expect(screen.getByText('Live scan jobs')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Сейчас' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Прогресс по видимым job' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'История заданий' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Фильтры заданий' })).toBeInTheDocument();
+    expect(screen.getByText('Автообновление')).toBeInTheDocument();
     expect(screen.getAllByText('Main NAS Library')).toHaveLength(2);
     expect(screen.getByText('файлы 12 · карточки 4 · тексты 3')).toBeInTheDocument();
     expect(screen.getByText('Страница 1 из 2 · всего 2 задания')).toBeInTheDocument();
@@ -104,12 +105,12 @@ describe('admin scan jobs flow', () => {
       'href',
       '/admin/scan-jobs?status=completed&storage_root_id=root-1&offset=1&limit=1',
     );
-    expect(screen.getByRole('link', { name: 'job-1' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Досканирование · Main NAS Library' })).toHaveAttribute(
       'href',
       '/admin/scan-jobs/job-1',
     );
     expect(screen.getByRole('button', { name: 'Удалить' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Очистить terminal history' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Очистить историю' })).toBeInTheDocument();
   });
 
   it('renders scan job detail stats and queued notice', async () => {
@@ -162,9 +163,15 @@ describe('admin scan jobs flow', () => {
     );
 
     expect(screen.getByText('Scan job поставлен в очередь')).toBeInTheDocument();
-    expect(screen.getByText('Live scan job')).toBeInTheDocument();
-    expect(screen.getByText('Job ещё выполняется')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'job-1' })).toBeInTheDocument();
+    expect(screen.getByText('Автообновление')).toBeInTheDocument();
+    expect(screen.getByText('Вкладку можно закрыть')).toBeInTheDocument();
+    expect(screen.getByText('пока нет')).toBeInTheDocument();
+    expect(
+      screen.getByText('объём первого полного прохода ещё неизвестен'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Досканирование · Main NAS Library' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Прогресс scan и парсинга' })).toBeInTheDocument();
     expect(screen.getAllByText('Main NAS Library').length).toBeGreaterThan(0);
     expect(
@@ -190,7 +197,7 @@ describe('admin scan jobs flow', () => {
     expect(screen.getByText('ждём первый checkpoint')).toBeInTheDocument();
   });
 
-  it('shows worker health diagnostics and warns that visible job progress is not corpus size', async () => {
+  it('shows live scan pace without treating job counters as catalog size', async () => {
     listStorageRoots.mockResolvedValue({
       items: [
         {
@@ -229,6 +236,7 @@ describe('admin scan jobs flow', () => {
             contentItemsMarkedDeleted: 1,
             contentItemsRestored: 1,
             lastProgressAtTs: Math.floor(new Date('2026-04-03T14:00:50Z').getTime() / 1000),
+            lastCompletedRelativePath: 'authors/pushkin/evgeny.fb2',
           },
           requested_action: null,
           requested_action_at: null,
@@ -253,19 +261,25 @@ describe('admin scan jobs flow', () => {
       }),
     );
 
+    expect(screen.getByRole('heading', { name: 'Сейчас' })).toBeInTheDocument();
     expect(screen.getAllByText('worker активен').length).toBeGreaterThan(0);
-    expect(screen.getByText('У 1 running job недавно был свежий checkpoint.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Итог incremental-прохода' })).toBeInTheDocument();
-    expect(screen.getByText('Пропущено без изменений')).toBeInTheDocument();
-    expect(screen.getByText('Файлов помечено missing')).toBeInTheDocument();
-    expect(screen.getByText('Карточек скрыто из корпуса')).toBeInTheDocument();
-    expect(screen.getByText('Карточек восстановлено')).toBeInTheDocument();
     expect(
-      screen.getByText(
-        'Блок показывает только сумму счётчиков по job из текущей видимой выборки. После archive/delete terminal history эти цифры могут уменьшаться, даже если persistent корпус уже сохранён.',
-      ),
+      screen.getByText('Вкладку можно закрыть — worker продолжает на сервере.'),
     ).toBeInTheDocument();
-    expect(screen.getAllByText(/worker активен/i).length).toBeGreaterThan(1);
+    expect(screen.getByText('1 мин 0 сек')).toBeInTheDocument();
+    expect(screen.getByText('файлов в минуту')).toBeInTheDocument();
+    expect(screen.getByText('пока нет')).toBeInTheDocument();
+    expect(
+      screen.getByText('объём первого полного прохода ещё неизвестен'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('authors/pushkin/evgeny.fb2')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'В каталоге' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Прогресс по видимым job' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Итог incremental-прохода' }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText(/new 2/i)).toBeInTheDocument();
     expect(screen.getByText(/updated 1/i)).toBeInTheDocument();
   });

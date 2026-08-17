@@ -1,24 +1,50 @@
+'use client';
+
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 
 import { Button } from '@/components/ui/button';
 
 const adminLinks = [
-  { href: '/admin', label: 'Dashboard' },
-  { href: '/admin/users', label: 'Пользователи' },
-  { href: '/admin/storage-roots', label: 'Источники' },
-  { href: '/admin/scan-jobs', label: 'Scan jobs' },
-  { href: '/admin/ingest-events', label: 'Ingest events' },
-  { href: '/admin/eval', label: 'Eval' },
+  { href: '/admin', label: 'Панель', isActive: (pathname: string) => pathname === '/admin' },
+  {
+    href: '/admin/storage-roots',
+    label: 'Источники',
+    isActive: (pathname: string) => pathname.startsWith('/admin/storage-roots'),
+  },
+  {
+    href: '/admin/scan-jobs',
+    label: 'Задания',
+    isActive: (pathname: string) => pathname.startsWith('/admin/scan-jobs'),
+  },
+  {
+    href: '/admin/ingest-events',
+    label: 'Журнал',
+    isActive: (pathname: string) => pathname.startsWith('/admin/ingest-events'),
+  },
+  {
+    href: '/admin/users',
+    label: 'Пользователи',
+    isActive: (pathname: string) => pathname.startsWith('/admin/users'),
+  },
 ];
 
 export function AdminNav() {
+  const pathname = usePathname() ?? '/admin';
+
   return (
     <nav className="admin-nav" aria-label="Навигация администратора">
-      {adminLinks.map((link) => (
-        <Button key={link.href} asChild variant="secondary">
-          <Link href={link.href}>{link.label}</Link>
-        </Button>
-      ))}
+      {adminLinks.map((link) => {
+        const active = link.isActive(pathname);
+
+        return (
+          <Button key={link.href} asChild variant={active ? 'default' : 'secondary'} size="sm">
+            <Link href={link.href} aria-current={active ? 'page' : undefined}>
+              {link.label}
+            </Link>
+          </Button>
+        );
+      })}
     </nav>
   );
 }

@@ -50,7 +50,7 @@ export function PersonalContextView({ context }: Readonly<PersonalContextProps>)
     <div className="stack">
       <Card asChild className="stack p-6">
         <section>
-          <span className="kicker">personal library</span>
+          <span className="kicker">личная библиотека</span>
           <h2 className="detail-title">Продолжить чтение</h2>
           <p className="muted">
             Только то, к чему реально хочется вернуться: активная книга, последнее место и один
@@ -86,7 +86,7 @@ export function PersonalContextView({ context }: Readonly<PersonalContextProps>)
 
       <Card asChild className="stack p-6">
         <section>
-          <span className="kicker">history</span>
+          <span className="kicker">история</span>
           <h2 className="detail-title">Недавняя активность</h2>
           <div>
             <Button asChild variant="secondary">

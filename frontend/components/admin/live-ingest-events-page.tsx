@@ -9,6 +9,7 @@ import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
 import { NoticeBanner } from '@/components/admin/notice-banner';
 import { IngestEventsTable } from '@/components/admin/ingest-events-table';
 import { Button } from '@/components/ui/button';
+import { Field, FieldLabel, FormActions } from '@/components/ui/form-layout';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { listIngestEvents } from '@/lib/api/admin';
@@ -73,10 +74,10 @@ export function LiveIngestEventsPage({
         actions={
           <>
             <Button asChild variant="secondary">
-              <Link href="/admin/scan-jobs">Scan jobs</Link>
+              <Link href="/admin/scan-jobs">Задания</Link>
             </Button>
             <Button asChild variant="secondary">
-              <Link href="/admin">Dashboard</Link>
+              <Link href="/admin">Панель</Link>
             </Button>
           </>
         }
@@ -88,12 +89,12 @@ export function LiveIngestEventsPage({
         onRefresh={refresh}
         isRefreshing={isRefreshing}
         intervalSeconds={12}
-        label="Live ingest events"
+        label="Автообновление"
       />
       {errorMessage ? (
         <NoticeBanner
           tone="error"
-          title="Live refresh ingest events временно недоступен"
+          title="Автообновление журнала временно недоступно"
           description={`${errorMessage} Пока показываем последнюю успешную историю событий.`}
         />
       ) : null}
@@ -104,22 +105,30 @@ export function LiveIngestEventsPage({
         summary="Фильтры помогают быстро выделить ошибки или проверить историю конкретного файла после импорта."
       >
           <form className="search-form admin-filter-form" method="get">
-            <Select name="status" defaultValue={status ?? ''} className="admin-filter-control">
-              <option value="">Все статусы</option>
-              <option value="pending">pending</option>
-              <option value="completed">completed</option>
-              <option value="error">error</option>
-            </Select>
-            <Input
-              type="text"
-              name="content_file_id"
-              defaultValue={contentFileId ?? ''}
-              placeholder="content_file_id"
-              className="admin-filter-control"
-            />
-            <Button type="submit" variant="secondary">
-              Применить
-            </Button>
+            <Field>
+              <FieldLabel>Статус</FieldLabel>
+              <Select name="status" defaultValue={status ?? ''} className="admin-filter-control">
+                <option value="">Все статусы</option>
+                <option value="pending">pending</option>
+                <option value="completed">completed</option>
+                <option value="error">error</option>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel>content_file_id</FieldLabel>
+              <Input
+                type="text"
+                name="content_file_id"
+                defaultValue={contentFileId ?? ''}
+                placeholder="content_file_id"
+                className="admin-filter-control"
+              />
+            </Field>
+            <FormActions>
+              <Button type="submit" variant="secondary">
+                Применить
+              </Button>
+            </FormActions>
           </form>
       </AdminSectionCard>
 
@@ -130,7 +139,7 @@ export function LiveIngestEventsPage({
         offset={response.offset}
         pathname="/admin/ingest-events"
         currentParams={currentParams}
-        label="Пагинация ingest events"
+        label="Пагинация журнала"
         itemNounForms={['событие', 'события', 'событий']}
       />
     </AdminPageShell>

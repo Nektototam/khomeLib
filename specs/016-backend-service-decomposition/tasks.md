@@ -30,7 +30,7 @@
 
 **⚠️ CRITICAL**: No large function moves should start until this phase is complete.
 
-- [ ] T003 Create `backend/app/services/scan_jobs/` package scaffolding with `__init__.py`, `dto.py`, `queries.py`, `lifecycle.py`, and `reconciliation.py`
+- [x] T003 Create `backend/app/services/scan_jobs/` package scaffolding with `__init__.py`, `dto.py`, `queries.py`, `lifecycle.py`, and `reconciliation.py`
 - [ ] T004 [P] Create `backend/app/services/ingestion/` package scaffolding with `__init__.py`, `discovery.py`, `archive.py`, `extractors.py`, `checkpoints.py`, `progress.py`, and `upsert.py`
 - [ ] T005 [P] Add optional lightweight transaction utility or explicit policy surface in `backend/app/core/transactions.py` and/or adjacent docs/comments
 
@@ -50,10 +50,10 @@
 
 ### Implementation for User Story 1
 
-- [ ] T007 [US1] Move scan-job DTO/query helpers from `backend/app/services/admin.py` into `backend/app/services/scan_jobs/dto.py` and `backend/app/services/scan_jobs/queries.py`
-- [ ] T008 [US1] Move lifecycle operations (`enqueue`, `resume`, `pause`, `cancel`, `archive`) into `backend/app/services/scan_jobs/lifecycle.py`
-- [ ] T009 [US1] Move stale/orphan/duplicate/control reconciliation into `backend/app/services/scan_jobs/reconciliation.py`
-- [ ] T010 [US1] Reduce `backend/app/services/admin.py` to a thin compatibility/coordinator layer importing from the new submodules
+- [x] T007 [US1] Move scan-job DTO/query helpers from `backend/app/services/admin.py` into `backend/app/services/scan_jobs/dto.py` and `backend/app/services/scan_jobs/queries.py`
+- [x] T008 [US1] Move lifecycle operations (`enqueue`, `resume`, `pause`, `cancel`, `archive`) into `backend/app/services/scan_jobs/lifecycle.py`
+- [x] T009 [US1] Move stale/orphan/duplicate/control reconciliation into `backend/app/services/scan_jobs/reconciliation.py`
+- [x] T010 [US1] Reduce `backend/app/services/admin.py` to a thin compatibility/coordinator layer importing from the new submodules
 
 **Checkpoint**: Scan-job logic is navigable through dedicated modules and behavior remains unchanged.
 

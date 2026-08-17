@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.config import get_settings
+from app.core.storage_paths import storage_root_fs_path
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.services.ingestion import resolve_content_file_archive_reference
@@ -50,7 +51,7 @@ def resolve_download_path(content_file: ContentFile) -> Path | None:
 
     if content_file.storage_root is not None:
         candidates.append(
-            Path(content_file.storage_root.root_path)
+            storage_root_fs_path(content_file.storage_root.root_path)
             / content_file.relative_path
         )
 
@@ -81,7 +82,8 @@ def _resolve_archive_member_reference(
 
     if content_file.storage_root is not None:
         candidates.append(
-            Path(content_file.storage_root.root_path) / archive_relative_path
+            storage_root_fs_path(content_file.storage_root.root_path)
+            / archive_relative_path
         )
 
     for candidate in candidates:

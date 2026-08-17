@@ -141,8 +141,12 @@ function makeState(): ReaderViewStateResult {
       onClosePopover: vi.fn(),
       onCopySelection: vi.fn(),
       onExplainSelection: vi.fn(),
+      notes: [],
+      onDeleteNote: vi.fn(),
       onSaveCurrentPlace: vi.fn(),
+      onSaveHighlight: vi.fn(),
       onSaveMarkedPlace: vi.fn(),
+      onSaveNote: vi.fn(),
       popover: null,
       savedPlaces: [
         {
@@ -200,6 +204,10 @@ describe('reader view adapters', () => {
     expect(layout.readerDataAttributes['data-reader-theme']).toBe('dark');
     expect(layout.onEnterZen).toBe(onEnterZen);
     expect(layout.savedPlacesCardProps.onClearSavedPlaces).toBe(state.selection.onClearSavedPlaces);
+    expect(layout.savedPlacesCardProps.notes).toBe(state.selection.notes);
+    expect(layout.savedPlacesCardProps.feedback).toBe(state.selection.feedback);
+    expect(layout.readingSurfaceProps.onSaveHighlight).toBe(state.selection.onSaveHighlight);
+    expect(layout.readingSurfaceProps.onSaveNote).toBe(state.selection.onSaveNote);
   });
 
   it('maps zen layout props to the same primary progress label as normal mode', () => {
@@ -218,7 +226,8 @@ describe('reader view adapters', () => {
       state,
     });
 
-    expect(layout.toolbarProps.readingProgressLabel).toBe('В разделе: Страница 1 из 2 · 0%');
+    expect(layout.toolbarProps.locationLabel).toBe('Chapter 2');
+    expect(layout.toolbarProps.readingProgressLabel).toBe('Страница 1 из 2 · 0%');
     expect(layout.toolbarProps.onTogglePreferences).toBe(onTogglePreferences);
     expect(layout.preferencesControlsProps.onHide).toBe(onClosePreferences);
     expect(layout.preferencesControlsProps.preferences).toBe(state.preferences.values);
@@ -228,7 +237,13 @@ describe('reader view adapters', () => {
     expect(layout.readingSurfaceProps.secondaryProgressLabel).toBe('По книге: Страница 2 из 2 · 50%');
     expect(layout.readingSurfaceProps.readerPreferences).toBe(state.preferences.values);
     expect(layout.savedPlacesCardProps.onClearSavedPlaces).toBe(state.selection.onClearSavedPlaces);
+    expect(layout.savedPlacesCardProps.notes).toBe(state.selection.notes);
+    expect(layout.savedPlacesCardProps.feedback).toBe(state.selection.feedback);
+    expect(layout.readingSurfaceProps.onSaveHighlight).toBe(state.selection.onSaveHighlight);
+    expect(layout.readingSurfaceProps.onSaveNote).toBe(state.selection.onSaveNote);
     expect(layout.showSavedPlacesPanel).toBe(true);
+    expect(layout.showSearchPanel).toBe(true);
+    expect(layout.toolbarProps.isSearchOpen).toBe(true);
     expect(layout.readerDataAttributes['data-reader-content-width']).toBe('wide');
   });
 });

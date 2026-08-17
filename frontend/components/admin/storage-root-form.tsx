@@ -12,13 +12,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-  FormActions,
-  FormError,
+  Form,
+  FormControl,
+  FormDescription,
   FormField,
-  FormGrid,
-  FormHint,
+  FormItem,
   FormLabel,
+  FormMessage,
 } from '@/components/ui/form';
+import { FormActions, FormGrid } from '@/components/ui/form-layout';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -31,11 +33,7 @@ type StorageRootFormProps = {
 
 export function StorageRootForm({ action, errorMessage, defaults }: StorageRootFormProps) {
   const [isPending, startTransition] = useTransition();
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<StorageRootCreateFormValues>({
+  const form = useForm<StorageRootCreateFormValues>({
     resolver: zodResolver(storageRootCreateFormSchema),
     defaultValues: {
       name: defaults?.name ?? '',
@@ -48,7 +46,7 @@ export function StorageRootForm({ action, errorMessage, defaults }: StorageRootF
     },
   });
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = form.handleSubmit((values) => {
     const formData = new FormData();
     formData.set('name', values.name);
     formData.set('source_type', values.source_type);
@@ -64,131 +62,183 @@ export function StorageRootForm({ action, errorMessage, defaults }: StorageRootF
   });
 
   return (
-    <Card asChild className="grid gap-5 p-6">
-      <form onSubmit={onSubmit} noValidate>
-        <span className="kicker">new storage root</span>
-        <h2 className="detail-title">Подключить новый источник</h2>
-        {errorMessage ? (
-          <p className="text-sm leading-relaxed text-[var(--danger)]">{errorMessage}</p>
-        ) : (
-          <p className="text-muted leading-relaxed">
-            Добавьте NAS share, локальную папку или отдельный каталог документов для следующего
-            scan.
-          </p>
-        )}
+    <Form {...form}>
+      <Card asChild className="grid gap-5 p-6">
+        <form onSubmit={onSubmit} noValidate>
+          <span className="kicker">new storage root</span>
+          <h2 className="detail-title">Подключить новый источник</h2>
+          {errorMessage ? (
+            <p className="text-sm leading-relaxed text-[var(--danger)]">{errorMessage}</p>
+          ) : (
+            <p className="text-muted leading-relaxed">
+              Добавьте NAS share, локальную папку или отдельный каталог документов для следующего
+              scan.
+            </p>
+          )}
 
-        <section className="stack compact-gap">
-          <h3 className="card-title">Основные параметры</h3>
-          <p className="card-summary admin-section-summary">
-            Эти поля определяют, как источник будет отображаться в операторской консоли и в каком
-            режиме попадёт в очередь обработки.
-          </p>
-        </section>
+          <section className="stack compact-gap">
+            <h3 className="card-title">Основные параметры</h3>
+            <p className="card-summary admin-section-summary">
+              Эти поля определяют, как источник будет отображаться в операторской консоли и в каком
+              режиме попадёт в очередь обработки.
+            </p>
+          </section>
 
-        <FormGrid columns="two">
-          <FormField>
-            <FormLabel>Название</FormLabel>
-            <Input
-              type="text"
-              placeholder="Main NAS Library"
-              aria-invalid={errors.name ? 'true' : 'false'}
-              {...register('name')}
+          <FormGrid columns="two">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Название</FormLabel>
+                  <FormControl>
+                    <Input type="text" placeholder="Main NAS Library" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Понятное операторское имя для dashboard и scan jobs.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>Понятное операторское имя для dashboard и scan jobs.</FormHint>
-            {errors.name ? <FormError>{errors.name.message}</FormError> : null}
-          </FormField>
 
-          <FormField>
-            <FormLabel>Тип источника</FormLabel>
-            <Select
-              aria-invalid={errors.source_type ? 'true' : 'false'}
-              {...register('source_type')}
-            >
-              <option value="nas">NAS</option>
-              <option value="local">Local</option>
-              <option value="external">External</option>
-              <option value="documents">Documents</option>
-            </Select>
-            <FormHint>
-              Тип помогает понимать происхождение данных и сценарий работы с ними.
-            </FormHint>
-            {errors.source_type ? <FormError>{errors.source_type.message}</FormError> : null}
-          </FormField>
-
-          <FormField fullWidth>
-            <FormLabel>Путь</FormLabel>
-            <Input
-              type="text"
-              placeholder="Z:\\fb2.Flibusta.Net\\ or D:\\Docs\\Research"
-              aria-invalid={errors.root_path ? 'true' : 'false'}
-              {...register('root_path')}
+            <FormField
+              control={form.control}
+              name="source_type"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Тип источника</FormLabel>
+                  <FormControl>
+                    <Select {...field}>
+                      <option value="nas">NAS</option>
+                      <option value="local">Local</option>
+                      <option value="external">External</option>
+                      <option value="documents">Documents</option>
+                    </Select>
+                  </FormControl>
+                  <FormDescription>
+                    Тип помогает понимать происхождение данных и сценарий работы с ними.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>Например, mapped drive на NAS или локальный каталог с документами.</FormHint>
-            {errors.root_path ? <FormError>{errors.root_path.message}</FormError> : null}
-          </FormField>
 
-          <FormField>
-            <FormLabel>Режим scan</FormLabel>
-            <Select aria-invalid={errors.scan_mode ? 'true' : 'false'} {...register('scan_mode')}>
-              <option value="manual">manual</option>
-              <option value="scheduled">scheduled</option>
-              <option value="watch">watch</option>
-            </Select>
-            <FormHint>
-              Определяет, как источник должен участвовать в последующих scan jobs.
-            </FormHint>
-            {errors.scan_mode ? <FormError>{errors.scan_mode.message}</FormError> : null}
-          </FormField>
-
-          <FormField>
-            <FormLabel>Trust level</FormLabel>
-            <Select
-              aria-invalid={errors.trust_level ? 'true' : 'false'}
-              {...register('trust_level')}
-            >
-              <option value="low">low</option>
-              <option value="normal">normal</option>
-              <option value="high">high</option>
-            </Select>
-            <FormHint>
-              Влияет на будущие правила обработки и приоритет операторского внимания.
-            </FormHint>
-            {errors.trust_level ? <FormError>{errors.trust_level.message}</FormError> : null}
-          </FormField>
-
-          <FormField>
-            <FormLabel>Priority</FormLabel>
-            <Input
-              type="number"
-              min={0}
-              aria-invalid={errors.priority ? 'true' : 'false'}
-              {...register('priority', { valueAsNumber: true })}
+            <FormField
+              control={form.control}
+              name="root_path"
+              render={({ field }) => (
+                <FormItem className="md:col-span-2">
+                  <FormLabel>Путь</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="text"
+                      placeholder={String.raw`\\NAS\share\folder or D:\Docs\Research`}
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Как в Проводнике Windows: {String.raw`\\сервер\шара\папка`}. Слэши удваивать не
+                    нужно.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>Меньшее число можно использовать для более приоритетных источников.</FormHint>
-            {errors.priority ? <FormError>{errors.priority.message}</FormError> : null}
-          </FormField>
 
-          <FormField fullWidth>
-            <FormLabel>Заметки</FormLabel>
-            <Textarea
-              className="admin-textarea"
-              placeholder="Например: основной архив книг на NAS, обновляется вручную"
-              aria-invalid={errors.notes ? 'true' : 'false'}
-              {...register('notes')}
+            <FormField
+              control={form.control}
+              name="scan_mode"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Режим scan</FormLabel>
+                  <FormControl>
+                    <Select {...field}>
+                      <option value="manual">manual</option>
+                      <option value="scheduled">scheduled</option>
+                      <option value="watch">watch</option>
+                    </Select>
+                  </FormControl>
+                  <FormDescription>
+                    Определяет, как источник должен участвовать в последующих scan jobs.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>
-              Короткое пояснение для оператора: что это за источник и как с ним работать.
-            </FormHint>
-            {errors.notes ? <FormError>{errors.notes.message}</FormError> : null}
-          </FormField>
-        </FormGrid>
 
-        <FormActions>
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Создаём источник…' : 'Создать источник'}
-          </Button>
-        </FormActions>
-      </form>
-    </Card>
+            <FormField
+              control={form.control}
+              name="trust_level"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Trust level</FormLabel>
+                  <FormControl>
+                    <Select {...field}>
+                      <option value="low">low</option>
+                      <option value="normal">normal</option>
+                      <option value="high">high</option>
+                    </Select>
+                  </FormControl>
+                  <FormDescription>
+                    Влияет на будущие правила обработки и приоритет операторского внимания.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="priority"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Priority</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      {...field}
+                      onChange={(event) => field.onChange(event.target.valueAsNumber)}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Меньшее число можно использовать для более приоритетных источников.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="notes"
+              render={({ field }) => (
+                <FormItem className="md:col-span-2">
+                  <FormLabel>Заметки</FormLabel>
+                  <FormControl>
+                    <Textarea
+                      className="admin-textarea"
+                      placeholder="Например: основной архив книг на NAS, обновляется вручную"
+                      {...field}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Короткое пояснение для оператора: что это за источник и как с ним работать.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </FormGrid>
+
+          <FormActions>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? 'Создаём источник…' : 'Создать источник'}
+            </Button>
+          </FormActions>
+        </form>
+      </Card>
+    </Form>
   );
 }

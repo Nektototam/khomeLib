@@ -26,8 +26,8 @@
 **Level 1: Coarse Book-Level (глобальный, но лёгкий)**
 
 - Что индексируем: `ContentItem` (title, author, summary, annotation, description, searchable_metadata_text, language, genres и т.д.).
-- Вектор: на уровне книги (уже частично реализовано в semantic.py).
-- Объём: 600k векторов — приемлемо даже для локальной Postgres + pgvector.
+- **Сейчас (честный runtime):** metadata FTS по `searchable_metadata_text` сужает кандидатов, затем bounded re-rank эмбеддингами запроса и этих кандидатов (`semantic.py`). Персистентного book-level индекса на весь фонд нет: таблица `chunk_embeddings` снята, default embedding provider — `local-hash` (dev/smoke), не 600k векторов в pgvector.
+- **Цель на масштаб 600k+:** persisted book-level embeddings в pgvector + worker backfill. До этого L1 нельзя описывать как «векторный индекс всей библиотеки»; слабый lexical overlap даст промахи, это известный лимит MVP.
 - Использование: быстрый первый проход для фильтрации по теме/настроению/автору/эпохе.
 
 **Level 2: Fine Chunk-Level (on-demand, targeted)**
@@ -104,7 +104,8 @@ AI (через tool calling в Ollama / будущем провайдере) п�
    - Уже существующие `UserContentArtifact` + search segments. Никогда не удаляем без явного действия пользователя.
 
 4. **Global cold layer**
-   - Только book-level векторы (Level 1). Полный текст никогда не хранится в "горячем" виде для всей библиотеки.
+   - Сейчас: metadata FTS + bounded re-rank, без persisted catalog vectors.
+   - Цель: book-level векторы (Level 1) в pgvector. Полный текст никогда не хранится в «горячем» виде для всей библиотеки.
 
 **On-demand для непрочитанных книг:**
 

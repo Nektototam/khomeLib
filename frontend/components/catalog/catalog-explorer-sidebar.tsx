@@ -7,13 +7,14 @@ import type { ContentItemsFacetsDto, FacetBucketDto } from '@/lib/types/content-
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useCatalogExplorerSidebarState } from '@/components/catalog/catalog-explorer-sidebar-state';
-import { FormField, FormLabel } from '@/components/ui/form';
+import { Field, FieldLabel } from '@/components/ui/form-layout';
 import { InfoTip } from '@/components/ui/info-tip';
 import { Input } from '@/components/ui/input';
 import {
   buildCatalogHref,
   getActiveCatalogFilters,
   getCatalogFilterResetChanges,
+  hasCatalogAuthorSelection,
   type CatalogSearchParams,
 } from '@/lib/formatters/catalog-query';
 
@@ -76,7 +77,7 @@ function CatalogRefinementCard({
           )}
         </ul>
       ) : (
-        <p className="muted">Появится после основного выбора.</p>
+                <p className="muted">Появится после выбора автора.</p>
       )}
     </article>
   );
@@ -99,9 +100,7 @@ export function CatalogExplorerSidebar({
   } = useCatalogExplorerSidebarState({ currentParams });
 
   const activeFilters = getActiveCatalogFilters(currentParams);
-  const hasAppliedMainSelection = Boolean(
-    currentParams.q.trim() || currentParams.author.trim() || currentParams.series.trim(),
-  );
+  const hasAppliedMainSelection = hasCatalogAuthorSelection(currentParams);
   const authorSummary = facets.authors;
   const seriesSummary = facets.series;
   const genreSummary = facets.genres;
@@ -126,14 +125,14 @@ export function CatalogExplorerSidebar({
   });
 
   return (
-    <Card asChild className="explorer-sidebar stack p-6">
+    <Card asChild className="catalog-sidebar explorer-sidebar stack p-6">
       <aside>
         <div className="stack compact-gap">
           <span className="kicker">каталог</span>
           <div className="inline-with-info">
-            <h2 className="card-title explorer-section-title">Сузить выдачу</h2>
+            <h2 className="card-title explorer-section-title">Автор и уточнения</h2>
             <InfoTip
-              content="Начните с названия, автора или серии. После этого можно дополнительно сузить уже найденное по жанру, году, языку и формату."
+              content="Сначала выберите автора — без него список не открывается. Серия и название уточняют уже выбранную авторскую выборку; жанр, год, язык и формат работают ниже."
               label="Подробнее о фильтрах каталога"
             />
           </div>
@@ -161,9 +160,9 @@ export function CatalogExplorerSidebar({
 
         <div className="stack compact-gap">
           <div className="inline-with-info">
-            <span className="detail-fact-label">Сначала выберите</span>
+            <span className="detail-fact-label">Сначала автор</span>
             <InfoTip
-              content="Можно начать с названия, автора или серии — любой из этих параметров применяется автоматически после короткой паузы. Жанр, год, язык и формат работают ниже как уточнения по уже выбранной выдаче."
+              content="Автор обязателен. Серия необязательна и сужает выборку автора. Название уточняет карточки внутри уже выбранного автора — само по себе список не открывает."
               label="Подробнее об основном выборе"
             />
           </div>
@@ -178,8 +177,28 @@ export function CatalogExplorerSidebar({
               <input type="hidden" name="view" value={currentParams.viewMode} />
             )}
 
-            <FormField>
-              <FormLabel>Название</FormLabel>
+            <Field>
+              <FieldLabel>Автор</FieldLabel>
+              <Input
+                name="author"
+                value={authorFilterValue}
+                onChange={(event) => setAuthorFilterValue(event.target.value)}
+                placeholder="Стругацкий, Le Guin"
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>Серия</FieldLabel>
+              <Input
+                name="series"
+                value={seriesFilterValue}
+                onChange={(event) => setSeriesFilterValue(event.target.value)}
+                placeholder="Мир Полудня, Земноморье"
+              />
+            </Field>
+
+            <Field>
+              <FieldLabel>Название</FieldLabel>
               <Input
                 type="search"
                 name="q"
@@ -187,27 +206,7 @@ export function CatalogExplorerSidebar({
                 onChange={(event) => setQueryFilterValue(event.target.value)}
                 placeholder="Пикник на обочине, Picnic"
               />
-            </FormField>
-
-            <FormField>
-              <FormLabel>Автор</FormLabel>
-              <Input
-                name="author"
-                value={authorFilterValue}
-                onChange={(event) => setAuthorFilterValue(event.target.value)}
-                placeholder="Стругацкий, Le Guin"
-              />
-            </FormField>
-
-            <FormField>
-              <FormLabel>Серия</FormLabel>
-              <Input
-                name="series"
-                value={seriesFilterValue}
-                onChange={(event) => setSeriesFilterValue(event.target.value)}
-                placeholder="Мир Полудня, Земноморье"
-              />
-            </FormField>
+            </Field>
 
             {mainSelectionStatusLabel ? (
               <p className="explorer-filter-status" role="status" aria-live="polite">
@@ -247,7 +246,7 @@ export function CatalogExplorerSidebar({
             <div className="explorer-summary-list">
               <CatalogRefinementCard
                 title="Авторы"
-                infoContent="Это уточнение по уже применённому основному выбору: показываем только тех авторов, которые доступны в текущей выборке по названию, автору или серии."
+                infoContent="Это уточнение по уже выбранному автору: показываем только тех авторов, которые есть в текущей выборке."
                 infoLabel="Подробнее об уточнении по авторам"
                 hasAppliedMainSelection={hasAppliedMainSelection}
                 entries={authorSummary}
@@ -262,7 +261,7 @@ export function CatalogExplorerSidebar({
               />
               <CatalogRefinementCard
                 title="Серии"
-                infoContent="Это уточнение по уже применённому основному выбору: показываем только те циклы, которые доступны в текущей выборке по названию, автору или серии."
+                infoContent="Это уточнение по уже выбранному автору: показываем только те циклы, которые есть в текущей выборке."
                 infoLabel="Подробнее об уточнении по сериям"
                 hasAppliedMainSelection={hasAppliedMainSelection}
                 entries={seriesSummary}

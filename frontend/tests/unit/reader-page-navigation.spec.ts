@@ -9,15 +9,19 @@ import {
   buildChapterReaderPositionMetrics,
   DEFAULT_READER_PREFERENCES_V1,
   buildReaderPositionMetrics,
+  buildReaderPositionMetricsForTotalChars,
   createReaderSearchSession,
   findReaderParagraphByCharOffset,
+  findVisibleReaderParagraph,
   findReaderSearchMatches,
+  isReaderCharacterCountHint,
   mergeReaderPreferencesIntoViewPreferences,
   markActiveReaderSearchResult,
   moveReaderSearchSelection,
   normalizeReaderSearchQuery,
   normalizeReaderPreferencesV1,
   resolveEffectiveReaderPreferencesV1,
+  resolveReaderPlaceFromElement,
   type MatchResult,
   type ReaderParagraphElement,
 } from '@/components/reader/reader-state';
@@ -241,7 +245,7 @@ describe('reader page navigation helpers', () => {
     expect(noFurtherPage).toBeNull();
   });
 
-  it('expands stale descriptor char count from a precise page locator instead of clamping to 100%', () => {
+  it('clamps a locator past the book length to the last page instead of inventing extra pages', () => {
     const descriptor = makeDescriptor({
       content: {
         mime_type: 'text/plain',
@@ -263,11 +267,150 @@ describe('reader page navigation helpers', () => {
       100,
     );
 
+    expect(metrics.pageNumber).toBe(1);
+    expect(metrics.totalPages).toBe(1);
+    expect(metrics.progressPercent).toBe(100);
+    expect(metrics.charOffset).toBe(1100);
+    expect(metrics.chunkOffset).toBe(0);
+  });
+
+  it('keeps page windows on chunk boundaries when the visible character is mid-page', () => {
+    const descriptor = makeDescriptor();
+    const metrics = buildReaderPositionMetrics(
+      descriptor,
+      {
+        paragraph_index: 2,
+        char_offset: 2500,
+        chunk_offset: 2500,
+        chunk_limit: 1800,
+      },
+      0,
+    );
+
     expect(metrics.pageNumber).toBe(2);
     expect(metrics.totalPages).toBe(2);
-    expect(metrics.progressPercent).toBe(50);
-    expect(metrics.charOffset).toBe(1800);
     expect(metrics.chunkOffset).toBe(1800);
+    expect(metrics.charOffset).toBe(2500);
+    expect(metrics.progressPercent).toBe(69);
+  });
+
+  it('keeps live page windows when turning pages even if descriptor char count is stale', () => {
+    const descriptor = makeDescriptor({
+      content: {
+        mime_type: 'text/plain',
+        text: ['А'.repeat(900), 'Б'.repeat(900), 'В'.repeat(900), 'Г'.repeat(900)].join('\n\n'),
+        char_count: 1100,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+    });
+    const currentMetrics = buildReaderPositionMetricsForTotalChars(
+      3600,
+      {
+        paragraph_index: 0,
+        char_offset: 0,
+        chunk_offset: 0,
+        chunk_limit: 1800,
+      },
+      0,
+    );
+
+    const nextMetrics = buildAdjacentReaderPositionMetrics(
+      descriptor,
+      currentMetrics,
+      1,
+      makeParagraph(2, 1800),
+    );
+
+    expect(nextMetrics).not.toBeNull();
+    expect(nextMetrics?.pageNumber).toBe(2);
+    expect(nextMetrics?.totalPages).toBe(2);
+    expect(nextMetrics?.progressPercent).toBe(50);
+    expect(nextMetrics?.totalChars).toBe(3600);
+  });
+
+  it('hides character-count location hints from the reading footer', () => {
+    expect(isReaderCharacterCountHint('3 600 знаков')).toBe(true);
+    expect(isReaderCharacterCountHint('Раздел 2')).toBe(false);
+    expect(isReaderCharacterCountHint(null)).toBe(false);
+  });
+
+  it('resolves the current chapter from the visible paragraph', () => {
+    const descriptor = makeDescriptor({
+      reader_type: 'fb2-html',
+      reader_status: 'ready',
+      source_format: 'fb2',
+      chapters: [
+        { id: 'chapter-1', title: 'Chapter 1', depth: 1 },
+        { id: 'chapter-2', title: 'Chapter 2', depth: 1 },
+      ],
+    });
+    const section = document.createElement('section');
+    section.id = 'chapter-2';
+    const paragraph = document.createElement('p');
+    section.append(paragraph);
+
+    expect(resolveReaderPlaceFromElement(descriptor, paragraph)).toEqual({
+      label: 'Chapter 2',
+      hint: 'Раздел 2',
+      anchorId: 'chapter-2',
+    });
+  });
+
+  it('picks the first visible paragraph and never falls back to the last one', () => {
+    const container = document.createElement('div');
+    Object.defineProperty(container, 'scrollTop', { configurable: true, value: 0 });
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 400 });
+    Object.defineProperty(container, 'getBoundingClientRect', {
+      configurable: true,
+      value: () =>
+        ({
+          top: 0,
+          bottom: 400,
+          left: 0,
+          right: 720,
+          width: 720,
+          height: 400,
+          x: 0,
+          y: 0,
+          toJSON: () => '',
+        }) as DOMRect,
+    });
+
+    const first = makeParagraph(0, 0);
+    const last = makeParagraph(3, 2700);
+    Object.defineProperty(first.element, 'getBoundingClientRect', {
+      configurable: true,
+      value: () =>
+        ({
+          top: 0,
+          bottom: 0,
+          left: 0,
+          right: 0,
+          width: 0,
+          height: 0,
+          x: 0,
+          y: 0,
+          toJSON: () => '',
+        }) as DOMRect,
+    });
+    Object.defineProperty(last.element, 'getBoundingClientRect', {
+      configurable: true,
+      value: () =>
+        ({
+          top: 800,
+          bottom: 1200,
+          left: 0,
+          right: 720,
+          width: 720,
+          height: 400,
+          x: 0,
+          y: 800,
+          toJSON: () => '',
+        }) as DOMRect,
+    });
+
+    expect(findVisibleReaderParagraph(container, [first, last])?.paragraphIndex).toBe(0);
   });
 
   it('derives chapter-relative page metrics from the rendered document flow', () => {

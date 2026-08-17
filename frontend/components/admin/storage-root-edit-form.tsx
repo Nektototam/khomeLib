@@ -12,13 +12,15 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
-  FormActions,
-  FormError,
+  Form,
+  FormControl,
+  FormDescription,
   FormField,
-  FormGrid,
-  FormHint,
+  FormItem,
   FormLabel,
+  FormMessage,
 } from '@/components/ui/form';
+import { Field, FieldLabel, FormActions, FormGrid } from '@/components/ui/form-layout';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 
@@ -27,15 +29,9 @@ type StorageRootEditFormProps = {
   action: (formData: FormData) => void | Promise<void>;
 };
 
-export function StorageRootEditForm(
-  { storageRoot, action }: Readonly<StorageRootEditFormProps>,
-) {
+export function StorageRootEditForm({ storageRoot, action }: Readonly<StorageRootEditFormProps>) {
   const [isPending, startTransition] = useTransition();
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<StorageRootUpdateFormValues>({
+  const form = useForm<StorageRootUpdateFormValues>({
     resolver: zodResolver(storageRootUpdateFormSchema),
     defaultValues: {
       name: storageRoot.name,
@@ -47,7 +43,7 @@ export function StorageRootEditForm(
     },
   });
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = form.handleSubmit((values) => {
     const formData = new FormData();
     formData.set('storage_root_id', storageRoot.id);
     formData.set('return_path', `/admin/storage-roots/${storageRoot.id}`);
@@ -64,114 +60,156 @@ export function StorageRootEditForm(
   });
 
   return (
-    <Card asChild className="grid gap-5 p-6">
-      <form onSubmit={onSubmit} noValidate>
-        <span className="kicker">storage root settings</span>
-        <h2 className="card-title">Настройки источника</h2>
-        <p className="card-summary admin-section-summary">
-          Меняйте режим работы, путь, статус и приоритет источника без потери его истории и
-          накопленной статистики.
-        </p>
+    <Form {...form}>
+      <Card asChild className="grid gap-5 p-6">
+        <form onSubmit={onSubmit} noValidate>
+          <span className="kicker">storage root settings</span>
+          <h2 className="card-title">Настройки источника</h2>
+          <p className="card-summary admin-section-summary">
+            Меняйте режим работы, путь, статус и приоритет источника без потери его истории и
+            накопленной статистики.
+          </p>
 
-        <FormGrid columns="two">
-          <FormField>
-            <FormLabel>Название</FormLabel>
-            <Input
-              type="text"
-              aria-invalid={errors.name ? 'true' : 'false'}
-              {...register('name')}
+          <FormGrid columns="two">
+            <FormField
+              control={form.control}
+              name="name"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Название</FormLabel>
+                  <FormControl>
+                    <Input type="text" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Название, под которым источник виден в dashboard, jobs и списке storage roots.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>
-              Название, под которым источник виден в dashboard, jobs и списке storage roots.
-            </FormHint>
-            {errors.name ? <FormError>{errors.name.message}</FormError> : null}
-          </FormField>
 
-          <FormField>
-            <FormLabel>Статус</FormLabel>
-            <Select aria-invalid={errors.is_enabled ? 'true' : 'false'} {...register('is_enabled')}>
-              <option value="true">enabled</option>
-              <option value="false">disabled</option>
-            </Select>
-            <FormHint>Disabled-источники не участвуют в массовом сканировании.</FormHint>
-            {errors.is_enabled ? <FormError>{errors.is_enabled.message}</FormError> : null}
-          </FormField>
-
-          <FormField>
-            <FormLabel>Режим scan</FormLabel>
-            <Select aria-invalid={errors.scan_mode ? 'true' : 'false'} {...register('scan_mode')}>
-              <option value="manual">manual</option>
-              <option value="scheduled">scheduled</option>
-              <option value="watch">watch</option>
-            </Select>
-            <FormHint>
-              Позволяет быстро адаптировать источник под ручной, регулярный или наблюдаемый режим.
-            </FormHint>
-            {errors.scan_mode ? <FormError>{errors.scan_mode.message}</FormError> : null}
-          </FormField>
-
-          <FormField>
-            <FormLabel>Trust level</FormLabel>
-            <Select
-              aria-invalid={errors.trust_level ? 'true' : 'false'}
-              {...register('trust_level')}
-            >
-              <option value="low">low</option>
-              <option value="normal">normal</option>
-              <option value="high">high</option>
-            </Select>
-            <FormHint>
-              Уровень доверия помогает отделять экспериментальные источники от основных библиотечных
-              корней.
-            </FormHint>
-            {errors.trust_level ? <FormError>{errors.trust_level.message}</FormError> : null}
-          </FormField>
-
-          <FormField>
-            <FormLabel>Priority</FormLabel>
-            <Input
-              type="number"
-              min={0}
-              aria-invalid={errors.priority ? 'true' : 'false'}
-              {...register('priority', { valueAsNumber: true })}
+            <FormField
+              control={form.control}
+              name="is_enabled"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Статус</FormLabel>
+                  <FormControl>
+                    <Select {...field}>
+                      <option value="true">enabled</option>
+                      <option value="false">disabled</option>
+                    </Select>
+                  </FormControl>
+                  <FormDescription>Disabled-источники не участвуют в массовом сканировании.</FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>Используйте приоритет для явного порядка операторской обработки.</FormHint>
-            {errors.priority ? <FormError>{errors.priority.message}</FormError> : null}
-          </FormField>
 
-          <FormField>
-            <FormLabel>Тип источника</FormLabel>
-            <Input
-              className="bg-[rgba(247,245,241,0.95)] text-muted"
-              type="text"
-              value={storageRoot.source_type}
-              readOnly
+            <FormField
+              control={form.control}
+              name="scan_mode"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Режим scan</FormLabel>
+                  <FormControl>
+                    <Select {...field}>
+                      <option value="manual">manual</option>
+                      <option value="scheduled">scheduled</option>
+                      <option value="watch">watch</option>
+                    </Select>
+                  </FormControl>
+                  <FormDescription>
+                    Позволяет быстро адаптировать источник под ручной, регулярный или наблюдаемый
+                    режим.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>
-              Тип задаётся при создании и здесь показывается только для контекста.
-            </FormHint>
-          </FormField>
 
-          <FormField fullWidth>
-            <FormLabel>Путь</FormLabel>
-            <Input
-              type="text"
-              aria-invalid={errors.root_path ? 'true' : 'false'}
-              {...register('root_path')}
+            <FormField
+              control={form.control}
+              name="trust_level"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Trust level</FormLabel>
+                  <FormControl>
+                    <Select {...field}>
+                      <option value="low">low</option>
+                      <option value="normal">normal</option>
+                      <option value="high">high</option>
+                    </Select>
+                  </FormControl>
+                  <FormDescription>
+                    Уровень доверия помогает отделять экспериментальные источники от основных
+                    библиотечных корней.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
             />
-            <FormHint>
-              Можно исправить путь после переноса NAS mount, восстановления БД или смены хоста.
-            </FormHint>
-            {errors.root_path ? <FormError>{errors.root_path.message}</FormError> : null}
-          </FormField>
-        </FormGrid>
 
-        <FormActions>
-          <Button type="submit" disabled={isPending}>
-            {isPending ? 'Сохраняем настройки…' : 'Сохранить настройки'}
-          </Button>
-        </FormActions>
-      </form>
-    </Card>
+            <FormField
+              control={form.control}
+              name="priority"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Priority</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="number"
+                      min={0}
+                      {...field}
+                      onChange={(event) => field.onChange(event.target.valueAsNumber)}
+                    />
+                  </FormControl>
+                  <FormDescription>
+                    Используйте приоритет для явного порядка операторской обработки.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <Field>
+              <FieldLabel>Тип источника</FieldLabel>
+              <Input
+                className="bg-[rgba(247,245,241,0.95)] text-muted"
+                type="text"
+                value={storageRoot.source_type}
+                readOnly
+              />
+              <p className="text-sm leading-[1.45] text-muted">
+                Тип задаётся при создании и здесь показывается только для контекста.
+              </p>
+            </Field>
+
+            <FormField
+              control={form.control}
+              name="root_path"
+              render={({ field }) => (
+                <FormItem className="md:col-span-2">
+                  <FormLabel>Путь</FormLabel>
+                  <FormControl>
+                    <Input type="text" {...field} />
+                  </FormControl>
+                  <FormDescription>
+                    Как в Проводнике: {String.raw`\\сервер\шара\папка`}. Слэши удваивать не нужно.
+                  </FormDescription>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </FormGrid>
+
+          <FormActions>
+            <Button type="submit" disabled={isPending}>
+              {isPending ? 'Сохраняем настройки…' : 'Сохранить настройки'}
+            </Button>
+          </FormActions>
+        </form>
+      </Card>
+    </Form>
   );
 }

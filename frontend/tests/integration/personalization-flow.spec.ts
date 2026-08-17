@@ -20,6 +20,12 @@ const { saveReaderState, deletePersonalCopy, getReaderState } = vi.hoisted(() =>
   getReaderState: vi.fn(),
 }));
 
+const { listNotes, createNote, deleteNote } = vi.hoisted(() => ({
+  listNotes: vi.fn(),
+  createNote: vi.fn(),
+  deleteNote: vi.fn(),
+}));
+
 vi.mock('@/lib/server/session', () => ({
   requireAuthenticatedUser,
 }));
@@ -34,6 +40,12 @@ vi.mock('@/lib/api/personalization', () => ({
   saveReaderState,
   deletePersonalCopy,
   getReaderState,
+}));
+
+vi.mock('@/lib/api/notes', () => ({
+  listNotes,
+  createNote,
+  deleteNote,
 }));
 
 import MePage from '@/app/me/page';
@@ -57,6 +69,18 @@ describe('personalization flow', () => {
   beforeEach(() => {
     getSavedSelection.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
     getSavedNotes.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    listNotes.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    createNote.mockImplementation(async (payload) => ({
+      id: 'note-1',
+      content_item_id: payload.content_item_id,
+      kind: payload.kind ?? 'note',
+      body: payload.body,
+      locator: payload.locator ?? null,
+      source: payload.source ?? null,
+      created_at: '2026-04-06T10:00:00Z',
+      updated_at: '2026-04-06T10:00:00Z',
+    }));
+    deleteNote.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -452,7 +476,7 @@ describe('personalization flow', () => {
     expect(within(zenDialog).getByRole('button', { name: 'Показать настройки чтения' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Разделы' })).not.toBeInTheDocument();
     expect(within(zenDialog).getByRole('button', { name: 'Показать пометки' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Пометки и заметки' })).not.toBeInTheDocument();
     expect(within(zenDialog).queryByRole('heading', { name: 'Настройки чтения' })).not.toBeInTheDocument();
     expect(within(zenDialog).queryByRole('combobox', { name: 'Тема чтения' })).not.toBeInTheDocument();
 
@@ -1158,14 +1182,14 @@ describe('personalization flow', () => {
 
     const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
     expect(within(zenDialog).getByRole('button', { name: 'Показать пометки' })).toBeInTheDocument();
-    expect(within(zenDialog).queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('heading', { name: 'Пометки и заметки' })).not.toBeInTheDocument();
 
     await act(async () => {
       fireEvent.click(within(zenDialog).getByRole('button', { name: 'Показать пометки' }));
       await Promise.resolve();
     });
 
-    expect(within(zenDialog).getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
+    expect(within(zenDialog).getByRole('heading', { name: 'Пометки и заметки' })).toBeInTheDocument();
     expect(within(zenDialog).getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
     expect(within(zenDialog).getByRole('button', { name: 'Скрыть пометки' })).toBeInTheDocument();
 
@@ -1174,7 +1198,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(within(zenDialog).queryByRole('heading', { name: 'Пометки' })).not.toBeInTheDocument();
+    expect(within(zenDialog).queryByRole('heading', { name: 'Пометки и заметки' })).not.toBeInTheDocument();
     expect(within(zenDialog).queryByRole('link', { name: /road to the zone/i })).not.toBeInTheDocument();
   });
 
@@ -1612,7 +1636,8 @@ describe('personalization flow', () => {
     });
 
     const zenDialog = screen.getByRole('dialog', { name: 'Дзен-режим чтения' });
-    expect(within(zenDialog).getByText('В разделе: Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(within(zenDialog).getByLabelText('Chapter 2, Страница 1 из 2 · 0%')).toBeInTheDocument();
+    expect(within(zenDialog).getByText('Страница 1 из 2 · 0%')).toBeInTheDocument();
     expect(within(zenDialog).queryByText('Страница 2 из 2 · 50%')).not.toBeInTheDocument();
   });
 
@@ -2245,6 +2270,93 @@ describe('personalization flow', () => {
     expect(screen.getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
   });
 
+  it('saves a reader highlight into the notes store from the selection dialog', async () => {
+    getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
+
+    await act(async () => {
+      render(
+        createElement(ReaderView, {
+          descriptor: {
+            content_item_id: 'book-1',
+            title: 'Roadside Picnic',
+            reader_type: 'fb2-html',
+            reader_status: 'ready',
+            source_file_id: 'file-1',
+            source_format: 'fb2',
+            has_text: true,
+            content_text_id: 'text-1',
+            content: {
+              mime_type: 'text/html',
+              text: 'Chapter 1. Chapter 2.',
+              html: '<section id="fb2-section-1"><h2>Chapter 1</h2><p>The road to the zone was quiet.</p></section>',
+              char_count: 80,
+              language: 'en',
+              extraction_method: 'fb2-body',
+            },
+            chapters: [{ id: 'fb2-section-1', title: 'Chapter 1', depth: 1 }],
+            personal_copy: null,
+            status_message: null,
+          },
+          basePath: '/items/book-1/read',
+        }),
+      );
+      await Promise.resolve();
+    });
+
+    const paragraph = screen.getByText((_, node) => {
+      return node?.tagName === 'P' && node.textContent === 'The road to the zone was quiet.';
+    });
+    const textNode = paragraph.firstChild;
+
+    vi.spyOn(globalThis, 'getSelection').mockReturnValue({
+      rangeCount: 1,
+      isCollapsed: false,
+      toString: () => 'road to the zone',
+      getRangeAt: () => ({
+        commonAncestorContainer: textNode,
+        getBoundingClientRect: () => ({
+          top: 140,
+          left: 80,
+          bottom: 168,
+          right: 220,
+          width: 140,
+          height: 28,
+        }),
+      }),
+      anchorNode: textNode,
+      focusNode: textNode,
+    } as unknown as Selection);
+
+    await act(async () => {
+      document.dispatchEvent(new Event('selectionchange'));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole('dialog', { name: 'Действия для выделения' })).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Выделить' }));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(createNote).toHaveBeenCalledWith({
+        content_item_id: 'book-1',
+        kind: 'highlight',
+        body: 'road to the zone',
+        locator: expect.objectContaining({
+          quote: 'road to the zone',
+        }),
+        source: 'reader',
+      });
+    });
+
+    expect(await screen.findByText('Выделение сохранено в заметках.')).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Заметки', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Выделение/ })).toBeInTheDocument();
+    expect(screen.getByText('road to the zone')).toBeInTheDocument();
+  });
+
   it('offers the same current-place mark action inside zen mode and keeps the mark after returning', async () => {
     getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
     saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
@@ -2337,7 +2449,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки и заметки' }).closest('section');
     expect(savedPlacesSection).not.toBeNull();
     expect(
       within(savedPlacesSection as HTMLElement).getByRole('link', {
@@ -2415,7 +2527,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки и заметки' }).closest('section');
     expect(savedPlacesSection).not.toBeNull();
     expect(
       await within(savedPlacesSection as HTMLElement).findByRole('link', {
@@ -2581,7 +2693,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки и заметки' }).closest('section');
     expect(savedPlacesSection).not.toBeNull();
     expect(
       within(savedPlacesSection as HTMLElement).getByRole('link', {
@@ -2734,7 +2846,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки и заметки' }).closest('section');
     expect(savedPlacesSection).not.toBeNull();
     expect(within(savedPlacesSection as HTMLElement).getByText('Пока без отметок')).toBeInTheDocument();
     expect(saveReaderState).toHaveBeenCalledWith(
@@ -3050,7 +3162,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Пометки и заметки' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
   });
 
@@ -3133,7 +3245,7 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    expect(within(zenDialog).getByRole('heading', { name: 'Пометки' })).toBeInTheDocument();
+    expect(within(zenDialog).getByRole('heading', { name: 'Пометки и заметки' })).toBeInTheDocument();
     expect(within(zenDialog).getByRole('link', { name: /road to the zone/i })).toBeInTheDocument();
   });
 
@@ -3261,10 +3373,12 @@ describe('personalization flow', () => {
       await Promise.resolve();
     });
 
-    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки' }).closest('section');
+    const savedPlacesSection = screen.getByRole('heading', { name: 'Пометки и заметки' }).closest('section');
     expect(savedPlacesSection).not.toBeNull();
     expect(
-      await within(savedPlacesSection as HTMLElement).findByRole('link', { name: /Chapter 1/i }),
+      await within(savedPlacesSection as HTMLElement).findByRole('link', {
+        name: /^Chapter 1\s+Раздел 1$/i,
+      }),
     ).toBeInTheDocument();
 
     await act(async () => {

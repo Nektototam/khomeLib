@@ -22,6 +22,12 @@ const { saveReaderState, deletePersonalCopy, getReaderState } = vi.hoisted(() =>
   getReaderState: vi.fn(),
 }));
 
+const { listNotes, createNote, deleteNote } = vi.hoisted(() => ({
+  listNotes: vi.fn(),
+  createNote: vi.fn(),
+  deleteNote: vi.fn(),
+}));
+
 vi.mock('@/lib/server/reader', () => ({
   getContentItemReaderForSession,
 }));
@@ -38,6 +44,12 @@ vi.mock('@/lib/api/personalization', () => ({
   saveReaderState,
   deletePersonalCopy,
   getReaderState,
+}));
+
+vi.mock('@/lib/api/notes', () => ({
+  listNotes,
+  createNote,
+  deleteNote,
 }));
 
 import ContentItemReaderPage from '@/app/items/[id]/read/page';
@@ -113,6 +125,18 @@ describe('content item reader smoke flow', () => {
     deletePersonalCopy.mockResolvedValue(undefined);
     getReaderState.mockRejectedValue(new ApiError(404, 'Reader state not found.'));
     getLatestReaderPreferenceSeed.mockResolvedValue(null);
+    listNotes.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    createNote.mockResolvedValue({
+      id: 'note-1',
+      content_item_id: 'item-1',
+      kind: 'note',
+      body: '',
+      locator: null,
+      source: 'reader',
+      created_at: '2026-04-06T10:00:00Z',
+      updated_at: '2026-04-06T10:00:00Z',
+    });
+    deleteNote.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -163,7 +187,7 @@ describe('content item reader smoke flow', () => {
     expect(getContentItemReaderForSession).toHaveBeenCalledWith('item-1');
     expect(getReaderState).toHaveBeenCalledWith('item-1');
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
-    expect(screen.getByText('reader')).toBeInTheDocument();
+    expect(screen.getByText('читалка')).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Chapter 1/i })).toHaveLength(1);
     expect(screen.getByRole('article')).toHaveTextContent('The road to the zone was quiet.');
     expect(screen.getByRole('link', { name: 'Спросить о книге в Ликее' })).toHaveAttribute(

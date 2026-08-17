@@ -74,6 +74,7 @@ describe('chat page sidebar', () => {
     });
     expect(await screen.findByText('Разговор о Ницше')).toBeInTheDocument();
     expect(screen.getByText('О стоиках')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Диалоги' })).toBeInTheDocument();
   });
 
   it('loads a thread history when a sidebar item is clicked', async () => {
@@ -218,8 +219,14 @@ describe('chat page sidebar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
 
     expect(await screen.findByText(/Полифония: 2 голосов/)).toBeInTheDocument();
-    // Titles appear in both the "Источники" line and the attributed voice cards.
-    expect(screen.getAllByText('Так говорил Заратустра').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('link', { name: 'Так говорил Заратустра' })).toHaveAttribute(
+      'href',
+      `/items/a/read?locator=${encodeURIComponent(JSON.stringify({ segmentIndex: 3 }))}`,
+    );
+    expect(screen.getByRole('link', { name: 'Братья Карамазовы' })).toHaveAttribute(
+      'href',
+      `/items/b/read?locator=${encodeURIComponent(JSON.stringify({ segmentIndex: 7 }))}`,
+    );
     expect(screen.getAllByText('Братья Карамазовы').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Голос 1:')).toBeInTheDocument();
     expect(screen.getByText('Голос 2:')).toBeInTheDocument();
@@ -342,5 +349,137 @@ describe('chat page sidebar', () => {
       });
     });
     expect(await screen.findByText(/сохранено/)).toBeInTheDocument();
+  });
+
+  it('sends the current draft when Enter is pressed without Shift', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational.mockResolvedValue({
+      conversation_id: 'thread-15',
+      user_message: 'Короткий вопрос',
+      assistant_response: 'Короткий ответ.',
+      sources: [],
+      suggested_actions: [],
+      retrieval_trace: { cost_estimate: 'low' },
+    });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Короткий вопрос' } });
+    fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() => {
+      expect(chatConversational).toHaveBeenCalledWith(
+        {
+          message: 'Короткий вопрос',
+          conversation_id: null,
+        },
+        expect.objectContaining({
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    });
+  });
+
+  it('regenerates the last assistant turn without appending the user again', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational
+      .mockResolvedValueOnce({
+        conversation_id: 'thread-regen',
+        user_message: 'Первый вопрос',
+        assistant_response: 'Первый ответ.',
+        sources: [],
+        suggested_actions: [],
+        retrieval_trace: { cost_estimate: 'low' },
+      })
+      .mockResolvedValueOnce({
+        conversation_id: 'thread-regen',
+        user_message: 'Первый вопрос',
+        assistant_response: 'Другой ответ.',
+        sources: [],
+        suggested_actions: [],
+        retrieval_trace: { cost_estimate: 'low' },
+      });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Первый вопрос' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    expect(await screen.findByText('Первый ответ.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ещё раз' }));
+
+    await waitFor(() => {
+      expect(chatConversational).toHaveBeenCalledTimes(2);
+      expect(chatConversational).toHaveBeenLastCalledWith(
+        {
+          message: 'Первый вопрос',
+          conversation_id: 'thread-regen',
+          replace: 'assistant',
+        },
+        expect.objectContaining({
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    });
+    expect(await screen.findByText('Другой ответ.')).toBeInTheDocument();
+  });
+
+  it('edits the last question and sends it as a replaced exchange', async () => {
+    getCurrentUser.mockResolvedValue({ id: 'user-1' });
+    listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
+    chatConversational
+      .mockResolvedValueOnce({
+        conversation_id: 'thread-edit',
+        user_message: 'Старый вопрос',
+        assistant_response: 'Старый ответ.',
+        sources: [],
+        suggested_actions: [],
+        retrieval_trace: { cost_estimate: 'low' },
+      })
+      .mockResolvedValueOnce({
+        conversation_id: 'thread-edit',
+        user_message: 'Новый вопрос',
+        assistant_response: 'Новый ответ.',
+        sources: [],
+        suggested_actions: [],
+        retrieval_trace: { cost_estimate: 'low' },
+      });
+
+    render(React.createElement(ChatPage));
+
+    const textbox = await screen.findByRole('textbox');
+    fireEvent.change(textbox, { target: { value: 'Старый вопрос' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    expect(await screen.findByText('Старый ответ.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+
+    expect(textbox).toHaveValue('Старый вопрос');
+    expect(screen.getByText('Редактирование последнего вопроса')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(screen.queryByText('Редактирование последнего вопроса')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Изменить' }));
+    fireEvent.change(textbox, { target: { value: 'Новый вопрос' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Отправить' }));
+
+    await waitFor(() => {
+      expect(chatConversational).toHaveBeenLastCalledWith(
+        {
+          message: 'Новый вопрос',
+          conversation_id: 'thread-edit',
+          replace: 'exchange',
+        },
+        expect.objectContaining({
+          signal: expect.any(AbortSignal),
+        }),
+      );
+    });
+    expect(await screen.findByText('Новый ответ.')).toBeInTheDocument();
+    expect(screen.queryByText('Старый вопрос')).not.toBeInTheDocument();
   });
 });

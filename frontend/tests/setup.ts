@@ -8,6 +8,14 @@ afterEach(() => {
   cleanup();
 });
 
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+
 vi.mock('next/link', () => ({
   default: ({
     href,

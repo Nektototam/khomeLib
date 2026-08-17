@@ -4,8 +4,10 @@ import { useCallback } from 'react';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
 import { AuthRequiredError, redirectToLogin } from '@/lib/api/client';
+import { createNote, deleteNote } from '@/lib/api/notes';
 import { saveReaderState } from '@/lib/api/personalization';
 import { buildLyceumPassageHref } from '@/lib/lyceum';
+import type { NoteDto } from '@/lib/types/notes';
 import type { ReaderLocator, ReaderState } from '@/lib/types/personalization';
 import type { ReaderCurrentPlace, ReaderDescriptor, ReaderSavedPlace } from '@/lib/types/reader';
 
@@ -17,6 +19,7 @@ import {
   sanitizeSavedPlaces,
   serializeSavedPlaces,
 } from './reader-state';
+import { buildNoteLocatorFromSelection, READER_HIGHLIGHT_SAVED_FEEDBACK, READER_NOTE_SAVED_FEEDBACK } from './reader-notes';
 import {
   clearBrowserSelection,
   copyTextToClipboard,
@@ -38,6 +41,7 @@ type UseReaderSelectionActionsParams = {
   selectionPopover: ReaderSelectionSnapshot | null;
   setIsSavingPlace: Dispatch<SetStateAction<boolean>>;
   setLyceumMessage: Dispatch<SetStateAction<string | null>>;
+  setNotes: Dispatch<SetStateAction<NoteDto[]>>;
   setPersistedReaderState: Dispatch<SetStateAction<ReaderState | null>>;
   setSavedPlaces: Dispatch<SetStateAction<ReaderSavedPlace[]>>;
   setSelectionFeedback: Dispatch<SetStateAction<string | null>>;
@@ -58,6 +62,7 @@ export function useReaderSelectionActions({
   selectionPopover,
   setIsSavingPlace,
   setLyceumMessage,
+  setNotes,
   setPersistedReaderState,
   setSavedPlaces,
   setSelectionFeedback,
@@ -212,6 +217,82 @@ export function useReaderSelectionActions({
     persistSavedPlace(null);
   }, [dismissSelectionPopover, persistSavedPlace]);
 
+  const persistSelectionNote = useCallback(
+    (kind: 'note' | 'highlight') => {
+      const selection = readPendingSelection();
+      const body = selection?.fullText.trim() || selection?.label.trim() || '';
+      if (!body) {
+        setSelectionFeedback(
+          kind === 'highlight'
+            ? 'Сначала выделите фрагмент, который хотите сохранить как выделение.'
+            : 'Сначала выделите фрагмент для заметки.',
+        );
+        return;
+      }
+
+      dismissSelectionPopover(true);
+      setIsSavingPlace(true);
+      createNote({
+        content_item_id: descriptor.content_item_id,
+        kind,
+        body,
+        locator: buildNoteLocatorFromSelection(currentPlace, selection),
+        source: 'reader',
+      })
+        .then((note) => {
+          setNotes((current) => [note, ...current.filter((item) => item.id !== note.id)]);
+          setSelectionFeedback(
+            kind === 'highlight' ? READER_HIGHLIGHT_SAVED_FEEDBACK : READER_NOTE_SAVED_FEEDBACK,
+          );
+        })
+        .catch((error) => {
+          if (error instanceof AuthRequiredError) {
+            redirectToLogin(error.returnTo);
+            return;
+          }
+          setSelectionFeedback('Не удалось сохранить заметку.');
+        })
+        .finally(() => {
+          setIsSavingPlace(false);
+        });
+    },
+    [
+      currentPlace,
+      descriptor.content_item_id,
+      dismissSelectionPopover,
+      readPendingSelection,
+      setIsSavingPlace,
+      setNotes,
+      setSelectionFeedback,
+    ],
+  );
+
+  const handleSaveHighlight = useCallback(() => {
+    persistSelectionNote('highlight');
+  }, [persistSelectionNote]);
+
+  const handleSaveNote = useCallback(() => {
+    persistSelectionNote('note');
+  }, [persistSelectionNote]);
+
+  const handleDeleteNote = useCallback(
+    (noteId: string) => {
+      setNotes((current) => {
+        const snapshot = current;
+        void deleteNote(noteId).catch((error) => {
+          if (error instanceof AuthRequiredError) {
+            redirectToLogin(error.returnTo);
+            return;
+          }
+          setNotes(snapshot);
+          setSelectionFeedback('Не удалось удалить заметку.');
+        });
+        return current.filter((note) => note.id !== noteId);
+      });
+    },
+    [setNotes, setSelectionFeedback],
+  );
+
   const handleClearSavedPlaces = useCallback(() => {
     const previousSavedPlaces = savedPlaces;
     const payload = buildReaderStatePayload(
@@ -270,8 +351,11 @@ export function useReaderSelectionActions({
     handleClearSavedPlaces,
     handleCloseSelectionPopover,
     handleCopySelection,
+    handleDeleteNote,
     handleExplainSelectionInLyceum,
     handleSaveCurrentPlace,
+    handleSaveHighlight,
     handleSaveMarkedPlace,
+    handleSaveNote,
   };
 }

@@ -4,7 +4,8 @@ import { AdminPageActions, AdminPageHero, AdminPageShell, AdminSectionCard } fro
 import { ScanJobControls } from '@/components/admin/scan-job-controls';
 import { ScanJobProgressPanel } from '@/components/admin/scan-job-progress';
 import type { ScanJobDto, StorageRootDto } from '@/lib/types/admin';
-import { getScanJobFailureDetails } from '@/lib/formatters/scan-job-progress';
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
+import { getScanJobFailureDetails, formatScanJobMode, formatScanJobTitle } from '@/lib/formatters/scan-job-progress';
 import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';
 import { Button } from '@/components/ui/button';
 
@@ -13,18 +14,8 @@ type ScanJobDetailProps = {
   storageRoot?: StorageRootDto | null;
 };
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
 export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
+  const sourceName = storageRoot?.name ?? job.storage_root_id ?? 'несколько источников';
   const failure = getScanJobFailureDetails(job.stats);
   const failureRows = [
     ['Причина', failure.reasonLabel],
@@ -37,20 +28,19 @@ export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
     <AdminPageShell>
       <AdminPageActions>
         <Button asChild variant="secondary">
-          <Link href="/admin/scan-jobs">← К списку jobs</Link>
+          <Link href="/admin/scan-jobs">← К списку заданий</Link>
         </Button>
       </AdminPageActions>
 
       <AdminPageHero
         kicker="scan job"
-        title={job.id}
-        summary="Детали конкретного scan job: статус выполнения, связанный источник и накопленная статистика по обработке файлов и текстов."
+        title={formatScanJobTitle(job, storageRoot?.name ?? job.storage_root_id)}
+        summary="Статус, источник и накопленная статистика по файлам и текстам."
         meta={
           <>
-            <span>{job.job_type}</span>
-            <span>{job.mode}</span>
-            <span>{storageRoot?.name ?? job.storage_root_id ?? 'несколько источников'}</span>
-            <span>start {formatDateTime(job.started_at)}</span>
+            <span>{formatScanJobMode(job.mode)}</span>
+            <span>{sourceName}</span>
+            <span>старт {formatAdminDateTime(job.started_at)}</span>
           </>
         }
         aside={<ScanJobStatusBadge status={job.status} />}
@@ -63,12 +53,12 @@ export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
 
         <div className="definition-list two-columns-grid">
           <div className="definition-row">
-            <dt>Тип job</dt>
+            <dt>Тип</dt>
             <dd>{job.job_type}</dd>
           </div>
           <div className="definition-row">
             <dt>Режим</dt>
-            <dd>{job.mode}</dd>
+            <dd>{formatScanJobMode(job.mode)}</dd>
           </div>
           <div className="definition-row">
             <dt>Источник</dt>
@@ -76,15 +66,15 @@ export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
           </div>
           <div className="definition-row">
             <dt>Запущен</dt>
-            <dd>{formatDateTime(job.started_at)}</dd>
+            <dd>{formatAdminDateTime(job.started_at)}</dd>
           </div>
           <div className="definition-row">
             <dt>Завершён</dt>
-            <dd>{formatDateTime(job.finished_at)}</dd>
+            <dd>{formatAdminDateTime(job.finished_at)}</dd>
           </div>
           <div className="definition-row">
-            <dt>Storage root id</dt>
-            <dd>{job.storage_root_id ?? '—'}</dd>
+            <dt>Идентификатор</dt>
+            <dd>{job.id}</dd>
           </div>
           <div className="definition-row">
             <dt>Ожидаемое действие</dt>
@@ -92,7 +82,7 @@ export function ScanJobDetail({ job, storageRoot }: ScanJobDetailProps) {
           </div>
           <div className="definition-row">
             <dt>Запрошено</dt>
-            <dd>{formatDateTime(job.requested_action_at)}</dd>
+            <dd>{formatAdminDateTime(job.requested_action_at)}</dd>
           </div>
         </div>
       </AdminPageHero>

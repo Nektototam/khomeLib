@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
+import type { RefObject } from 'react';
 
 import type {
   ReaderCurrentPlace,
@@ -9,10 +10,11 @@ import type {
 
 import { getChapterHint } from './reader-navigation';
 
-function getObservedReaderSections(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>('.reader-document-html [id]')).filter(
-    (element) => element.id.trim().length > 0,
-  );
+function getObservedReaderSections(descriptor: ReaderDescriptor): HTMLElement[] {
+  return descriptor.chapters.flatMap((chapter) => {
+    const element = document.getElementById(chapter.id);
+    return element instanceof HTMLElement ? [element] : [];
+  });
 }
 
 function getClosestVisibleEntry(entries: IntersectionObserverEntry[]): IntersectionObserverEntry | null {
@@ -43,6 +45,7 @@ export function useTrackHtmlActiveSection(
   descriptor: ReaderDescriptor,
   setActiveSection: React.Dispatch<React.SetStateAction<ReaderCurrentPlace | null>>,
   isZenMode: boolean,
+  scrollContainerRef?: RefObject<HTMLElement | null>,
 ) {
   useEffect(() => {
     if (descriptor.content?.mime_type !== 'text/html' || !descriptor.content?.html) {
@@ -53,14 +56,19 @@ export function useTrackHtmlActiveSection(
       return;
     }
 
-    const sectionElements = getObservedReaderSections();
+    const sectionElements = getObservedReaderSections(descriptor);
     if (sectionElements.length === 0) {
       return;
     }
 
+    const visibility = new Map<Element, IntersectionObserverEntry>();
     const observer = new IntersectionObserver(
       (entries) => {
-        const closestEntry = getClosestVisibleEntry(entries);
+        for (const entry of entries) {
+          visibility.set(entry.target, entry);
+        }
+
+        const closestEntry = getClosestVisibleEntry([...visibility.values()]);
         if (!closestEntry) {
           return;
         }
@@ -68,8 +76,12 @@ export function useTrackHtmlActiveSection(
         setActiveSection(buildActiveSection(descriptor, closestEntry.target as HTMLElement));
       },
       {
-        rootMargin: '-18% 0px -60% 0px',
-        threshold: [0, 0.15, 0.35, 0.65],
+        root:
+          scrollContainerRef?.current ??
+          document.querySelector<HTMLElement>('[data-reader-scroll-container="true"]') ??
+          document.querySelector<HTMLElement>('.reader-body'),
+        rootMargin: '-12% 0px -70% 0px',
+        threshold: [0, 0.05, 0.2, 0.5],
       },
     );
 
@@ -78,5 +90,5 @@ export function useTrackHtmlActiveSection(
     return () => {
       observer.disconnect();
     };
-  }, [descriptor, isZenMode, setActiveSection]);
+  }, [descriptor, isZenMode, scrollContainerRef, setActiveSection]);
 }

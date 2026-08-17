@@ -15,6 +15,7 @@ from app.main import logger as main_logger
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import ScanRequest
 from app.services import admin as admin_service
+from app.services.scan_jobs import lifecycle as scan_job_lifecycle
 from app.services import scan_queue
 
 
@@ -192,7 +193,7 @@ def test_admin_enqueue_scan_job_logs_request_and_job_context(db_session, monkeyp
     db_session.refresh(storage_root)
 
     captured: list[dict[str, str]] = []
-    original_info = admin_service.logger.info
+    original_info = scan_job_lifecycle.logger.info
 
     def fake_info(message, *args, **kwargs):
         if isinstance(message, str) and message.startswith("Enqueued scan job"):
@@ -200,7 +201,7 @@ def test_admin_enqueue_scan_job_logs_request_and_job_context(db_session, monkeyp
         return original_info(message, *args, **kwargs)
 
     monkeypatch.setattr(scan_queue, "enqueue_scan_job", lambda payload: None)
-    monkeypatch.setattr(admin_service.logger, "info", fake_info)
+    monkeypatch.setattr(scan_job_lifecycle.logger, "info", fake_info)
 
     with request_log_context("req-admin-1"):
         job = admin_service.enqueue_scan_job(

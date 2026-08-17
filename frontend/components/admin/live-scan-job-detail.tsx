@@ -19,8 +19,12 @@ type LiveScanJobDetailProps = {
   error?: string;
 };
 
-function isActiveJob(status: ScanJobDto['status']): boolean {
+function isRefreshingJob(status: ScanJobDto['status']): boolean {
   return status === 'queued' || status === 'running';
+}
+
+function isServerOwnedJob(status: ScanJobDto['status']): boolean {
+  return status === 'queued' || status === 'running' || status === 'paused';
 }
 
 export function LiveScanJobDetail({
@@ -32,7 +36,7 @@ export function LiveScanJobDetail({
   cancelRequested,
   error,
 }: LiveScanJobDetailProps) {
-  const [isLiveEnabled, setIsLiveEnabled] = useState(isActiveJob(initialJob.status));
+  const [isLiveEnabled, setIsLiveEnabled] = useState(isRefreshingJob(initialJob.status));
 
   const refreshJob = useCallback(() => getScanJob(initialJob.id), [initialJob.id]);
   const {
@@ -46,7 +50,7 @@ export function LiveScanJobDetail({
   });
 
   useEffect(() => {
-    if (!isActiveJob(job.status)) {
+    if (!isRefreshingJob(job.status)) {
       setIsLiveEnabled(false);
     }
   }, [job.status]);
@@ -64,7 +68,7 @@ export function LiveScanJobDetail({
         onRefresh={refresh}
         isRefreshing={isRefreshing}
         intervalSeconds={6}
-        label="Live scan job"
+        label="Автообновление"
       />
       {errorMessage ? (
         <NoticeBanner
@@ -104,11 +108,11 @@ export function LiveScanJobDetail({
       {error ? (
         <NoticeBanner tone="error" title="Не удалось выполнить действие" description={error} />
       ) : null}
-      {isActiveJob(job.status) ? (
+      {isServerOwnedJob(job.status) ? (
         <NoticeBanner
           tone="info"
-          title="Job ещё выполняется"
-          description="Статус и статистика обновляются в фоне без перезагрузки всей страницы."
+          title="Вкладку можно закрыть"
+          description="Задание живёт на сервере, а не в браузере. Эта страница только показывает прогресс; закрытие вкладки его не остановит."
         />
       ) : null}
       {job.requested_action ? (

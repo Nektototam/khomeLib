@@ -129,6 +129,6 @@ export default async function AdminScanJobsPage({ searchParams }: ScanJobsPagePr
   } catch (error) {
     const message = error instanceof ApiError ? error.message : 'Не удалось загрузить scan jobs.';
 
-    return <ErrorState title="Scan jobs недоступны" description={message} />;
+    return <ErrorState title="Задания недоступны" description={message} />;
   }
 }

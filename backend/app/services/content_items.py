@@ -30,6 +30,8 @@ from app.services import content_files as content_files_service
 
 AUTHOR_FACET_SUGGESTION_LIMIT = 25
 SERIES_FACET_SUGGESTION_LIMIT = 25
+_PERSON_NAME_TOKEN_RE = re.compile(r"\w+", flags=re.UNICODE)
+_SERIES_ANNOTATION_RE = re.compile(r"\[[^\]]*\]|\([^)]*\)")
 
 
 class CatalogQueryTimeoutError(RuntimeError):
@@ -346,6 +348,7 @@ def _build_facet_buckets(
     match_query: str = "",
     limit: int | None = None,
     sort_key: Callable[[FacetBucketDto], tuple[Any, ...]] | None = None,
+    matches: Callable[[str, str], bool] | None = None,
 ) -> list[FacetBucketDto]:
     counts: dict[str, FacetBucketDto] = {}
     normalized_query = match_query.strip().casefold()
@@ -356,8 +359,12 @@ def _build_facet_buckets(
             continue
 
         normalized = trimmed.casefold()
-        if normalized_query and normalized_query not in normalized:
-            continue
+        if normalized_query:
+            if matches is not None:
+                if not matches(normalized_query, trimmed):
+                    continue
+            elif normalized_query not in normalized:
+                continue
 
         current = counts.get(normalized)
         counts[normalized] = FacetBucketDto(
@@ -378,6 +385,136 @@ def _build_facet_buckets(
     return buckets
 
 
+def _tokenize_person_name(value: str) -> list[str]:
+    return _PERSON_NAME_TOKEN_RE.findall(value.casefold())
+
+
+def _author_query_matches_name(normalized_author: str, display_name: str) -> bool:
+    """Return True when every query token belongs to this one person name.
+
+    "Глен Кук" matches "Глен Чарльз Кук" because both tokens appear in that
+    name. It does not match a book that only has "Глен Смит" and "Джон Кук"
+    as separate contributors.
+    """
+    query_tokens = _tokenize_person_name(normalized_author)
+    if not query_tokens:
+        return normalized_author in display_name.casefold()
+
+    name_tokens = _tokenize_person_name(display_name)
+    if not name_tokens:
+        return normalized_author in display_name.casefold()
+
+    return all(
+        any(name_token.startswith(query_token) for name_token in name_tokens)
+        for query_token in query_tokens
+    )
+
+
+def _normalize_series_label(value: str) -> str:
+    folded = value.casefold().replace("ё", "е")
+    folded = _SERIES_ANNOTATION_RE.sub(" ", folded)
+    return " ".join(_PERSON_NAME_TOKEN_RE.findall(folded))
+
+
+def _series_query_matches_name(normalized_series: str, series_name: str) -> bool:
+    """Return True when the series query covers this series label.
+
+    Bracket annotations like "[Кук]" are ignored, so "Черный отряд" matches
+    "Черный отряд [Кук]". Query tokens still have to appear in that one label.
+    """
+    query_tokens = _tokenize_person_name(_normalize_series_label(normalized_series))
+    name_tokens = _tokenize_person_name(_normalize_series_label(series_name))
+    if not query_tokens:
+        normalized_query = _normalize_series_label(normalized_series)
+        return bool(normalized_query) and normalized_query in _normalize_series_label(series_name)
+    if not name_tokens:
+        return False
+    return all(
+        any(name_token.startswith(query_token) for name_token in name_tokens)
+        for query_token in query_tokens
+    )
+
+
+def _can_merge_series_keys(short_key: str, long_key: str) -> bool:
+    if not short_key or short_key == long_key or len(short_key) >= len(long_key):
+        return False
+    short_tokens = [token for token in short_key.split(" ") if token]
+    long_tokens = [token for token in long_key.split(" ") if token]
+    if not short_tokens or not long_tokens:
+        return False
+    covered = all(
+        any(
+            long_token.startswith(short_token) or short_token.startswith(long_token)
+            for long_token in long_tokens
+        )
+        for short_token in short_tokens
+    )
+    if not covered:
+        return False
+    return len(short_tokens) >= 2 or any(len(token) >= 5 for token in short_tokens)
+
+
+def _canonical_series_keys(series_names: list[str]) -> dict[str, str]:
+    buckets: dict[str, list[str]] = {}
+    for name in series_names:
+        if not name:
+            continue
+        key = _normalize_series_label(name)
+        if not key:
+            continue
+        buckets.setdefault(key, []).append(name)
+
+    parent = {key: key for key in buckets}
+
+    def find(key: str) -> str:
+        current = parent.get(key, key)
+        if current != key:
+            root = find(current)
+            parent[key] = root
+            return root
+        return key
+
+    for short_key in sorted(buckets, key=len):
+        hosts = [long_key for long_key in buckets if _can_merge_series_keys(short_key, long_key)]
+        if not hosts:
+            continue
+        hosts.sort(key=lambda key: (-len(buckets[key]), -len(key)))
+        parent[find(short_key)] = find(hosts[0])
+
+    mapping: dict[str, str] = {}
+    for key, names in buckets.items():
+        root = find(key)
+        for name in names:
+            mapping[name] = root
+    return mapping
+
+
+def _content_item_series_sort_fields(
+    item: ContentItem,
+    canonical_series_keys: dict[str, str],
+) -> tuple[int, str, int, str, float, str]:
+    language = (item.language or "").casefold()
+    if language == "ru":
+        language_rank = 0
+    elif language:
+        language_rank = 1
+    else:
+        language_rank = 2
+
+    series_name, position = _extract_series_metadata(_read_primary_file_raw_metadata(item))
+    series_key = canonical_series_keys.get(series_name or "") or _normalize_series_label(
+        series_name or ""
+    )
+    return (
+        language_rank,
+        language,
+        0 if series_key else 1,
+        series_key,
+        float(position) if position is not None else float("inf"),
+        (item.title or "").casefold(),
+    )
+
+
 def _matches_selected_filters(
     item: ContentItem,
     *,
@@ -393,16 +530,15 @@ def _matches_selected_filters(
     raw_metadata = _read_primary_file_raw_metadata(item)
 
     if "author" not in excluded_filters and normalized_author:
-        contributor_names = " ".join(
-            contributor.display_name.casefold()
+        if not any(
+            _author_query_matches_name(normalized_author, contributor.display_name)
             for contributor in _extract_contributors(raw_metadata)
-        )
-        if normalized_author not in contributor_names:
+        ):
             return False
 
     if "series" not in excluded_filters and normalized_series:
         series_name, _ = _extract_series_metadata(raw_metadata)
-        if normalized_series not in (series_name or "").casefold():
+        if not _series_query_matches_name(normalized_series, series_name or ""):
             return False
 
     if "genre" not in excluded_filters and normalized_genre:
@@ -590,11 +726,13 @@ def _build_content_item_facets(
             author_values,
             match_query=normalized_author,
             limit=AUTHOR_FACET_SUGGESTION_LIMIT,
+            matches=_author_query_matches_name,
         ),
         series=_build_facet_buckets(
             series_values,
             match_query=normalized_series,
             limit=SERIES_FACET_SUGGESTION_LIMIT,
+            matches=_series_query_matches_name,
         ),
         genres=_build_facet_buckets(genre_values),
         years=_build_facet_buckets(
@@ -733,19 +871,32 @@ def _build_prefix_text_search_clause(db: Session, term: str) -> ClauseElement:
                 func.to_tsquery("simple", prefix_query)
             )
 
-    pattern = f"%{stripped_term}%"
-    return or_(
-        ContentItem.searchable_metadata_text.ilike(pattern),
-        ContentItem.title.ilike(pattern),
-        ContentItem.summary.ilike(pattern),
-        ContentItem.annotation.ilike(pattern),
-        ContentItem.description.ilike(pattern),
+    tokens = re.findall(r"\w+", stripped_term, flags=re.UNICODE)
+    match_terms = tokens or [stripped_term]
+    return and_(
+        *(
+            or_(
+                ContentItem.searchable_metadata_text.ilike(f"%{token}%"),
+                ContentItem.title.ilike(f"%{token}%"),
+                ContentItem.summary.ilike(f"%{token}%"),
+                ContentItem.annotation.ilike(f"%{token}%"),
+                ContentItem.description.ilike(f"%{token}%"),
+            )
+            for token in match_terms
+        )
     )
 
 
 def _build_raw_metadata_prefilter_clause(term: str) -> ClauseElement:
-    pattern = f"%{term}%"
-    return ContentItem.content_files.any(cast(ContentFile.raw_metadata_json, Text).ilike(pattern))
+    tokens = re.findall(r"\w+", term, flags=re.UNICODE) or [term]
+    return and_(
+        *(
+            ContentItem.content_files.any(
+                cast(ContentFile.raw_metadata_json, Text).ilike(f"%{token}%")
+            )
+            for token in tokens
+        )
+    )
 
 
 def _build_metadata_prefilter_clause(db: Session, term: str) -> ClauseElement:
@@ -900,6 +1051,17 @@ def list_content_items(
         )
     ]
     in_memory_filter_ms = (perf_counter() - in_memory_filter_started_at) * 1000
+
+    if normalized_author or normalized_series:
+        canonical_series_keys = _canonical_series_keys(
+            [
+                _extract_series_metadata(_read_primary_file_raw_metadata(item))[0] or ""
+                for item in matching_items
+            ]
+        )
+        matching_items.sort(
+            key=lambda item: _content_item_series_sort_fields(item, canonical_series_keys)
+        )
 
     total = len(matching_items)
     facet_build_started_at = perf_counter()

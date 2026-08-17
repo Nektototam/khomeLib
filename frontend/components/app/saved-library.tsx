@@ -82,7 +82,7 @@ export function SavedLibrary({ initialSelection, initialNotes }: Readonly<SavedL
     return (
       <Card asChild className="stack p-6">
         <section>
-          <span className="kicker">saved</span>
+          <span className="kicker">сохранённое</span>
           <h2 className="detail-title">Сохранённое пока пусто</h2>
           <p className="muted">
             В диалоге Аристотель может предложить добавить книгу в подборку или сохранить выделенную
@@ -104,7 +104,7 @@ export function SavedLibrary({ initialSelection, initialNotes }: Readonly<SavedL
       {selection.length > 0 ? (
         <Card asChild className="stack p-6">
           <section>
-            <span className="kicker">saved</span>
+            <span className="kicker">сохранённое</span>
             <h2 className="detail-title">Моя подборка</h2>
             <p className="muted">
               Книги, которые вы отложили из диалога. Один список без смешения с другими читателями.
@@ -140,7 +140,7 @@ export function SavedLibrary({ initialSelection, initialNotes }: Readonly<SavedL
       {notes.length > 0 ? (
         <Card asChild className="stack p-6">
           <section>
-            <span className="kicker">saved</span>
+            <span className="kicker">сохранённое</span>
             <h2 className="detail-title">Заметки и выделения</h2>
             <p className="muted">Личные мысли и цитаты, сохранённые во время чтения и диалога.</p>
             <div className="grid cards">

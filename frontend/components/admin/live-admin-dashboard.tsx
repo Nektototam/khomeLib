@@ -7,8 +7,12 @@ import { startAllEnabledScanAction } from '@/app/admin/actions';
 import { AdminPageHero, AdminPageShell, AdminSectionCard } from '@/components/admin/admin-shell';
 import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
 import { NoticeBanner } from '@/components/admin/notice-banner';
+import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';
 import { Button } from '@/components/ui/button';
+import { DataTable } from '@/components/ui/data-table';
 import { listIngestEvents, listScanJobs, listStorageRoots } from '@/lib/api/admin';
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
+import { formatScanJobMode, formatScanJobTitle } from '@/lib/formatters/scan-job-progress';
 import { useLiveData } from '@/lib/hooks/use-live-data';
 import type {
   IngestEventDto,
@@ -16,6 +20,7 @@ import type {
   ScanJobDto,
   StorageRootDto,
 } from '@/lib/types/admin';
+import { type ColumnDef } from '@tanstack/react-table';
 
 type DashboardData = {
   storageRoots: PaginatedResponse<StorageRootDto>;
@@ -27,16 +32,64 @@ type LiveAdminDashboardProps = {
   initialData: DashboardData;
 };
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
+function buildRecentJobColumns(
+  storageRootNames: Map<string, string>,
+): ColumnDef<ScanJobDto>[] {
+  return [
+    {
+      accessorKey: 'id',
+      header: 'Job',
+      cell: ({ row }) => {
+        const job = row.original;
+        const sourceName = job.storage_root_id
+          ? (storageRootNames.get(job.storage_root_id) ?? job.storage_root_id)
+          : 'несколько источников';
 
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+        return (
+          <Link href={`/admin/scan-jobs/${job.id}`} className="admin-row-heading">
+            {formatScanJobTitle(job, sourceName)}
+          </Link>
+        );
+      },
+    },
+    {
+      accessorKey: 'status',
+      header: 'Статус',
+      cell: ({ row }) => <ScanJobStatusBadge status={row.original.status} />,
+    },
+    {
+      accessorKey: 'started_at',
+      header: 'Старт',
+      cell: ({ row }) => (
+        <span className="muted">
+          {formatScanJobMode(row.original.mode)} · {formatAdminDateTime(row.original.started_at)}
+        </span>
+      ),
+    },
+  ];
 }
+
+const recentIngestColumns: ColumnDef<IngestEventDto>[] = [
+  {
+    accessorKey: 'event_type',
+    header: 'Тип',
+    cell: ({ row }) => <strong>{row.original.event_type}</strong>,
+  },
+  {
+    accessorKey: 'status',
+    header: 'Статус',
+    cell: ({ row }) => (
+      <span className={`status-pill${row.original.status === 'error' ? ' warn' : ''}`}>
+        {row.original.status}
+      </span>
+    ),
+  },
+  {
+    accessorKey: 'created_at',
+    header: 'Время',
+    cell: ({ row }) => formatAdminDateTime(row.original.created_at),
+  },
+];
 
 export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
   const initialHasActiveProcessing = useMemo(
@@ -76,6 +129,9 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
   ).length;
   const hasActiveProcessing = runningJobs > 0 || queuedJobs > 0;
   const hasAttentionNeeded = erroredJobs > 0 || recentErrorEvents > 0;
+  const storageRootNames = new Map(
+    data.storageRoots.items.map((item) => [item.id, item.name]),
+  );
 
   useEffect(() => {
     if (!hasActiveProcessing) {
@@ -92,9 +148,9 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
         meta={
           <>
             <span>источников {data.storageRoots.total}</span>
-            <span>enabled {enabledRoots}</span>
-            <span>active jobs {runningJobs + queuedJobs}</span>
-            <span>recent ingest errors {recentErrorEvents}</span>
+            <span>включено {enabledRoots}</span>
+            <span>активных заданий {runningJobs + queuedJobs}</span>
+            <span>ошибок журнала {recentErrorEvents}</span>
           </>
         }
         actions={
@@ -102,13 +158,13 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
             <form action={startAllEnabledScanAction}>
               <input type="hidden" name="mode" value="incremental" />
               <input type="hidden" name="return_path" value="/admin" />
-              <Button type="submit">Incremental scan всех enabled</Button>
+              <Button type="submit">Досканировать все источники</Button>
             </form>
             <form action={startAllEnabledScanAction}>
               <input type="hidden" name="mode" value="full" />
               <input type="hidden" name="return_path" value="/admin" />
               <Button type="submit" variant="secondary">
-                Full scan всех enabled
+                Полное сканирование всех источников
               </Button>
             </form>
             <Button asChild variant="secondary">
@@ -130,13 +186,13 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
         onRefresh={refresh}
         isRefreshing={isRefreshing}
         intervalSeconds={10}
-        label="Live dashboard"
+        label="Автообновление"
       />
 
       {errorMessage ? (
         <NoticeBanner
           tone="error"
-          title="Live dashboard временно недоступен"
+          title="Автообновление панели временно недоступно"
           description={`${errorMessage} Пока показываем последние успешно загруженные данные.`}
         />
       ) : null}
@@ -194,10 +250,10 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
         actions={
           <>
             <Button asChild variant="secondary">
-              <Link href="/admin/scan-jobs">Открыть jobs</Link>
+              <Link href="/admin/scan-jobs">Задания</Link>
             </Button>
             <Button asChild variant="secondary">
-              <Link href="/admin/ingest-events">Открыть ingest events</Link>
+              <Link href="/admin/ingest-events">Журнал</Link>
             </Button>
           </>
         }
@@ -207,60 +263,46 @@ export function LiveAdminDashboard({ initialData }: LiveAdminDashboardProps) {
         <AdminSectionCard
           className="stack"
           kicker="recent jobs"
-          title="Последние scan jobs"
+          title="Последние задания"
           titleClassName="card-title"
           summary="Очередь задач в компактном виде: что стартовало, что завершилось и что требует внимания."
           actions={
             <Button asChild variant="secondary">
-              <Link href="/admin/scan-jobs">Все jobs</Link>
+              <Link href="/admin/scan-jobs">Все задания</Link>
             </Button>
           }
         >
             {data.scanJobs.items.length > 0 ? (
-              <div className="stack compact-gap">
-                {data.scanJobs.items.map((job) => (
-                  <Link
-                    key={job.id}
-                    href={`/admin/scan-jobs/${job.id}`}
-                    className="dashboard-list-item"
-                  >
-                    <strong>{job.id}</strong>
-                    <span className="muted">
-                      {job.status} · {job.mode} · {formatDateTime(job.started_at)}
-                    </span>
-                  </Link>
-                ))}
-              </div>
+              <DataTable
+                columns={buildRecentJobColumns(storageRootNames)}
+                data={data.scanJobs.items}
+                getRowId={(row) => row.id}
+              />
             ) : (
-              <p className="muted">Jobs пока нет.</p>
+              <p className="muted">Заданий пока нет.</p>
             )}
         </AdminSectionCard>
 
         <AdminSectionCard
           className="stack"
           kicker="recent ingest"
-          title="Последние ingest events"
+          title="Последние записи журнала"
           titleClassName="card-title"
           summary="Диагностические события по парсингу и импорту — быстрый способ понять, где ingest проходит гладко, а где нет."
           actions={
             <Button asChild variant="secondary">
-              <Link href="/admin/ingest-events">Все events</Link>
+              <Link href="/admin/ingest-events">Весь журнал</Link>
             </Button>
           }
         >
             {data.ingestEvents.items.length > 0 ? (
-              <div className="stack compact-gap">
-                {data.ingestEvents.items.map((event) => (
-                  <div key={event.id} className="dashboard-list-item">
-                    <strong>{event.event_type}</strong>
-                    <span className="muted">
-                      {event.status} · {formatDateTime(event.created_at)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              <DataTable
+                columns={recentIngestColumns}
+                data={data.ingestEvents.items}
+                getRowId={(row) => row.id}
+              />
             ) : (
-              <p className="muted">Ingest events пока нет.</p>
+              <p className="muted">Записей журнала пока нет.</p>
             )}
         </AdminSectionCard>
       </section>

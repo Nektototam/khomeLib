@@ -30,6 +30,11 @@ from app.services.ingestion.extractors import (
     humanize_title,
     infer_content_type,
 )
+from app.services.ingestion.inpx import (
+    InpxCatalog,
+    build_metadata_from_inpx,
+    existing_metadata_has_inpx,
+)
 from app.services.ingestion.progress import (
     mark_scan_job_heartbeat_persisted,
     maybe_log_scan_progress,
@@ -185,6 +190,7 @@ def upsert_discovered_file(
     file_path: DiscoveredFile,
     *,
     skip_unchanged: bool = False,
+    inpx_catalog: InpxCatalog | None = None,
 ) -> tuple[ContentFile, bool, bool, bool, bool]:
     relative_path = file_path.relative_path
     stat_result = None
@@ -238,12 +244,21 @@ def upsert_discovered_file(
     restored_content_item = False
     guessed_mime_type = mimetypes.guess_type(file_path.file_name)[0]
 
-    if skip_unchanged and existing_file is not None and is_existing_content_file_unchanged(
-        existing_file,
-        file_path=file_path,
-        current_file_size=current_file_size,
-        current_file_mtime=current_file_mtime,
-        current_signature=current_signature,
+    inpx_record = inpx_catalog.lookup(file_path) if inpx_catalog is not None else None
+    needs_inpx_enrichment = inpx_record is not None and not existing_metadata_has_inpx(
+        existing_file.raw_metadata_json if existing_file is not None else None
+    )
+    if (
+        skip_unchanged
+        and existing_file is not None
+        and not needs_inpx_enrichment
+        and is_existing_content_file_unchanged(
+            existing_file,
+            file_path=file_path,
+            current_file_size=current_file_size,
+            current_file_mtime=current_file_mtime,
+            current_signature=current_signature,
+        )
     ):
         restored_content_item = False
         if existing_file.content_item is not None and existing_file.content_item.is_deleted:
@@ -263,10 +278,14 @@ def upsert_discovered_file(
         db.flush()
         return existing_file, False, False, True, restored_content_item
 
-    extracted_metadata, extracted_text = extract_metadata_and_text(
-        file_path,
-        storage_root,
-    )
+    if inpx_record is not None:
+        extracted_metadata = build_metadata_from_inpx(inpx_record)
+        extracted_text = ExtractedText()
+    else:
+        extracted_metadata, extracted_text = extract_metadata_and_text(
+            file_path,
+            storage_root,
+        )
 
     extract_status = infer_extract_status(file_path)
     raw_metadata_json = {
@@ -457,6 +476,7 @@ def process_discovered_file(
     progress_log_state: dict[str, Any],
     progress_persist_state: dict[str, Any],
     heartbeat_state: dict[str, Any],
+    inpx_catalog: InpxCatalog | None = None,
 ) -> dict[str, Any]:
     scan_job_id = scan_job.id
     storage_root_id = storage_root.id
@@ -475,6 +495,7 @@ def process_discovered_file(
             root_path,
             file_path,
             skip_unchanged=(payload is not None and payload.mode == "incremental"),
+            inpx_catalog=inpx_catalog,
         )
     except Exception:
         logger.exception(
@@ -507,6 +528,8 @@ def process_discovered_file(
             stats["metadataExtracted"] += 1
         if content_file.raw_metadata_json.get("textExtracted"):
             stats["textsExtracted"] += 1
+        if content_file.raw_metadata_json.get("catalogSource") == "inpx":
+            stats["inpxMetadataHits"] = int(stats.get("inpxMetadataHits", 0)) + 1
 
         db.add(build_ingest_summary_event(content_file))
         stats["ingestEventsCreated"] += 1

@@ -159,6 +159,52 @@ def test_delete_conversation_is_user_scoped(db_session) -> None:
     assert conversation_store.delete_conversation(db_session, intruder.id, conv.id) is False
 
 
+def test_rewind_last_turns_drops_assistant(db_session) -> None:
+    user = _make_user(db_session)
+    conv = conversation_store.get_or_create_active_conversation(db_session, user.id)
+    base = datetime.now(UTC)
+    conversation_store.append_turn(db_session, conv, "user", "Вопрос")
+    assistant = conversation_store.append_turn(db_session, conv, "assistant", "Ответ")
+    assistant.created_at = base + timedelta(seconds=1)
+    db_session.commit()
+
+    conversation_store.rewind_last_turns(db_session, conv.id, user.id, ("assistant",))
+
+    remaining = conversation_store.load_turns(db_session, conv.id, user.id, limit=10)
+    assert [t.role for t in remaining] == ["user"]
+    assert remaining[0].content == "Вопрос"
+
+
+def test_rewind_last_turns_drops_exchange(db_session) -> None:
+    user = _make_user(db_session)
+    conv = conversation_store.get_or_create_active_conversation(db_session, user.id)
+    conversation_store.append_turn(db_session, conv, "user", "Первый")
+    conversation_store.append_turn(db_session, conv, "assistant", "Ответ 1")
+    conversation_store.append_turn(db_session, conv, "user", "Второй")
+    conversation_store.append_turn(db_session, conv, "assistant", "Ответ 2")
+
+    conversation_store.rewind_last_turns(
+        db_session, conv.id, user.id, ("assistant", "user")
+    )
+
+    remaining = conversation_store.load_turns(db_session, conv.id, user.id, limit=10)
+    assert [t.content for t in remaining] == ["Первый", "Ответ 1"]
+
+
+def test_rewind_last_turns_rejects_role_mismatch(db_session) -> None:
+    user = _make_user(db_session)
+    conv = conversation_store.get_or_create_active_conversation(db_session, user.id)
+    conversation_store.append_turn(db_session, conv, "user", "Только вопрос")
+
+    with pytest.raises(conversation_store.ConversationRewindError):
+        conversation_store.rewind_last_turns(
+            db_session, conv.id, user.id, ("assistant",)
+        )
+
+    remaining = conversation_store.load_turns(db_session, conv.id, user.id, limit=10)
+    assert [t.content for t in remaining] == ["Только вопрос"]
+
+
 # --- Native pgvector semantic recall (live PostgreSQL smoke test) ---
 
 REVISION_ID = "20260416_0023"

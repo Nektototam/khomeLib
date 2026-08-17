@@ -20,15 +20,17 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from . import polyphony as polyphony_mod
 from .context_window import trim_context_parts
-from .llm_client import DEFAULT_TOOLS, get_llm_client
+from .llm_client import DEFAULT_TOOLS, get_llm_client, iter_assistant_text_deltas
 from .metrics import extract_metrics_from_trace, log_turn_metrics
 from .synthesis import plan_synthesis
+from .conversation_store import ConversationRewindError
 
 logger = logging.getLogger(__name__)
 
@@ -132,20 +134,33 @@ class ChatService:
         message: str,
         conversation_id: UUID | None = None,
         user_mood: str | None = None,
+        token_sink: Callable[[str], Awaitable[None]] | None = None,
+        replace: Literal["none", "assistant", "exchange"] = "none",
     ) -> ChatTurn:
         _turn_start = time.perf_counter()
         logger.info(
-            "chat_turn_start user_id=%s message_len=%s has_conversation=%s",
+            "chat_turn_start user_id=%s message_len=%s has_conversation=%s replace=%s",
             str(user_id),
             len(message),
             bool(conversation_id),
+            replace,
         )
 
         self._suggested_actions = []
 
         # === Resolve server-authoritative thread (A.3); identity from session ===
         conversation = None
-        if self.memory:
+        skip_user_persist = False
+        if replace != "none":
+            if self.memory is None or conversation_id is None:
+                raise ConversationRewindError("replace requires an existing conversation")
+            conversation = self.memory.load_conversation(user_id, conversation_id)
+            if conversation is None:
+                raise ConversationRewindError("replace requires an existing conversation")
+            roles = ("assistant",) if replace == "assistant" else ("assistant", "user")
+            self.memory.rewind_last_turns(conversation, roles)
+            skip_user_persist = replace == "assistant"
+        elif self.memory:
             try:
                 conversation = self.memory.get_or_create_conversation(
                     user_id, conversation_id=conversation_id
@@ -593,23 +608,22 @@ class ChatService:
                 return json.dumps({"error": f"tool execution error: {ex}"}, ensure_ascii=False)
 
         try:
-            # Real call. Tool execution uses _execute_tool (personal + retrieval aware).
+            # Planning stays non-streaming inside LlmClient; only the final
+            # grounded answer is streamed so the UI can show tokens as they arrive.
             response = await self.llm.chat(
                 messages=messages,
                 tools=DEFAULT_TOOLS,
-                stream=False,
+                stream=True,
                 temperature=0.2,
                 max_tokens=900,
                 tool_executor=_execute_tool,
             )
 
-            # Extract text
-            if hasattr(response, "choices"):  # OpenAI-compatible
-                assistant_text = response.choices[0].message.content or ""
-            elif isinstance(response, dict):
-                assistant_text = response.get("message", {}).get("content", "")
-            else:
-                assistant_text = str(response)
+            assistant_text = ""
+            async for delta in iter_assistant_text_deltas(response):
+                assistant_text += delta
+                if token_sink is not None:
+                    await token_sink(delta)
 
             # Sources from retrieval (personal first)
             sources: list[dict[str, Any]] = []
@@ -658,7 +672,8 @@ class ChatService:
         # for future semantic recall. Best-effort: chat still returns on failure.
         if self.memory and conversation is not None:
             try:
-                self.memory.append_turn(conversation, "user", message)
+                if not skip_user_persist:
+                    self.memory.append_turn(conversation, "user", message)
                 self.memory.append_turn(
                     conversation,
                     "assistant",

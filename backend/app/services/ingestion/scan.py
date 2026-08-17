@@ -5,11 +5,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.storage_paths import storage_root_fs_path
 from app.db import set_session_statement_timeout
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
@@ -28,6 +28,10 @@ from app.services.ingestion.checkpoints import (
     select_files_after_checkpoint,
 )
 from app.services.ingestion.discovery import discover_supported_files
+from app.services.ingestion.inpx import (
+    inpx_requires_full_member_pass,
+    load_inpx_catalog,
+)
 from app.services.ingestion.progress import (
     initialize_progress_persist_state,
     initialize_scan_job_heartbeat_state,
@@ -119,7 +123,7 @@ def run_basic_scan(
             else None
         )
         resume_from_started_root = bool(root_checkpoint and root_checkpoint.get("root_started"))
-        root_path = Path(storage_root.root_path)
+        root_path = storage_root_fs_path(storage_root.root_path)
         if not root_path.exists() or not root_path.is_dir():
             stats["missingRoots"] += 1
             logger.warning(
@@ -175,12 +179,25 @@ def run_basic_scan(
         if control_result is not None:
             return control_result
 
+        inpx_catalog = load_inpx_catalog(root_path)
+        if not inpx_catalog.is_empty:
+            stats["inpxFilesLoaded"] = int(stats.get("inpxFilesLoaded", 0)) + len(
+                inpx_catalog.source_paths
+            )
+            stats["inpxRecordsLoaded"] = int(stats.get("inpxRecordsLoaded", 0)) + (
+                inpx_catalog.record_count
+            )
+
         incremental_archive_fast_skip_enabled = (
             payload is not None
             and payload.mode == "incremental"
             and payload.max_files is None
             and payload.max_archive_members_per_archive is None
             and root_checkpoint is None
+            and not inpx_requires_full_member_pass(
+                inpx_catalog,
+                storage_root.last_scan_at,
+            )
         )
 
         if root_checkpoint is not None:
@@ -213,6 +230,7 @@ def run_basic_scan(
                     progress_log_state=progress_log_state,
                     progress_persist_state=progress_persist_state,
                     heartbeat_state=heartbeat_state,
+                    inpx_catalog=inpx_catalog,
                 )
         elif incremental_archive_fast_skip_enabled:
             for source_path in root_path.rglob("*"):
@@ -243,6 +261,7 @@ def run_basic_scan(
                         progress_log_state=progress_log_state,
                         progress_persist_state=progress_persist_state,
                         heartbeat_state=heartbeat_state,
+                        inpx_catalog=inpx_catalog,
                     )
                     continue
 
@@ -311,7 +330,7 @@ def run_basic_scan(
                     root_path=root_path,
                     max_files_remaining=None,
                     max_archive_members_per_archive=None,
-                    load_archive_member_bytes=True,
+                    load_archive_member_bytes=inpx_catalog.is_empty,
                     stats=stats,
                 ):
                     control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
@@ -329,6 +348,7 @@ def run_basic_scan(
                         progress_log_state=progress_log_state,
                         progress_persist_state=progress_persist_state,
                         heartbeat_state=heartbeat_state,
+                        inpx_catalog=inpx_catalog,
                     )
         else:
             for file_path in discover_supported_files(
@@ -354,6 +374,7 @@ def run_basic_scan(
                     progress_log_state=progress_log_state,
                     progress_persist_state=progress_persist_state,
                     heartbeat_state=heartbeat_state,
+                    inpx_catalog=inpx_catalog,
                 )
 
         storage_root.last_scan_at = datetime.now(UTC)
@@ -404,17 +425,37 @@ def run_basic_scan(
     scan_job.finished_at = datetime.now(UTC)
     scan_job.checkpoint_json = None
     scan_job.control_request_json = None
+    final_status = "completed"
+    if int(stats.get("rootsScanned", 0)) == 0 and int(stats.get("missingRoots", 0)) > 0:
+        final_status = "error"
+        stats["errorReason"] = "missingStorageRoots"
+        stats["errorStage"] = "scan-root"
+        stats["errorOccurredAt"] = scan_job.finished_at.isoformat()
+        stats["errorMessage"] = (
+            "None of the requested storage roots were accessible as directories."
+        )
+        stats["errors"] = int(stats.get("errors", 0)) + 1
+        logger.error(
+            "Scan job %s found no accessible storage roots (missingRoots=%s)",
+            scan_job.id,
+            stats.get("missingRoots"),
+        )
     maybe_persist_scan_job_progress(
         db,
         scan_job,
         stats,
         progress_persist_state,
-        status="completed",
+        status=final_status,
         force=True,
     )
     mark_scan_job_heartbeat_persisted(
         heartbeat_state,
         scan_job.heartbeat_at or datetime.now(UTC),
     )
-    logger.info("Completed scan job %s with stats=%s", scan_job.id, scan_job.stats)
+    logger.info(
+        "Finished scan job %s with status=%s stats=%s",
+        scan_job.id,
+        scan_job.status,
+        scan_job.stats,
+    )
     return scan_job

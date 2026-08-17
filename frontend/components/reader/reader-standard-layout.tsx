@@ -41,19 +41,17 @@ export function ReaderStandardLayout({
       <section {...readerDataAttributes}>
         <div className="section-heading reader-header">
           <div className="stack compact-gap section-heading-copy">
-            <span className="kicker">reader</span>
+            <span className="kicker">читалка</span>
             <h1 className="detail-title">{descriptor.title}</h1>
             <p className="muted">
               {descriptor.status_message ?? 'Материал открыт целиком для чтения.'}
             </p>
+            <p className="muted reader-header-status">{inlineStatusLabel}</p>
           </div>
           <div className="section-heading-meta reader-header-meta">
             {headerMetaBadges.map((badge) => (
               <span key={badge}>{badge}</span>
             ))}
-            <Button type="button" variant="secondary" size="sm" onClick={onEnterZen}>
-              Дзен-режим
-            </Button>
           </div>
         </div>
 
@@ -61,18 +59,26 @@ export function ReaderStandardLayout({
           <div className="stack reader-main-column">
             <ReaderResumeBanner {...resumeBannerProps} />
 
-            <section className="reader-toolbar-panel reader-inline-status-panel" aria-label="Текущий контекст чтения">
-              <ReaderPageControls {...inlinePageControlsProps} />
-              <div className="meta-list reader-meta-list reader-inline-status-meta">
-                <span>{inlineStatusLabel}</span>
-              </div>
-            </section>
+            <div className="reader-focus-chrome">
+              <section
+                className="reader-toolbar-panel reader-inline-status-panel"
+                aria-label="Текущий контекст чтения"
+              >
+                <ReaderPageControls {...inlinePageControlsProps} />
+                <div className="reader-focus-chrome-tools">
+                  <ReaderUtilityToolbar {...utilityToolbarProps} />
+                  <Button type="button" variant="secondary" size="sm" onClick={onEnterZen}>
+                    Дзен-режим
+                  </Button>
+                </div>
+              </section>
 
-            <ReaderUtilityToolbar {...utilityToolbarProps} />
+              {showSearchPanel ? <ReaderSearchControls {...searchControlsProps} /> : null}
 
-            {showSearchPanel ? <ReaderSearchControls {...searchControlsProps} /> : null}
-
-            {showPreferencesPanel ? <ReaderPreferencesControls {...preferencesControlsProps} /> : null}
+              {showPreferencesPanel ? (
+                <ReaderPreferencesControls {...preferencesControlsProps} />
+              ) : null}
+            </div>
 
             <ReaderReadingSurface {...readingSurfaceProps} />
           </div>

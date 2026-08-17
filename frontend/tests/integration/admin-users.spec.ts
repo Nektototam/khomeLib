@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { listUsers } = vi.hoisted(() => ({
@@ -70,7 +70,11 @@ describe('admin users flow', () => {
     expect(screen.getAllByText('reader').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Снять admin' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Сделать admin' })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Disable' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Отключить' }).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Отключить' })[1]);
+    expect(screen.getByRole('heading', { name: 'Отключить reader?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument();
   });
 
   it('redirects to login when the admin session is no longer valid', async () => {

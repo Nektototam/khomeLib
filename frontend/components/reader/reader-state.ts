@@ -36,6 +36,7 @@ export {
 export {
   buildAdjacentReaderPositionMetrics,
   buildChapterReaderPositionMetrics,
+  buildChunkOffset,
   buildLocationSignature,
   buildPreciseReaderLocator,
   buildReaderPositionMetricsForTotalChars,
@@ -46,7 +47,9 @@ export {
   formatReaderPageLabel,
   getChapterHint,
   getDefaultCurrentPlace,
+  isReaderCharacterCountHint,
   mergePreciseReaderLocator,
+  resolveReaderPlaceFromElement,
   STANDARD_READER_PAGE_CHAR_LIMIT,
   type ReaderPositionMetrics,
 } from './reader-navigation';

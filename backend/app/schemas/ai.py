@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -43,6 +43,14 @@ class ConversationalChatRequest(BaseModel):
         description=(
             "Existing thread to continue (A.3). Omit to start a new conversation; "
             "the server returns the resolved id."
+        ),
+    )
+    replace: Literal["none", "assistant", "exchange"] = Field(
+        default="none",
+        description=(
+            "none: append a new turn. assistant: drop the last assistant answer and "
+            "regenerate it for the same user message. exchange: drop the last "
+            "user+assistant pair and treat this message as an edited question."
         ),
     )
 

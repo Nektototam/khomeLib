@@ -119,7 +119,7 @@ describe('auth form navigation', () => {
     });
 
     expect(waitForAuthenticatedSessionMock).toHaveBeenCalledTimes(1);
-    expect(navigateAfterAuthMock).toHaveBeenCalledWith('/me');
+    expect(navigateAfterAuthMock).toHaveBeenCalledWith('/');
   });
 
   it('shows a visible error when login succeeds but the session is still unavailable', async () => {
@@ -150,5 +150,17 @@ describe('auth form navigation', () => {
       await screen.findByText('Логин принят, но браузер не подтвердил сессию.'),
     ).toBeInTheDocument();
     expect(navigateAfterAuthMock).not.toHaveBeenCalled();
+  });
+
+  it('surfaces schema errors on the labelled fields without submitting', async () => {
+    render(React.createElement(LoginForm));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Войти' }));
+
+    expect(await screen.findByText('Введите логин')).toBeInTheDocument();
+    expect(screen.getByText('Пароль должен содержать минимум 8 символов')).toBeInTheDocument();
+    expect(loginAccountMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: 'Логин' })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Пароль')).toHaveAttribute('aria-invalid', 'true');
   });
 });

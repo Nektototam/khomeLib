@@ -1,13 +1,12 @@
+'use client';
+
+import { type ColumnDef } from '@tanstack/react-table';
+
 import { AdminSectionCard } from '@/components/admin/admin-shell';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { ConfirmActionDialog } from '@/components/ui/confirm-action-dialog';
+import { DataTable } from '@/components/ui/data-table';
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
 import type { AdminUserSummary } from '@/lib/types/admin';
 
 type UserManagementTableProps = {
@@ -15,15 +14,94 @@ type UserManagementTableProps = {
   updateAdminUserAction: (formData: FormData) => void | Promise<void>;
 };
 
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return 'ещё не входил';
-  }
+function buildColumns(
+  updateAdminUserAction: UserManagementTableProps['updateAdminUserAction'],
+): ColumnDef<AdminUserSummary>[] {
+  return [
+    {
+      accessorKey: 'username',
+      header: 'Пользователь',
+      cell: ({ row }) => {
+        const item = row.original;
 
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
+        return (
+          <div className="stack compact-gap">
+            <strong>{item.username}</strong>
+            <span className="muted">id: {item.id}</span>
+          </div>
+        );
+      },
+    },
+    {
+      accessorKey: 'is_admin',
+      header: 'Роль',
+      cell: ({ row }) => (
+        <span className={`status-pill${row.original.is_admin ? '' : ' warn'}`}>
+          {row.original.is_admin ? 'admin' : 'reader'}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'is_active',
+      header: 'Состояние',
+      cell: ({ row }) => (
+        <span className={`status-pill${row.original.is_active ? '' : ' warn'}`}>
+          {row.original.is_active ? 'active' : 'disabled'}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'last_login_at',
+      header: 'Последний вход',
+      cell: ({ row }) => formatAdminDateTime(row.original.last_login_at, 'ещё не входил'),
+    },
+    {
+      id: 'actions',
+      header: 'Действия',
+      cell: ({ row }) => {
+        const item = row.original;
+
+        return (
+          <div className="admin-actions-group admin-action-stack">
+            <form action={updateAdminUserAction}>
+              <input type="hidden" name="user_id" value={item.id} />
+              <input type="hidden" name="field" value="is_admin" />
+              <input type="hidden" name="value" value={item.is_admin ? 'false' : 'true'} />
+              <input type="hidden" name="return_path" value="/admin/users" />
+              <Button type="submit" variant="secondary">
+                {item.is_admin ? 'Снять admin' : 'Сделать admin'}
+              </Button>
+            </form>
+            {item.is_active ? (
+              <ConfirmActionDialog
+                triggerLabel="Отключить"
+                title={`Отключить ${item.username}?`}
+                description="Пользователь потеряет доступ к чату, чтению и личной библиотеке. Последнего администратора отключить нельзя."
+                confirmLabel="Отключить"
+                action={updateAdminUserAction}
+                hiddenFields={{
+                  user_id: item.id,
+                  field: 'is_active',
+                  value: 'false',
+                  return_path: '/admin/users',
+                }}
+              />
+            ) : (
+              <form action={updateAdminUserAction}>
+                <input type="hidden" name="user_id" value={item.id} />
+                <input type="hidden" name="field" value="is_active" />
+                <input type="hidden" name="value" value="true" />
+                <input type="hidden" name="return_path" value="/admin/users" />
+                <Button type="submit" variant="secondary">
+                  Включить
+                </Button>
+              </form>
+            )}
+          </div>
+        );
+      },
+    },
+  ];
 }
 
 export function UserManagementTable({ items, updateAdminUserAction }: UserManagementTableProps) {
@@ -43,72 +121,11 @@ export function UserManagementTable({ items, updateAdminUserAction }: UserManage
       title="Управление аккаунтами"
       summary="Повышайте и понижайте admin-права, а также отключайте аккаунты без потери контроля над последним администратором."
     >
-        <div className="admin-table-wrapper">
-          <Table className="admin-table">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Пользователь</TableHead>
-                <TableHead>Роль</TableHead>
-                <TableHead>Состояние</TableHead>
-                <TableHead>Последний вход</TableHead>
-                <TableHead>Действия</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <TableRow key={item.id}>
-                  <TableCell>
-                    <div className="stack compact-gap">
-                      <strong>{item.username}</strong>
-                      <span className="muted">id: {item.id}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    <span className={`status-pill${item.is_admin ? '' : ' warn'}`}>
-                      {item.is_admin ? 'admin' : 'reader'}
-                    </span>
-                  </TableCell>
-                  <TableCell>
-                    <span className={`status-pill${item.is_active ? '' : ' warn'}`}>
-                      {item.is_active ? 'active' : 'disabled'}
-                    </span>
-                  </TableCell>
-                  <TableCell>{formatDateTime(item.last_login_at)}</TableCell>
-                  <TableCell>
-                    <div className="admin-actions-group admin-action-stack">
-                      <form action={updateAdminUserAction}>
-                        <input type="hidden" name="user_id" value={item.id} />
-                        <input type="hidden" name="field" value="is_admin" />
-                        <input
-                          type="hidden"
-                          name="value"
-                          value={item.is_admin ? 'false' : 'true'}
-                        />
-                        <input type="hidden" name="return_path" value="/admin/users" />
-                        <Button type="submit" variant="secondary">
-                          {item.is_admin ? 'Снять admin' : 'Сделать admin'}
-                        </Button>
-                      </form>
-                      <form action={updateAdminUserAction}>
-                        <input type="hidden" name="user_id" value={item.id} />
-                        <input type="hidden" name="field" value="is_active" />
-                        <input
-                          type="hidden"
-                          name="value"
-                          value={item.is_active ? 'false' : 'true'}
-                        />
-                        <input type="hidden" name="return_path" value="/admin/users" />
-                        <Button type="submit" variant="secondary">
-                          {item.is_active ? 'Disable' : 'Enable'}
-                        </Button>
-                      </form>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+      <DataTable
+        columns={buildColumns(updateAdminUserAction)}
+        data={items}
+        getRowId={(row) => row.id}
+      />
     </AdminSectionCard>
   );
 }

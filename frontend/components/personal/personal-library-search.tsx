@@ -17,10 +17,10 @@ export function PersonalLibrarySearch({ query, result }: PersonalLibrarySearchPr
   return (
     <PageSection>
       <SectionHeader
-        kicker="personal full-text"
+        kicker="личный поиск"
         title="Полнотекстовый поиск в личной библиотеке"
         titleAs="h1"
-        summary="Этот экран ищет только внутри ваших личных копий. Глобальный каталог по-прежнему ограничен bibliographic metadata."
+        summary="Этот экран ищет только внутри ваших личных копий. Каталог по-прежнему ограничен карточками: название, авторы, серия."
         summaryClassName="muted"
       />
 

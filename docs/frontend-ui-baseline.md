@@ -59,28 +59,36 @@
 - [x] добавить `Tailwind CSS`;
 - [x] ввести design tokens и базовые utility conventions;
 - [x] завести `shadcn/ui`/`Radix UI` foundation для кнопок, полей и alerts;
-- [ ] расширить набор primitives для dialogs, popovers, navigation и form controls.
+- [x] dialog, sheet, tabs и popover;
+- [x] navigation menus и form controls поверх react-hook-form + Zod.
+
+Первичная library-nav остаётся списком ссылок (Чат / Каталог / Моё). Меню аккаунта — `DropdownMenu`, не `NavigationMenu`: горизонтальное mega-menu в тихий header не кладём. Канонический `Form` (`FormField` / `FormLabel` / `FormControl` / `FormMessage`) — для RHF-форм; фильтры каталога остаются native GET и используют layout-only `Field`.
 
 ### Этап 2 — shell and navigation
-- обновить app shell, header и основные navigation patterns;
-- явно развести маршруты `/catalog` (metadata-only discovery) и `/me/search` (personal full-text);
-- унифицировать section headers, actions, badges, empty/error/loading states.
+- [x] обновить app shell, header и основные navigation patterns;
+- [x] явно развести маршруты `/catalog` (metadata-only discovery) и `/me/search` (personal full-text);
+- [x] унифицировать empty / error / loading states;
+- [x] русские kickers на library / companion / reader.
 
 ### Этап 3 — catalog
-- перевести каталог, карточки книг и документов и detail pages на новый visual baseline;
-- закрепить author-first workspace: без выбора автора список не показывается, а results state строится вокруг author + optional series;
-- перевести results state от старого explorer-layout к двухколоночной схеме `filters + grouped results` без preview-панели;
-- закрепить обязательную группировку результатов по языкам и сериям в обоих list modes;
-- закрепить scope messaging: общий каталог ищет только по metadata и не делает скрытый semantic/full-text fallback;
-- отделить editorial/public UX от operator UX.
+- [x] перевести каталог, карточки книг и документов и detail pages на новый visual baseline;
+- [x] закрепить author-first workspace: без выбора автора список не показывается, а results state строится вокруг author + optional series;
+- [x] перевести results state от старого explorer-layout к двухколоночной схеме `filters + grouped results` без preview-панели;
+- [x] закрепить обязательную группировку результатов по языкам и сериям в обоих list modes;
+- [x] закрепить scope messaging: общий каталог ищет только по metadata и не делает скрытый semantic/full-text fallback;
+- [x] отделить editorial/public UX от operator UX.
 
 ### Этап 4 — reader
-- перевести reader на новый typographic/readability baseline;
-- добавить focus-mode primitives, sticky toolbar и удобную навигацию.
+- [x] перевести reader на новый typographic/readability baseline;
+- [x] добавить focus-mode primitives, sticky toolbar и удобную навигацию.
+
+Обычный режим держит страничную навигацию, поиск, настройки и вход в дзен в sticky chrome над текстом. Дзен остаётся единственным focus-mode: полноэкранный overlay, chrome прячется в idle и открывается по hover/focus, перелистывание — зоны по краям и ←/→. Второй fullscreen-режим не вводим.
 
 ### Этап 5 — operator UI
-- перевести tables/forms/dashboard на `TanStack Table` + form baseline;
-- уменьшить объём ручной логики вокруг filters, actions и table presentation.
+- [x] перевести tables/forms/dashboard на `TanStack Table` + form baseline;
+- [x] уменьшить объём ручной логики вокруг filters, actions и table presentation.
+
+Operator tables (storage roots, scan jobs, ingest events, users, dashboard recents, eval metrics) рендерятся через shared `DataTable`. GET-фильтры остаются native и используют layout-only `Field`. Kickers в operator UI — английские; заголовки и действия остаются русскими.
 
 ## Guardrails
 

@@ -96,12 +96,12 @@ This is the current reference for the conversational layer. Re-validate via diag
   - Personal artifacts: FS (current); consider DB migration later for unified retrieval (not immediate).
 - **Retrieval** (hierarchical, cost-aware, personal-first):
   - Personal artifacts + conversational memory (Level 0, highest priority).
-  - Coarse book-level.
+  - Coarse book-level: metadata FTS + bounded re-rank today; persisted pgvector book embeddings remain a future worker stage.
   - On-demand fine chunks (unread/deep).
 - **LLM Client Abstraction** (new, key for sustainability):
-  - Providers: NativeOllama (local), OpenAICompatible (OpenRouter etc.).
-  - Supports: streaming, tools (adapts format), context injection.
-  - Routing: classification-based (immediate) on query complexity / need for synthesis / tools.
+  - Providers: NativeOllama (local), OpenAICompatible (OpenRouter etc.), template fallback.
+  - Supports: streaming of the **final** answer (tool planning stays non-streaming), tools (adapts format), context injection.
+  - Routing: documented as classification-based; current runtime uses a single `ai_chat_provider`.
   - Fallbacks: client-side grounded synthesis if no tool called.
 - **Tools** (registered, executable):
   - `synthesize_across_books` (cross-book ideas).

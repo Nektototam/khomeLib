@@ -1,3 +1,4 @@
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
 import type { StorageRootStatsDto } from '@/lib/types/admin';
 
 import { Card } from '@/components/ui/card';
@@ -5,17 +6,6 @@ import { Card } from '@/components/ui/card';
 type StorageRootStatsPanelProps = {
   stats: StorageRootStatsDto;
 };
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
 
 export function StorageRootStatsPanel({ stats }: StorageRootStatsPanelProps) {
   return (
@@ -47,7 +37,7 @@ export function StorageRootStatsPanel({ stats }: StorageRootStatsPanelProps) {
             <span className="admin-stat-value">{stats.parse_errors_count}</span>
           </article>
         </div>
-        <p className="muted">Последний scan: {formatDateTime(stats.last_scan_at)}</p>
+        <p className="muted">Последний scan: {formatAdminDateTime(stats.last_scan_at)}</p>
       </section>
     </Card>
   );

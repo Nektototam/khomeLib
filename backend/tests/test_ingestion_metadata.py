@@ -6,6 +6,7 @@ from app.services.ingestion.extractors import (
     METADATA_SUMMARY_MAX_CHARS,
     SEARCHABLE_METADATA_TEXT_MAX_CHARS,
 )
+from tests.test_inpx import _inp_row, create_inpx
 
 FB2_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
 <FictionBook xmlns='http://www.gribuser.ru/xml/fictionbook/2.0'>
@@ -298,3 +299,143 @@ def test_scan_runner_handles_empty_fb2_sequence_name(
     assert item.summary == "Проверка на пустое имя серии."
     assert item.searchable_metadata_text is not None
     assert "Пустая серия" in item.searchable_metadata_text
+
+
+def test_scan_uses_inpx_metadata_without_requiring_fb2_title(
+    client,
+    db_session,
+    tmp_path,
+    fake_scan_queue,
+    process_single_queued_scan,
+) -> None:
+    root_dir = tmp_path / "flibusta-inpx"
+    root_dir.mkdir()
+    create_fb2_zip(root_dir / "f.fb2-000.zip", member_path="42.fb2")
+    create_inpx(
+        root_dir / "flibusta.inpx",
+        rows=[
+            _inp_row(
+                "Стругацкий,Аркадий,Натанович:Стругацкий,Борис,Натанович:",
+                "sf",
+                "Пикник из INPX",
+                "Миры Стругацких",
+                "3",
+                "42",
+                "2048",
+                "42",
+                "0",
+                "fb2",
+                "1972-05-01",
+                "ru",
+                "0",
+                "зона,сталкер",
+            )
+        ],
+    )
+    storage_root = StorageRoot(
+        name="Flibusta INPX Root",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+    process_single_queued_scan()
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Пикник из INPX"
+    assert item.language == "ru"
+    assert item.publication_year == 1972
+    assert item.searchable_metadata_text is not None
+    assert "Аркадий Натанович Стругацкий" in item.searchable_metadata_text
+    assert "Миры Стругацких" in item.searchable_metadata_text
+
+    content_file = db_session.query(ContentFile).one()
+    assert content_file.raw_metadata_json["catalogSource"] == "inpx"
+    assert content_file.raw_metadata_json["inpxFileId"] == "42"
+    assert content_file.raw_metadata_json["seriesName"] == "Миры Стругацких"
+    assert "Научная фантастика" in content_file.raw_metadata_json["genres"]
+
+
+def test_scan_without_inpx_still_reads_fb2_inside_zip(
+    client,
+    db_session,
+    tmp_path,
+    fake_scan_queue,
+    process_single_queued_scan,
+) -> None:
+    root_dir = tmp_path / "documents-no-inpx"
+    root_dir.mkdir()
+    create_fb2_zip(root_dir / "notes.zip", member_path="notes/local.fb2")
+    storage_root = StorageRoot(
+        name="Documents ZIP Root",
+        source_type="documents",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+    process_single_queued_scan()
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Пикник на обочине"
+    content_file = db_session.query(ContentFile).one()
+    assert content_file.raw_metadata_json.get("catalogSource") != "inpx"
+    assert content_file.raw_metadata_json["sourceFormat"] == "fb2"
+
+
+def test_scan_falls_back_to_fb2_when_inpx_has_no_matching_file(
+    client,
+    db_session,
+    tmp_path,
+    fake_scan_queue,
+    process_single_queued_scan,
+) -> None:
+    root_dir = tmp_path / "partial-inpx"
+    root_dir.mkdir()
+    create_fb2_zip(root_dir / "f.fb2-000.zip", member_path="unmatched.fb2")
+    create_inpx(
+        root_dir / "flibusta.inpx",
+        rows=[
+            _inp_row(
+                "Другой,Автор:",
+                "sf",
+                "Другая книга",
+                "",
+                "",
+                "999",
+                "10",
+                "999",
+                "0",
+                "fb2",
+                "2001-01-01",
+                "ru",
+                "0",
+                "",
+            )
+        ],
+    )
+    storage_root = StorageRoot(
+        name="Partial INPX Root",
+        source_type="nas",
+        root_path=str(root_dir),
+    )
+    db_session.add(storage_root)
+    db_session.commit()
+    db_session.refresh(storage_root)
+
+    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    assert response.status_code == 202
+    process_single_queued_scan()
+
+    item = db_session.query(ContentItem).one()
+    assert item.title == "Пикник на обочине"
+    content_file = db_session.query(ContentFile).one()
+    assert content_file.raw_metadata_json.get("catalogSource") != "inpx"
+    assert content_file.raw_metadata_json["sourceFormat"] == "fb2"

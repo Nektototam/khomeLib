@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 
+import type { NoteDto } from '@/lib/types/notes';
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type { ReaderCurrentPlace, ReaderDescriptor } from '@/lib/types/reader';
 
@@ -28,6 +29,7 @@ export function useReaderViewLocalState({
   const [hideZenFrontMatter, setHideZenFrontMatter] = useState(false);
   const [zenFrontMatterAvailable, setZenFrontMatterAvailable] = useState(false);
   const [isSavingPlace, setIsSavingPlace] = useState(false);
+  const [notes, setNotes] = useState<NoteDto[]>([]);
   const [selectionFeedback, setSelectionFeedback] = useState<string | null>(null);
   const [lyceumMessage, setLyceumMessage] = useState<string | null>(null);
   const [selectionPopover, setSelectionPopover] = useState<ReaderSelectionSnapshot | null>(null);
@@ -59,6 +61,7 @@ export function useReaderViewLocalState({
     isZenSavedPlacesOpen,
     liveReadingPosition,
     lyceumMessage,
+    notes,
     pendingSelectionRef,
     readerBodyRef,
     readerScrollContainerRef,
@@ -75,6 +78,7 @@ export function useReaderViewLocalState({
     setIsZenSavedPlacesOpen,
     setLiveReadingPosition,
     setLyceumMessage,
+    setNotes,
     setReaderPreferences,
     setReaderSearchSession,
     setSectionReadingPosition,

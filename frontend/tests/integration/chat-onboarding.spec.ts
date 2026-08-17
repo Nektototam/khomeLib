@@ -29,7 +29,7 @@ import ChatPage from '@/app/chat/page';
 
 describe('chat onboarding (D.3)', () => {
   beforeEach(() => {
-    getCurrentUser.mockResolvedValue(null);
+    getCurrentUser.mockResolvedValue({ id: 'user-1', username: 'reader' });
     listConversations.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
     globalThis.localStorage?.clear();
   });

@@ -16,6 +16,6 @@ export default async function AdminIndexPage() {
     const message =
       error instanceof ApiError ? error.message : 'Не удалось загрузить операторский dashboard.';
 
-    return <ErrorState title="Dashboard недоступен" description={message} />;
+    return <ErrorState title="Панель недоступна" description={message} />;
   }
 }

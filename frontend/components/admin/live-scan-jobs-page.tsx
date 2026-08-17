@@ -8,14 +8,17 @@ import { AdminPageHero, AdminPageShell, AdminSectionCard } from '@/components/ad
 import { AdminPagination } from '@/components/admin/admin-pagination';
 import { AutoRefreshControl } from '@/components/admin/auto-refresh-control';
 import { NoticeBanner } from '@/components/admin/notice-banner';
-import { ScanJobsProgressOverview } from '@/components/admin/scan-job-progress';
+import { ScanJobLiveStatus } from '@/components/admin/scan-job-live-status';
 import { ScanJobsTable } from '@/components/admin/scan-jobs-table';
 import { Button } from '@/components/ui/button';
+import { ConfirmActionDialog } from '@/components/ui/confirm-action-dialog';
+import { Field, FieldLabel, FormActions } from '@/components/ui/form-layout';
 import { Select } from '@/components/ui/select';
 import { listScanJobs } from '@/lib/api/admin';
 import {
   formatScanMetricValue,
   formatScanProgressTimestamp,
+  isLiveScanJobStatus,
 } from '@/lib/formatters/scan-job-progress';
 import { useLiveData } from '@/lib/hooks/use-live-data';
 import type {
@@ -115,6 +118,7 @@ export function LiveScanJobsPage({
   const runningJobs = jobsResponse.items.filter((job) => job.status === 'running').length;
   const queuedJobs = jobsResponse.items.filter((job) => job.status === 'queued').length;
   const pausedJobs = jobsResponse.items.filter((job) => job.status === 'paused').length;
+  const liveJobs = jobsResponse.items.filter((job) => isLiveScanJobStatus(job.status));
   const visibleTerminalJobs = jobsResponse.items.filter((job) =>
     isTerminalScanJobStatus(job.status),
   );
@@ -125,14 +129,14 @@ export function LiveScanJobsPage({
     <AdminPageShell>
       <AdminPageHero
         kicker="scan jobs"
-        title="Очередь и история scan jobs"
-        summary="Здесь удобно отслеживать поток заданий: какие источники сейчас обрабатываются, где появились ошибки и как продвигается очередная волна ingest."
+        title="Очередь и история заданий"
+        summary="Текущий проход, уже сохранённый каталог и история заданий. Каталог не уменьшается, когда вы чистите историю."
         meta={
           <>
-            <span>всего jobs {jobsResponse.total}</span>
-            <span>running {runningJobs}</span>
-            <span>queued {queuedJobs}</span>
-            <span>paused {pausedJobs}</span>
+            <span>всего заданий {jobsResponse.total}</span>
+            <span>выполняется {runningJobs}</span>
+            <span>в очереди {queuedJobs}</span>
+            <span>на паузе {pausedJobs}</span>
             {status ? <span>фильтр по статусу: {status}</span> : <span>все статусы</span>}
             {storageRootId ? <span>фильтр по источнику включён</span> : <span>все источники</span>}
           </>
@@ -143,19 +147,21 @@ export function LiveScanJobsPage({
               <Link href="/admin/storage-roots">Источники</Link>
             </Button>
             <Button asChild variant="secondary">
-              <Link href="/admin">Dashboard</Link>
+              <Link href="/admin">Панель</Link>
             </Button>
             {visibleTerminalJobs.length > 0 ? (
-              <form action={bulkDeleteTerminalScanJobsAction}>
-                <input type="hidden" name="return_path" value={bulkCleanupReturnPath} />
-                <input type="hidden" name="statuses" value={archiveStatuses.join(',')} />
-                {storageRootId ? (
-                  <input type="hidden" name="storage_root_id" value={storageRootId} />
-                ) : null}
-                <Button type="submit" variant="secondary">
-                  Очистить terminal history
-                </Button>
-              </form>
+              <ConfirmActionDialog
+                triggerLabel="Очистить историю"
+                title="Очистить историю заданий?"
+                description="Terminal jobs будут скрыты из стандартной истории. Ingest-данные и карточки книг не изменятся."
+                confirmLabel="Очистить историю"
+                action={bulkDeleteTerminalScanJobsAction}
+                hiddenFields={{
+                  return_path: bulkCleanupReturnPath,
+                  statuses: archiveStatuses.join(','),
+                  storage_root_id: storageRootId || undefined,
+                }}
+              />
             ) : null}
           </>
         }
@@ -167,12 +173,12 @@ export function LiveScanJobsPage({
         onRefresh={refresh}
         isRefreshing={isRefreshing}
         intervalSeconds={8}
-        label="Live scan jobs"
+        label="Автообновление"
       />
       {errorMessage ? (
         <NoticeBanner
           tone="error"
-          title="Live refresh scan jobs временно недоступен"
+          title="Автообновление заданий временно недоступно"
           description={`${errorMessage} Таблица показывает последнюю успешную выборку.`}
         />
       ) : null}
@@ -215,10 +221,29 @@ export function LiveScanJobsPage({
         />
       ) : null}
 
+      {liveJobs.length > 0 ? (
+        <AdminSectionCard
+          kicker="live"
+          title="Сейчас"
+          summary="Живой проход на сервере. Это не размер библиотеки: файлы этого задания и карточки в каталоге — разные числа."
+        >
+          <div className="stack">
+            {liveJobs.map((job) => (
+              <ScanJobLiveStatus
+                key={job.id}
+                job={job}
+                storageRoots={storageRoots}
+                siblingJobs={jobsResponse.items}
+              />
+            ))}
+          </div>
+        </AdminSectionCard>
+      ) : null}
+
       <AdminSectionCard
         kicker="catalog"
-        title="Корпус и persistent ingest"
-        summary="Этот блок опирается на уже сохранённые catalog tables по текущему scope и не уменьшается, когда terminal scan jobs скрываются из стандартной истории."
+        title="В каталоге"
+        summary="Книги и документы, уже сохранённые в библиотеке. Они остаются после очистки истории заданий."
       >
           <div className="meta-list">
             <span>scope: {catalogSummary.scopeLabel}</span>
@@ -239,42 +264,29 @@ export function LiveScanJobsPage({
               <strong className="admin-stat-value">
                 {formatScanMetricValue(catalogSummary.entriesTotal)}
               </strong>
-              <p className="card-summary">
-                Единиц хранения в каталоге по текущему scope. Это persistent-метрика, а не сумма по
-                истории job.
-              </p>
+              <p className="card-summary">Единиц хранения в библиотеке по текущему scope.</p>
             </article>
             <article className="admin-stat-card">
               <span className="kicker">books</span>
               <strong className="admin-stat-value">
                 {formatScanMetricValue(catalogSummary.booksTotal)}
               </strong>
-              <p className="card-summary">
-                Книжных карточек уже сохранено и они не исчезают при archive/delete scan history.
-              </p>
+              <p className="card-summary">Книжных карточек уже сохранено.</p>
             </article>
             <article className="admin-stat-card">
               <span className="kicker">documents</span>
               <strong className="admin-stat-value">
                 {formatScanMetricValue(catalogSummary.documentsTotal)}
               </strong>
-              <p className="card-summary">Документных карточек в том же persistent корпусе.</p>
+              <p className="card-summary">Документных карточек в том же каталоге.</p>
             </article>
           </section>
       </AdminSectionCard>
 
       <AdminSectionCard
-        kicker="progress"
-        title="Прогресс по видимым job"
-        summary="Блок показывает только сумму счётчиков по job из текущей видимой выборки. После archive/delete terminal history эти цифры могут уменьшаться, даже если persistent корпус уже сохранён."
-      >
-          <ScanJobsProgressOverview items={jobsResponse.items} />
-      </AdminSectionCard>
-
-      <AdminSectionCard
         cardClassName="admin-filter-panel"
         kicker="filters"
-        title="Фильтры scan jobs"
+        title="Фильтры заданий"
         summary="Сузьте поток по статусу или конкретному источнику, чтобы быстрее найти проблемный участок очереди."
       >
           {visibleTerminalJobs.length > 0 ? (
@@ -283,30 +295,38 @@ export function LiveScanJobsPage({
             </p>
           ) : null}
           <form className="search-form admin-filter-form" method="get">
-            <Select name="status" defaultValue={status ?? ''} className="admin-filter-control">
-              <option value="">Все статусы</option>
-              <option value="queued">queued</option>
-              <option value="running">running</option>
-              <option value="paused">paused</option>
-              <option value="cancelled">cancelled</option>
-              <option value="completed">completed</option>
-              <option value="error">error</option>
-            </Select>
-            <Select
-              name="storage_root_id"
-              defaultValue={storageRootId ?? ''}
-              className="admin-filter-control"
-            >
-              <option value="">Все источники</option>
-              {storageRoots.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
-              ))}
-            </Select>
-            <Button type="submit" variant="secondary">
-              Применить
-            </Button>
+            <Field>
+              <FieldLabel>Статус</FieldLabel>
+              <Select name="status" defaultValue={status ?? ''} className="admin-filter-control">
+                <option value="">Все статусы</option>
+                <option value="queued">queued</option>
+                <option value="running">running</option>
+                <option value="paused">paused</option>
+                <option value="cancelled">cancelled</option>
+                <option value="completed">completed</option>
+                <option value="error">error</option>
+              </Select>
+            </Field>
+            <Field>
+              <FieldLabel>Источник</FieldLabel>
+              <Select
+                name="storage_root_id"
+                defaultValue={storageRootId ?? ''}
+                className="admin-filter-control"
+              >
+                <option value="">Все источники</option>
+                {storageRoots.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <FormActions>
+              <Button type="submit" variant="secondary">
+                Применить
+              </Button>
+            </FormActions>
           </form>
       </AdminSectionCard>
 
@@ -317,7 +337,7 @@ export function LiveScanJobsPage({
         offset={jobsResponse.offset}
         pathname="/admin/scan-jobs"
         currentParams={currentParams}
-        label="Пагинация scan jobs"
+        label="Пагинация заданий"
         itemNounForms={['задание', 'задания', 'заданий']}
       />
     </AdminPageShell>

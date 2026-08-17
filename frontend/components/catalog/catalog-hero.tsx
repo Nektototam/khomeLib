@@ -9,6 +9,7 @@ import {
   getCatalogFilterResetChanges,
   getCatalogViewModeLabel,
   getActiveCatalogFilters,
+  hasCatalogAuthorSelection,
   type CatalogSearchParams,
 } from '@/lib/formatters/catalog-query';
 import { cn } from '@/lib/utils';
@@ -83,6 +84,15 @@ function getResultStateHiddenFields(
   return fields;
 }
 
+function CatalogScopeNote() {
+  return (
+    <p className="muted catalog-scope-note">
+      Каталог ищет по карточкам: название, авторы, серия — не по тексту книг. Полный текст ваших
+      копий — в <Link href="/me/search">личном поиске</Link>.
+    </p>
+  );
+}
+
 function CatalogResultsHero({
   currentParams,
   totalLabel,
@@ -135,7 +145,7 @@ function CatalogResultsHero({
             defaultValue={currentParams.q}
             className="catalog-hero-search-input"
             placeholder="Например: Стругацкие, ISBN, философия стоиков"
-            aria-label="Поиск по локальной библиотеке"
+            aria-label="Поиск по каталогу: название, авторы, серия"
           />
           {hiddenFields.map((field) => (
             <input key={field.name} type="hidden" name={field.name} value={field.value} />
@@ -144,6 +154,8 @@ function CatalogResultsHero({
             Найти
           </Button>
         </form>
+
+        <CatalogScopeNote />
 
         <div className="catalog-hero-toolbar" aria-label="Управление представлением каталога">
           <div className="catalog-workspace-control-group">
@@ -232,13 +244,15 @@ function CatalogLandingHero({
             defaultValue={currentParams.q}
             className="catalog-hero-search-input"
             placeholder="Например: философия стоиков, Roadside Picnic, PDF manuals"
-            aria-label="Поиск по локальной библиотеке"
+            aria-label="Поиск по каталогу: название, авторы, серия"
           />
           <input type="hidden" name="limit" value={currentParams.limit} />
           <Button type="submit" className="catalog-hero-search-button">
             Найти
           </Button>
         </form>
+
+        <CatalogScopeNote />
 
         <div className="catalog-hero-suggestions" aria-label="Быстрые примеры поиска">
           {suggestedQueries.map((query) => (
@@ -269,7 +283,7 @@ function CatalogLandingHero({
 export function CatalogHero({ currentParams, total }: Readonly<CatalogHeroProps>) {
   const hasQuery = currentParams.q.length > 0;
   const activeFilters = getActiveCatalogFilters(currentParams);
-  const isResultsState = hasQuery || activeFilters.length > 0;
+  const isResultsState = hasCatalogAuthorSelection(currentParams);
   const totalLabel = buildTotalLabel(total, hasQuery);
 
   if (isResultsState) {

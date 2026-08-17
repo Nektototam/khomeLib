@@ -118,4 +118,46 @@ describe('internal AI proxy route', () => {
     );
     expect(response.status).toBe(204);
   });
+
+  it('passes conversational SSE through without buffering the body', async () => {
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Привет"}\n\n'));
+        controller.close();
+      },
+    });
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(stream, {
+        status: 200,
+        headers: {
+          'content-type': 'text/event-stream',
+        },
+      }),
+    );
+
+    const request = new NextRequest('http://localhost:3000/api/internal/ai-proxy/ai/chat/stream', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({ message: 'Привет' }),
+    });
+
+    const response = await POST(request, {
+      params: Promise.resolve({ path: ['ai', 'chat', 'stream'] }),
+    });
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'http://127.0.0.1:8010/api/v1/ai/chat/stream',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.any(Headers),
+      }),
+    );
+    const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
+    expect((init.headers as Headers).get('Accept')).toBe('text/event-stream');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+    await expect(response.text()).resolves.toContain('event: token');
+  });
 });

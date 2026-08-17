@@ -59,10 +59,7 @@ export function useReaderPageActions({
 
       dismissSelectionPopover(true);
       setLiveReadingPosition(nextReadingPosition);
-
-      if (!scrollReaderTargetIntoView(readerScrollContainerElement, targetParagraph?.element)) {
-        readerScrollContainerElement.scrollTop = nextReadingPosition.chunkOffset;
-      }
+      scrollReaderTargetIntoView(readerScrollContainerElement, targetParagraph?.element);
 
       return true;
     },

@@ -7,6 +7,7 @@ import {
   resumeScanJobAction,
 } from '@/app/admin/actions';
 import { Button } from '@/components/ui/button';
+import { ConfirmActionDialog } from '@/components/ui/confirm-action-dialog';
 import type { ScanJobDto } from '@/lib/types/admin';
 
 type ScanJobControlsProps = {
@@ -82,13 +83,18 @@ export function ScanJobControls({
           </form>
         ) : null}
         {canDelete(job) ? (
-          <form action={deleteScanJobAction}>
-            <input type="hidden" name="job_id" value={job.id} />
-            <input type="hidden" name="return_path" value={deletePath} />
-            <Button type="submit" size={buttonSize} variant="secondary">
-              Удалить
-            </Button>
-          </form>
+          <ConfirmActionDialog
+            triggerLabel="Удалить"
+            triggerSize={buttonSize}
+            title="Скрыть задание из истории?"
+            description="Задание исчезнет из стандартной истории. Уже выполненный ingest не откатится."
+            confirmLabel="Удалить"
+            action={deleteScanJobAction}
+            hiddenFields={{
+              job_id: job.id,
+              return_path: deletePath,
+            }}
+          />
         ) : null}
       </div>
       {job.requested_action ? (

@@ -30,6 +30,7 @@ from __future__ import annotations
 import json
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -203,6 +204,7 @@ class BaseLlmAdapter(ABC):
         stream: bool = False,
         temperature: float = 0.2,
         max_tokens: int = 800,
+        model: str | None = None,
     ) -> Any:
         """Return either a full response or an async iterator of chunks."""
         pass
@@ -216,11 +218,19 @@ class NativeOllamaAdapter(BaseLlmAdapter):
         self.model = model
         self.keep_alive = keep_alive
 
-    async def chat(self, messages, tools=None, stream=False, temperature=0.2, max_tokens=800):
+    async def chat(
+        self,
+        messages,
+        tools=None,
+        stream=False,
+        temperature=0.2,
+        max_tokens=800,
+        model=None,
+    ):
         import httpx
 
         payload: dict[str, Any] = {
-            "model": self.model,
+            "model": model or self.model,
             "messages": messages,
             "stream": stream,
             "think": False,
@@ -266,18 +276,37 @@ class NativeOllamaAdapter(BaseLlmAdapter):
 class OpenAICompatibleAdapter(BaseLlmAdapter):
     """Adapter for OpenRouter / any OpenAI-compatible endpoint."""
 
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        default_headers: dict[str, str] | None = None,
+    ):
         self.base_url = base_url
         self.api_key = api_key
         self.model = model
+        self.default_headers = default_headers or {}
 
-    async def chat(self, messages, tools=None, stream=False, temperature=0.2, max_tokens=800):
+    async def chat(
+        self,
+        messages,
+        tools=None,
+        stream=False,
+        temperature=0.2,
+        max_tokens=800,
+        model=None,
+    ):
         from openai import AsyncOpenAI
 
-        client = AsyncOpenAI(base_url=self.base_url, api_key=self.api_key)
+        client = AsyncOpenAI(
+            base_url=self.base_url,
+            api_key=self.api_key,
+            default_headers=self.default_headers,
+        )
 
         kwargs = {
-            "model": self.model,
+            "model": model or self.model,
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
@@ -290,6 +319,19 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
         return await client.chat.completions.create(**kwargs)
 
 
+class NektoAdapter(OpenAICompatibleAdapter):
+    """Adapter for the central nekto-ai gateway."""
+
+    def __init__(self, base_url: str, api_key: str, model: str):
+        normalized = base_url.rstrip("/")
+        super().__init__(
+            base_url=f"{normalized}/v1",
+            api_key=api_key,
+            model=model,
+            default_headers={"X-Project-Id": "khomeLib"},
+        )
+
+
 class TemplateAdapter(BaseLlmAdapter):
     """Deterministic template provider for tests, dev, and when no LLM is configured.
 
@@ -300,7 +342,15 @@ class TemplateAdapter(BaseLlmAdapter):
     def __init__(self, model: str = "template"):
         self.model = model
 
-    async def chat(self, messages, tools=None, stream=False, temperature=0.2, max_tokens=800):
+    async def chat(
+        self,
+        messages,
+        tools=None,
+        stream=False,
+        temperature=0.2,
+        max_tokens=800,
+        model=None,
+    ):
         # Extract last user content for a minimal echo-like grounded reply
         last_user = ""
         for m in reversed(messages or []):
@@ -337,15 +387,26 @@ class LlmClient:
     - Provide graceful fallback when model doesn't call tools
     """
 
-    def __init__(self, provider: str, model: str, **provider_kwargs):
+    def __init__(
+        self,
+        provider: str,
+        model: str,
+        planning_model: str | None = None,
+        synthesis_model: str | None = None,
+        **provider_kwargs,
+    ):
         self.provider = provider
         self.model = model
+        self.planning_model = planning_model or model
+        self.synthesis_model = synthesis_model or model
         self._adapter: BaseLlmAdapter
 
         if provider == "ollama":
             self._adapter = NativeOllamaAdapter(model=model, **provider_kwargs)
         elif provider in ("openrouter", "openai_compatible"):
             self._adapter = OpenAICompatibleAdapter(model=model, **provider_kwargs)
+        elif provider == "nekto":
+            self._adapter = NektoAdapter(model=model, **provider_kwargs)
         elif provider == "template":
             self._adapter = TemplateAdapter(model=model)
         else:
@@ -371,11 +432,22 @@ class LlmClient:
                 "base_url": settings.openrouter_base_url,
                 "api_key": settings.openrouter_api_key,
             }
+        elif provider == "nekto":
+            kwargs = {
+                "base_url": settings.nekto_ai_base_url,
+                "api_key": settings.nekto_ai_api_key,
+            }
         else:
             # template / deterministic fallback for tests and unconfigured backends
             kwargs = {}
 
-        return cls(provider=provider, model=model, **kwargs)
+        return cls(
+            provider=provider,
+            model=model,
+            planning_model=(settings.ai_chat_model_fast or "").strip() or model,
+            synthesis_model=(settings.ai_chat_model_strong or "").strip() or model,
+            **kwargs,
+        )
 
     async def chat(
         self,
@@ -398,6 +470,7 @@ class LlmClient:
                 stream=stream,
                 temperature=temperature,
                 max_tokens=max_tokens,
+                model=self.synthesis_model,
             )
 
         # Full tool loop (the pattern from our diagnostic scripts)
@@ -410,6 +483,7 @@ class LlmClient:
             stream=False,           # planning is usually non-streaming
             temperature=temperature,
             max_tokens=max_tokens,
+            model=self.planning_model,
         )
 
         if hasattr(planning_resp, "choices"):  # OpenAI style
@@ -478,6 +552,7 @@ class LlmClient:
                 stream=stream,
                 temperature=temperature,
                 max_tokens=max_tokens,
+                model=self.synthesis_model,
             )
             return final_resp
 
@@ -489,9 +564,69 @@ class LlmClient:
             stream=stream,
             temperature=temperature,
             max_tokens=max_tokens,
+            model=self.synthesis_model,
         )
 
 
 # Convenience factory used by services
 def get_llm_client() -> LlmClient:
     return LlmClient.from_settings()
+
+
+def _delta_from_chunk(chunk: Any) -> str:
+    """Extract a visible text delta from an Ollama, OpenAI, or template stream chunk."""
+    if chunk is None:
+        return ""
+    if isinstance(chunk, dict):
+        message = chunk.get("message") or {}
+        if isinstance(message, dict) and message.get("content"):
+            return str(message["content"])
+        if chunk.get("content"):
+            return str(chunk["content"])
+        choices = chunk.get("choices") or []
+        if choices:
+            delta = choices[0].get("delta") or {}
+            if isinstance(delta, dict) and delta.get("content"):
+                return str(delta["content"])
+            message = choices[0].get("message") or {}
+            if isinstance(message, dict) and message.get("content"):
+                return str(message["content"])
+        return ""
+    if hasattr(chunk, "choices"):
+        choice = chunk.choices[0]
+        delta = getattr(choice, "delta", None)
+        if delta is not None:
+            return getattr(delta, "content", None) or ""
+        message = getattr(choice, "message", None)
+        if message is not None:
+            return getattr(message, "content", None) or ""
+    return ""
+
+
+async def iter_assistant_text_deltas(response: Any) -> AsyncIterator[str]:
+    """Normalize adapter stream/non-stream responses into incremental text deltas."""
+    if response is None:
+        return
+
+    if hasattr(response, "__aiter__"):
+        async for chunk in response:
+            delta = _delta_from_chunk(chunk)
+            if delta:
+                yield delta
+        return
+
+    if hasattr(response, "choices"):
+        content = response.choices[0].message.content or ""
+        if content:
+            yield content
+        return
+
+    if isinstance(response, dict):
+        content = (
+            (response.get("message") or {}).get("content")
+            if isinstance(response.get("message"), dict)
+            else None
+        ) or response.get("content") or ""
+        if content:
+            yield str(content)
+

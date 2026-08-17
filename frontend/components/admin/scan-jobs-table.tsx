@@ -1,37 +1,20 @@
 'use client';
 
 import Link from 'next/link';
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import { type ColumnDef } from '@tanstack/react-table';
 
 import { ScanJobControls } from '@/components/admin/scan-job-controls';
-import { summarizeScanJobStats } from '@/lib/formatters/scan-job-progress';
-import type { ScanJobDto, StorageRootDto } from '@/lib/types/admin';
 import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';
+import { DataTable } from '@/components/ui/data-table';
 import { Card } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
+import { formatScanJobMode, formatScanJobTitle, summarizeScanJobStats } from '@/lib/formatters/scan-job-progress';
+import type { ScanJobDto, StorageRootDto } from '@/lib/types/admin';
 
 type ScanJobsTableProps = {
   items: ScanJobDto[];
   storageRoots: StorageRootDto[];
 };
-
-function formatDateTime(value: string | null): string {
-  if (!value) {
-    return '—';
-  }
-
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
 
 function getStorageRootName(storageRootId: string | null, storageRoots: StorageRootDto[]): string {
   if (!storageRootId) {
@@ -41,8 +24,8 @@ function getStorageRootName(storageRootId: string | null, storageRoots: StorageR
   return storageRoots.find((item) => item.id === storageRootId)?.name ?? storageRootId;
 }
 
-export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
-  const columns: ColumnDef<ScanJobDto>[] = [
+function buildColumns(storageRoots: StorageRootDto[]): ColumnDef<ScanJobDto>[] {
+  return [
     {
       accessorKey: 'id',
       header: 'Job',
@@ -52,11 +35,11 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
         return (
           <div className="stack compact-gap admin-cell-stack">
             <Link href={`/admin/scan-jobs/${item.id}`} className="admin-row-heading admin-job-link">
-              {item.id}
+              {formatScanJobTitle(item, getStorageRootName(item.storage_root_id, storageRoots))}
             </Link>
             <div className="meta-list">
-              <span>{item.job_type}</span>
-              <span>{item.mode}</span>
+              <span>{formatScanJobMode(item.mode)}</span>
+              <span className="muted">{item.id}</span>
             </div>
           </div>
         );
@@ -71,7 +54,7 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
         return (
           <div className="stack compact-gap admin-cell-stack">
             <strong>{getStorageRootName(item.storage_root_id, storageRoots)}</strong>
-            <span className="muted">{item.storage_root_id ?? 'aggregated job'}</span>
+            <span className="muted">{item.storage_root_id ?? 'несколько источников'}</span>
           </div>
         );
       },
@@ -89,8 +72,8 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
 
         return (
           <div className="stack compact-gap admin-cell-stack">
-            <span>start: {formatDateTime(item.started_at)}</span>
-            <span className="muted">finish: {formatDateTime(item.finished_at)}</span>
+            <span>старт: {formatAdminDateTime(item.started_at)}</span>
+            <span className="muted">финиш: {formatAdminDateTime(item.finished_at)}</span>
           </div>
         );
       },
@@ -113,19 +96,15 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
       ),
     },
   ];
+}
 
-  const table = useReactTable({
-    data: items,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
-
+export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
   if (items.length === 0) {
     return (
       <Card asChild className="stack p-6">
         <section>
           <span className="kicker">scan jobs</span>
-          <h2 className="detail-title">Подходящих scan jobs нет</h2>
+          <h2 className="detail-title">Подходящих заданий нет</h2>
           <p className="muted">
             Запустите scan из списка источников, чтобы увидеть историю обработки библиотеки.
           </p>
@@ -139,40 +118,13 @@ export function ScanJobsTable({ items, storageRoots }: ScanJobsTableProps) {
       <section>
         <div className="stack compact-gap">
           <span className="kicker">scan jobs</span>
-          <h2 className="detail-title">История scan jobs</h2>
+          <h2 className="detail-title">История заданий</h2>
           <p className="card-summary admin-section-summary">
             Просматривайте поток задач по источникам, их текущий статус и понятный прогресс
             scan/parse прямо из списка.
           </p>
         </div>
-        <div className="admin-table-wrapper">
-          <Table className="admin-table">
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable columns={buildColumns(storageRoots)} data={items} getRowId={(row) => row.id} />
       </section>
     </Card>
   );

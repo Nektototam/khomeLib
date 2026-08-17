@@ -11,6 +11,7 @@ type ContentItemLibraryCheckboxProps = {
   contentItemId: string;
   personalCopy: PersonalCopy | null;
   isAuthenticated: boolean;
+  variant?: 'card' | 'inline';
 };
 
 function isCopyPresent(personalCopy: PersonalCopy | null): boolean {
@@ -27,6 +28,7 @@ export function ContentItemLibraryCheckbox({
   contentItemId,
   personalCopy,
   isAuthenticated,
+  variant = 'card',
 }: ContentItemLibraryCheckboxProps) {
   const [isInLibrary, setIsInLibrary] = useState(isCopyPresent(personalCopy));
   const { errorMessage, isSubmitting, run } = useAsyncAction({
@@ -68,29 +70,44 @@ export function ContentItemLibraryCheckbox({
     }
   }
 
+  const note =
+    !isAuthenticated
+      ? 'Нужен вход в аккаунт.'
+      : isSubmitting
+        ? 'Сохраняем изменение…'
+        : errorMessage;
+
+  const toggle = (
+    <label className="detail-library-toggle">
+      <input
+        aria-label="В личной библиотеке"
+        className="detail-library-toggle-input"
+        type="checkbox"
+        checked={isInLibrary}
+        disabled={!isAuthenticated || isSubmitting}
+        onChange={(event) => {
+          void handleChange(event.currentTarget.checked);
+        }}
+      />
+      <span>В личной библиотеке</span>
+    </label>
+  );
+
+  if (variant === 'inline') {
+    return (
+      <div className="detail-library-inline">
+        {toggle}
+        {note ? <p className="detail-fact-note">{note}</p> : null}
+      </div>
+    );
+  }
+
   return (
     <article className="detail-fact-card">
       <span className="detail-fact-label">Моя библиотека</span>
-      <label className="detail-library-toggle">
-        <input
-          aria-label="В личной библиотеке"
-          className="detail-library-toggle-input"
-          type="checkbox"
-          checked={isInLibrary}
-          disabled={!isAuthenticated || isSubmitting}
-          onChange={(event) => {
-            void handleChange(event.currentTarget.checked);
-          }}
-        />
-        <span>В личной библиотеке</span>
-      </label>
+      {toggle}
       <p className="detail-fact-note">
-        {!isAuthenticated
-          ? 'Нужен вход в аккаунт.'
-          : isSubmitting
-            ? 'Сохраняем изменение…'
-            : (errorMessage ??
-              'Поиск по содержимому работает только для книг из вашей библиотеки.')}
+        {note ?? 'Поиск по содержимому работает только для книг из вашей библиотеки.'}
       </p>
     </article>
   );

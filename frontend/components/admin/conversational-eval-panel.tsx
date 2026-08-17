@@ -10,18 +10,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { DataTable } from "@/components/ui/data-table";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { runConversationalEval } from "@/lib/api/admin";
 import type { EvalMetricDto, EvalRunResponse } from "@/lib/types/admin";
+import { type ColumnDef } from "@tanstack/react-table";
 
 function formatAccuracy(value: number | null): string {
   if (value === null) {
@@ -30,47 +24,68 @@ function formatAccuracy(value: number | null): string {
   return `${(value * 100).toFixed(1)}%`;
 }
 
-function MetricRow({ metric }: { metric: EvalMetricDto }) {
-  const citationOk = metric.citation_passed === metric.expected_citation_pass;
-  const synthesisExpected = metric.expected_synthesis_pass !== null;
-  const synthesisOk = synthesisExpected
-    ? metric.synthesis_passed === metric.expected_synthesis_pass
-    : null;
+function PassFail({
+  passed,
+  expected,
+}: {
+  passed: boolean | null;
+  expected: boolean | null;
+}) {
+  if (expected === null || passed === null) {
+    return <span className="text-muted-foreground">N/A</span>;
+  }
+
+  const ok = passed === expected;
 
   return (
-    <TableRow>
-      <TableCell className="font-medium">{metric.name}</TableCell>
-      <TableCell>
-        <span className={citationOk ? "text-green-600" : "text-red-600"}>
-          {metric.citation_passed ? "PASS" : "FAIL"}
-        </span>
-        <span className="text-muted-foreground ml-2">
-          (ожид. {metric.expected_citation_pass ? "PASS" : "FAIL"})
-        </span>
-      </TableCell>
-      <TableCell>{formatAccuracy(metric.citation_score)}</TableCell>
-      <TableCell>
-        {synthesisExpected ? (
-          <span className={synthesisOk ? "text-green-600" : "text-red-600"}>
-            {metric.synthesis_passed ? "PASS" : "FAIL"}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">N/A</span>
-        )}
-        {synthesisExpected && (
-          <span className="text-muted-foreground ml-2">
-            (ожид. {metric.expected_synthesis_pass ? "PASS" : "FAIL"})
-          </span>
-        )}
-      </TableCell>
-      <TableCell>
-        {metric.synthesis_score !== null
-          ? formatAccuracy(metric.synthesis_score)
-          : "—"}
-      </TableCell>
-    </TableRow>
+    <>
+      <span className={ok ? "text-green-600" : "text-red-600"}>
+        {passed ? "PASS" : "FAIL"}
+      </span>
+      <span className="text-muted-foreground ml-2">
+        (ожид. {expected ? "PASS" : "FAIL"})
+      </span>
+    </>
   );
 }
+
+const evalMetricColumns: ColumnDef<EvalMetricDto>[] = [
+  {
+    accessorKey: "name",
+    header: "Пример",
+    cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+  },
+  {
+    id: "citation",
+    header: "Citation",
+    cell: ({ row }) => (
+      <PassFail
+        passed={row.original.citation_passed}
+        expected={row.original.expected_citation_pass}
+      />
+    ),
+  },
+  {
+    accessorKey: "citation_score",
+    header: "Citation score",
+    cell: ({ row }) => formatAccuracy(row.original.citation_score),
+  },
+  {
+    id: "synthesis",
+    header: "Synthesis",
+    cell: ({ row }) => (
+      <PassFail
+        passed={row.original.synthesis_passed}
+        expected={row.original.expected_synthesis_pass}
+      />
+    ),
+  },
+  {
+    accessorKey: "synthesis_score",
+    header: "Synthesis score",
+    cell: ({ row }) => formatAccuracy(row.original.synthesis_score),
+  },
+];
 
 export function ConversationalEvalPanel() {
   const [result, setResult] = useState<EvalRunResponse | null>(null);
@@ -164,22 +179,11 @@ export function ConversationalEvalPanel() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Пример</TableHead>
-                    <TableHead>Citation</TableHead>
-                    <TableHead>Citation score</TableHead>
-                    <TableHead>Synthesis</TableHead>
-                    <TableHead>Synthesis score</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {result.metrics.map((metric) => (
-                    <MetricRow key={metric.name} metric={metric} />
-                  ))}
-                </TableBody>
-              </Table>
+              <DataTable
+                columns={evalMetricColumns}
+                data={result.metrics}
+                getRowId={(row) => row.name}
+              />
             </CardContent>
           </Card>
         </div>

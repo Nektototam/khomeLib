@@ -91,6 +91,15 @@
 - Browser reader для zip-backed книг может работать через persisted text layer без прямого открытия файла из архива.
 - Полноценный direct download archive member и workerized archive parsing остаются за рамками этого slice.
 
+## Evolution: optional INPX catalog (2026-08)
+
+Flibusta copies often ship a MyHomeLib `*.inpx` sidecar. Scan now treats it as optional enrichment:
+
+- If `*.inpx` is present at the storage-root top level (or one directory down), bibliographic fields come from INPX and zip members are matched by `FILE`/`LIBID`.
+- If INPX is absent — typical for arbitrary document roots — discovery and fb2/epub/pdf parsers stay unchanged.
+- Deleted INPX rows (`DEL=1`) are ignored. Unmatched members fall back to file parsers.
+- A newer INPX after `last_scan_at` disables archive fast-skip so existing catalog rows can be enriched without re-reading every fb2 body.
+
 ## Validation
 
-- `uv run pytest tests/test_admin_api.py tests/test_content_items_api.py tests/test_ingestion_metadata.py tests/test_ingestion_text.py` ✅
+- `uv run pytest tests/test_admin_api.py tests/test_content_items_api.py tests/test_ingestion_metadata.py tests/test_ingestion_text.py tests/test_inpx.py` ✅

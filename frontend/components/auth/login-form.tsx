@@ -15,16 +15,20 @@ import { loginAccount } from '@/lib/api/auth';
 import type { LoginFormValues } from '@/lib/schemas/auth';
 import { loginSchema } from '@/lib/schemas/auth';
 import { Button } from '@/components/ui/button';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 
 export function LoginForm() {
   const searchParams = useSearchParams();
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const {
-    register,
-    handleSubmit,
-    formState: { errors, isSubmitting },
-  } = useForm<LoginFormValues>({
+  const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
       username: '',
@@ -32,7 +36,7 @@ export function LoginForm() {
     },
   });
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = form.handleSubmit(async (values) => {
     setSubmitError(null);
 
     try {
@@ -47,38 +51,52 @@ export function LoginForm() {
   });
 
   return (
-    <form onSubmit={onSubmit} className="stack auth-form" noValidate>
-      <label className="stack compact-gap">
-        <span className="detail-fact-label">Логин</span>
-        <Input {...register('username')} autoComplete="username" placeholder="ваш логин" />
-        {errors.username ? (
-          <span className="muted text-red-600">{errors.username.message}</span>
-        ) : null}
-      </label>
-
-      <label className="stack compact-gap">
-        <span className="detail-fact-label">Пароль</span>
-        <Input
-          {...register('password')}
-          type="password"
-          autoComplete="current-password"
-          placeholder="ваш пароль"
+    <Form {...form}>
+      <form onSubmit={onSubmit} className="stack auth-form" noValidate>
+        <FormField
+          control={form.control}
+          name="username"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Логин</FormLabel>
+              <FormControl>
+                <Input {...field} autoComplete="username" placeholder="ваш логин" />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
         />
-        {errors.password ? (
-          <span className="muted text-red-600">{errors.password.message}</span>
-        ) : null}
-      </label>
 
-      {submitError ? <p className="muted text-red-600">{submitError}</p> : null}
+        <FormField
+          control={form.control}
+          name="password"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Пароль</FormLabel>
+              <FormControl>
+                <Input
+                  {...field}
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="ваш пароль"
+                />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
-      <div className="auth-form-actions">
-        <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Входим…' : 'Войти'}
-        </Button>
-        <Button asChild variant="secondary">
-          <Link href="/register">Создать аккаунт</Link>
-        </Button>
-      </div>
-    </form>
+        {submitError ? <p className="muted text-[var(--danger)]">{submitError}</p> : null}
+
+        <div className="auth-form-actions">
+          <Button type="submit" disabled={form.formState.isSubmitting}>
+            {form.formState.isSubmitting ? 'Входим…' : 'Войти'}
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/register">Создать аккаунт</Link>
+          </Button>
+        </div>
+      </form>
+    </Form>
   );
 }

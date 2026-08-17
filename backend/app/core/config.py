@@ -78,7 +78,7 @@ class Settings(BaseSettings):
     )
     # "local-hash": lexical CRC32-based hashing (fast, no GPU required, not true semantic).
     # "ollama": true semantic embeddings via Ollama (requires running Ollama service).
-    semantic_embedding_provider: Literal["local-hash", "ollama"] = Field(
+    semantic_embedding_provider: Literal["local-hash", "ollama", "nekto"] = Field(
         default="local-hash",
         alias="KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER",
     )
@@ -124,13 +124,29 @@ class Settings(BaseSettings):
         default="",
         alias="KHOMELIB_OPENROUTER_SITE_NAME",
     )
-    ai_chat_provider: Literal["template", "ollama", "openrouter"] = Field(
+    nekto_ai_base_url: str = Field(
+        default="http://localhost:8100",
+        alias="KHOMELIB_NEKTO_AI_BASE_URL",
+    )
+    nekto_ai_api_key: str = Field(
+        default="dev-key",
+        alias="KHOMELIB_NEKTO_AI_API_KEY",
+    )
+    ai_chat_provider: Literal["template", "ollama", "openrouter", "nekto"] = Field(
         default="template",
         alias="KHOMELIB_AI_CHAT_PROVIDER",
     )
     ai_chat_model: str = Field(
         default="qwen3.5:4b",
         alias="KHOMELIB_AI_CHAT_MODEL",
+    )
+    ai_chat_model_fast: str = Field(
+        default="",
+        alias="KHOMELIB_AI_CHAT_MODEL_FAST",
+    )
+    ai_chat_model_strong: str = Field(
+        default="",
+        alias="KHOMELIB_AI_CHAT_MODEL_STRONG",
     )
     ai_chat_temperature: float = Field(
         default=0.2,

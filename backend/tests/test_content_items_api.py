@@ -23,6 +23,51 @@ def _register_reader_user(client) -> None:
     assert response.status_code == 201
 
 
+def _add_catalog_book(
+    db_session: Session,
+    storage_root: StorageRoot,
+    *,
+    title: str,
+    authors: list[str],
+    relative_path: str,
+    series_name: str | None = None,
+    series_position: float | None = None,
+) -> ContentItem:
+    item = ContentItem(
+        storage_root_id=storage_root.id,
+        content_type="book",
+        title=title,
+        language="ru",
+        has_text=True,
+        metadata_quality="normalized",
+        searchable_metadata_text=" ".join([title, *authors, series_name or ""]),
+    )
+    db_session.add(item)
+    db_session.flush()
+    raw_metadata: dict = {
+        "sourceFormat": "fb2",
+        "authors": [{"displayName": name, "role": "author"} for name in authors],
+    }
+    if series_name is not None:
+        raw_metadata["seriesName"] = series_name
+        raw_metadata["seriesPosition"] = series_position
+    db_session.add(
+        ContentFile(
+            content_item_id=item.id,
+            storage_root_id=storage_root.id,
+            relative_path=relative_path,
+            file_name=relative_path.rsplit("/", 1)[-1],
+            media_format="fb2",
+            mime_type="application/x-fictionbook+xml",
+            is_primary=True,
+            is_available=True,
+            extract_status="indexed",
+            raw_metadata_json=raw_metadata,
+        )
+    )
+    return item
+
+
 def test_list_content_items_from_db(client, db_session: Session) -> None:
     storage_root = StorageRoot(
         name="Main NAS Library",
@@ -670,6 +715,100 @@ def test_list_content_items_hides_refinement_facets_until_main_filters_are_prese
     assert series_payload["facets"]["series"] == [
         {"value": "мир полудня", "label": "Мир Полудня", "count": 2},
     ]
+
+
+def test_author_filter_matches_middle_name_but_not_split_tokens(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="NAS",
+        source_type="nas",
+        root_path=r"\\nas\books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    _add_catalog_book(
+        db_session,
+        storage_root,
+        title="Портал Теней",
+        authors=["Глен Чарльз Кук"],
+        relative_path="books/port-of-shadows.fb2",
+    )
+    _add_catalog_book(
+        db_session,
+        storage_root,
+        title="Белая роза",
+        authors=["Глен Кук"],
+        relative_path="books/white-rose.fb2",
+    )
+    _add_catalog_book(
+        db_session,
+        storage_root,
+        title="Чужой том",
+        authors=["Глен Смит", "Джон Кук"],
+        relative_path="books/false-positive.fb2",
+    )
+    db_session.commit()
+
+    response = client.get("/api/v1/content-items", params={"author": "Глен Кук", "limit": 50})
+    assert response.status_code == 200
+    payload = response.json()
+    titles = {item["title"] for item in payload["items"]}
+    assert payload["total"] == 2
+    assert titles == {"Портал Теней", "Белая роза"}
+    author_values = {bucket["value"] for bucket in payload["facets"]["authors"]}
+    assert "глен кук" in author_values
+    assert "глен чарльз кук" in author_values
+    assert "глен смит" not in author_values
+    assert "джон кук" not in author_values
+
+
+def test_series_filter_matches_annotated_labels_and_sorts_by_volume(
+    client,
+    db_session: Session,
+) -> None:
+    storage_root = StorageRoot(
+        name="NAS",
+        source_type="nas",
+        root_path=r"\\nas\books",
+    )
+    db_session.add(storage_root)
+    db_session.flush()
+    _add_catalog_book(
+        db_session,
+        storage_root,
+        title="Тени сгущаются",
+        authors=["Глен Кук"],
+        relative_path="books/shadows.fb2",
+        series_name="Черный отряд [Кук]",
+        series_position=2,
+    )
+    _add_catalog_book(
+        db_session,
+        storage_root,
+        title="Десять поверженных",
+        authors=["Глен Кук"],
+        relative_path="books/ten.fb2",
+        series_name="Черный отряд",
+        series_position=1,
+    )
+    db_session.commit()
+
+    response = client.get(
+        "/api/v1/content-items",
+        params={"author": "Глен Кук", "series": "Черный отряд", "limit": 50},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    assert [item["title"] for item in payload["items"]] == [
+        "Десять поверженных",
+        "Тени сгущаются",
+    ]
+    series_values = {bucket["value"] for bucket in payload["facets"]["series"]}
+    assert "черный отряд" in series_values
+    assert "черный отряд [кук]" in series_values
 
 
 def test_get_content_item_detail_and_text_status(client, db_session: Session) -> None:

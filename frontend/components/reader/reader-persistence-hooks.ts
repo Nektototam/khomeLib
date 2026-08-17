@@ -125,12 +125,23 @@ export function usePersistReaderProgress({
 }) {
   const lastPersistedLocationRef = useRef<string | null>(null);
   const savedPlacesRef = useRef(savedPlaces);
+  const didHydrateSignatureRef = useRef(false);
 
   useEffect(() => {
     savedPlacesRef.current = savedPlaces;
   }, [savedPlaces]);
 
   useEffect(() => {
+    didHydrateSignatureRef.current = false;
+    lastPersistedLocationRef.current = null;
+  }, [contentItemId]);
+
+  useEffect(() => {
+    if (!readerStateHydrated || didHydrateSignatureRef.current) {
+      return;
+    }
+
+    didHydrateSignatureRef.current = true;
     lastPersistedLocationRef.current = buildLocationSignature(
       getStateCurrentPlace(persistedReaderState),
       buildReaderPositionMetrics(
@@ -139,7 +150,7 @@ export function usePersistReaderProgress({
         persistedReaderState?.progress_percent ?? null,
       ),
     );
-  }, [descriptor, persistedReaderState]);
+  }, [descriptor, persistedReaderState, readerStateHydrated]);
 
   useEffect(() => {
     if (!readerStateHydrated || currentLocationSignature === null || !currentPlace) {

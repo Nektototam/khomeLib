@@ -9,7 +9,6 @@ import {
   buildEditionFacts,
   buildEditionInfoContent,
   buildItemFacts,
-  buildVariantSelectionLabel,
   buildWorkGroupFacts,
   formatEditionCount,
   formatItemCount,
@@ -27,18 +26,14 @@ type SelectionState = {
   catalogReturnHref: string;
   expandedWorkGroupKeys: string[];
   isComfortableView: boolean;
-  selectedIds: string[];
   showAuthors: boolean;
-  toggleItemSelection: (itemId: string, checked: boolean) => void;
   toggleWorkGroup: (workGroupKey: string) => void;
 };
 
 function CatalogItemRow({
   catalogReturnHref,
   isComfortableView,
-  isSelected,
   item,
-  onToggleSelection,
   sequenceLabel,
   showAuthors,
 }: Readonly<{
@@ -46,8 +41,6 @@ function CatalogItemRow({
   item: ContentItemCardDto;
   showAuthors: boolean;
   isComfortableView: boolean;
-  isSelected: boolean;
-  onToggleSelection: (itemId: string, checked: boolean) => void;
   sequenceLabel?: string | null;
 }>) {
   const itemFacts = buildItemFacts(item, showAuthors);
@@ -55,23 +48,10 @@ function CatalogItemRow({
   return (
     <article
       className={cn(
-        'catalog-book-row',
+        'catalog-book-row catalog-book-row-plain',
         isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
-        isSelected && 'catalog-book-row-selected',
       )}
     >
-      <div className="catalog-book-checkbox-cell">
-        <input
-          type="checkbox"
-          className="catalog-book-checkbox"
-          aria-label={buildVariantSelectionLabel(item)}
-          checked={isSelected}
-          onChange={(event) => {
-            onToggleSelection(item.id, event.currentTarget.checked);
-          }}
-        />
-      </div>
-
       {sequenceLabel ? (
         <div className="catalog-book-sequence" aria-label={`Номер в серии: ${sequenceLabel}`}>
           {sequenceLabel}
@@ -140,8 +120,6 @@ function CatalogEditionSection({
             item={variantItem}
             showAuthors={selectionState.showAuthors}
             isComfortableView={selectionState.isComfortableView}
-            isSelected={selectionState.selectedIds.includes(variantItem.id)}
-            onToggleSelection={selectionState.toggleItemSelection}
           />
         ))}
       </div>
@@ -170,8 +148,6 @@ function CatalogWorkGroupSection({
         item={representativeItem}
         showAuthors={selectionState.showAuthors}
         isComfortableView={selectionState.isComfortableView}
-        isSelected={selectionState.selectedIds.includes(representativeItem.id)}
-        onToggleSelection={selectionState.toggleItemSelection}
         sequenceLabel={sequenceLabel}
       />
     );
@@ -181,12 +157,12 @@ function CatalogWorkGroupSection({
     <section key={workGroup.key} className="catalog-work-group">
       <article
         className={cn(
-          'catalog-book-row',
+          'catalog-book-row catalog-book-row-plain',
           'catalog-book-row-grouped',
           selectionState.isComfortableView ? 'catalog-book-row-detailed' : 'catalog-book-row-compact',
         )}
       >
-        <div className="catalog-book-checkbox-cell">
+        <div className="catalog-book-group-marker-cell">
           <span className="catalog-book-group-marker" aria-hidden="true">
             ≈
           </span>
@@ -331,27 +307,21 @@ export function CatalogLanguageGroups({
   expandedWorkGroupKeys,
   isComfortableView,
   languageGroups,
-  selectedIds,
   showAuthors,
-  toggleItemSelection,
   toggleWorkGroup,
 }: Readonly<{
   catalogReturnHref: string;
   languageGroups: CatalogLanguageGroup[];
   showAuthors: boolean;
   isComfortableView: boolean;
-  selectedIds: string[];
   expandedWorkGroupKeys: string[];
-  toggleItemSelection: (itemId: string, checked: boolean) => void;
   toggleWorkGroup: (workGroupKey: string) => void;
 }>) {
   const selectionState: SelectionState = {
     catalogReturnHref,
     expandedWorkGroupKeys,
     isComfortableView,
-    selectedIds,
     showAuthors,
-    toggleItemSelection,
     toggleWorkGroup,
   };
 

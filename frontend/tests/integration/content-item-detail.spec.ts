@@ -115,11 +115,17 @@ describe('content item detail smoke flow', () => {
     });
 
     expect(screen.getByRole('heading', { name: 'Roadside Picnic' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Кратко' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Аннотация' })).toBeInTheDocument();
     expect(
       screen.getAllByText('Тихая и тревожная классика научной фантастики.').length,
     ).toBeGreaterThan(0);
     expect(screen.getByText('Путешествия в Зону меняют человека.')).toBeInTheDocument();
-    expect(screen.getByText('по метаданным')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Карточка каталога описывает издание по метаданным. Полный текст — в читалке или в личном поиске, если книга уже в вашей библиотеке.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('321 стр. · 512 КБ')).toBeInTheDocument();
     expect(screen.getByText('roadside-picnic.fb2')).toBeInTheDocument();
     expect(screen.getByText('можно скачать')).toBeInTheDocument();
@@ -135,6 +141,66 @@ describe('content item detail smoke flow', () => {
       'href',
       'http://127.0.0.1:8000/api/v1/content-files/file-1/download',
     );
+  });
+
+  it('shows INPX bibliographic fields on the card and hides empty placeholders', async () => {
+    process.env.NEXT_PUBLIC_API_BASE_URL = 'http://127.0.0.1:8000/api/v1';
+    getCurrentSessionUser.mockResolvedValue(null);
+    getPersonalCopy.mockResolvedValue(null);
+    getContentItemDetail.mockResolvedValue({
+      id: 'item-42',
+      content_type: 'book',
+      title: 'Пикник на обочине',
+      search_scope: 'catalog-metadata',
+      summary: null,
+      annotation: null,
+      description: null,
+      metadata_quality: 'normalized',
+      language: 'ru',
+      publication_year: 1972,
+      contributors: [
+        {
+          person_id: 'person-1',
+          display_name: 'Аркадий Натанович Стругацкий',
+          role: 'author',
+        },
+        {
+          person_id: 'person-2',
+          display_name: 'Борис Натанович Стругацкий',
+          role: 'author',
+        },
+      ],
+      genres: ['sf'],
+      keywords: ['сталкеры'],
+      series_name: 'Стругацкие',
+      series_position: 1,
+      identifiers: [{ scheme: 'flibusta-libid', value: '42' }],
+      book_details: null,
+      document_details: null,
+      files: [],
+    });
+    getContentItemFiles.mockResolvedValue([]);
+
+    render(
+      await ContentItemPage({
+        params: Promise.resolve({ id: 'item-42' }),
+      }),
+    );
+
+    expect(screen.getByRole('heading', { name: 'Пикник на обочине' })).toBeInTheDocument();
+    expect(
+      screen.getByText('Аркадий Натанович Стругацкий, Борис Натанович Стругацкий'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Стругацкие · № 1')).toBeInTheDocument();
+    expect(screen.getByText('1972')).toBeInTheDocument();
+    expect(screen.getByText('Русский')).toBeInTheDocument();
+    expect(screen.getByText('Научная фантастика')).toBeInTheDocument();
+    expect(screen.getByText('сталкеры')).toBeInTheDocument();
+    expect(screen.queryByText('Не указан')).not.toBeInTheDocument();
+    expect(screen.queryByText('Не указана')).not.toBeInTheDocument();
+    expect(screen.queryByText(/flibusta-libid/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Кратко' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Аннотация' })).not.toBeInTheDocument();
   });
 
   it('preserves catalog author filter in back and read links', async () => {
@@ -264,10 +330,11 @@ describe('content item detail smoke flow', () => {
     );
 
     expect(
-      screen.getByText(
+      screen.queryByText(
         'Книга уже есть в библиотеке. Можно открыть карточку, перейти к чтению или посмотреть файлы.',
       ),
-    ).toBeInTheDocument();
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Archive Copy' })).toBeInTheDocument();
     expect(screen.getByText('скачивание появится позже')).toBeInTheDocument();
     expect(screen.getByText('Скачивание появится позже')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'В личной библиотеке' })).toBeDisabled();

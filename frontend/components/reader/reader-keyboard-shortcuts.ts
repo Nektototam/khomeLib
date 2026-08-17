@@ -19,6 +19,7 @@ type UseReaderKeyboardShortcutsParams = {
   goToNextPage: () => boolean;
   goToPreviousPage: () => boolean;
   isZenMode: boolean;
+  openSearch: () => void;
 };
 
 export function useReaderKeyboardShortcuts({
@@ -26,6 +27,7 @@ export function useReaderKeyboardShortcuts({
   goToNextPage,
   goToPreviousPage,
   isZenMode,
+  openSearch,
 }: Readonly<UseReaderKeyboardShortcutsParams>) {
   useEffect(() => {
     if (globalThis.window === undefined) {
@@ -33,11 +35,35 @@ export function useReaderKeyboardShortcuts({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) {
+      if (event.defaultPrevented || event.altKey) {
+        return;
+      }
+
+      const isFindShortcut =
+        (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'f';
+      if (isFindShortcut) {
+        event.preventDefault();
+        openSearch();
+        globalThis.window.setTimeout(() => {
+          globalThis.document.getElementById('reader-search-input')?.focus();
+        }, 0);
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey) {
         return;
       }
 
       if (isInteractiveReaderShortcutTarget(event.target)) {
+        return;
+      }
+
+      if (event.key === '/') {
+        event.preventDefault();
+        openSearch();
+        globalThis.window.setTimeout(() => {
+          globalThis.document.getElementById('reader-search-input')?.focus();
+        }, 0);
         return;
       }
 
@@ -74,5 +100,5 @@ export function useReaderKeyboardShortcuts({
     return () => {
       globalThis.removeEventListener('keydown', handleKeyDown);
     };
-  }, [closeZenMode, goToNextPage, goToPreviousPage, isZenMode]);
+  }, [closeZenMode, goToNextPage, goToPreviousPage, isZenMode, openSearch]);
 }

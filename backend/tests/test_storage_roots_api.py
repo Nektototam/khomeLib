@@ -28,6 +28,22 @@ def test_create_and_list_storage_root(client) -> None:
     assert payload["items"][0]["id"] == created["id"]
 
 
+def test_create_storage_root_normalizes_json_escaped_unc(client) -> None:
+    create_response = client.post(
+        "/api/v1/storage-roots",
+        json={
+            "name": "Escaped NAS",
+            "source_type": "nas",
+            "root_path": r"\\\\nas\\books",
+            "scan_mode": "manual",
+            "trust_level": "normal",
+            "priority": 100,
+        },
+    )
+    assert create_response.status_code == 201
+    assert create_response.json()["root_path"] == r"\\nas\books"
+
+
 def test_list_storage_roots_rejects_limit_above_bound(client) -> None:
     response = client.get("/api/v1/storage-roots?limit=101")
 

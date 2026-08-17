@@ -2,6 +2,7 @@
 
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 
+import type { NoteDto } from '@/lib/types/notes';
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type {
   ReaderCurrentPlace,
@@ -74,12 +75,16 @@ export type ReaderViewSelectionState = Readonly<{
   isSavingPlace: boolean;
   lyceumBookHref: string;
   lyceumMessage: string | null;
+  notes: NoteDto[];
   onClosePopover: () => void;
   onCopySelection: () => void;
   onClearSavedPlaces: () => void;
+  onDeleteNote: (noteId: string) => void;
   onExplainSelection: () => void;
   onSaveCurrentPlace: () => void;
+  onSaveHighlight: () => void;
   onSaveMarkedPlace: () => void;
+  onSaveNote: () => void;
   popover: ReaderSelectionSnapshot | null;
   savedPlaces: ReaderSavedPlace[];
 }>;

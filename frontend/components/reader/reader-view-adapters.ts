@@ -15,6 +15,7 @@ import type {
   ReaderUtilityToolbarProps,
   ReaderZenToolbarProps,
 } from './reader-panels';
+import { buildZenToolbarProgress, getReaderLocationLabel } from './reader-progress-presentation';
 import { formatDateTime } from './reader-state';
 import type { ReaderViewPreferencesState, ReaderViewStateResult } from './reader-view-result';
 
@@ -55,6 +56,7 @@ export type ReaderZenLayoutProps = Readonly<{
   searchControlsProps: ReaderSearchControlsProps;
   showPreferencesPanel: boolean;
   showSavedPlacesPanel: boolean;
+  showSearchPanel: boolean;
   toolbarProps: ReaderZenToolbarProps;
 }>;
 
@@ -166,7 +168,9 @@ export function buildReaderStandardLayoutProps({
       onCloseSelectionPopover: state.selection.onClosePopover,
       onCopySelection: state.selection.onCopySelection,
       onExplainSelection: state.selection.onExplainSelection,
+      onSaveHighlight: state.selection.onSaveHighlight,
       onSaveMarkedPlace: state.selection.onSaveMarkedPlace,
+      onSaveNote: state.selection.onSaveNote,
     },
     resumeBannerProps: {
       isAtSavedPlace: state.navigation.isAtSavedPlace,
@@ -176,11 +180,14 @@ export function buildReaderStandardLayoutProps({
       basePath,
       currentPlace: state.content.currentPlace,
       currentSavedPlaceId: state.selection.currentSavedPlaceId,
+      feedback: state.selection.popover ? null : state.selection.feedback,
       isSavingPlace: state.selection.isSavingPlace,
       readerStateHydrated: state.content.readerStateHydrated,
       savedPlaces: state.selection.savedPlaces,
+      notes: state.selection.notes,
       onCaptureSelection: state.selection.captureSelectionSnapshot,
       onClearSavedPlaces: state.selection.onClearSavedPlaces,
+      onDeleteNote: state.selection.onDeleteNote,
       onSaveMarkedPlace: state.selection.onSaveCurrentPlace,
     },
     searchControlsProps: {
@@ -218,6 +225,11 @@ export function buildReaderZenLayoutProps({
   onTogglePreferences,
   state,
 }: ReaderZenLayoutAdapterParams): ReaderZenLayoutProps {
+  const zenProgress = buildZenToolbarProgress(
+    getReaderLocationLabel(state.content.currentPlace?.label),
+    state.navigation.normalModeProgressLabel,
+  );
+
   return {
     preferencesControlsProps: {
       className: 'reader-preferences-panel-zen',
@@ -258,17 +270,22 @@ export function buildReaderZenLayoutProps({
       onCloseSelectionPopover: state.selection.onClosePopover,
       onCopySelection: state.selection.onCopySelection,
       onExplainSelection: state.selection.onExplainSelection,
+      onSaveHighlight: state.selection.onSaveHighlight,
       onSaveMarkedPlace: state.selection.onSaveMarkedPlace,
+      onSaveNote: state.selection.onSaveNote,
     },
     savedPlacesCardProps: {
       basePath,
       currentPlace: state.content.currentPlace,
       currentSavedPlaceId: state.selection.currentSavedPlaceId,
+      feedback: state.selection.popover ? null : state.selection.feedback,
       isSavingPlace: state.selection.isSavingPlace,
       readerStateHydrated: state.content.readerStateHydrated,
       savedPlaces: state.selection.savedPlaces,
+      notes: state.selection.notes,
       onCaptureSelection: state.selection.captureSelectionSnapshot,
       onClearSavedPlaces: state.selection.onClearSavedPlaces,
+      onDeleteNote: state.selection.onDeleteNote,
       onSaveMarkedPlace: state.selection.onSaveCurrentPlace,
     },
     searchControlsProps: {
@@ -289,18 +306,29 @@ export function buildReaderZenLayoutProps({
     },
     showPreferencesPanel: isPreferencesOpen,
     showSavedPlacesPanel: state.zen.isSavedPlacesOpen,
+    showSearchPanel: state.search.session.isOpen,
     toolbarProps: {
       fontScale: state.zen.fontScale,
       hasFrontMatterToggle: state.zen.frontMatterAvailable,
       hideFrontMatter: state.zen.hideFrontMatter,
       isPreferencesOpen,
       isSavedPlacesOpen: state.zen.isSavedPlacesOpen,
+      isSearchOpen: state.search.session.isOpen,
+      locationLabel: zenProgress.locationLabel,
       onExit: onExitZen,
       onFontScaleChange: state.preferences.onTextScaleChange,
-      readingProgressLabel: state.navigation.normalModeProgressLabel,
+      readingProgressLabel: zenProgress.pageLabel,
       onTogglePreferences,
       onToggleSavedPlaces: state.zen.toggleSavedPlaces,
       onToggleFrontMatter: state.zen.toggleFrontMatter,
+      onToggleSearch: () => {
+        if (state.search.session.isOpen) {
+          state.search.onHide();
+          return;
+        }
+
+        state.search.onShow();
+      },
     },
   };
 }

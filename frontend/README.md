@@ -111,8 +111,9 @@ Server-side admin actions и internal proxy также пишут structured JSO
 - `Next.js 16` + `React 19`;
 - `Tailwind CSS v4` foundation через `app/globals.css` и `postcss.config.mjs`;
 - `components.json` для `shadcn/ui`;
-- Radix-based shared primitives для `tooltip` и `dropdown-menu` в `components/ui/`;
-- shared layout/form primitives для `card` и типовых form fields в `components/ui/`;
+- Radix-based shared primitives для `dialog`, `sheet`, `tabs`, `popover`, `tooltip` и `dropdown-menu` в `components/ui/`;
+- канонический `Form` (`FormField` / `FormLabel` / `FormControl` / `FormMessage`) и layout-only `Field` для native GET-фильтров;
+- shared `DataTable` на `TanStack Table` для operator-facing таблиц;
 - shared page-shell primitives для hero/section/entry surfaces в `components/ui/page-shell.tsx`;
 - базовые shared utilities и primitives в `lib/utils.ts` и `components/ui/`.
 

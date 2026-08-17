@@ -9,9 +9,14 @@ export default function NotFound() {
       title="Материал не найден"
       description="Карточка могла быть удалена, скрыта или ссылка устарела."
       action={
-        <Button asChild>
-          <Link href="/catalog">Вернуться в каталог</Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild>
+            <Link href="/">К разговору</Link>
+          </Button>
+          <Button asChild variant="secondary">
+            <Link href="/catalog">В каталог</Link>
+          </Button>
+        </div>
       }
     />
   );

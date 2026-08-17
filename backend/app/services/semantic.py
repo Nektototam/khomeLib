@@ -108,6 +108,8 @@ def get_target_model_name() -> str:
     settings = get_settings()
     if settings.semantic_embedding_provider == "ollama":
         return f"ollama:{settings.semantic_embedding_model}"
+    if settings.semantic_embedding_provider == "nekto":
+        return f"nekto:{settings.semantic_embedding_model}"
     return settings.semantic_embedding_model
 
 
@@ -154,6 +156,54 @@ def _embed_with_ollama(texts: list[str]) -> list[list[float]]:
     return normalized_embeddings
 
 
+def _embed_with_nekto(texts: list[str]) -> list[list[float]]:
+    settings = get_settings()
+    endpoint = f"{settings.nekto_ai_base_url.rstrip('/')}/v1/embeddings"
+    payload = json.dumps(
+        {
+            "model": settings.semantic_embedding_model,
+            "input": texts,
+            "dimensions": settings.semantic_embedding_dimensions,
+        }
+    ).encode("utf-8")
+    request = Request(
+        endpoint,
+        data=payload,
+        headers={
+            "Accept": JSON_CONTENT_TYPE,
+            "Content-Type": JSON_CONTENT_TYPE,
+            "Authorization": f"Bearer {settings.nekto_ai_api_key}",
+            "X-Project-Id": "khomeLib",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(
+            request,
+            timeout=settings.semantic_embedding_timeout_seconds,
+        ) as response:
+            body = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError) as exc:
+        raise SemanticEmbeddingProviderError(str(exc)) from exc
+
+    data = body.get("data")
+    if not isinstance(data, list) or len(data) != len(texts):
+        raise SemanticEmbeddingProviderError(
+            "nekto-ai returned an unexpected embeddings payload"
+        )
+
+    normalized_embeddings: list[list[float]] = []
+    for item in data:
+        embedding = item.get("embedding") if isinstance(item, dict) else None
+        if not isinstance(embedding, list):
+            raise SemanticEmbeddingProviderError(
+                "nekto-ai returned a malformed embedding vector"
+            )
+        normalized_embeddings.append(normalize_vector([float(value) for value in embedding]))
+    return normalized_embeddings
+
+
 def _build_openrouter_headers() -> dict[str, str]:
     settings = get_settings()
     api_key = settings.openrouter_api_key.strip()
@@ -190,6 +240,18 @@ def build_embeddings(texts: list[str]) -> list[EmbeddingArtifact]:
         except SemanticEmbeddingProviderError as exc:
             logger.warning(
                 "Falling back to local hash embeddings because Ollama is unavailable: %s",
+                exc,
+            )
+    elif settings.semantic_embedding_provider == "nekto":
+        try:
+            embeddings = _embed_with_nekto(texts)
+            return [
+                EmbeddingArtifact(model_name=get_target_model_name(), vector=embedding)
+                for embedding in embeddings
+            ]
+        except SemanticEmbeddingProviderError as exc:
+            logger.warning(
+                "Falling back to local hash embeddings because nekto-ai is unavailable: %s",
                 exc,
             )
 

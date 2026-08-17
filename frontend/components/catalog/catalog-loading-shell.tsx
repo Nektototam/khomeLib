@@ -1,5 +1,6 @@
 import { CatalogExplorerSidebar } from '@/components/catalog/catalog-explorer-sidebar';
 import { CatalogHero } from '@/components/catalog/catalog-hero';
+import { CatalogWorkspace } from '@/components/catalog/catalog-workspace';
 import { Card } from '@/components/ui/card';
 import { PageSection, SectionHeader, StackCard } from '@/components/ui/page-shell';
 import type { CatalogSearchParams } from '@/lib/formatters/catalog-query';
@@ -43,10 +44,10 @@ export function CatalogLoadingShell({
       ) : null}
       {includeExplorer ? (
         <>
-          <section className="explorer-layout" aria-label="Каталог" aria-busy="true">
+          <CatalogWorkspace busy>
             <CatalogExplorerSidebar currentParams={currentParams} facets={emptyFacets} isLoading />
 
-            <PageSection className="explorer-results">
+            <PageSection className="catalog-results">
               <SectionHeader
                 kicker="выдача"
                 title="Загружаем каталог"
@@ -69,7 +70,7 @@ export function CatalogLoadingShell({
                 </p>
               </StackCard>
             </PageSection>
-          </section>
+          </CatalogWorkspace>
 
           <Card asChild className="pagination p-6">
             <nav aria-label="Пагинация каталога" aria-busy="true">

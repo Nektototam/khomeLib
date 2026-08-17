@@ -177,23 +177,23 @@ describe('catalog explorer sidebar', () => {
       }),
     );
 
-    expect(screen.getAllByText('Появится после основного выбора.')).toHaveLength(6);
+    expect(screen.getAllByText('Появится после выбора автора.')).toHaveLength(6);
     expect(screen.queryByRole('link', { name: /Author One · 2/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /essay · 3/i })).not.toBeInTheDocument();
   });
 
-  it('shows refinements after a title query is applied', () => {
+  it('shows refinements after an author is applied', () => {
     render(
       React.createElement(CatalogExplorerSidebar, {
         currentParams: {
           ...getDefaultCatalogSearchParams(),
-          q: 'Picnic',
+          author: 'Author One',
         },
         facets: buildFacets(),
       }),
     );
 
-    expect(screen.queryByText('Появится после основного выбора.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Появится после выбора автора.')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Author One · 2/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /essay · 3/i })).toBeInTheDocument();
   });

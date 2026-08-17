@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import type { NoteDto } from '@/lib/types/notes';
 import type {
   ReaderLocator,
   ReaderPreferencesV1,
@@ -24,6 +25,7 @@ type BuildReaderSelectionActionInputsParams = {
   selectionPopover: ReaderSelectionSnapshot | null;
   setIsSavingPlace: React.Dispatch<React.SetStateAction<boolean>>;
   setLyceumMessage: React.Dispatch<React.SetStateAction<string | null>>;
+  setNotes: React.Dispatch<React.SetStateAction<NoteDto[]>>;
   setPersistedReaderState: React.Dispatch<React.SetStateAction<ReaderState | null>>;
   setSavedPlaces: React.Dispatch<React.SetStateAction<ReaderSavedPlace[]>>;
   setSelectionFeedback: React.Dispatch<React.SetStateAction<string | null>>;
@@ -79,6 +81,7 @@ export function useReaderSelectionActionInputs({
   selectionPopover,
   setIsSavingPlace,
   setLyceumMessage,
+  setNotes,
   setPersistedReaderState,
   setSavedPlaces,
   setSelectionFeedback,
@@ -99,6 +102,7 @@ export function useReaderSelectionActionInputs({
       selectionPopover,
       setIsSavingPlace,
       setLyceumMessage,
+      setNotes,
       setPersistedReaderState,
       setSavedPlaces,
       setSelectionFeedback,
@@ -118,6 +122,7 @@ export function useReaderSelectionActionInputs({
       selectionPopover,
       setIsSavingPlace,
       setLyceumMessage,
+      setNotes,
       setPersistedReaderState,
       setSavedPlaces,
       setSelectionFeedback,

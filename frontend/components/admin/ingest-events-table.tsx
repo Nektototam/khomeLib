@@ -1,87 +1,68 @@
 'use client';
 
-import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table';
+import { type ColumnDef } from '@tanstack/react-table';
 
-import type { IngestEventDto } from '@/lib/types/admin';
 import { Card } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { DataTable } from '@/components/ui/data-table';
+import { formatAdminDateTime } from '@/lib/formatters/admin-datetime';
+import type { IngestEventDto } from '@/lib/types/admin';
 
 type IngestEventsTableProps = {
   items: IngestEventDto[];
 };
 
-function formatDateTime(value: string): string {
-  return new Date(value).toLocaleString('ru-RU', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-}
-
 function formatPayload(payload: IngestEventDto['payload_json']): string {
   return JSON.stringify(payload, null, 2);
 }
 
-export function IngestEventsTable({ items }: IngestEventsTableProps) {
-  const columns: ColumnDef<IngestEventDto>[] = [
-    {
-      accessorKey: 'event_type',
-      header: 'Тип',
-      cell: ({ row }) => {
-        const item = row.original;
+const columns: ColumnDef<IngestEventDto>[] = [
+  {
+    accessorKey: 'event_type',
+    header: 'Тип',
+    cell: ({ row }) => {
+      const item = row.original;
 
-        return (
-          <div className="stack compact-gap admin-cell-stack">
-            <strong className="admin-row-heading static">{item.event_type}</strong>
-            <span className="muted">id: {item.id}</span>
-          </div>
-        );
-      },
-    },
-    {
-      accessorKey: 'status',
-      header: 'Статус',
-      cell: ({ row }) => {
-        const status = row.original.status;
-
-        return <span className={`status-pill${status === 'error' ? ' warn' : ''}`}>{status}</span>;
-      },
-    },
-    {
-      accessorKey: 'content_file_id',
-      header: 'content_file_id',
-      cell: ({ row }) => (
-        <div className="stack compact-gap admin-cell-stack admin-path">
-          <strong>{row.original.content_file_id}</strong>
+      return (
+        <div className="stack compact-gap admin-cell-stack">
+          <strong className="admin-row-heading static">{item.event_type}</strong>
+          <span className="muted">id: {item.id}</span>
         </div>
-      ),
+      );
     },
-    {
-      accessorKey: 'created_at',
-      header: 'Время',
-      cell: ({ row }) => formatDateTime(row.original.created_at),
-    },
-    {
-      id: 'payload',
-      header: 'Payload',
-      cell: ({ row }) => (
-        <pre className="payload-preview">{formatPayload(row.original.payload_json)}</pre>
-      ),
-    },
-  ];
+  },
+  {
+    accessorKey: 'status',
+    header: 'Статус',
+    cell: ({ row }) => {
+      const status = row.original.status;
 
-  const table = useReactTable({
-    data: items,
-    columns,
-    getCoreRowModel: getCoreRowModel(),
-  });
+      return <span className={`status-pill${status === 'error' ? ' warn' : ''}`}>{status}</span>;
+    },
+  },
+  {
+    accessorKey: 'content_file_id',
+    header: 'content_file_id',
+    cell: ({ row }) => (
+      <div className="stack compact-gap admin-cell-stack admin-path">
+        <strong>{row.original.content_file_id}</strong>
+      </div>
+    ),
+  },
+  {
+    accessorKey: 'created_at',
+    header: 'Время',
+    cell: ({ row }) => formatAdminDateTime(row.original.created_at),
+  },
+  {
+    id: 'payload',
+    header: 'Payload',
+    cell: ({ row }) => (
+      <pre className="payload-preview">{formatPayload(row.original.payload_json)}</pre>
+    ),
+  },
+];
 
+export function IngestEventsTable({ items }: IngestEventsTableProps) {
   if (items.length === 0) {
     return (
       <Card asChild className="stack p-6">
@@ -107,34 +88,7 @@ export function IngestEventsTable({ items }: IngestEventsTableProps) {
             связанный файл и технический payload.
           </p>
         </div>
-        <div className="admin-table-wrapper">
-          <Table className="admin-table">
-            <TableHeader>
-              {table.getHeaderGroups().map((headerGroup) => (
-                <TableRow key={headerGroup.id}>
-                  {headerGroup.headers.map((header) => (
-                    <TableHead key={header.id}>
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(header.column.columnDef.header, header.getContext())}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              ))}
-            </TableHeader>
-            <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        <DataTable columns={columns} data={items} getRowId={(row) => row.id} />
       </section>
     </Card>
   );

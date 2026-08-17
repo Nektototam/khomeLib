@@ -1,17 +1,12 @@
 'use client';
 
 import { getCurrentUser } from '@/lib/api/auth';
+import { resolvePostAuthDestination } from '@/lib/auth-destination';
+
+export { resolvePostAuthDestination };
 
 const POST_AUTH_SESSION_WAIT_MS = 75;
 const POST_AUTH_SESSION_MAX_ATTEMPTS = 5;
-
-export function resolvePostAuthDestination(returnTo: string | null, isAdmin: boolean): string {
-  if (returnTo) {
-    return returnTo;
-  }
-
-  return isAdmin ? '/admin' : '/me';
-}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {

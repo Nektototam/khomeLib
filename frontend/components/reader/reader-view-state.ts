@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 
+import { listNotes } from '@/lib/api/notes';
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 import type { ReaderDescriptor } from '@/lib/types/reader';
 
@@ -58,6 +59,7 @@ export function useReaderViewState({
     isZenSavedPlacesOpen,
     liveReadingPosition,
     lyceumMessage,
+    notes,
     pendingSelectionRef,
     readerBodyRef,
     readerScrollContainerRef,
@@ -74,6 +76,7 @@ export function useReaderViewState({
     setIsZenSavedPlacesOpen,
     setLiveReadingPosition,
     setLyceumMessage,
+    setNotes,
     setReaderPreferences,
     setReaderSearchSession,
     setSectionReadingPosition,
@@ -92,6 +95,24 @@ export function useReaderViewState({
     setPersistedReaderState,
     setSavedPlaces,
   } = useHydrateReaderState(descriptor.content_item_id, setActiveSection);
+
+  useEffect(() => {
+    let cancelled = false;
+    listNotes(descriptor.content_item_id)
+      .then((response) => {
+        if (!cancelled) {
+          setNotes(response.items);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setNotes([]);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [descriptor.content_item_id, setNotes]);
 
   const { hasRenderableHtml, hasRenderableText, plainTextParagraphs } = useMemo(
     () => buildReaderContentPresentation(descriptor),
@@ -150,11 +171,11 @@ export function useReaderViewState({
     [readerSearchSession],
   );
 
-  useTrackHtmlActiveSection(descriptor, setActiveSection, isZenMode);
+  useTrackHtmlActiveSection(descriptor, setActiveSection, isZenMode, readerScrollContainerRef);
   useResumeAnchorScroll(
     readerStateHydrated,
-    persistedReaderState?.current_locator,
-    'reader-surface',
+    persistedReaderState?.has_meaningful_progress ? persistedReaderState.current_locator : null,
+    `reader-surface:${descriptor.content_item_id}`,
     readerScrollContainerRef,
   );
   usePersistReaderProgress({
@@ -185,12 +206,12 @@ export function useReaderViewState({
     currentPlace,
     descriptor,
     isZenMode,
-    persistedReaderState,
     readerBodyRef,
     readerScrollContainerRef,
     readerPreferences,
     readerStateHydrated,
     readingPosition,
+    setActiveSection,
     setLiveReadingPosition,
     setSectionReadingPosition,
   });
@@ -211,6 +232,7 @@ export function useReaderViewState({
     selectionPopover,
     setIsSavingPlace,
     setLyceumMessage,
+    setNotes,
     setPersistedReaderState,
     setSavedPlaces,
     setSelectionFeedback,
@@ -223,9 +245,12 @@ export function useReaderViewState({
     handleClearSavedPlaces,
     handleCloseSelectionPopover,
     handleCopySelection,
+    handleDeleteNote,
     handleExplainSelectionInLyceum,
     handleSaveCurrentPlace,
+    handleSaveHighlight,
     handleSaveMarkedPlace,
+    handleSaveNote,
   } = useReaderSelectionActions(selectionActionInputs);
 
   useReaderSelectionLifecycle({
@@ -345,6 +370,7 @@ export function useReaderViewState({
     goToNextPage,
     goToPreviousPage,
     isZenMode,
+    openSearch: handleShowReaderSearch,
   });
 
   return {
@@ -404,12 +430,16 @@ export function useReaderViewState({
       isSavingPlace,
       lyceumBookHref,
       lyceumMessage,
+      notes,
       onClearSavedPlaces: handleClearSavedPlaces,
       onClosePopover: handleCloseSelectionPopover,
       onCopySelection: handleCopySelection,
+      onDeleteNote: handleDeleteNote,
       onExplainSelection: handleExplainSelectionInLyceum,
       onSaveCurrentPlace: handleSaveCurrentPlace,
+      onSaveHighlight: handleSaveHighlight,
       onSaveMarkedPlace: handleSaveMarkedPlace,
+      onSaveNote: handleSaveNote,
       popover: selectionPopover,
       savedPlaces,
     },

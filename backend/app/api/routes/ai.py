@@ -1,7 +1,11 @@
+import asyncio
+import contextlib
+import json
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_user
@@ -21,6 +25,7 @@ from app.schemas.ai import (
 from app.services import ai as ai_service
 from app.services.conversational import conversation_store
 from app.services.conversational.chat_service import ChatService
+from app.services.conversational.conversation_store import ConversationRewindError
 from app.services.conversational.memory_service import MemoryService
 from app.services.conversational.retrieval_service import ConversationalRetrievalService
 
@@ -29,6 +34,8 @@ DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
 
 
+# Compatibility helpers for Lyceum / catalog AI panel. Primary product chat is
+# POST /chat and POST /chat/stream (ChatService).
 @router.post("/chat/library", response_model=AiChatResponse)
 def chat_library(payload: LibraryChatRequest, db: DbSession = None) -> AiChatResponse:
     return ai_service.chat_over_library(db, payload)
@@ -51,6 +58,31 @@ def chat_content_item(
 
 # --- Conversational Core (primary chat surface, spec 022) ---
 
+def _prepare_replace(payload: ConversationalChatRequest, current_user: CurrentUser, db: DbSession) -> None:
+    """Reject replace without a matching last turn before generation starts."""
+    if payload.replace == "none":
+        return
+    if payload.conversation_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="replace requires conversation_id",
+        )
+    roles = ("assistant",) if payload.replace == "assistant" else ("assistant", "user")
+    try:
+        conversation_store.rewind_last_turns(
+            db,
+            payload.conversation_id,
+            current_user.id,
+            roles,
+            commit=False,
+        )
+    except ConversationRewindError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "last turns cannot be replaced",
+        ) from exc
+
+
 # Identity comes ONLY from the authenticated session (A.1). user_id is never
 # accepted from the request body. db is required (no stub path).
 @router.post("/chat", response_model=ConversationalChatResponse)
@@ -64,15 +96,23 @@ async def chat_conversational(
     Calls the LlmClient-backed ChatService with real Memory + Retrieval.
     User identity is taken from the authenticated session, never from the body.
     """
+    _prepare_replace(payload, current_user, db)
     mem = MemoryService(db)
     ret = ConversationalRetrievalService(db, get_settings())
     chat_svc = ChatService(retrieval_service=ret, memory_service=mem)
 
-    turn = await chat_svc.chat(
-        user_id=current_user.id,
-        message=payload.message,
-        conversation_id=payload.conversation_id,
-    )
+    try:
+        turn = await chat_svc.chat(
+            user_id=current_user.id,
+            message=payload.message,
+            conversation_id=payload.conversation_id,
+            replace=payload.replace,
+        )
+    except ConversationRewindError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc) or "last turns cannot be replaced",
+        ) from exc
     return ConversationalChatResponse(
         conversation_id=turn.conversation_id,
         user_message=turn.user_message,
@@ -80,6 +120,90 @@ async def chat_conversational(
         sources=turn.sources or [],
         suggested_actions=turn.suggested_actions or [],
         retrieval_trace=turn.retrieval_trace,
+    )
+
+
+def _sse_frame(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@router.post("/chat/stream")
+async def chat_conversational_stream(
+    payload: ConversationalChatRequest,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> StreamingResponse:
+    """SSE variant of the primary chat endpoint.
+
+    Tool planning stays non-streaming; only the final answer is tokenized so
+    the companion UI can render incrementally and abort via disconnect.
+    The JSON `/chat` contract remains for tests, eval, and non-UI clients.
+    """
+    _prepare_replace(payload, current_user, db)
+    mem = MemoryService(db)
+    ret = ConversationalRetrievalService(db, get_settings())
+    chat_svc = ChatService(retrieval_service=ret, memory_service=mem)
+
+    async def event_publisher():
+        queue: asyncio.Queue[dict | None] = asyncio.Queue()
+
+        async def token_sink(delta: str) -> None:
+            await queue.put({"event": "token", "data": {"text": delta}})
+
+        async def run() -> None:
+            try:
+                turn = await chat_svc.chat(
+                    user_id=current_user.id,
+                    message=payload.message,
+                    conversation_id=payload.conversation_id,
+                    token_sink=token_sink,
+                    replace=payload.replace,
+                )
+                done = ConversationalChatResponse(
+                    conversation_id=turn.conversation_id,
+                    user_message=turn.user_message,
+                    assistant_response=turn.assistant_response,
+                    sources=turn.sources or [],
+                    suggested_actions=turn.suggested_actions or [],
+                    retrieval_trace=turn.retrieval_trace,
+                )
+                await queue.put(
+                    {
+                        "event": "done",
+                        "data": done.model_dump(mode="json"),
+                    }
+                )
+            except Exception as exc:
+                await queue.put(
+                    {
+                        "event": "error",
+                        "data": {"message": str(exc) or "Ошибка при обращении к Аристотелю."},
+                    }
+                )
+            finally:
+                await queue.put(None)
+
+        task = asyncio.create_task(run())
+        try:
+            while True:
+                item = await queue.get()
+                if item is None:
+                    break
+                yield _sse_frame(item["event"], item["data"])
+        finally:
+            if not task.done():
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+    return StreamingResponse(
+        event_publisher(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
     )
 
 

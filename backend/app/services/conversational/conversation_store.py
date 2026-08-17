@@ -20,6 +20,7 @@ Privacy: callers must pass already-bounded text. Traces persisted to
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -33,6 +34,10 @@ logger = logging.getLogger(__name__)
 
 RECENCY_WINDOW = 8
 SEMANTIC_TOP_K = 5
+
+
+class ConversationRewindError(ValueError):
+    """Last turns cannot be replaced (wrong shape or missing conversation)."""
 
 # tool_trace keys that are safe to persist (counts/ids/flags only — never
 # aggregated user text such as personal_summary). See data-model.md.
@@ -228,6 +233,13 @@ def append_turn(
 ) -> ConversationTurn:
     """Persist one turn and (on PostgreSQL) its embedding for semantic recall."""
     try:
+        now = datetime.now(UTC)
+        activity = conversation.last_activity_at
+        if activity is not None:
+            if activity.tzinfo is None:
+                activity = activity.replace(tzinfo=UTC)
+            if now <= activity:
+                now = activity + timedelta(microseconds=1)
         turn = ConversationTurn(
             conversation_id=conversation.id,
             user_id=conversation.user_id,
@@ -235,10 +247,11 @@ def append_turn(
             content=content,
             tool_trace=sanitize_tool_trace(tool_trace),
             sources=sources,
+            created_at=now,
         )
         db.add(turn)
         # Bump thread activity for recency ordering / future proactivity hooks.
-        conversation.last_activity_at = turn.created_at or conversation.last_activity_at
+        conversation.last_activity_at = now
         db.commit()
         db.refresh(turn)
     except Exception as exc:
@@ -248,6 +261,51 @@ def append_turn(
 
     _maybe_store_embedding(db, turn, content)
     return turn
+
+
+def rewind_last_turns(
+    db: Session,
+    conversation_id: UUID,
+    user_id: UUID,
+    roles: tuple[str, ...],
+    *,
+    commit: bool = True,
+) -> None:
+    """Delete the newest turns if they match ``roles`` (newest first).
+
+    Embeddings cascade on PostgreSQL. Callers must rewind before generating a
+    replacement answer so recency/semantic recall do not see the discarded turn.
+    ``commit=False`` only validates the shape (used by the HTTP layer for 409).
+    """
+    if not roles:
+        raise ConversationRewindError("rewind roles must not be empty")
+
+    recent = db.scalars(
+        select(ConversationTurn)
+        .where(
+            ConversationTurn.conversation_id == conversation_id,
+            ConversationTurn.user_id == user_id,
+        )
+        .order_by(ConversationTurn.created_at.desc(), ConversationTurn.id.desc())
+        .limit(len(roles))
+    ).all()
+    if len(recent) < len(roles):
+        raise ConversationRewindError("not enough turns to replace")
+    for turn, expected_role in zip(recent, roles, strict=True):
+        if turn.role != expected_role:
+            raise ConversationRewindError("last turns do not match replace mode")
+
+    if not commit:
+        return
+
+    try:
+        for turn in recent:
+            db.delete(turn)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.exception("Failed to rewind turns, rolling back: %s", exc)
+        raise
 
 
 def _maybe_store_embedding(db: Session, turn: ConversationTurn, content: str) -> None:

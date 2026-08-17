@@ -16,6 +16,7 @@ export type ReaderPositionMetrics = {
   pageNumber: number;
   totalPages: number;
   progressPercent: number;
+  totalChars: number;
 };
 
 export function getChapterHint(descriptor: ReaderDescriptor, chapterId: string): string | null {
@@ -44,6 +45,34 @@ export function getDefaultCurrentPlace(descriptor: ReaderDescriptor): ReaderCurr
       hint: `${descriptor.content.char_count.toLocaleString('ru-RU')} знаков`,
       anchorId: null,
     };
+  }
+
+  return null;
+}
+
+export function resolveReaderPlaceFromElement(
+  descriptor: ReaderDescriptor,
+  element: HTMLElement | null | undefined,
+): ReaderCurrentPlace | null {
+  if (!element || descriptor.chapters.length === 0) {
+    return null;
+  }
+
+  let current: HTMLElement | null = element;
+  while (current) {
+    const anchorId = current.id.trim();
+    if (anchorId) {
+      const chapter = descriptor.chapters.find((item) => item.id === anchorId);
+      if (chapter) {
+        return {
+          label: chapter.title,
+          hint: getChapterHint(descriptor, chapter.id),
+          anchorId: chapter.id,
+        };
+      }
+    }
+
+    current = current.parentElement;
   }
 
   return null;
@@ -78,6 +107,8 @@ function buildChunkOffset(charOffset: number, chunkLimit: number): number {
   return Math.max(0, Math.floor(charOffset / chunkLimit) * chunkLimit);
 }
 
+export { buildChunkOffset };
+
 function getReaderPositionMetricsForCharCount(
   totalChars: number,
   locator: Record<string, unknown> | null | undefined,
@@ -97,18 +128,18 @@ function getReaderPositionMetricsForCharCount(
     0,
     coerceFiniteInteger(locator?.char_offset) ?? (rawChunkOffset || fallbackCharOffset),
   );
-  const locatorPageLowerBound = rawCharOffset > totalChars ? rawChunkOffset + chunkLimit : 0;
-  const effectiveTotalChars = Math.max(totalChars, rawCharOffset, locatorPageLowerBound);
-  const totalPages = Math.max(1, Math.ceil(Math.max(effectiveTotalChars, 1) / chunkLimit));
-  const charOffset = Math.min(effectiveTotalChars, rawCharOffset);
+  const boundedTotalChars = Math.max(0, totalChars);
+  const totalPages = Math.max(1, Math.ceil(Math.max(boundedTotalChars, 1) / chunkLimit));
+  const charOffset = Math.min(boundedTotalChars, rawCharOffset);
+  const maxChunkOffset = Math.max(0, (totalPages - 1) * chunkLimit);
   const chunkOffset = Math.min(
-    effectiveTotalChars,
-    Math.max(0, rawChunkOffset || buildChunkOffset(charOffset, chunkLimit)),
+    maxChunkOffset,
+    rawChunkOffset > 0 ? buildChunkOffset(rawChunkOffset, chunkLimit) : buildChunkOffset(charOffset, chunkLimit),
   );
   const pageNumber = Math.min(totalPages, Math.floor(chunkOffset / chunkLimit) + 1);
   const progressPercent =
-    effectiveTotalChars > 0
-      ? clampProgressPercent((charOffset / effectiveTotalChars) * 100)
+    boundedTotalChars > 0
+      ? clampProgressPercent((charOffset / boundedTotalChars) * 100)
       : clampProgressPercent(fallbackProgressPercent ?? 0);
 
   return {
@@ -119,6 +150,7 @@ function getReaderPositionMetricsForCharCount(
     pageNumber,
     totalPages,
     progressPercent,
+    totalChars: boundedTotalChars,
   };
 }
 
@@ -136,6 +168,14 @@ export function formatReaderPageLabel(pageNumber: number, totalPages: number): s
 
 export function buildReaderProgressLabel(metrics: ReaderPositionMetrics): string {
   return `${formatReaderPageLabel(metrics.pageNumber, metrics.totalPages)} · ${metrics.progressPercent}%`;
+}
+
+export function isReaderCharacterCountHint(hint: string | null | undefined): boolean {
+  if (!hint) {
+    return false;
+  }
+
+  return /^\d[\d\s]*знаков$/iu.test(hint.trim());
 }
 
 export function buildReaderPositionMetrics(
@@ -297,13 +337,34 @@ export function findVisibleReaderParagraph(
     return null;
   }
 
-  const containerTop = container.getBoundingClientRect().top;
+  const containerRect = container.getBoundingClientRect();
+  const viewportTop = containerRect.top;
+  const viewportBottom =
+    Number.isFinite(containerRect.bottom) && containerRect.bottom > viewportTop
+      ? containerRect.bottom
+      : viewportTop + Math.max(0, container.clientHeight);
+
   const visibleParagraph = paragraphs.find(({ element }) => {
     const rect = element.getBoundingClientRect();
-    return rect.bottom > containerTop + 12;
+    if (rect.height <= 0 && rect.width <= 0) {
+      return false;
+    }
+
+    return rect.bottom > viewportTop + 12 && rect.top < viewportBottom - 12;
   });
 
-  return visibleParagraph ?? paragraphs.at(-1) ?? null;
+  if (visibleParagraph) {
+    return visibleParagraph;
+  }
+
+  const scrollableDistance = Math.max(0, container.scrollHeight - container.clientHeight);
+  if (container.scrollTop > 12 && scrollableDistance > 0 && paragraphs.length > 1) {
+    const progress = Math.min(1, Math.max(0, container.scrollTop / scrollableDistance));
+    const index = Math.min(paragraphs.length - 1, Math.round(progress * (paragraphs.length - 1)));
+    return paragraphs[index] ?? paragraphs[0] ?? null;
+  }
+
+  return paragraphs[0] ?? null;
 }
 
 export function findReaderParagraphByCharOffset(
@@ -344,8 +405,14 @@ export function buildAdjacentReaderPositionMetrics(
     return null;
   }
 
-  return buildReaderPositionMetrics(
-    descriptor,
+  const totalChars = Math.max(
+    currentMetrics.totalChars,
+    getDescriptorCharCount(descriptor),
+    targetParagraph?.charOffset ?? 0,
+  );
+
+  return getReaderPositionMetricsForCharCount(
+    totalChars,
     {
       paragraph_index: targetParagraph?.paragraphIndex ?? currentMetrics.paragraphIndex,
       char_offset: targetParagraph?.charOffset ?? nextChunkOffset,

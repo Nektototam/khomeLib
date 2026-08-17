@@ -14,6 +14,7 @@ type AiProxyRouteContext = {
 
 const ALLOWED_PROXY_PATHS = [
   /^ai\/chat$/,
+  /^ai\/chat\/stream$/,
   /^ai\/chat\/library$/,
   /^ai\/chat\/content-items\/[^/]+$/,
   /^ai\/conversations$/,
@@ -74,8 +75,9 @@ async function proxyRequest(
 
   const upstreamUrl = `${getApiBaseUrl()}/${normalizedPath}${request.nextUrl.search}`;
   const requestBody = method === 'GET' || method === 'DELETE' ? undefined : await request.text();
+  const isStreamPath = normalizedPath === 'ai/chat/stream';
   const requestHeaders = new Headers({
-    Accept: 'application/json',
+    Accept: isStreamPath ? 'text/event-stream' : 'application/json',
   });
 
   const contentType = request.headers.get('content-type');
@@ -95,6 +97,19 @@ async function proxyRequest(
       headers: requestHeaders,
       body: requestBody,
     });
+
+    const upstreamType = response.headers.get('content-type') ?? '';
+    if (isStreamPath && response.body && upstreamType.includes('text/event-stream')) {
+      return new NextResponse(response.body, {
+        status: response.status,
+        headers: {
+          'content-type': 'text/event-stream; charset=utf-8',
+          'cache-control': 'no-cache, no-transform',
+          connection: 'keep-alive',
+          'x-accel-buffering': 'no',
+        },
+      });
+    }
 
     const body = await response.text();
     return buildProxyResponse(response, body);
