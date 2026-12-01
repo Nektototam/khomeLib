@@ -2,6 +2,7 @@ import { LiveIngestEventsPage } from '@/components/admin/live-ingest-events-page
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { listIngestEvents } from '@/lib/server/admin';
+import { requireAdminUser } from '@/lib/server/session';
 
 type IngestEventsPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -21,6 +22,7 @@ function parseInteger(value: string | undefined, fallback: number): number {
 }
 
 export default async function AdminIngestEventsPage({ searchParams }: IngestEventsPageProps) {
+  await requireAdminUser('/admin/ingest-events');
   const resolvedSearchParams = (await searchParams) ?? {};
   const status = getSingleValue(resolvedSearchParams.status);
   const contentFileId = getSingleValue(resolvedSearchParams.content_file_id);

@@ -159,6 +159,7 @@ def list_conversations(
             ConversationTurn.conversation_id.label("conversation_id"),
             func.count(ConversationTurn.id).label("turn_count"),
         )
+        .where(ConversationTurn.user_id == user_id)
         .group_by(ConversationTurn.conversation_id)
         .subquery()
     )

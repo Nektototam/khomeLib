@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from unittest.mock import patch
-
 from app.core.config import get_settings
 from app.services import semantic
 

@@ -1,15 +1,21 @@
 import asyncio
 import contextlib
 import json
+import logging
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from app.core.auth import get_current_user
+from app.core.auth import (
+    get_current_user,
+    get_current_user_detached,
+    open_short_lived_db,
+)
 from app.core.config import get_settings
+from app.core.rate_limit import rate_limit_ai, rate_limit_ai_detached
 from app.db import get_db
 from app.models.user_account import UserAccount
 from app.schemas.ai import (
@@ -30,22 +36,37 @@ from app.services.conversational.memory_service import MemoryService
 from app.services.conversational.retrieval_service import ConversationalRetrievalService
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
+CurrentUserDetached = Annotated[UserAccount, Depends(get_current_user_detached)]
 
 
 # Compatibility helpers for Lyceum / catalog AI panel. Primary product chat is
 # POST /chat and POST /chat/stream (ChatService).
-@router.post("/chat/library", response_model=AiChatResponse)
-def chat_library(payload: LibraryChatRequest, db: DbSession = None) -> AiChatResponse:
+@router.post(
+    "/chat/library",
+    response_model=AiChatResponse,
+    dependencies=[Depends(rate_limit_ai)],
+)
+def chat_library(
+    payload: LibraryChatRequest,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> AiChatResponse:
     return ai_service.chat_over_library(db, payload)
 
 
-@router.post("/chat/content-items/{content_item_id}", response_model=AiChatResponse)
+@router.post(
+    "/chat/content-items/{content_item_id}",
+    response_model=AiChatResponse,
+    dependencies=[Depends(rate_limit_ai)],
+)
 def chat_content_item(
     content_item_id: UUID,
     payload: LibraryChatRequest,
-    db: DbSession = None,
+    current_user: CurrentUser,
+    db: DbSession,
 ) -> AiChatResponse:
     try:
         return ai_service.chat_over_content_item(db, content_item_id, payload)
@@ -58,7 +79,11 @@ def chat_content_item(
 
 # --- Conversational Core (primary chat surface, spec 022) ---
 
-def _prepare_replace(payload: ConversationalChatRequest, current_user: CurrentUser, db: DbSession) -> None:
+def _prepare_replace(
+    payload: ConversationalChatRequest,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> None:
     """Reject replace without a matching last turn before generation starts."""
     if payload.replace == "none":
         return
@@ -85,7 +110,11 @@ def _prepare_replace(payload: ConversationalChatRequest, current_user: CurrentUs
 
 # Identity comes ONLY from the authenticated session (A.1). user_id is never
 # accepted from the request body. db is required (no stub path).
-@router.post("/chat", response_model=ConversationalChatResponse)
+@router.post(
+    "/chat",
+    response_model=ConversationalChatResponse,
+    dependencies=[Depends(rate_limit_ai)],
+)
 async def chat_conversational(
     payload: ConversationalChatRequest,
     current_user: CurrentUser,
@@ -102,36 +131,42 @@ async def chat_conversational(
     chat_svc = ChatService(retrieval_service=ret, memory_service=mem)
 
     try:
-        turn = await chat_svc.chat(
-            user_id=current_user.id,
-            message=payload.message,
-            conversation_id=payload.conversation_id,
-            replace=payload.replace,
+        try:
+            turn = await chat_svc.chat(
+                user_id=current_user.id,
+                message=payload.message,
+                conversation_id=payload.conversation_id,
+                replace=payload.replace,
+            )
+        except ConversationRewindError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=str(exc) or "last turns cannot be replaced",
+            ) from exc
+        return ConversationalChatResponse(
+            conversation_id=turn.conversation_id,
+            user_message=turn.user_message,
+            assistant_response=turn.assistant_response,
+            sources=turn.sources or [],
+            suggested_actions=turn.suggested_actions or [],
+            retrieval_trace=turn.retrieval_trace,
         )
-    except ConversationRewindError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=str(exc) or "last turns cannot be replaced",
-        ) from exc
-    return ConversationalChatResponse(
-        conversation_id=turn.conversation_id,
-        user_message=turn.user_message,
-        assistant_response=turn.assistant_response,
-        sources=turn.sources or [],
-        suggested_actions=turn.suggested_actions or [],
-        retrieval_trace=turn.retrieval_trace,
-    )
+    finally:
+        await chat_svc.aclose()
 
 
 def _sse_frame(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 
-@router.post("/chat/stream")
+@router.post(
+    "/chat/stream",
+    dependencies=[Depends(rate_limit_ai_detached)],
+)
 async def chat_conversational_stream(
+    request: Request,
     payload: ConversationalChatRequest,
-    current_user: CurrentUser,
-    db: DbSession,
+    current_user: CurrentUserDetached,
 ) -> StreamingResponse:
     """SSE variant of the primary chat endpoint.
 
@@ -139,13 +174,18 @@ async def chat_conversational_stream(
     the companion UI can render incrementally and abort via disconnect.
     The JSON `/chat` contract remains for tests, eval, and non-UI clients.
     """
-    _prepare_replace(payload, current_user, db)
-    mem = MemoryService(db)
-    ret = ConversationalRetrievalService(db, get_settings())
-    chat_svc = ChatService(retrieval_service=ret, memory_service=mem)
+    app = request.app
+    offload_sync = getattr(app, "dependency_overrides", {}).get(get_db) is None
+    with open_short_lived_db(app) as preflight_db:
+        _prepare_replace(payload, current_user, preflight_db)
+
+    chat_svc = ChatService(
+        session_factory=lambda: open_short_lived_db(app),
+        offload_sync=offload_sync,
+    )
 
     async def event_publisher():
-        queue: asyncio.Queue[dict | None] = asyncio.Queue()
+        queue: asyncio.Queue[dict | None] = asyncio.Queue(maxsize=256)
 
         async def token_sink(delta: str) -> None:
             await queue.put({"event": "token", "data": {"text": delta}})
@@ -173,20 +213,26 @@ async def chat_conversational_stream(
                         "data": done.model_dump(mode="json"),
                     }
                 )
-            except Exception as exc:
+            except Exception:
+                logger.exception("SSE chat stream failed user_id=%s", str(current_user.id))
                 await queue.put(
                     {
                         "event": "error",
-                        "data": {"message": str(exc) or "Ошибка при обращении к Аристотелю."},
+                        "data": {"message": "Ошибка при обращении к Аристотелю."},
                     }
                 )
             finally:
+                await chat_svc.aclose()
                 await queue.put(None)
 
         task = asyncio.create_task(run())
         try:
             while True:
-                item = await queue.get()
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=15.0)
+                except TimeoutError:
+                    yield ": keepalive\n\n"
+                    continue
                 if item is None:
                     break
                 yield _sse_frame(item["event"], item["data"])

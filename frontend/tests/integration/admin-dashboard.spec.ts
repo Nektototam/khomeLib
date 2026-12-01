@@ -13,6 +13,16 @@ vi.mock('@/lib/server/admin', () => ({
   listIngestEvents,
 }));
 
+vi.mock('@/lib/server/session', () => ({
+  requireAdminUser: vi.fn().mockResolvedValue({
+    id: 'admin-1',
+    username: 'admin',
+    is_admin: true,
+    is_active: true,
+    last_login_at: null,
+  }),
+}));
+
 vi.mock('@/app/admin/actions', () => ({
   startAllEnabledScanAction: vi.fn(),
 }));

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { type ColumnDef } from '@tanstack/react-table';
+import { type LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy';
 import { describe, expect, it } from 'vitest';
 
 import { DataTable } from '@/components/ui/data-table';

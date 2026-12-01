@@ -83,7 +83,7 @@ def _patch_successful_converter(
 
 
 def test_list_download_offers_and_prepare_export_happy_path(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -100,7 +100,7 @@ def test_list_download_offers_and_prepare_export_happy_path(
     )
     _patch_successful_converter(monkeypatch)
 
-    offers_response = client.get(f"/api/v1/content-files/{content_file.id}/downloads")
+    offers_response = auth_client.get(f"/api/v1/content-files/{content_file.id}/downloads")
     assert offers_response.status_code == 200
     offers_payload = offers_response.json()
     assert offers_payload["content_file_id"] == str(content_file.id)
@@ -114,7 +114,7 @@ def test_list_download_offers_and_prepare_export_happy_path(
     assert offers_payload["offers"][1]["availability_status"] == "can_generate"
     assert offers_payload["offers"][2]["target_format"] == "azw3"
 
-    prepare_response = client.post(
+    prepare_response = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
@@ -128,7 +128,7 @@ def test_list_download_offers_and_prepare_export_happy_path(
         + "/download"
     )
 
-    download_response = client.get(prepare_payload["download_url"])
+    download_response = auth_client.get(prepare_payload["download_url"])
     assert download_response.status_code == 200
     assert download_response.content == b"converted:epub:Roadside Picnic"
     assert (
@@ -136,7 +136,7 @@ def test_list_download_offers_and_prepare_export_happy_path(
         in download_response.headers["content-disposition"]
     )
 
-    refreshed_offers = client.get(f"/api/v1/content-files/{content_file.id}/downloads")
+    refreshed_offers = auth_client.get(f"/api/v1/content-files/{content_file.id}/downloads")
     assert refreshed_offers.status_code == 200
     ready_offer = next(
         offer
@@ -148,7 +148,7 @@ def test_list_download_offers_and_prepare_export_happy_path(
 
 
 def test_prepare_export_reuses_cached_artifact_without_reconversion(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -166,11 +166,11 @@ def test_prepare_export_reuses_cached_artifact_without_reconversion(
     call_log: list[tuple[str, str]] = []
     _patch_successful_converter(monkeypatch, call_log=call_log)
 
-    first_prepare = client.post(
+    first_prepare = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
-    second_prepare = client.post(
+    second_prepare = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
@@ -183,7 +183,7 @@ def test_prepare_export_reuses_cached_artifact_without_reconversion(
 
 
 def test_prepare_export_marks_old_artifact_stale_when_source_signature_changes(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -202,7 +202,7 @@ def test_prepare_export_marks_old_artifact_stale_when_source_signature_changes(
     call_log: list[tuple[str, str]] = []
     _patch_successful_converter(monkeypatch, call_log=call_log)
 
-    first_prepare = client.post(
+    first_prepare = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
@@ -211,7 +211,7 @@ def test_prepare_export_marks_old_artifact_stale_when_source_signature_changes(
     content_file.content_signature = "sig-v2"
     db_session.commit()
 
-    second_prepare = client.post(
+    second_prepare = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
@@ -231,7 +231,7 @@ def test_prepare_export_marks_old_artifact_stale_when_source_signature_changes(
 
 
 def test_list_download_offers_reports_converter_unavailable_and_prepare_returns_error(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -248,7 +248,7 @@ def test_list_download_offers_reports_converter_unavailable_and_prepare_returns_
     )
     monkeypatch.setattr(content_exports, "locate_converter_command", lambda: None)
 
-    offers_response = client.get(f"/api/v1/content-files/{content_file.id}/downloads")
+    offers_response = auth_client.get(f"/api/v1/content-files/{content_file.id}/downloads")
     assert offers_response.status_code == 200
     converted_offers = [
         offer for offer in offers_response.json()["offers"] if offer["kind"] == "converted"
@@ -257,7 +257,7 @@ def test_list_download_offers_reports_converter_unavailable_and_prepare_returns_
     assert all(offer["availability_status"] == "unsupported" for offer in converted_offers)
     assert all("ebook-convert" in offer["unsupported_reason"] for offer in converted_offers)
 
-    prepare_response = client.post(
+    prepare_response = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
@@ -267,7 +267,7 @@ def test_list_download_offers_reports_converter_unavailable_and_prepare_returns_
 
 
 def test_prepare_export_rejects_unsupported_target_format(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -284,7 +284,7 @@ def test_prepare_export_rejects_unsupported_target_format(
     )
     _patch_successful_converter(monkeypatch)
 
-    response = client.post(
+    response = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "mobi", "delivery_profile": "legacy-kindle"},
     )
@@ -293,7 +293,7 @@ def test_prepare_export_rejects_unsupported_target_format(
 
 
 def test_prepare_export_materializes_archive_backed_source(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -319,20 +319,20 @@ def test_prepare_export_materializes_archive_backed_source(
     )
     _patch_successful_converter(monkeypatch)
 
-    prepare_response = client.post(
+    prepare_response = auth_client.post(
         f"/api/v1/content-files/{content_file.id}/exports",
         json={"target_format": "epub", "delivery_profile": "universal-epub"},
     )
     assert prepare_response.status_code == 200
     assert prepare_response.json()["status"] == "ready"
 
-    download_response = client.get(prepare_response.json()["download_url"])
+    download_response = auth_client.get(prepare_response.json()["download_url"])
     assert download_response.status_code == 200
     assert download_response.content == b"converted:epub:Roadside Picnic From Archive"
 
 
 def test_list_download_offers_marks_missing_archive_member_as_unavailable(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
     monkeypatch,
@@ -358,7 +358,7 @@ def test_list_download_offers_marks_missing_archive_member_as_unavailable(
     )
     _patch_successful_converter(monkeypatch)
 
-    offers_response = client.get(f"/api/v1/content-files/{content_file.id}/downloads")
+    offers_response = auth_client.get(f"/api/v1/content-files/{content_file.id}/downloads")
     assert offers_response.status_code == 200
     offers = offers_response.json()["offers"]
     assert offers[0]["kind"] == "original"

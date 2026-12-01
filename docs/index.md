@@ -36,6 +36,7 @@
 | Документ | Описание | Статус |
 |----------|----------|--------|
 | [install.md](operator/install.md) | Установка и локальный запуск (hybrid dev, compose) | Черновик |
+| [setup.md](operator/setup.md) | Рабочая копия: установка и обновление на целевом хосте | Черновик |
 | [storage-roots-and-scan.md](operator/storage-roots-and-scan.md) | Источники данных, scan jobs, worker | Черновик |
 | [ai-providers.md](operator/ai-providers.md) | Профили AI: `template`, Ollama, OpenRouter | Черновик |
 | [configuration-reference.md](operator/configuration-reference.md) | Справочник переменных `KHOMELIB_*` | Черновик |

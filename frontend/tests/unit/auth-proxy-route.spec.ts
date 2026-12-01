@@ -10,7 +10,7 @@ vi.mock('@/lib/server/logger', () => ({
   logServerWarn: vi.fn(),
 }));
 
-import { POST } from '@/app/api/internal/auth-proxy/[...path]/route';
+import { DELETE, GET, POST, PUT } from '@/app/api/internal/auth-proxy/[...path]/route';
 
 describe('internal auth proxy route', () => {
   afterEach(() => {
@@ -90,5 +90,80 @@ describe('internal auth proxy route', () => {
     expect(response.status).toBe(204);
     expect(response.headers.get('set-cookie')).toContain('khomelib_session=;');
     await expect(response.text()).resolves.toBe('');
+  });
+
+  it('proxies notes, selection, and lyceum-trail endpoints', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(JSON.stringify({ items: [] }), { status: 200 }));
+
+    await GET(new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/notes'), {
+      params: Promise.resolve({ path: ['me', 'notes'] }),
+    });
+    await DELETE(
+      new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/notes/note-1', {
+        method: 'DELETE',
+      }),
+      { params: Promise.resolve({ path: ['me', 'notes', 'note-1'] }) },
+    );
+    await GET(new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/selection'), {
+      params: Promise.resolve({ path: ['me', 'selection'] }),
+    });
+    await DELETE(
+      new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/selection/sel-1', {
+        method: 'DELETE',
+      }),
+      { params: Promise.resolve({ path: ['me', 'selection', 'sel-1'] }) },
+    );
+    await GET(new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/lyceum-trail'), {
+      params: Promise.resolve({ path: ['me', 'lyceum-trail'] }),
+    });
+    await POST(
+      new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/lyceum-trail/entries', {
+        method: 'POST',
+        body: '{}',
+      }),
+      { params: Promise.resolve({ path: ['me', 'lyceum-trail', 'entries'] }) },
+    );
+    await PUT(
+      new NextRequest(
+        'http://localhost:3000/api/internal/auth-proxy/me/lyceum-trail/entries/entry-1/saved',
+        { method: 'PUT' },
+      ),
+      { params: Promise.resolve({ path: ['me', 'lyceum-trail', 'entries', 'entry-1', 'saved'] }) },
+    );
+
+    expect(fetchSpy).toHaveBeenCalledTimes(7);
+  });
+
+  it('rejects traversal segments, injected query chars, and cross-origin mutations', async () => {
+    const traversal = await GET(
+      new NextRequest(
+        'http://localhost:3000/api/internal/auth-proxy/me/content-items/../reader-state',
+      ),
+      { params: Promise.resolve({ path: ['me', 'content-items', '..', 'reader-state'] }) },
+    );
+    expect(traversal.status).toBe(404);
+
+    const injected = await GET(
+      new NextRequest(
+        'http://localhost:3000/api/internal/auth-proxy/me/notes/note-1?injected=1',
+      ),
+      { params: Promise.resolve({ path: ['me', 'notes', 'note-1?injected=1'] }) },
+    );
+    expect(injected.status).toBe(404);
+
+    const crossOrigin = await POST(
+      new NextRequest('http://localhost:3000/api/internal/auth-proxy/me/notes', {
+        method: 'POST',
+        headers: {
+          origin: 'https://evil.example',
+          host: 'localhost:3000',
+        },
+        body: '{}',
+      }),
+      { params: Promise.resolve({ path: ['me', 'notes'] }) },
+    );
+    expect(crossOrigin.status).toBe(403);
   });
 });

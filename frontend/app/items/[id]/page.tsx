@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { InfoTip } from '@/components/ui/info-tip';
 import { getContentItemDetail, getContentItemFiles } from '@/lib/api/content-items';
-import { ApiError, getApiBaseUrl } from '@/lib/api/client';
+import { ApiError, getBrowserApiBaseUrl } from '@/lib/api/client';
 import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
 import { getPersonalCopy } from '@/lib/server/personalization';
 import { getCurrentSessionUser } from '@/lib/server/session';
@@ -30,7 +30,7 @@ export default async function ContentItemPage({
   const resolvedSearchParams = (await searchParams) ?? {};
   const explicitCatalogReturnHref = getCatalogReturnHrefFromSearchParams(resolvedSearchParams);
   const catalogReturnHref = explicitCatalogReturnHref ?? '/catalog';
-  const apiBaseUrl = getApiBaseUrl();
+  const apiBaseUrl = getBrowserApiBaseUrl();
   const currentUser = await getCurrentSessionUser();
 
   try {

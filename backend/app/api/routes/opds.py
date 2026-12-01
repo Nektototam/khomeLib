@@ -5,11 +5,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy.orm import Session
 
+from app.core.auth import verify_opds_access
 from app.db import get_db
 from app.services import content_files as content_files_service
 from app.services import opds as opds_service
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(verify_opds_access)])
 DbSession = Annotated[Session, Depends(get_db)]
 
 

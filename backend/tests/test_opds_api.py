@@ -57,8 +57,8 @@ def _seed_book(
     return storage_root, item, content_file
 
 
-def test_opds_root_feed_exposes_navigation_links(client) -> None:
-    response = client.get("/opds/v1")
+def test_opds_root_feed_exposes_navigation_links(auth_client) -> None:
+    response = auth_client.get("/opds/v1")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith(
         "application/atom+xml;profile=opds-catalog;kind=navigation"
@@ -76,7 +76,7 @@ def test_opds_root_feed_exposes_navigation_links(client) -> None:
 
 
 def test_opds_recent_feed_returns_acquisition_entries(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
 ) -> None:
@@ -90,7 +90,7 @@ def test_opds_recent_feed_returns_acquisition_entries(
         relative_path=book_path.name,
     )
 
-    response = client.get("/opds/v1/navigation/recent")
+    response = auth_client.get("/opds/v1/navigation/recent")
     assert response.status_code == 200
     assert response.headers["content-type"].startswith(
         "application/atom+xml;profile=opds-catalog;kind=acquisition"
@@ -113,7 +113,7 @@ def test_opds_recent_feed_returns_acquisition_entries(
     )
 
 
-def test_opds_search_feed_filters_results(client, db_session: Session, tmp_path: Path) -> None:
+def test_opds_search_feed_filters_results(auth_client, db_session: Session, tmp_path: Path) -> None:
     picnic_path = tmp_path / "roadside-picnic.fb2"
     picnic_path.write_text("Roadside Picnic", encoding="utf-8")
     storage_root, _, _ = _seed_book(
@@ -134,7 +134,7 @@ def test_opds_search_feed_filters_results(client, db_session: Session, tmp_path:
         storage_root=storage_root,
     )
 
-    response = client.get("/opds/v1/search", params={"q": "Stoic"})
+    response = auth_client.get("/opds/v1/search", params={"q": "Stoic"})
     assert response.status_code == 200
 
     root = ElementTree.fromstring(response.text)
@@ -144,7 +144,7 @@ def test_opds_search_feed_filters_results(client, db_session: Session, tmp_path:
 
 
 def test_opds_acquisition_redirects_to_download(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
 ) -> None:
@@ -158,18 +158,18 @@ def test_opds_acquisition_redirects_to_download(
         relative_path=book_path.name,
     )
 
-    response = client.get(f"/opds/v1/acquisition/{item.id}", follow_redirects=False)
+    response = auth_client.get(f"/opds/v1/acquisition/{item.id}", follow_redirects=False)
     assert response.status_code == 307
     assert response.headers["location"].endswith(
         f"/api/v1/content-files/{content_file.id}/download"
     )
 
 
-def test_opds_navigation_placeholders_are_available(client) -> None:
-    authors = client.get("/opds/v1/navigation/authors")
+def test_opds_navigation_placeholders_are_available(auth_client) -> None:
+    authors = auth_client.get("/opds/v1/navigation/authors")
     assert authors.status_code == 200
     assert "author" in authors.text.lower()
 
-    series = client.get("/opds/v1/navigation/series")
+    series = auth_client.get("/opds/v1/navigation/series")
     assert series.status_code == 200
     assert "series" in series.text.lower()

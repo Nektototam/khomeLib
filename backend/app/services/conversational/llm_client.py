@@ -210,13 +210,30 @@ class BaseLlmAdapter(ABC):
         pass
 
 
+def _normalize_keep_alive(value: Any) -> int | str:
+    if isinstance(value, str):
+        stripped = value.strip()
+        try:
+            return int(stripped)
+        except ValueError:
+            return stripped
+    return value
+
+
 class NativeOllamaAdapter(BaseLlmAdapter):
     """Adapter for native Ollama /api/chat using httpx.AsyncClient for true async."""
 
-    def __init__(self, base_url: str, model: str, keep_alive: str = "-1"):
+    def __init__(
+        self,
+        base_url: str,
+        model: str,
+        keep_alive: str | int = "-1",
+        timeout: float = 300.0,
+    ):
         self.base_url = base_url.rstrip("/")
         self.model = model
-        self.keep_alive = keep_alive
+        self.keep_alive = _normalize_keep_alive(keep_alive)
+        self.timeout = max(5.0, float(timeout))
 
     async def chat(
         self,
@@ -246,7 +263,7 @@ class NativeOllamaAdapter(BaseLlmAdapter):
         url = f"{self.base_url}/api/chat"
 
         if not stream:
-            async with httpx.AsyncClient(timeout=300) as client:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
                 resp = await client.post(
                     url,
                     json=payload,
@@ -257,7 +274,7 @@ class NativeOllamaAdapter(BaseLlmAdapter):
 
         # True async streaming: yield parsed JSON chunks as they arrive.
         async def _stream():
-            async with httpx.AsyncClient(timeout=300) as client:
+            async with httpx.AsyncClient(timeout=self.timeout) as client:
                 async with client.stream(
                     "POST",
                     url,
@@ -282,11 +299,31 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
         api_key: str,
         model: str,
         default_headers: dict[str, str] | None = None,
+        timeout: float = 300.0,
     ):
         self.base_url = base_url
         self.api_key = api_key
         self.model = model
         self.default_headers = default_headers or {}
+        self.timeout = max(5.0, float(timeout))
+        self._client: Any = None
+
+    def _get_client(self):
+        from openai import AsyncOpenAI
+
+        if self._client is None:
+            self._client = AsyncOpenAI(
+                base_url=self.base_url,
+                api_key=self.api_key,
+                default_headers=self.default_headers,
+                timeout=self.timeout,
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.close()
+            self._client = None
 
     async def chat(
         self,
@@ -297,13 +334,7 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
         max_tokens=800,
         model=None,
     ):
-        from openai import AsyncOpenAI
-
-        client = AsyncOpenAI(
-            base_url=self.base_url,
-            api_key=self.api_key,
-            default_headers=self.default_headers,
-        )
+        client = self._get_client()
 
         kwargs = {
             "model": model or self.model,
@@ -322,13 +353,20 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
 class NektoAdapter(OpenAICompatibleAdapter):
     """Adapter for the central nekto-ai gateway."""
 
-    def __init__(self, base_url: str, api_key: str, model: str):
+    def __init__(
+        self,
+        base_url: str,
+        api_key: str,
+        model: str,
+        timeout: float = 300.0,
+    ):
         normalized = base_url.rstrip("/")
         super().__init__(
             base_url=f"{normalized}/v1",
             api_key=api_key,
             model=model,
             default_headers={"X-Project-Id": "khomeLib"},
+            timeout=timeout,
         )
 
 
@@ -422,20 +460,31 @@ class LlmClient:
         provider = settings.ai_chat_provider
         model = settings.ai_chat_model
 
+        timeout = max(5.0, float(settings.ai_chat_timeout_seconds))
+
         if provider == "ollama":
             kwargs = {
                 "base_url": settings.ollama_base_url,
                 "keep_alive": settings.ai_chat_keep_alive,
+                "timeout": timeout,
             }
         elif provider == "openrouter":
+            default_headers: dict[str, str] = {}
+            if settings.openrouter_site_url:
+                default_headers["HTTP-Referer"] = settings.openrouter_site_url
+            if settings.openrouter_site_name:
+                default_headers["X-Title"] = settings.openrouter_site_name
             kwargs = {
                 "base_url": settings.openrouter_base_url,
                 "api_key": settings.openrouter_api_key,
+                "default_headers": default_headers,
+                "timeout": timeout,
             }
         elif provider == "nekto":
             kwargs = {
                 "base_url": settings.nekto_ai_base_url,
                 "api_key": settings.nekto_ai_api_key,
+                "timeout": timeout,
             }
         else:
             # template / deterministic fallback for tests and unconfigured backends
@@ -486,24 +535,33 @@ class LlmClient:
             model=self.planning_model,
         )
 
+        assistant_content: str | None = None
         if hasattr(planning_resp, "choices"):  # OpenAI style
-            msg = planning_resp.choices[0].message
-            tool_calls = msg.tool_calls or []
-            current_messages.append({
-                "role": "assistant",
-                "content": msg.content,
-                "tool_calls": tool_calls,
-            })
+            choices = getattr(planning_resp, "choices", None) or []
+            if choices:
+                msg = choices[0].message
+                assistant_content = getattr(msg, "content", None)
+                tool_calls = list(getattr(msg, "tool_calls", None) or [])
+            else:
+                tool_calls = []
         else:  # Native Ollama style
-            msg = planning_resp.get("message", {})
-            tool_calls = msg.get("tool_calls") or []
-            current_messages.append({
-                "role": "assistant",
-                "content": msg.get("content"),
-                "tool_calls": tool_calls,
-            })
+            msg = planning_resp.get("message", {}) if isinstance(planning_resp, dict) else {}
+            if not isinstance(msg, dict):
+                msg = {}
+            assistant_content = msg.get("content")
+            tool_calls = list(msg.get("tool_calls") or [])
 
         if tool_calls:
+            serialized_tool_calls = [
+                tc.model_dump(exclude_none=True) if hasattr(tc, "model_dump") else tc
+                for tc in tool_calls
+            ]
+            current_messages.append({
+                "role": "assistant",
+                "content": assistant_content,
+                "tool_calls": serialized_tool_calls,
+            })
+
             # Agentic: execute independent tool_calls in parallel with best-effort retry.
             import asyncio
 
@@ -556,8 +614,17 @@ class LlmClient:
             )
             return final_resp
 
-        # Model decided not to use tools – still return a grounded final answer
-        # (client-side fallback / retrieval-time synthesis)
+        # Model returned a direct text answer without tools: avoid a redundant second
+        # request when planning and synthesis share the same model.
+        if (
+            self.planning_model == self.synthesis_model
+            and isinstance(assistant_content, str)
+            and assistant_content.strip()
+        ):
+            return planning_resp
+
+        # Different synthesis model (or empty planning response) -> run synthesis step
+        # without an empty assistant placeholder containing "tool_calls": [].
         return await self._adapter.chat(
             messages=current_messages,
             tools=None,
@@ -566,6 +633,11 @@ class LlmClient:
             max_tokens=max_tokens,
             model=self.synthesis_model,
         )
+
+    async def aclose(self) -> None:
+        aclose = getattr(self._adapter, "aclose", None)
+        if callable(aclose):
+            await aclose()
 
 
 # Convenience factory used by services
@@ -593,7 +665,10 @@ def _delta_from_chunk(chunk: Any) -> str:
                 return str(message["content"])
         return ""
     if hasattr(chunk, "choices"):
-        choice = chunk.choices[0]
+        choices = getattr(chunk, "choices", None) or []
+        if not choices:
+            return ""
+        choice = choices[0]
         delta = getattr(choice, "delta", None)
         if delta is not None:
             return getattr(delta, "content", None) or ""
@@ -616,7 +691,10 @@ async def iter_assistant_text_deltas(response: Any) -> AsyncIterator[str]:
         return
 
     if hasattr(response, "choices"):
-        content = response.choices[0].message.content or ""
+        choices = getattr(response, "choices", None) or []
+        if not choices:
+            return
+        content = getattr(getattr(choices[0], "message", None), "content", None) or ""
         if content:
             yield content
         return

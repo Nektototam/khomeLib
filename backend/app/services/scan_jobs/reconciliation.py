@@ -23,7 +23,7 @@ from app.services.scan_jobs.errors import (
     _increment_stat,
     _read_positive_int,
 )
-from app.services.scan_jobs.queries import get_scan_job_target_root_ids, _scan_targets_overlap
+from app.services.scan_jobs.queries import _scan_targets_overlap, get_scan_job_target_root_ids
 
 logger = logging.getLogger(__name__)
 

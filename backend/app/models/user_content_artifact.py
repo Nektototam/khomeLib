@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -33,6 +34,13 @@ class UserContentArtifact(Base):
         CheckConstraint(
             "status IN ('ready', 'stale', 'error')",
             name="ck_user_content_artifacts_status",
+        ),
+        Index("ix_user_content_artifacts_user_id", "user_id"),
+        Index("ix_user_content_artifacts_content_item_id", "content_item_id"),
+        Index(
+            "ix_user_content_artifacts_user_last_accessed_at",
+            "user_id",
+            "last_accessed_at",
         ),
     )
 

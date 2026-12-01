@@ -16,6 +16,7 @@ import {
 } from '@/lib/server/admin';
 import { ApiError } from '@/lib/api/client';
 import { logServerError, logServerInfo } from '@/lib/server/logger';
+import { requireAdminUser } from '@/lib/server/session';
 import type {
   AdminUserUpdateInput,
   ScanJobMode,
@@ -29,8 +30,37 @@ function getStringValue(formData: FormData, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function redirectWithError(path: string, message: string): never {
-  redirect(`${path}?error=${encodeURIComponent(message)}`);
+function hasControlChars(value: string): boolean {
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code <= 31 || code === 127) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function normalizeAdminReturnPath(rawValue: string, fallback: string): string {
+  const trimmed = rawValue.trim();
+  if (!trimmed || !trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    return fallback;
+  }
+  if (hasControlChars(trimmed)) {
+    return fallback;
+  }
+
+  try {
+    const parsed = new URL(trimmed, 'https://app.local');
+    if (parsed.origin !== 'https://app.local') {
+      return fallback;
+    }
+    if (parsed.pathname !== '/admin' && !parsed.pathname.startsWith('/admin/')) {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return fallback;
+  }
 }
 
 function redirectWithParams(
@@ -50,6 +80,10 @@ function redirectWithParams(
   }
 
   redirect(`${path}${path.includes('?') ? '&' : '?'}${query}`);
+}
+
+function redirectWithError(path: string, message: string): never {
+  redirectWithParams(path, { error: message });
 }
 
 function redirectWithFlag(path: string, flag: string): never {
@@ -98,6 +132,7 @@ function revalidateAdminScanViews(jobId?: string): void {
 }
 
 export async function createStorageRootAction(formData: FormData): Promise<never> {
+  await requireAdminUser('/admin/storage-roots/new');
   const name = getStringValue(formData, 'name');
   const sourceType = getStringValue(formData, 'source_type');
   const rootPath = getStringValue(formData, 'root_path');
@@ -135,48 +170,52 @@ export async function createStorageRootAction(formData: FormData): Promise<never
 }
 
 export async function startScanAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/storage-roots',
+  );
+  await requireAdminUser(returnPath);
   const storageRootId = getStringValue(formData, 'storage_root_id');
   const mode = (getStringValue(formData, 'mode') || 'incremental') as ScanJobMode;
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/storage-roots';
 
   if (!storageRootId) {
     redirectWithError(returnPath, 'Не удалось определить источник для scan.');
   }
 
+  let jobId: string;
   try {
     const response = await startScan({
       storage_root_ids: [storageRootId],
       mode,
     });
-    logAdminActionSuccess('start_scan', {
-      jobId: response.job_id,
-      mode,
-      storageRootId,
-    });
-    revalidateAdminScanViews(response.job_id);
-    redirect(`/admin/scan-jobs/${response.job_id}?queued=1`);
+    jobId = response.job_id;
   } catch (error) {
     logAdminActionFailure('start_scan', error, { mode, storageRootId });
     const message = error instanceof ApiError ? error.message : 'Не удалось запустить scan job.';
     redirectWithError(returnPath, message);
   }
+
+  logAdminActionSuccess('start_scan', {
+    jobId,
+    mode,
+    storageRootId,
+  });
+  revalidateAdminScanViews(jobId);
+  redirect(`/admin/scan-jobs/${jobId}?queued=1`);
 }
 
 export async function startAllEnabledScanAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(getStringValue(formData, 'return_path'), '/admin');
+  await requireAdminUser(returnPath);
   const mode = (getStringValue(formData, 'mode') || 'incremental') as ScanJobMode;
-  const returnPath = getStringValue(formData, 'return_path') || '/admin';
 
+  let jobId: string;
   try {
     const response = await startScan({
       storage_root_ids: [],
       mode,
     });
-    logAdminActionSuccess('start_all_enabled_scan', {
-      jobId: response.job_id,
-      mode,
-    });
-    revalidateAdminScanViews(response.job_id);
-    redirect(`/admin/scan-jobs/${response.job_id}?queued=1`);
+    jobId = response.job_id;
   } catch (error) {
     logAdminActionFailure('start_all_enabled_scan', error, { mode });
     const message =
@@ -185,11 +224,22 @@ export async function startAllEnabledScanAction(formData: FormData): Promise<nev
         : 'Не удалось запустить scan для всех enabled sources.';
     redirectWithError(returnPath, message);
   }
+
+  logAdminActionSuccess('start_all_enabled_scan', {
+    jobId,
+    mode,
+  });
+  revalidateAdminScanViews(jobId);
+  redirect(`/admin/scan-jobs/${jobId}?queued=1`);
 }
 
 export async function updateStorageRootAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/storage-roots',
+  );
+  await requireAdminUser(returnPath);
   const storageRootId = getStringValue(formData, 'storage_root_id');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/storage-roots';
   const name = getStringValue(formData, 'name');
   const rootPath = getStringValue(formData, 'root_path');
   const scanMode = getStringValue(formData, 'scan_mode');
@@ -245,9 +295,13 @@ export async function updateStorageRootAction(formData: FormData): Promise<never
 }
 
 export async function toggleStorageRootEnabledAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/storage-roots',
+  );
+  await requireAdminUser(returnPath);
   const storageRootId = getStringValue(formData, 'storage_root_id');
   const nextEnabled = getStringValue(formData, 'next_enabled');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/storage-roots';
 
   if (!storageRootId || !nextEnabled) {
     redirectWithError(returnPath, 'Не удалось изменить состояние источника.');
@@ -276,8 +330,12 @@ export async function toggleStorageRootEnabledAction(formData: FormData): Promis
 }
 
 export async function pauseScanJobAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/scan-jobs',
+  );
+  await requireAdminUser(returnPath);
   const jobId = getStringValue(formData, 'job_id');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
 
   if (!jobId) {
     redirectWithError(returnPath, 'Не удалось определить scan job для паузы.');
@@ -298,8 +356,12 @@ export async function pauseScanJobAction(formData: FormData): Promise<never> {
 }
 
 export async function cancelScanJobAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/scan-jobs',
+  );
+  await requireAdminUser(returnPath);
   const jobId = getStringValue(formData, 'job_id');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
 
   if (!jobId) {
     redirectWithError(returnPath, 'Не удалось определить scan job для отмены.');
@@ -319,8 +381,12 @@ export async function cancelScanJobAction(formData: FormData): Promise<never> {
 }
 
 export async function resumeScanJobAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/scan-jobs',
+  );
+  await requireAdminUser(returnPath);
   const jobId = getStringValue(formData, 'job_id');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
 
   if (!jobId) {
     redirectWithError(returnPath, 'Не удалось определить scan job для возобновления.');
@@ -340,8 +406,12 @@ export async function resumeScanJobAction(formData: FormData): Promise<never> {
 }
 
 export async function deleteScanJobAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/scan-jobs',
+  );
+  await requireAdminUser(returnPath);
   const jobId = getStringValue(formData, 'job_id');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
 
   if (!jobId) {
     redirectWithError(returnPath, 'Не удалось определить scan job для удаления.');
@@ -362,7 +432,11 @@ export async function deleteScanJobAction(formData: FormData): Promise<never> {
 }
 
 export async function bulkDeleteTerminalScanJobsAction(formData: FormData): Promise<never> {
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/scan-jobs';
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/scan-jobs',
+  );
+  await requireAdminUser(returnPath);
   const storageRootId = getStringValue(formData, 'storage_root_id');
   const statuses = parseScanJobStatuses(getStringValue(formData, 'statuses'));
 
@@ -396,10 +470,14 @@ export async function bulkDeleteTerminalScanJobsAction(formData: FormData): Prom
 }
 
 export async function updateAdminUserAction(formData: FormData): Promise<never> {
+  const returnPath = normalizeAdminReturnPath(
+    getStringValue(formData, 'return_path'),
+    '/admin/users',
+  );
+  await requireAdminUser(returnPath);
   const userId = getStringValue(formData, 'user_id');
   const field = getStringValue(formData, 'field');
   const value = getStringValue(formData, 'value');
-  const returnPath = getStringValue(formData, 'return_path') || '/admin/users';
 
   if (!userId || !field || !value) {
     redirectWithError(returnPath, 'Недостаточно данных для обновления пользователя.');

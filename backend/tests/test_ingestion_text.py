@@ -81,7 +81,7 @@ def create_fb2_zip(zip_path, member_path: str = "flibusta/roadside-picnic.fb2") 
 
 
 def test_scan_runner_extracts_fb2_text_metadata(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -95,7 +95,7 @@ def test_scan_runner_extracts_fb2_text_metadata(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -120,7 +120,7 @@ def test_scan_runner_extracts_fb2_text_metadata(
 
 
 def test_content_item_text_status_uses_runtime_reader_readiness(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -137,13 +137,13 @@ def test_content_item_text_status_uses_runtime_reader_readiness(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
 
     item = db_session.query(ContentItem).one()
-    status_response = client.get(f"/api/v1/content-items/{item.id}/text-status")
+    status_response = admin_client.get(f"/api/v1/content-items/{item.id}/text-status")
     assert status_response.status_code == 200
     payload = status_response.json()
     assert payload["has_text"] is True
@@ -154,7 +154,7 @@ def test_content_item_text_status_uses_runtime_reader_readiness(
 
 
 def test_scan_runner_extracts_epub_text_metadata(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -168,7 +168,7 @@ def test_scan_runner_extracts_epub_text_metadata(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -180,7 +180,7 @@ def test_scan_runner_extracts_epub_text_metadata(
 
 
 def test_scan_runner_extracts_fb2_text_from_zip_archive(
-    client,
+    admin_client,
     db_session,
     tmp_path,
     fake_scan_queue,
@@ -194,7 +194,7 @@ def test_scan_runner_extracts_fb2_text_from_zip_archive(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -210,7 +210,7 @@ def test_scan_runner_extracts_fb2_text_from_zip_archive(
 
 
 def test_scan_runner_extracts_fb2_text_when_xml_encoding_is_misdeclared(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -230,7 +230,7 @@ def test_scan_runner_extracts_fb2_text_when_xml_encoding_is_misdeclared(
   db_session.commit()
   db_session.refresh(storage_root)
 
-  response = client.post(
+  response = admin_client.post(
     "/api/v1/admin/scan",
     json={"storage_root_ids": [str(storage_root.id)]},
   )

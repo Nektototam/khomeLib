@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.metadata
 import json
 import re
 import tomllib
@@ -82,9 +83,35 @@ def _ensure_semver(version: str) -> str:
     return normalized
 
 
+def _fallback_product_version() -> str:
+    pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    if pyproject_path.exists():
+        try:
+            with pyproject_path.open("rb") as file_obj:
+                payload = tomllib.load(file_obj)
+            raw_version = payload.get("project", {}).get("version")
+            if isinstance(raw_version, str) and raw_version.strip():
+                return _ensure_semver(raw_version)
+        except (OSError, tomllib.TOMLDecodeError, VersioningError):
+            pass
+
+    try:
+        pkg_version = importlib.metadata.version("khomelib-backend").strip()
+        if SEMVER_PATTERN.fullmatch(pkg_version):
+            return pkg_version
+        return pkg_version
+    except importlib.metadata.PackageNotFoundError as exc:
+        raise VersioningError(
+            "Unable to determine product version from manifest or package."
+        ) from exc
+
+
 @lru_cache(maxsize=1)
 def _get_cached_product_version() -> str:
-    return load_version_manifest().product_version
+    try:
+        return load_version_manifest().product_version
+    except VersioningError:
+        return _fallback_product_version()
 
 
 def reset_product_version_cache() -> None:
@@ -298,6 +325,13 @@ def _read_surface_observed_value(
     if surface.id == "infra-pinned-images":
         source = path.read_text(encoding="utf-8")
         image_refs = re.findall(r'^\s*image:\s*([^\s]+)\s*$', source, re.MULTILINE)
+        setup_compose = manifest.repo_root / "setup/docker-compose.yml"
+        if setup_compose.exists() and setup_compose != path:
+            setup_source = setup_compose.read_text(encoding="utf-8")
+            for image_ref in re.findall(r'^\s*image:\s*([^\s]+)\s*$', setup_source, re.MULTILINE):
+                # Local build images built in compose without external registry tag use :local
+                if image_ref not in image_refs:
+                    image_refs.append(image_ref)
         return ", ".join(image_refs) if image_refs else None
 
     if surface.format in {"python", "text", "yaml", "derived"}:
@@ -357,6 +391,22 @@ def _check_surface(
                 "Backend runtime version derives from the canonical product version"
                 if status == "pass"
                 else "Backend runtime version is not wired to the canonical product version helper"
+            ),
+        )
+
+    if surface.id == "alembic-head":
+        heads = [head.strip() for head in (observed or "").split(",") if head.strip()]
+        status = "pass" if len(heads) == 1 else "fail"
+        return VersionCheckResult(
+            surface_id=surface.id,
+            sync_mode=surface.sync_mode,
+            expected_value="single alembic head revision",
+            observed_value=observed,
+            status=status,
+            message=(
+                "Alembic has a single unambiguous head revision"
+                if status == "pass"
+                else "Alembic history has missing or diverging head revisions"
             ),
         )
 

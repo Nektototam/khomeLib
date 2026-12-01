@@ -33,7 +33,7 @@ class _FakeJsonResponse:
 
 
 def test_library_chat_returns_filtered_catalog_sources(
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     db_session.add_all(
@@ -55,7 +55,7 @@ def test_library_chat_returns_filtered_catalog_sources(
     )
     db_session.commit()
 
-    response = client.post(
+    response = auth_client.post(
         "/api/v1/ai/chat/library",
         json={
             "message": "античной философии",
@@ -69,7 +69,7 @@ def test_library_chat_returns_filtered_catalog_sources(
     assert payload["sources"][0]["title"] == "История античной философии"
 
 
-def test_library_chat_reuses_session_id(client, db_session: Session) -> None:
+def test_library_chat_reuses_session_id(auth_client, db_session: Session) -> None:
     db_session.add(
         ContentItem(
             content_type="book",
@@ -80,7 +80,7 @@ def test_library_chat_reuses_session_id(client, db_session: Session) -> None:
     db_session.commit()
     session_id = str(uuid4())
 
-    response = client.post(
+    response = auth_client.post(
         "/api/v1/ai/chat/library",
         json={"message": "стоицизм", "session_id": session_id},
     )
@@ -90,7 +90,7 @@ def test_library_chat_reuses_session_id(client, db_session: Session) -> None:
 
 
 def test_chat_content_item_returns_single_source(
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     item = ContentItem(
@@ -102,7 +102,7 @@ def test_chat_content_item_returns_single_source(
     db_session.commit()
     db_session.refresh(item)
 
-    response = client.post(
+    response = auth_client.post(
         f"/api/v1/ai/chat/content-items/{item.id}",
         json={"message": "Сделай краткое summary"},
     )
@@ -113,8 +113,8 @@ def test_chat_content_item_returns_single_source(
     assert payload["sources"][0]["content_item_id"] == str(item.id)
 
 
-def test_chat_content_item_returns_404_for_missing_item(client) -> None:
-    response = client.post(
+def test_chat_content_item_returns_404_for_missing_item(auth_client) -> None:
+    response = auth_client.post(
         "/api/v1/ai/chat/content-items/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
         json={"message": "Что это за книга?"},
     )
@@ -123,7 +123,7 @@ def test_chat_content_item_returns_404_for_missing_item(client) -> None:
 
 def test_library_chat_uses_ollama_provider_when_configured(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     db_session.add(
@@ -147,7 +147,7 @@ def test_library_chat_uses_ollama_provider_when_configured(
     get_settings.cache_clear()
 
     try:
-        response = client.post(
+        response = auth_client.post(
             "/api/v1/ai/chat/library",
             json={
                 "message": "античной философии",
@@ -166,7 +166,7 @@ def test_library_chat_uses_ollama_provider_when_configured(
 
 def test_library_chat_falls_back_when_ollama_provider_fails(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     db_session.add(
@@ -189,7 +189,7 @@ def test_library_chat_falls_back_when_ollama_provider_fails(
     get_settings.cache_clear()
 
     try:
-        response = client.post(
+        response = auth_client.post(
             "/api/v1/ai/chat/library",
             json={"message": "стоицизм", "filters": {"contentType": ["book"]}},
         )
@@ -203,7 +203,7 @@ def test_library_chat_falls_back_when_ollama_provider_fails(
 
 def test_library_chat_uses_openrouter_provider_when_configured(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     db_session.add(
@@ -228,7 +228,7 @@ def test_library_chat_uses_openrouter_provider_when_configured(
     get_settings.cache_clear()
 
     try:
-        response = client.post(
+        response = auth_client.post(
             "/api/v1/ai/chat/library",
             json={
                 "message": "что почитать про зону и артефакты?",
@@ -245,7 +245,7 @@ def test_library_chat_uses_openrouter_provider_when_configured(
 
 def test_library_chat_falls_back_when_openrouter_provider_fails(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     db_session.add(
@@ -270,7 +270,7 @@ def test_library_chat_falls_back_when_openrouter_provider_fails(
     get_settings.cache_clear()
 
     try:
-        response = client.post(
+        response = auth_client.post(
             "/api/v1/ai/chat/library",
             json={"message": "стоицизм", "filters": {"contentType": ["book"]}},
         )
@@ -284,7 +284,7 @@ def test_library_chat_falls_back_when_openrouter_provider_fails(
 
 def test_chat_content_item_uses_ollama_provider_when_configured(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     item = ContentItem(
@@ -305,7 +305,7 @@ def test_chat_content_item_uses_ollama_provider_when_configured(
     get_settings.cache_clear()
 
     try:
-        response = client.post(
+        response = auth_client.post(
             f"/api/v1/ai/chat/content-items/{item.id}",
             json={"message": "Сделай краткое summary"},
         )
@@ -485,7 +485,7 @@ def test_backend_startup_runs_chat_warmup_when_enabled(monkeypatch) -> None:
 
 def test_library_chat_falls_back_to_metadata_when_semantic_query_times_out(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     db_session.add(
@@ -515,7 +515,7 @@ def test_library_chat_falls_back_to_metadata_when_semantic_query_times_out(
         _raise_operational_error,
     )
 
-    response = client.post(
+    response = auth_client.post(
         "/api/v1/ai/chat/library",
         json={
             "message": "roadside",

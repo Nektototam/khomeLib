@@ -1,0 +1,43 @@
+# The only published door. https_port is the port on the host, and Compose
+# publishes that same port. The site, including Next.js /api/internal proxies,
+# stays on the frontend. Only the public API and OPDS go to the backend.
+{
+	admin off
+	local_certs
+	auto_https disable_redirects
+	https_port {$SETUP_HTTP_PORT:8080}
+	# Clients that open an IP address often omit SNI. Without this, Caddy
+	# looks up the container address and aborts the handshake.
+	default_sni {$KHOMELIB_PUBLIC_HOST}
+}
+
+{$KHOMELIB_PUBLIC_HOST}, 127.0.0.1, localhost {
+	tls internal
+	encode gzip
+
+	handle /install/root.crt {
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=aristotle-root.crt"
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		file_server
+	}
+
+	handle /install {
+		root * /srv
+		rewrite * /install.html
+		file_server
+	}
+
+	handle /api/v1/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /opds/* {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:3000
+	}
+}

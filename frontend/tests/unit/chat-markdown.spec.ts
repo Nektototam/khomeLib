@@ -7,9 +7,7 @@ import { ChatMarkdown } from '@/components/app/chat-markdown';
 describe('ChatMarkdown', () => {
   it('renders markdown emphasis and lists', () => {
     render(
-      React.createElement(ChatMarkdown, {
-        children: '**жирный** ответ\n\n- первый пункт',
-      }),
+      React.createElement(ChatMarkdown, null, '**жирный** ответ\n\n- первый пункт'),
     );
 
     expect(screen.getByText('жирный').tagName).toBe('STRONG');
@@ -18,9 +16,7 @@ describe('ChatMarkdown', () => {
 
   it('does not render raw HTML as markup', () => {
     render(
-      React.createElement(ChatMarkdown, {
-        children: 'Безопасно <em>не тег</em>',
-      }),
+      React.createElement(ChatMarkdown, null, 'Безопасно <em>не тег</em>'),
     );
 
     expect(document.querySelector('em')).toBeNull();

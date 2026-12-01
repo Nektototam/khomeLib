@@ -4,6 +4,7 @@ import { createStorageRootAction } from '@/app/admin/actions';
 import { AdminPageActions, AdminPageHero, AdminPageShell } from '@/components/admin/admin-shell';
 import { StorageRootForm } from '@/components/admin/storage-root-form';
 import { Button } from '@/components/ui/button';
+import { requireAdminUser } from '@/lib/server/session';
 
 type StorageRootNewPageProps = {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -14,6 +15,7 @@ function getSingleValue(value: string | string[] | undefined): string | undefine
 }
 
 export default async function AdminStorageRootNewPage({ searchParams }: StorageRootNewPageProps) {
+  await requireAdminUser('/admin/storage-roots/new');
   const resolvedSearchParams = (await searchParams) ?? {};
   const errorMessage = getSingleValue(resolvedSearchParams.error) ?? null;
 

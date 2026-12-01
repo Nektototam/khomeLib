@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     Text,
@@ -43,6 +44,14 @@ class ContentItem(Base):
             "metadata_quality IN ('raw', 'normalized', 'verified')",
             name="ck_content_items_metadata_quality",
         ),
+        Index("ix_content_items_storage_root_id", "storage_root_id"),
+        Index("ix_content_items_content_type", "content_type"),
+        Index("ix_content_items_normalized_title", "normalized_title"),
+        Index("ix_content_items_language", "language"),
+        Index("ix_content_items_publication_year", "publication_year"),
+        Index("ix_content_items_ingest_status", "ingest_status"),
+        Index("ix_content_items_is_deleted_title", "is_deleted", "title"),
+        Index("ix_content_items_is_deleted_updated_at", "is_deleted", "updated_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

@@ -21,6 +21,7 @@ from app.services.scan_jobs.errors import (
     ScanJobTargetNotFoundError,
 )
 
+
 def build_scan_request_for_job(
     model: ScanJob,
     *,

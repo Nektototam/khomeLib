@@ -932,7 +932,7 @@ def test_content_item_read_descriptor(client, db_session: Session) -> None:
     assert payload["chapters"] == []
 
 
-def test_download_content_file(client, db_session: Session, tmp_path: Path) -> None:
+def test_download_content_file(auth_client, db_session: Session, tmp_path: Path) -> None:
     root_dir = tmp_path / "downloads"
     root_dir.mkdir()
     file_path = root_dir / "roadside-picnic.fb2"
@@ -968,14 +968,14 @@ def test_download_content_file(client, db_session: Session, tmp_path: Path) -> N
     db_session.add(content_file)
     db_session.commit()
 
-    response = client.get(f"/api/v1/content-files/{content_file.id}/download")
+    response = auth_client.get(f"/api/v1/content-files/{content_file.id}/download")
     assert response.status_code == 200
     assert response.content == b"Roadside Picnic"
     assert 'attachment; filename="roadside-picnic.fb2"' in response.headers["content-disposition"]
 
 
 def test_download_archive_backed_content_file_streams_member(
-    client,
+    auth_client,
     db_session: Session,
     tmp_path: Path,
 ) -> None:
@@ -1021,13 +1021,13 @@ def test_download_archive_backed_content_file_streams_member(
     db_session.add(content_file)
     db_session.commit()
 
-    files_response = client.get(f"/api/v1/content-items/{item.id}/files")
+    files_response = auth_client.get(f"/api/v1/content-items/{item.id}/files")
     assert files_response.status_code == 200
     files_payload = files_response.json()
     assert files_payload[0]["file_name"] == "roadside-picnic.fb2"
     assert files_payload[0]["is_available"] is True
 
-    response = client.get(f"/api/v1/content-files/{content_file.id}/download")
+    response = auth_client.get(f"/api/v1/content-files/{content_file.id}/download")
     assert response.status_code == 200
     assert response.content == b"Roadside Picnic From Archive"
     assert response.headers["content-length"] == str(len(b"Roadside Picnic From Archive"))

@@ -15,7 +15,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { runConversationalEval } from "@/lib/api/admin";
 import type { EvalMetricDto, EvalRunResponse } from "@/lib/types/admin";
-import { type ColumnDef } from "@tanstack/react-table";
+import { type LegacyColumnDef as ColumnDef } from "@tanstack/react-table/legacy";
 
 function formatAccuracy(value: number | null): string {
   if (value === null) {

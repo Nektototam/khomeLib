@@ -26,10 +26,10 @@
 
 ### Требования
 
-- **Python 3.13**+, **Node.js 22**+
-- **PostgreSQL 17** + **pgvector** (в контейнерах или локально)
+- **Python 3.13** (`>=3.13,<3.14`), **Node.js 26**+
+- **PostgreSQL 18** + **pgvector** (в контейнерах или локально)
 - **Redis 7.4** для фоновых задач
-- **Ollama** или доступ к OpenRouter API (для AI функций)
+- **Ollama**, **OpenRouter** или **nekto-ai** (для AI функций)
 
 ### Локальный запуск
 
@@ -56,7 +56,9 @@ task frontend:dev     # Terminal 3: Frontend
 - 🔌 API: `http://127.0.0.1:8000/api/v1`
 - 📖 OPDS: `http://127.0.0.1:8000/opds/v1`
 
-Детальные инструкции: [docs/operator/install.md](docs/operator/install.md)
+Детальные инструкции для разработки: [docs/operator/install.md](docs/operator/install.md).
+
+Рабочая копия на машине, с которой пользуются Аристотелем, и перенос на другой хост: [docs/operator/setup.md](docs/operator/setup.md) (`task setup:up`, обновление — `task setup:update`).
 
 ---
 
@@ -66,9 +68,9 @@ task frontend:dev     # Terminal 3: Frontend
 |-----------|-----------|-----------|
 | **Frontend** | Next.js 16, React 19, TypeScript | Web UI с reader и conversational interface |
 | **Backend** | FastAPI, SQLAlchemy 2, Alembic | REST API, ORM, миграции БД |
-| **Database** | PostgreSQL 17 + pgvector | Каталог, контекст пользователей, embeddings |
+| **Database** | PostgreSQL 18 + pgvector | Каталог, контекст пользователей, embeddings |
 | **Cache/Queue** | Redis 7.4 | Background jobs (scan, index), session cache |
-| **AI Runtime** | Ollama / OpenRouter | Local или cloud chat models, embeddings |
+| **AI Runtime** | Ollama / OpenRouter / nekto | Local или cloud chat models, embeddings |
 
 Подробнее: [docs/architecture.md](docs/architecture.md)
 
@@ -88,7 +90,7 @@ task frontend:dev     # Terminal 3: Frontend
 ### Запуск тестов
 
 ```bash
-# Backend: pytest (332 тестов)
+# Backend: pytest
 cd backend && uv run pytest
 
 # Frontend: Vitest
@@ -120,13 +122,13 @@ task release:check    # Полная pre-release валидация
 
 ```bash
 # Database
-DATABASE_URL=postgresql://user:pass@localhost/khomelib
+KHOMELIB_DATABASE_URL=postgresql+psycopg://user:pass@localhost/khomelib
 
 # Redis
-REDIS_URL=redis://localhost:6379
+KHOMELIB_REDIS_URL=redis://localhost:6379/0
 
 # AI (опционально)
-KHOMELIB_AI_CHAT_PROVIDER=template      # или: ollama, openrouter
+KHOMELIB_AI_CHAT_PROVIDER=template      # или: ollama, openrouter, nekto
 KHOMELIB_OPENROUTER_API_KEY=...         # если используется OpenRouter
 ```
 
@@ -137,8 +139,8 @@ KHOMELIB_OPENROUTER_API_KEY=...         # если используется Open
 ## 📋 Tech Stack
 
 - **Backend**: Python 3.13, FastAPI, SQLAlchemy 2, Alembic
-- **Database**: PostgreSQL 17 + pgvector
-- **Frontend**: Node.js 22, Next.js 16, React 19, TypeScript
+- **Database**: PostgreSQL 18 + pgvector
+- **Frontend**: Node.js 26, Next.js 16, React 19, TypeScript
 - **UI**: Tailwind CSS, Radix UI, shadcn/ui
 - **AI**: Ollama (local) / OpenRouter (cloud)
 - **Deployment**: Docker Compose (pinned image versions, no `latest`)

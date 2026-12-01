@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { listStorageRoots } from '@/lib/server/admin';
+import { requireAdminUser } from '@/lib/server/session';
 import {
   startAllEnabledScanAction,
   startScanAction,
@@ -22,6 +23,7 @@ function getSingleValue(value: string | string[] | undefined): string | undefine
 }
 
 export default async function AdminStorageRootsPage({ searchParams }: StorageRootsPageProps) {
+  await requireAdminUser('/admin/storage-roots');
   const resolvedSearchParams = (await searchParams) ?? {};
   const created = getSingleValue(resolvedSearchParams.created);
   const error = getSingleValue(resolvedSearchParams.error);

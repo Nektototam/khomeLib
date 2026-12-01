@@ -11,6 +11,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Text,
     UniqueConstraint,
     Uuid,
@@ -40,6 +41,13 @@ class ContentFile(Base):
             "extract_status IN ('pending', 'indexed', 'partial', 'error', 'unsupported')",
             name="ck_content_files_extract_status",
         ),
+        Index("ix_content_files_content_item_id", "content_item_id"),
+        Index("ix_content_files_storage_root_id", "storage_root_id"),
+        Index("ix_content_files_hash_sha256", "hash_sha256"),
+        Index("ix_content_files_is_available", "is_available"),
+        Index("ix_content_files_is_primary", "is_primary"),
+        Index("ix_content_files_media_format", "media_format"),
+        Index("ix_content_files_extract_status", "extract_status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

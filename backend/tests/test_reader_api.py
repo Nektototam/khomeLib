@@ -142,7 +142,7 @@ def test_reader_descriptor_ready_for_fb2_returns_rich_html_content(
         db_session,
         name="Reader Root",
         source_type="nas",
-        root_path=DEFAULT_READER_ROOT_PATH,
+        root_path=str(tmp_path),
     )
 
     fb2_path = tmp_path / "roadside-picnic.fb2"
@@ -236,7 +236,7 @@ def test_reader_descriptor_keeps_multi_book_chapters(
         db_session,
         name="Reader Root",
         source_type="nas",
-        root_path=DEFAULT_READER_ROOT_PATH,
+        root_path=str(tmp_path),
     )
 
     first_book_sections = "\n".join(
@@ -337,7 +337,7 @@ def test_reader_descriptor_keeps_long_fb2_table_of_contents(
         db_session,
         name="Reader Root",
         source_type="nas",
-        root_path=DEFAULT_READER_ROOT_PATH,
+        root_path=str(tmp_path),
     )
 
     chapter_count = 15
@@ -554,7 +554,7 @@ def test_reader_descriptor_recovers_fb2_with_misdeclared_cp1251_encoding(
         db_session,
         name="Reader Root",
         source_type="nas",
-        root_path=DEFAULT_READER_ROOT_PATH,
+        root_path=str(tmp_path),
     )
 
     fb2_path = tmp_path / "piknik-na-obochine.fb2"
@@ -689,7 +689,7 @@ def test_reader_descriptor_decodes_cp1251_plain_text_source(
         db_session,
         name="Docs Root",
         source_type="documents",
-        root_path=r"D:\Docs",
+        root_path=str(tmp_path),
     )
 
     txt_path = tmp_path / "stoic-notes.txt"
@@ -750,7 +750,7 @@ def test_opening_reader_does_not_create_reader_state_until_explicit_progress(
         db_session,
         name="Reader Root",
         source_type="nas",
-        root_path=DEFAULT_READER_ROOT_PATH,
+        root_path=str(tmp_path),
     )
 
     fb2_path = tmp_path / "roadside-picnic.fb2"

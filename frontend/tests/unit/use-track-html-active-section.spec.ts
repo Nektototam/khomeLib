@@ -59,7 +59,7 @@ describe('useTrackHtmlActiveSection', () => {
 
     vi.stubGlobal(
       'IntersectionObserver',
-      vi.fn((callback: IntersectionObserverCallback) => {
+      vi.fn(function IntersectionObserverMock(callback: IntersectionObserverCallback) {
         intersectionCallback = callback;
         return {
           observe: observeMock,

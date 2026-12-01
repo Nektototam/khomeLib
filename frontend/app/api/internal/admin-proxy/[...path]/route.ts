@@ -1,9 +1,16 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-import { getAdminAuthHeaders } from '@/lib/api/admin';
 import { getApiBaseUrl } from '@/lib/api/client';
 import { logServerError, logServerWarn } from '@/lib/server/logger';
+import {
+  API_UNAVAILABLE_MESSAGE,
+  buildProxyResponse,
+  buildSafeUpstreamUrl,
+  validateProxyPath,
+  validateSameOriginMutation,
+} from '@/lib/server/proxy';
+import { getCurrentSessionUser } from '@/lib/server/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,57 +21,43 @@ type AdminProxyRouteContext = {
 };
 
 const ALLOWED_PROXY_PATHS = [
-  /^storage-roots(?:\/[^/]+(?:\/stats)?)?$/,
-  /^admin\/scan-jobs(?:\/[^/]+)?$/,
+  /^storage-roots(?:\/[A-Za-z0-9._-]+(?:\/stats)?)?$/,
+  /^admin\/scan-jobs(?:\/[A-Za-z0-9._-]+)?$/,
   /^admin\/ingest-events$/,
-  /^admin\/users(?:\/[^/]+)?$/,
+  /^admin\/users(?:\/[A-Za-z0-9._-]+)?$/,
   /^admin\/eval\/conversational$/,
 ];
-
-function isAllowedProxyPath(pathname: string): boolean {
-  return ALLOWED_PROXY_PATHS.some((pattern) => pattern.test(pathname));
-}
-
-function getApiUnavailableMessage(): string {
-  return 'API временно недоступен. Проверьте, что backend запущен и NEXT_PUBLIC_API_BASE_URL настроен корректно.';
-}
-
-function buildProxyResponse(response: Response, body: string): NextResponse {
-  const nextResponse =
-    response.status === 204 || response.status === 205 || response.status === 304
-      ? new NextResponse(null, { status: response.status })
-      : new NextResponse(body, {
-          status: response.status,
-          headers: {
-            'content-type':
-              response.headers.get('content-type') ?? 'application/json; charset=utf-8',
-          },
-        });
-
-  const setCookie = response.headers.get('set-cookie');
-  if (setCookie) {
-    nextResponse.headers.set('set-cookie', setCookie);
-  }
-
-  const contentType = response.headers.get('content-type');
-  if (contentType && !nextResponse.headers.has('content-type')) {
-    nextResponse.headers.set('content-type', contentType);
-  }
-
-  return nextResponse;
-}
 
 async function proxyRequest(
   request: NextRequest,
   { params }: AdminProxyRouteContext,
   method: 'GET' | 'PATCH' | 'POST' | 'DELETE',
 ) {
-  const { path } = await params;
-  const normalizedPath = path.join('/');
+  const originRejection = validateSameOriginMutation(request, method);
+  if (originRejection) {
+    return originRejection;
+  }
 
-  if (!isAllowedProxyPath(normalizedPath)) {
+  let currentUser;
+  try {
+    currentUser = await getCurrentSessionUser();
+  } catch (error) {
+    logServerError('Internal admin proxy session check failed', error, { method });
+    return NextResponse.json({ detail: API_UNAVAILABLE_MESSAGE }, { status: 502 });
+  }
+
+  if (!currentUser) {
+    return NextResponse.json({ detail: 'Требуется вход в систему.' }, { status: 401 });
+  }
+  if (!currentUser.is_admin) {
+    return NextResponse.json({ detail: 'Требуются права администратора.' }, { status: 403 });
+  }
+
+  const { path } = await params;
+  const normalizedPath = validateProxyPath(path, ALLOWED_PROXY_PATHS);
+  if (!normalizedPath) {
     logServerWarn('Rejected unsupported internal admin proxy path', {
-      normalizedPath,
+      path,
       method,
     });
     return NextResponse.json(
@@ -73,17 +66,22 @@ async function proxyRequest(
     );
   }
 
-  const upstreamUrl = `${getApiBaseUrl()}/${normalizedPath}${request.nextUrl.search}`;
+  const upstreamUrl = buildSafeUpstreamUrl(
+    getApiBaseUrl(),
+    normalizedPath,
+    request.nextUrl.search,
+  );
+  if (!upstreamUrl) {
+    return NextResponse.json(
+      { detail: 'Этот internal admin proxy path не поддерживается.' },
+      { status: 404 },
+    );
+  }
+
   const requestBody = method === 'GET' ? undefined : await request.text();
   const requestHeaders = new Headers({
     Accept: 'application/json',
   });
-
-  for (const [headerName, headerValue] of Object.entries(getAdminAuthHeaders())) {
-    if (headerValue) {
-      requestHeaders.set(headerName, headerValue);
-    }
-  }
 
   const contentType = request.headers.get('content-type');
   if (contentType) {
@@ -111,7 +109,7 @@ async function proxyRequest(
       upstreamUrl,
       method,
     });
-    return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
+    return NextResponse.json({ detail: API_UNAVAILABLE_MESSAGE }, { status: 502 });
   }
 }
 

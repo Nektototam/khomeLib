@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { getStorageRoot, getStorageRootStats } from '@/lib/server/admin';
+import { requireAdminUser } from '@/lib/server/session';
 
 type StorageRootDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -27,6 +28,7 @@ export default async function AdminStorageRootDetailPage({
     params,
     searchParams ?? Promise.resolve<Record<string, string | string[] | undefined>>({}),
   ]);
+  await requireAdminUser(`/admin/storage-roots/${id}`);
   const updated = getSingleValue(resolvedSearchParams.updated);
   const error = getSingleValue(resolvedSearchParams.error);
 

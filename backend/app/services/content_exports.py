@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import re
 import shutil
 import subprocess
@@ -9,7 +10,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -194,15 +195,24 @@ def build_export_storage_path(
 ) -> Path:
     settings = get_settings()
     signature_dir = hashlib.sha256(source_signature.encode("utf-8")).hexdigest()
-    sanitized_name = re.sub(r"[^A-Za-zА-Яа-я0-9._-]+", "-", file_name).strip("-") or file_name
-    return (
-        settings.resolved_export_cache_dir
+    safe_profile = re.sub(r"[^A-Za-z0-9._-]+", "-", delivery_profile).strip(".-") or "default"
+    base_name = Path(file_name.replace("\\", "/")).name
+    sanitized_name = (
+        re.sub(r"[^A-Za-zА-Яа-я0-9._-]+", "-", base_name).strip(".-")
+        or f"export-{content_file.id}"
+    )
+    cache_root = settings.resolved_export_cache_dir.resolve(strict=False)
+    target_path = (
+        cache_root
         / "content-files"
         / str(content_file.id)
         / signature_dir
-        / delivery_profile
+        / safe_profile
         / sanitized_name
-    )
+    ).resolve(strict=False)
+    if not target_path.is_relative_to(cache_root):
+        raise ValueError("Export storage path escapes configured cache directory.")
+    return target_path
 
 
 def get_export_artifact(db: Session, export_id: UUID) -> ContentFileExportArtifact | None:
@@ -441,17 +451,45 @@ def _run_conversion_command(
         target_path,
         entry.delivery_profile,
     )
-    completed = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        timeout=settings.export_conversion_timeout_seconds,
-        check=False,
-    )
+    try:
+        completed = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=settings.export_conversion_timeout_seconds,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        logger.warning(
+            "Ebook conversion timed out after %ss profile=%s",
+            settings.export_conversion_timeout_seconds,
+            entry.delivery_profile,
+        )
+        raise ExportGenerationError(
+            "Превышено время ожидания конвертации файла.",
+            error_code="converter-timeout",
+        ) from exc
+    except OSError as exc:
+        logger.warning(
+            "Failed to launch ebook converter profile=%s error=%s",
+            entry.delivery_profile,
+            exc,
+        )
+        raise ExportGenerationError(
+            "Не удалось запустить локальный конвертер.",
+            error_code="converter-launch-failed",
+        ) from exc
+
     if completed.returncode != 0:
         stderr = (completed.stderr or completed.stdout or "").strip()
+        logger.warning(
+            "ebook-convert failed rc=%s profile=%s stderr=%s",
+            completed.returncode,
+            entry.delivery_profile,
+            stderr[:500],
+        )
         raise ExportGenerationError(
-            stderr or "ebook-convert завершился с ошибкой.",
+            "ebook-convert завершился с ошибкой.",
             error_code="converter-failed",
         )
 
@@ -596,16 +634,28 @@ def prepare_export(
             ),
         )
 
+    temp_output_path = output_path.with_name(
+        f".{output_path.stem}.{uuid4().hex}{output_path.suffix}"
+    )
     try:
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with content_files_service.materialize_download_source(content_file) as source_path:
-            _run_conversion_command(source_path, output_path, entry=entry)
-        if not output_path.exists():
+            _run_conversion_command(source_path, temp_output_path, entry=entry)
+        if not temp_output_path.exists():
             raise ExportGenerationError(
                 "Конвертер не создал ожидаемый файл результата.",
                 error_code="artifact-missing",
             )
-    except (ExportGenerationError, ExportMaterializationError, FileNotFoundError) as exc:
+        os.replace(temp_output_path, output_path)
+    except (
+        ExportGenerationError,
+        ExportMaterializationError,
+        FileNotFoundError,
+        ValueError,
+    ) as exc:
+        with suppress(OSError):
+            if temp_output_path.exists():
+                temp_output_path.unlink()
         error_code = (
             exc.error_code
             if isinstance(exc, ExportGenerationError)
@@ -667,7 +717,11 @@ def prepare_export(
 def resolve_export_download(artifact: ContentFileExportArtifact) -> Path | None:
     if artifact.status != "ready" or not artifact.storage_path:
         return None
-    path = Path(artifact.storage_path)
+    settings = get_settings()
+    cache_root = settings.resolved_export_cache_dir.resolve(strict=False)
+    path = Path(artifact.storage_path).resolve(strict=False)
+    if not path.is_relative_to(cache_root):
+        return None
     if not path.exists() or not path.is_file():
         return None
     return path

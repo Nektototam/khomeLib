@@ -11,6 +11,7 @@ from app.core.auth import (
     get_session_cookie_value,
     set_session_cookie,
 )
+from app.core.rate_limit import rate_limit_auth
 from app.db import get_db
 from app.models.user_account import UserAccount
 from app.schemas.auth import AuthSessionResponse, LoginRequest, RegisterRequest, UserSummary
@@ -21,7 +22,12 @@ DbSession = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[UserAccount, Depends(get_current_user)]
 
 
-@router.post("/register", response_model=AuthSessionResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=AuthSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit_auth)],
+)
 def register(
     payload: RegisterRequest,
     response: Response,
@@ -36,7 +42,11 @@ def register(
     return AuthSessionResponse(user=auth_service.to_user_summary(user))
 
 
-@router.post("/login", response_model=AuthSessionResponse)
+@router.post(
+    "/login",
+    response_model=AuthSessionResponse,
+    dependencies=[Depends(rate_limit_auth)],
+)
 def login(
     payload: LoginRequest,
     response: Response,

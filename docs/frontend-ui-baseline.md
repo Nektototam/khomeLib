@@ -7,7 +7,7 @@
 ## Базовый стек
 
 ### Runtime
-- Node.js `22.x`
+- Node.js `26.x`
 - `Next.js 16`
 - `React 19`
 - `TypeScript 5.8`

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 
 
 class SemanticSearchRequest(BaseModel):
-    query: str
+    query: str = Field(min_length=1, max_length=1000)
     filters: dict[str, list[str]] = Field(default_factory=dict)
     limit: int = Field(default=10, ge=1, le=50)
 

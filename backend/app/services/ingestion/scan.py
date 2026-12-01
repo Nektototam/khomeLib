@@ -105,7 +105,14 @@ def run_basic_scan(
     if control_result is not None:
         return control_result
 
+    control_check_state: dict[str, float] = {"last_monotonic": 0.0}
+
     for storage_root_index, storage_root in enumerate(storage_roots):
+        if (
+            resume_checkpoint is not None
+            and storage_root_index < int(resume_checkpoint.get("storage_root_index", 0))
+        ):
+            continue
         root_scan_started_at = datetime.now(UTC)
         checkpoint = build_scan_checkpoint(
             storage_root_index=storage_root_index,
@@ -215,7 +222,14 @@ def run_basic_scan(
             resume_checkpoint = None
 
             for file_path in files_to_process:
-                control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+                control_result = maybe_apply_scan_job_control(
+                    db,
+                    scan_job,
+                    stats,
+                    checkpoint,
+                    control_check_state=control_check_state,
+                    force=False,
+                )
                 if control_result is not None:
                     return control_result
                 checkpoint = process_discovered_file(
@@ -234,7 +248,14 @@ def run_basic_scan(
                 )
         elif incremental_archive_fast_skip_enabled:
             for source_path in root_path.rglob("*"):
-                control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+                control_result = maybe_apply_scan_job_control(
+                    db,
+                    scan_job,
+                    stats,
+                    checkpoint,
+                    control_check_state=control_check_state,
+                    force=False,
+                )
                 if control_result is not None:
                     return control_result
                 if not source_path.is_file():
@@ -333,7 +354,14 @@ def run_basic_scan(
                     load_archive_member_bytes=inpx_catalog.is_empty,
                     stats=stats,
                 ):
-                    control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+                    control_result = maybe_apply_scan_job_control(
+                        db,
+                        scan_job,
+                        stats,
+                        checkpoint,
+                        control_check_state=control_check_state,
+                        force=False,
+                    )
                     if control_result is not None:
                         return control_result
                     checkpoint = process_discovered_file(
@@ -359,7 +387,14 @@ def run_basic_scan(
                 ),
                 stats=stats,
             ):
-                control_result = maybe_apply_scan_job_control(db, scan_job, stats, checkpoint)
+                control_result = maybe_apply_scan_job_control(
+                    db,
+                    scan_job,
+                    stats,
+                    checkpoint,
+                    control_check_state=control_check_state,
+                    force=False,
+                )
                 if control_result is not None:
                     return control_result
                 checkpoint = process_discovered_file(

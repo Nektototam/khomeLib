@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Text,
     UniqueConstraint,
     Uuid,
@@ -32,6 +33,9 @@ class UserLyceumTrailEntry(Base):
         UniqueConstraint(
             "user_id", "source_message_id", name="uq_user_lyceum_trail_entries_user_message"
         ),
+        Index("ix_user_lyceum_trail_entries_user_created_at", "user_id", "created_at"),
+        Index("ix_user_lyceum_trail_entries_user_saved_at", "user_id", "saved_at"),
+        Index("ix_user_lyceum_trail_entries_content_item_id", "content_item_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

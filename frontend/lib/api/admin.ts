@@ -18,11 +18,6 @@ import type {
 
 type ScanJobLifecycleAction = 'cancel' | 'pause' | 'resume';
 
-type AdminAuthCredentials = {
-  username: string;
-  password: string;
-};
-
 type ListStorageRootsParams = {
   limit?: number;
   offset?: number;
@@ -47,31 +42,6 @@ type ListIngestEventsParams = {
   contentFileId?: string;
 };
 
-function getAdminCredentials(): AdminAuthCredentials | null {
-  const username =
-    process.env.KHOMELIB_FRONTEND_ADMIN_USERNAME ?? process.env.KHOMELIB_ADMIN_USERNAME ?? 'admin';
-  const password =
-    process.env.KHOMELIB_FRONTEND_ADMIN_PASSWORD ?? process.env.KHOMELIB_ADMIN_PASSWORD ?? '';
-
-  if (!password) {
-    return null;
-  }
-
-  return { username, password };
-}
-
-function getAdminAuthHeaders(): HeadersInit {
-  const credentials = getAdminCredentials();
-  if (credentials === null) {
-    return {};
-  }
-
-  const token = Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64');
-  return {
-    Authorization: `Basic ${token}`,
-  };
-}
-
 function isBrowserRuntime(): boolean {
   return typeof window !== 'undefined';
 }
@@ -90,13 +60,7 @@ async function fetchAdminApi<T>(path: string, init?: RequestInit): Promise<T> {
     });
   }
 
-  return fetchApi<T>(path, {
-    ...init,
-    headers: {
-      ...getAdminAuthHeaders(),
-      ...(init?.headers ?? {}),
-    },
-  });
+  return fetchApi<T>(path, init);
 }
 
 function buildQueryString(params: Record<string, string | number | undefined>): string {
@@ -311,5 +275,3 @@ export async function runConversationalEval(): Promise<EvalRunResponse> {
     throw new ApiError(500, 'Не удалось запустить conversational eval.');
   }
 }
-
-export { getAdminAuthHeaders };

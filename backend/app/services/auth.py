@@ -140,6 +140,17 @@ def register_user(db: Session, username: str, password: str) -> tuple[UserAccoun
     return user, raw_token
 
 
+def verify_user_credentials(db: Session, username: str, password: str) -> UserAccount | None:
+    """Verify credentials for stateless HTTP Basic auth without creating a session."""
+    normalized_username = normalize_username(username)
+    if not normalized_username or not password:
+        return None
+    user = db.scalar(select(UserAccount).where(UserAccount.username == normalized_username))
+    if user is None or not user.is_active or not verify_password(password, user.password_hash):
+        return None
+    return user
+
+
 def login_user(db: Session, username: str, password: str) -> tuple[UserAccount, str]:
     normalized_username = normalize_username(username)
     user = db.scalar(select(UserAccount).where(UserAccount.username == normalized_username))

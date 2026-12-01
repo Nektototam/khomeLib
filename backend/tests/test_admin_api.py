@@ -61,7 +61,7 @@ def process_single_queued_scan(db_session: Session) -> ScanJob:
     return scan_worker.process_scan_payload(db_session, payload)
 
 
-def test_enqueue_scan_job_for_storage_root(client, db_session: Session, monkeypatch) -> None:
+def test_enqueue_scan_job_for_storage_root(admin_client, db_session: Session, monkeypatch) -> None:
     install_fake_scan_queue(monkeypatch)
 
     storage_root = StorageRoot(
@@ -73,7 +73,7 @@ def test_enqueue_scan_job_for_storage_root(client, db_session: Session, monkeypa
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -89,7 +89,7 @@ def test_enqueue_scan_job_for_storage_root(client, db_session: Session, monkeypa
 
 
 def test_scan_runner_discovers_files_and_creates_events(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -112,7 +112,7 @@ def test_scan_runner_discovers_files_and_creates_events(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "full"},
     )
@@ -146,7 +146,7 @@ def test_scan_runner_discovers_files_and_creates_events(
 
 
 def test_scan_runner_reads_json_escaped_windows_path(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -167,7 +167,7 @@ def test_scan_runner_reads_json_escaped_windows_path(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "full"},
     )
@@ -180,7 +180,7 @@ def test_scan_runner_reads_json_escaped_windows_path(
 
 
 def test_incremental_scan_skips_unchanged_existing_files(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -207,7 +207,7 @@ def test_incremental_scan_skips_unchanged_existing_files(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    first_response = client.post(
+    first_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -220,7 +220,7 @@ def test_incremental_scan_skips_unchanged_existing_files(
     first_last_seen_at = content_file.last_seen_at
     initial_ingest_events = db_session.query(IngestEvent).count()
 
-    second_response = client.post(
+    second_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -242,7 +242,7 @@ def test_incremental_scan_skips_unchanged_existing_files(
 
 
 def test_incremental_scan_reprocesses_changed_existing_files(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -271,7 +271,7 @@ def test_incremental_scan_reprocesses_changed_existing_files(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    first_response = client.post(
+    first_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -293,7 +293,7 @@ def test_incremental_scan_reprocesses_changed_existing_files(
     file_stat = source_file.stat()
     os.utime(source_file, ns=(file_stat.st_atime_ns, file_stat.st_mtime_ns + 5_000_000_000))
 
-    second_response = client.post(
+    second_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -315,7 +315,7 @@ def test_incremental_scan_reprocesses_changed_existing_files(
 
 
 def test_incremental_scan_fast_skips_unchanged_archive_members(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -343,7 +343,7 @@ def test_incremental_scan_fast_skips_unchanged_archive_members(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    first_response = client.post(
+    first_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -361,7 +361,7 @@ def test_incremental_scan_fast_skips_unchanged_archive_members(
 
     monkeypatch.setattr(_std_zipfile, "ZipFile", fail_on_zip_open)
 
-    second_response = client.post(
+    second_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -379,7 +379,7 @@ def test_incremental_scan_fast_skips_unchanged_archive_members(
 
 
 def test_scan_runner_opens_fb2_archive_member_only_once_for_ingest(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -417,7 +417,7 @@ def test_scan_runner_opens_fb2_archive_member_only_once_for_ingest(
 
     monkeypatch.setattr(_std_zipfile, "ZipFile", counting_zip_file)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -431,7 +431,7 @@ def test_scan_runner_opens_fb2_archive_member_only_once_for_ingest(
 
 
 def test_scan_runner_batches_progress_persistence_for_new_files(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -472,7 +472,7 @@ def test_scan_runner_batches_progress_persistence_for_new_files(
         counting_persist,
     )
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -486,7 +486,7 @@ def test_scan_runner_batches_progress_persistence_for_new_files(
 
 
 def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -515,7 +515,7 @@ def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    first_response = client.post(
+    first_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -537,7 +537,7 @@ def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
         counting_persist,
     )
 
-    second_response = client.post(
+    second_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -552,7 +552,7 @@ def test_scan_runner_batches_progress_persistence_for_fast_skipped_archives(
 
 
 def test_incremental_scan_marks_missing_files_and_hides_item(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -579,7 +579,7 @@ def test_incremental_scan_marks_missing_files_and_hides_item(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    first_response = client.post(
+    first_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -591,7 +591,7 @@ def test_incremental_scan_marks_missing_files_and_hides_item(
     content_item = db_session.query(ContentItem).one()
     source_file.unlink()
 
-    second_response = client.post(
+    second_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -607,13 +607,13 @@ def test_incremental_scan_marks_missing_files_and_hides_item(
     assert content_file.is_available is False
     assert content_item.is_deleted is True
 
-    content_items_response = client.get("/api/v1/content-items")
+    content_items_response = admin_client.get("/api/v1/content-items")
     assert content_items_response.status_code == 200
     assert content_items_response.json()["total"] == 0
 
 
 def test_incremental_scan_restores_item_when_file_reappears(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -640,7 +640,7 @@ def test_incremental_scan_restores_item_when_file_reappears(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -652,7 +652,7 @@ def test_incremental_scan_restores_item_when_file_reappears(
     content_item = db_session.query(ContentItem).one()
 
     source_file.unlink()
-    delete_response = client.post(
+    delete_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -668,7 +668,7 @@ def test_incremental_scan_restores_item_when_file_reappears(
         encoding="utf-8",
     )
 
-    restore_response = client.post(
+    restore_response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -682,13 +682,13 @@ def test_incremental_scan_restores_item_when_file_reappears(
     assert content_file.is_available is True
     assert content_item.is_deleted is False
 
-    content_items_response = client.get("/api/v1/content-items")
+    content_items_response = admin_client.get("/api/v1/content-items")
     assert content_items_response.status_code == 200
     assert content_items_response.json()["total"] == 1
 
 
 def test_scan_runner_marks_missing_root_in_stats(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -705,7 +705,7 @@ def test_scan_runner_marks_missing_root_in_stats(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)]},
     )
@@ -719,7 +719,7 @@ def test_scan_runner_marks_missing_root_in_stats(
 
 
 def test_scan_runner_respects_max_files_limit(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -740,7 +740,7 @@ def test_scan_runner_respects_max_files_limit(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={
             "storage_root_ids": [str(storage_root.id)],
@@ -764,7 +764,7 @@ def test_scan_runner_respects_max_files_limit(
 
 
 def test_scan_runner_respects_max_archive_members_per_archive(
-    client,
+    admin_client,
     db_session: Session,
     tmp_path,
     monkeypatch,
@@ -801,7 +801,7 @@ def test_scan_runner_respects_max_archive_members_per_archive(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={
             "storage_root_ids": [str(storage_root.id)],
@@ -822,7 +822,7 @@ def test_scan_runner_respects_max_archive_members_per_archive(
 
 
 def test_enqueue_scan_job_returns_503_when_queue_is_unavailable(
-    client,
+    admin_client,
     db_session: Session,
     monkeypatch,
 ) -> None:
@@ -840,7 +840,7 @@ def test_enqueue_scan_job_returns_503_when_queue_is_unavailable(
 
     monkeypatch.setattr(scan_queue, "enqueue_scan_job", raise_queue_error)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)]},
     )
@@ -854,8 +854,8 @@ def test_enqueue_scan_job_returns_503_when_queue_is_unavailable(
     assert stored_jobs[0].stats["errorStage"] == "admin-enqueue"
 
 
-def test_enqueue_scan_job_returns_404_for_missing_root(client) -> None:
-    response = client.post(
+def test_enqueue_scan_job_returns_404_for_missing_root(admin_client) -> None:
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": ["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"]},
     )
@@ -863,7 +863,7 @@ def test_enqueue_scan_job_returns_404_for_missing_root(client) -> None:
 
 
 def test_enqueue_scan_job_returns_409_for_overlapping_active_target(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     storage_root = StorageRoot(
@@ -888,7 +888,7 @@ def test_enqueue_scan_job_returns_409_for_overlapping_active_target(
     db_session.add(active_job)
     db_session.commit()
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -898,7 +898,7 @@ def test_enqueue_scan_job_returns_409_for_overlapping_active_target(
 
 
 def test_enqueue_scan_job_returns_409_when_aggregate_job_overlaps_requested_root(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     storage_root_a = StorageRoot(
@@ -927,7 +927,7 @@ def test_enqueue_scan_job_returns_409_when_aggregate_job_overlaps_requested_root
     db_session.add(active_job)
     db_session.commit()
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root_b.id)], "mode": "incremental"},
     )
@@ -937,7 +937,7 @@ def test_enqueue_scan_job_returns_409_when_aggregate_job_overlaps_requested_root
 
 
 def test_enqueue_scan_job_marks_stale_running_overlap_as_error_and_allows_retry(
-    client,
+    admin_client,
     db_session: Session,
     monkeypatch,
 ) -> None:
@@ -964,7 +964,7 @@ def test_enqueue_scan_job_marks_stale_running_overlap_as_error_and_allows_retry(
     db_session.add(stale_job)
     db_session.commit()
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)], "mode": "incremental"},
     )
@@ -978,7 +978,7 @@ def test_enqueue_scan_job_marks_stale_running_overlap_as_error_and_allows_retry(
 
 
 def test_list_scan_jobs_reconciles_stale_running_job_before_rendering(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     storage_root = StorageRoot(
@@ -1002,7 +1002,7 @@ def test_list_scan_jobs_reconciles_stale_running_job_before_rendering(
     db_session.add(stale_job)
     db_session.commit()
 
-    response = client.get("/api/v1/admin/scan-jobs")
+    response = admin_client.get("/api/v1/admin/scan-jobs")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1013,7 +1013,7 @@ def test_list_scan_jobs_reconciles_stale_running_job_before_rendering(
 
 
 def test_list_scan_jobs_keeps_recent_heartbeat_running_job_active(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     storage_root = StorageRoot(
@@ -1039,7 +1039,7 @@ def test_list_scan_jobs_keeps_recent_heartbeat_running_job_active(
     db_session.add(heartbeat_job)
     db_session.commit()
 
-    response = client.get("/api/v1/admin/scan-jobs")
+    response = admin_client.get("/api/v1/admin/scan-jobs")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1052,7 +1052,7 @@ def test_list_scan_jobs_keeps_recent_heartbeat_running_job_active(
 
 
 def test_list_scan_jobs_suppresses_overlapping_queued_duplicates(
-    client,
+    admin_client,
     db_session: Session,
     monkeypatch,
 ) -> None:
@@ -1098,7 +1098,7 @@ def test_list_scan_jobs_suppresses_overlapping_queued_duplicates(
         )
     )
 
-    response = client.get("/api/v1/admin/scan-jobs")
+    response = admin_client.get("/api/v1/admin/scan-jobs")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1115,7 +1115,7 @@ def test_list_scan_jobs_suppresses_overlapping_queued_duplicates(
 
 
 def test_list_scan_jobs_marks_orphaned_queued_job_as_error(
-    client,
+    admin_client,
     db_session: Session,
     monkeypatch,
 ) -> None:
@@ -1142,7 +1142,7 @@ def test_list_scan_jobs_marks_orphaned_queued_job_as_error(
     db_session.add(orphaned_job)
     db_session.commit()
 
-    response = client.get("/api/v1/admin/scan-jobs")
+    response = admin_client.get("/api/v1/admin/scan-jobs")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1156,7 +1156,7 @@ def test_list_scan_jobs_marks_orphaned_queued_job_as_error(
 
 
 def test_list_scan_jobs_still_responds_when_queue_is_unavailable(
-    client,
+    admin_client,
     db_session: Session,
     monkeypatch,
 ) -> None:
@@ -1177,7 +1177,7 @@ def test_list_scan_jobs_still_responds_when_queue_is_unavailable(
         lambda: (_ for _ in ()).throw(scan_queue.ScanQueueUnavailableError()),
     )
 
-    response = client.get("/api/v1/admin/scan-jobs")
+    response = admin_client.get("/api/v1/admin/scan-jobs")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1186,7 +1186,7 @@ def test_list_scan_jobs_still_responds_when_queue_is_unavailable(
     assert payload["items"][0]["status"] == "queued"
 
 
-def test_list_scan_jobs_with_filters(client, db_session: Session) -> None:
+def test_list_scan_jobs_with_filters(admin_client, db_session: Session) -> None:
     storage_root = StorageRoot(
         name="Docs",
         source_type="documents",
@@ -1199,7 +1199,7 @@ def test_list_scan_jobs_with_filters(client, db_session: Session) -> None:
     db_session.add_all([queued_job, completed_job])
     db_session.commit()
 
-    response = client.get(
+    response = admin_client.get(
         f"/api/v1/admin/scan-jobs?status=queued&storage_root_id={storage_root.id}"
     )
     assert response.status_code == 200
@@ -1210,7 +1210,7 @@ def test_list_scan_jobs_with_filters(client, db_session: Session) -> None:
 
 
 def test_list_scan_jobs_applies_limit_and_offset_in_database_query(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     now = datetime.now(UTC)
@@ -1227,7 +1227,7 @@ def test_list_scan_jobs_applies_limit_and_offset_in_database_query(
     db_session.add_all([older_job, newer_job])
     db_session.commit()
 
-    response = client.get("/api/v1/admin/scan-jobs?limit=1&offset=1")
+    response = admin_client.get("/api/v1/admin/scan-jobs?limit=1&offset=1")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1238,29 +1238,29 @@ def test_list_scan_jobs_applies_limit_and_offset_in_database_query(
     assert payload["items"][0]["id"] == str(older_job.id)
 
 
-def test_list_scan_jobs_rejects_limit_above_bound(client) -> None:
-    response = client.get("/api/v1/admin/scan-jobs?limit=101")
+def test_list_scan_jobs_rejects_limit_above_bound(admin_client) -> None:
+    response = admin_client.get("/api/v1/admin/scan-jobs?limit=101")
 
     assert response.status_code == 422
     payload = response.json()
     assert payload["detail"][0]["loc"][-1] == "limit"
 
 
-def test_get_scan_job_detail(client, db_session: Session) -> None:
+def test_get_scan_job_detail(admin_client, db_session: Session) -> None:
     job = ScanJob(status="running", mode="incremental")
     db_session.add(job)
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.get(f"/api/v1/admin/scan-jobs/{job.id}")
+    response = admin_client.get(f"/api/v1/admin/scan-jobs/{job.id}")
     assert response.status_code == 200
     payload = response.json()
     assert payload["id"] == str(job.id)
     assert payload["status"] == "running"
 
 
-def test_get_missing_scan_job_returns_404(client) -> None:
-    response = client.get("/api/v1/admin/scan-jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+def test_get_missing_scan_job_returns_404(admin_client) -> None:
+    response = admin_client.get("/api/v1/admin/scan-jobs/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
     assert response.status_code == 404
     assert response.json() == {
         "error": {
@@ -1270,7 +1270,7 @@ def test_get_missing_scan_job_returns_404(client) -> None:
         }
     }
 
-def test_pause_running_scan_job_registers_pending_action(client, db_session: Session) -> None:
+def test_pause_running_scan_job_registers_pending_action(admin_client, db_session: Session) -> None:
     job = ScanJob(
         status="running",
         mode="incremental",
@@ -1283,7 +1283,7 @@ def test_pause_running_scan_job_registers_pending_action(client, db_session: Ses
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
+    response = admin_client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1292,7 +1292,7 @@ def test_pause_running_scan_job_registers_pending_action(client, db_session: Ses
     assert payload["requested_action_at"] is not None
 
 
-def test_pause_stale_running_scan_job_acknowledges_immediately(client, db_session: Session) -> None:
+def test_pause_stale_running_scan_job_acknowledges_immediately(admin_client, db_session: Session) -> None:
     job = ScanJob(
         status="running",
         mode="incremental",
@@ -1306,7 +1306,7 @@ def test_pause_stale_running_scan_job_acknowledges_immediately(client, db_sessio
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
+    response = admin_client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1320,7 +1320,7 @@ def test_pause_stale_running_scan_job_acknowledges_immediately(client, db_sessio
 
 
 def test_pause_running_scan_job_with_recent_heartbeat_stays_pending(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     job = ScanJob(
@@ -1337,7 +1337,7 @@ def test_pause_running_scan_job_with_recent_heartbeat_stays_pending(
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
+    response = admin_client.post(f"/api/v1/admin/scan-jobs/{job.id}/pause")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1350,7 +1350,7 @@ def test_pause_running_scan_job_with_recent_heartbeat_stays_pending(
 
 
 def test_cancel_stale_running_scan_job_acknowledges_immediately(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     job = ScanJob(
@@ -1366,7 +1366,7 @@ def test_cancel_stale_running_scan_job_acknowledges_immediately(
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/cancel")
+    response = admin_client.post(f"/api/v1/admin/scan-jobs/{job.id}/cancel")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1378,7 +1378,7 @@ def test_cancel_stale_running_scan_job_acknowledges_immediately(
     assert job.stats["forcedCancelAcknowledged"] == 1
 
 
-def test_get_scan_job_reconciles_stale_pending_pause_request(client, db_session: Session) -> None:
+def test_get_scan_job_reconciles_stale_pending_pause_request(admin_client, db_session: Session) -> None:
     requested_at = datetime.now(UTC) - timedelta(minutes=2)
     job = ScanJob(
         status="running",
@@ -1405,7 +1405,7 @@ def test_get_scan_job_reconciles_stale_pending_pause_request(client, db_session:
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.get(f"/api/v1/admin/scan-jobs/{job.id}")
+    response = admin_client.get(f"/api/v1/admin/scan-jobs/{job.id}")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1417,7 +1417,7 @@ def test_get_scan_job_reconciles_stale_pending_pause_request(client, db_session:
     assert job.control_request_json is None
     assert job.stats["forcedPauseAcknowledged"] == 1
 
-def test_cancel_queued_scan_job_finishes_immediately(client, db_session: Session) -> None:
+def test_cancel_queued_scan_job_finishes_immediately(admin_client, db_session: Session) -> None:
     job = ScanJob(
         status="queued",
         mode="incremental",
@@ -1430,7 +1430,7 @@ def test_cancel_queued_scan_job_finishes_immediately(client, db_session: Session
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/cancel")
+    response = admin_client.post(f"/api/v1/admin/scan-jobs/{job.id}/cancel")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1441,7 +1441,7 @@ def test_cancel_queued_scan_job_finishes_immediately(client, db_session: Session
     assert job.finished_at is not None
     assert job.stats["cancelAcknowledged"] == 1
 
-def test_resume_paused_scan_job_requeues_same_job(client, db_session: Session, monkeypatch) -> None:
+def test_resume_paused_scan_job_requeues_same_job(admin_client, db_session: Session, monkeypatch) -> None:
     fake_queue = install_fake_scan_queue(monkeypatch)
 
     storage_root = StorageRoot(
@@ -1472,7 +1472,7 @@ def test_resume_paused_scan_job_requeues_same_job(client, db_session: Session, m
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.post(f"/api/v1/admin/scan-jobs/{job.id}/resume")
+    response = admin_client.post(f"/api/v1/admin/scan-jobs/{job.id}/resume")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1488,7 +1488,7 @@ def test_resume_paused_scan_job_requeues_same_job(client, db_session: Session, m
     assert queued_payload.max_files == 5
     assert fake_queue._items == []
 
-def test_delete_terminal_scan_job_archives_it_from_history(client, db_session: Session) -> None:
+def test_delete_terminal_scan_job_archives_it_from_history(admin_client, db_session: Session) -> None:
     job = ScanJob(
         status="completed",
         mode="incremental",
@@ -1501,17 +1501,17 @@ def test_delete_terminal_scan_job_archives_it_from_history(client, db_session: S
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.delete(f"/api/v1/admin/scan-jobs/{job.id}")
+    response = admin_client.delete(f"/api/v1/admin/scan-jobs/{job.id}")
 
     assert response.status_code == 204
     db_session.refresh(job)
     assert job.archived_at is not None
-    assert client.get(f"/api/v1/admin/scan-jobs/{job.id}").status_code == 404
-    listed = client.get("/api/v1/admin/scan-jobs")
+    assert admin_client.get(f"/api/v1/admin/scan-jobs/{job.id}").status_code == 404
+    listed = admin_client.get("/api/v1/admin/scan-jobs")
     assert listed.status_code == 200
     assert listed.json()["total"] == 0
 
-def test_delete_active_scan_job_returns_conflict(client, db_session: Session) -> None:
+def test_delete_active_scan_job_returns_conflict(admin_client, db_session: Session) -> None:
     job = ScanJob(
         status="running",
         mode="incremental",
@@ -1524,14 +1524,14 @@ def test_delete_active_scan_job_returns_conflict(client, db_session: Session) ->
     db_session.commit()
     db_session.refresh(job)
 
-    response = client.delete(f"/api/v1/admin/scan-jobs/{job.id}")
+    response = admin_client.delete(f"/api/v1/admin/scan-jobs/{job.id}")
 
     assert response.status_code == 409
     assert "completed, cancelled, or errored" in response.json()["detail"]
 
 
 def test_bulk_archive_terminal_scan_jobs_respects_statuses_and_storage_root(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     target_root = StorageRoot(
@@ -1577,7 +1577,7 @@ def test_bulk_archive_terminal_scan_jobs_respects_statuses_and_storage_root(
     db_session.add_all([target_error_job, target_completed_job, other_error_job])
     db_session.commit()
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan-jobs/archive-terminal",
         json={
             "statuses": ["error"],
@@ -1597,9 +1597,9 @@ def test_bulk_archive_terminal_scan_jobs_respects_statuses_and_storage_root(
 
 
 def test_bulk_archive_terminal_scan_jobs_rejects_non_terminal_statuses(
-    client,
+    admin_client,
 ) -> None:
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan-jobs/archive-terminal",
         json={"statuses": ["running"]},
     )
@@ -1611,7 +1611,7 @@ def test_bulk_archive_terminal_scan_jobs_rejects_non_terminal_statuses(
     )
 
 
-def test_list_ingest_events_with_filters(client, db_session: Session) -> None:
+def test_list_ingest_events_with_filters(admin_client, db_session: Session) -> None:
     storage_root = StorageRoot(
         name="Docs",
         source_type="documents",
@@ -1651,7 +1651,7 @@ def test_list_ingest_events_with_filters(client, db_session: Session) -> None:
     )
     db_session.commit()
 
-    response = client.get(
+    response = admin_client.get(
         f"/api/v1/admin/ingest-events?content_file_id={content_file.id}&status=completed"
     )
     assert response.status_code == 200
@@ -1662,7 +1662,7 @@ def test_list_ingest_events_with_filters(client, db_session: Session) -> None:
 
 
 def test_list_ingest_events_applies_limit_and_offset_in_database_query(
-    client,
+    admin_client,
     db_session: Session,
 ) -> None:
     storage_root = StorageRoot(
@@ -1706,7 +1706,7 @@ def test_list_ingest_events_applies_limit_and_offset_in_database_query(
     db_session.add_all([older_event, newer_event])
     db_session.commit()
 
-    response = client.get("/api/v1/admin/ingest-events?limit=1&offset=1")
+    response = admin_client.get("/api/v1/admin/ingest-events?limit=1&offset=1")
 
     assert response.status_code == 200
     payload = response.json()
@@ -1718,8 +1718,8 @@ def test_list_ingest_events_applies_limit_and_offset_in_database_query(
     assert payload["items"][0]["payload_json"]["meta"]["source"] == "older"
 
 
-def test_list_ingest_events_rejects_limit_above_bound(client) -> None:
-    response = client.get("/api/v1/admin/ingest-events?limit=101")
+def test_list_ingest_events_rejects_limit_above_bound(admin_client) -> None:
+    response = admin_client.get("/api/v1/admin/ingest-events?limit=101")
 
     assert response.status_code == 422
     payload = response.json()

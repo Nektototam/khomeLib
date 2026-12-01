@@ -3,6 +3,13 @@ import type { NextRequest } from 'next/server';
 
 import { getApiBaseUrl } from '@/lib/api/client';
 import { logServerError, logServerWarn } from '@/lib/server/logger';
+import {
+  API_UNAVAILABLE_MESSAGE,
+  buildProxyResponse,
+  buildSafeUpstreamUrl,
+  validateProxyPath,
+  validateSameOriginMutation,
+} from '@/lib/server/proxy';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,54 +20,26 @@ type ContentProxyRouteContext = {
 };
 
 const ALLOWED_PROXY_PATHS = [
-  /^content-files\/[^/]+\/downloads$/,
-  /^content-files\/[^/]+\/exports$/,
+  /^content-files\/[A-Za-z0-9._-]+\/downloads$/,
+  /^content-files\/[A-Za-z0-9._-]+\/exports$/,
 ];
-
-function isAllowedProxyPath(pathname: string): boolean {
-  return ALLOWED_PROXY_PATHS.some((pattern) => pattern.test(pathname));
-}
-
-function getApiUnavailableMessage(): string {
-  return 'API временно недоступен. Проверьте, что backend запущен и NEXT_PUBLIC_API_BASE_URL настроен корректно.';
-}
-
-function buildProxyResponse(response: Response, body: string): NextResponse {
-  const nextResponse =
-    response.status === 204 || response.status === 205 || response.status === 304
-      ? new NextResponse(null, { status: response.status })
-      : new NextResponse(body, {
-          status: response.status,
-          headers: {
-            'content-type':
-              response.headers.get('content-type') ?? 'application/json; charset=utf-8',
-          },
-        });
-
-  const setCookie = response.headers.get('set-cookie');
-  if (setCookie) {
-    nextResponse.headers.set('set-cookie', setCookie);
-  }
-
-  const contentType = response.headers.get('content-type');
-  if (contentType && !nextResponse.headers.has('content-type')) {
-    nextResponse.headers.set('content-type', contentType);
-  }
-
-  return nextResponse;
-}
 
 async function proxyRequest(
   request: NextRequest,
   context: ContentProxyRouteContext,
   method: 'GET' | 'POST',
 ): Promise<NextResponse> {
-  const { path } = await context.params;
-  const normalizedPath = path.join('/');
+  const originRejection = validateSameOriginMutation(request, method);
+  if (originRejection) {
+    return originRejection;
+  }
 
-  if (!isAllowedProxyPath(normalizedPath)) {
+  const { path } = await context.params;
+  const normalizedPath = validateProxyPath(path, ALLOWED_PROXY_PATHS);
+
+  if (!normalizedPath) {
     logServerWarn('Rejected unsupported internal content proxy path', {
-      normalizedPath,
+      path,
       method,
     });
     return NextResponse.json(
@@ -69,7 +48,18 @@ async function proxyRequest(
     );
   }
 
-  const upstreamUrl = `${getApiBaseUrl()}/${normalizedPath}${request.nextUrl.search}`;
+  const upstreamUrl = buildSafeUpstreamUrl(
+    getApiBaseUrl(),
+    normalizedPath,
+    request.nextUrl.search,
+  );
+  if (!upstreamUrl) {
+    return NextResponse.json(
+      { detail: 'Этот internal content proxy path не поддерживается.' },
+      { status: 404 },
+    );
+  }
+
   const requestBody = method === 'GET' ? undefined : await request.text();
   const requestHeaders = new Headers({
     Accept: 'application/json',
@@ -101,7 +91,7 @@ async function proxyRequest(
       upstreamUrl,
       method,
     });
-    return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
+    return NextResponse.json({ detail: API_UNAVAILABLE_MESSAGE }, { status: 502 });
   }
 }
 

@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
 from app.models.storage_root import StorageRoot
 from app.schemas.storage_roots import (
@@ -91,11 +92,28 @@ def get_storage_root_stats(db: Session, storage_root_id: UUID) -> StorageRootSta
         or 0
     )
     storage_root = get_storage_root(db, storage_root_id)
+    files_count = int(
+        db.scalar(
+            select(func.count(ContentFile.id)).where(
+                ContentFile.storage_root_id == storage_root_id,
+            )
+        )
+        or 0
+    )
+    parse_errors_count = int(
+        db.scalar(
+            select(func.count(ContentFile.id)).where(
+                ContentFile.storage_root_id == storage_root_id,
+                ContentFile.extract_status == "error",
+            )
+        )
+        or 0
+    )
     return StorageRootStatsDto(
         storage_root_id=storage_root_id,
-        files_count=0,
+        files_count=files_count,
         books_count=books_count,
         documents_count=documents_count,
-        parse_errors_count=0,
+        parse_errors_count=parse_errors_count,
         last_scan_at=storage_root.last_scan_at if storage_root else None,
     )

@@ -8,7 +8,7 @@
 ## Что уже есть
 
 - `docker-compose.yml` для dev-стека;
-- PostgreSQL с `pgvector` (`pgvector/pgvector:pg17`);
+- PostgreSQL с `pgvector` (`pgvector/pgvector:pg18`);
 - Redis (`redis:7.4-alpine`);
 - backend service на базе `uv` и `Python 3.13`;
 - worker service на базе того же backend image;
@@ -75,6 +75,8 @@ Reader export conversion использует локальный `ebook-convert`
 Generated artifacts складываются в shared runtime cache под `data/runtime/exports`, поэтому volume/persistence для `data/runtime` остаётся важной частью dev-стека и для export reuse.
 
 ## Как запускать
+
+Отладочный стек описан ниже. Рабочая копия для целевого хоста живёт в [`setup/`](../setup/) и ставится по [docs/operator/setup.md](../docs/operator/setup.md): `task setup:up`, обновление — `task setup:update`.
 
 Минимальный стек для async scan теперь выглядит так:
 

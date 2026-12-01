@@ -1,12 +1,12 @@
 'use client';
 
+import { flexRender, type RowData } from '@tanstack/react-table';
 import {
-  flexRender,
   getCoreRowModel,
-  useReactTable,
-  type ColumnDef,
-  type Row,
-} from '@tanstack/react-table';
+  useLegacyTable,
+  type LegacyColumnDef,
+  type LegacyRow,
+} from '@tanstack/react-table/legacy';
 
 import {
   Table,
@@ -18,20 +18,20 @@ import {
 } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
 
-type DataTableProps<TData> = {
-  columns: ColumnDef<TData, unknown>[];
+type DataTableProps<TData extends RowData> = {
+  columns: LegacyColumnDef<TData, unknown>[];
   data: TData[];
   className?: string;
-  getRowId?: (originalRow: TData, index: number, parent?: Row<TData>) => string;
+  getRowId?: (originalRow: TData, index: number, parent?: LegacyRow<TData>) => string;
 };
 
-export function DataTable<TData>({
+export function DataTable<TData extends RowData>({
   columns,
   data,
   className,
   getRowId,
 }: Readonly<DataTableProps<TData>>) {
-  const table = useReactTable({
+  const table = useLegacyTable({
     data,
     columns,
     getCoreRowModel: getCoreRowModel(),

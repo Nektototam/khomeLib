@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Text,
     UniqueConstraint,
     Uuid,
@@ -36,6 +37,8 @@ class ContentFileExportArtifact(Base):
             "status IN ('pending', 'ready', 'error', 'stale', 'unsupported')",
             name="ck_content_file_exports_status",
         ),
+        Index("ix_content_file_exports_content_file_id", "content_file_id"),
+        Index("ix_content_file_exports_status", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

@@ -66,7 +66,7 @@ def _seed_semantic_item(
 
 
 def test_semantic_search_returns_ranked_result(
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     _seed_semantic_item(
@@ -88,7 +88,7 @@ def test_semantic_search_returns_ranked_result(
         ),
     )
 
-    response = client.post(
+    response = auth_client.post(
         "/api/v1/search/semantic",
         json={
             "query": "мрачное интеллектуальное чтение про опасные артефакты",
@@ -104,7 +104,7 @@ def test_semantic_search_returns_ranked_result(
 
 
 def test_ai_chat_library_uses_semantic_sources(
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     item = _seed_semantic_item(
@@ -117,7 +117,7 @@ def test_ai_chat_library_uses_semantic_sources(
         ),
     )
 
-    response = client.post(
+    response = auth_client.post(
         "/api/v1/ai/chat/library",
         json={
             "message": "что почитать про зону и артефакты?",
@@ -133,7 +133,7 @@ def test_ai_chat_library_uses_semantic_sources(
 
 
 def test_ai_chat_library_falls_back_to_metadata_when_semantic_hits_missing(
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     item = ContentItem(
@@ -146,7 +146,7 @@ def test_ai_chat_library_falls_back_to_metadata_when_semantic_hits_missing(
     db_session.add(item)
     db_session.commit()
 
-    response = client.post(
+    response = auth_client.post(
         "/api/v1/ai/chat/library",
         json={"message": "стоицизм", "filters": {"contentType": ["book"]}},
     )
@@ -156,8 +156,8 @@ def test_ai_chat_library_falls_back_to_metadata_when_semantic_hits_missing(
     assert payload["sources"][0]["content_item_id"] == str(item.id)
 
 
-def test_embedding_backfill_endpoint_is_disabled(client) -> None:
-    response = client.post(
+def test_embedding_backfill_endpoint_is_disabled(admin_client) -> None:
+    response = admin_client.post(
         "/api/v1/admin/embeddings/backfill",
         json={"limit": 10},
     )
@@ -209,7 +209,7 @@ def test_embedding_builder_falls_back_to_local_hash_when_ollama_is_unavailable(
 
 def test_semantic_search_uses_openrouter_rerank_when_configured(
     monkeypatch,
-    client,
+    auth_client,
     db_session: Session,
 ) -> None:
     _seed_semantic_item(
@@ -245,7 +245,7 @@ def test_semantic_search_uses_openrouter_rerank_when_configured(
     get_settings.cache_clear()
 
     try:
-        response = client.post(
+        response = auth_client.post(
             "/api/v1/search/semantic",
             json={
                     "query": "роман заметки",

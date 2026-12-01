@@ -2,8 +2,10 @@ import { LiveAdminDashboard } from '@/components/admin/live-admin-dashboard';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { listIngestEvents, listScanJobs, listStorageRoots } from '@/lib/server/admin';
+import { requireAdminUser } from '@/lib/server/session';
 
 export default async function AdminIndexPage() {
+  await requireAdminUser('/admin');
   try {
     const [storageRoots, scanJobs, ingestEvents] = await Promise.all([
       listStorageRoots({ limit: 100 }),

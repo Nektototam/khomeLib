@@ -156,8 +156,30 @@ describe('internal AI proxy route', () => {
     );
     const [, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect((init.headers as Headers).get('Accept')).toBe('text/event-stream');
+    expect(init.signal).toBe(request.signal);
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/event-stream');
     await expect(response.text()).resolves.toContain('event: token');
+  });
+
+  it('rejects traversal segments and cross-origin mutations', async () => {
+    const traversal = await GET(
+      new NextRequest('http://localhost:3000/api/internal/ai-proxy/ai/conversations/..'),
+      { params: Promise.resolve({ path: ['ai', 'conversations', '..'] }) },
+    );
+    expect(traversal.status).toBe(404);
+
+    const crossOrigin = await POST(
+      new NextRequest('http://localhost:3000/api/internal/ai-proxy/ai/chat', {
+        method: 'POST',
+        headers: {
+          origin: 'https://evil.example',
+          host: 'localhost:3000',
+        },
+        body: '{}',
+      }),
+      { params: Promise.resolve({ path: ['ai', 'chat'] }) },
+    );
+    expect(crossOrigin.status).toBe(403);
   });
 });

@@ -21,8 +21,8 @@
 | Компонент | Версия |
 |-----------|--------|
 | Python | 3.13.x (`uv`) |
-| Node.js | ≥ 22.x |
-| PostgreSQL | 17.x + `pgvector` |
+| Node.js | ≥ 26.x (current LTS) |
+| PostgreSQL | 18.x + `pgvector` |
 | Redis | 7.x |
 | Task runner | `go-task` (`task`) |
 | Container runtime | Podman или Docker Compose |
@@ -101,6 +101,8 @@ task infra:up-full
 ```
 
 Frontend по-прежнему удобнее запускать локально для UI-разработки.
+
+Рабочая копия для целевого хоста собирается отдельно: [setup.md](setup.md). Её команды — `task setup:up` и `task setup:update`.
 
 ---
 

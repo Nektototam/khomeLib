@@ -345,7 +345,6 @@ class ConversationalRetrievalService:
                     "type": "personal_artifact",
                     "artifact_id": str(art.id),
                     "last_accessed_at": last_accessed,
-                    "storage_path": art.storage_path,
                 }
 
                 hits.append(
@@ -536,6 +535,59 @@ class ConversationalRetrievalService:
 
     # --- Helpers for fine + on-demand ---
 
+    MAX_FINE_EMBED_CANDIDATES = 120
+
+    def retrieve_fine_chunks_for_books(
+        self,
+        user_id: UUID,
+        book_ids: list[UUID],
+        query: str,
+        max_chunks: int,
+        conversation_id: UUID | str | None = None,
+    ) -> list[RetrievalHit]:
+        """Public wrapper for retrieving fine passage hits across selected books."""
+        return self._retrieve_fine_chunks_for_books(
+            user_id, book_ids, query, max_chunks, conversation_id
+        )
+
+    async def retrieve_fine_chunks_for_books_async(
+        self,
+        user_id: UUID,
+        book_ids: list[UUID],
+        query: str,
+        max_chunks: int,
+        conversation_id: UUID | str | None = None,
+    ) -> list[RetrievalHit]:
+        """Async wrapper for retrieving fine passage hits across selected books."""
+        return self._retrieve_fine_chunks_for_books(
+            user_id, book_ids, query, max_chunks, conversation_id
+        )
+
+    @staticmethod
+    def _prefilter_fine_segments(
+        query: str,
+        candidate_segments: list[tuple[UUID, dict, str]],
+        limit: int,
+    ) -> list[tuple[UUID, dict, str]]:
+        if len(candidate_segments) <= limit:
+            return candidate_segments
+
+        from app.services.semantic import tokenize_text
+
+        qtokens = set(tokenize_text(query))
+        if not qtokens:
+            return candidate_segments[:limit]
+
+        ranked = sorted(
+            enumerate(candidate_segments),
+            key=lambda item: (
+                len(qtokens.intersection(tokenize_text(item[1][2]))),
+                -item[0],
+            ),
+            reverse=True,
+        )
+        return [entry for _, entry in ranked[:limit]]
+
     def _retrieve_fine_chunks_for_books(
         self,
         user_id: UUID,
@@ -553,6 +605,7 @@ class ConversationalRetrievalService:
         if not self.db or not book_ids or not query:
             return []
 
+        scoped_book_ids = book_ids[:10]
         hits: list[RetrievalHit] = []
 
         # Batch load titles for better fine hits
@@ -560,16 +613,37 @@ class ConversationalRetrievalService:
         try:
             items = (
                 self.db.query(ContentItem)
-                .filter(ContentItem.id.in_(book_ids[:10]))
+                .filter(
+                    ContentItem.id.in_(scoped_book_ids),
+                    ContentItem.is_deleted.is_(False),
+                )
                 .all()
             )
             titles = {item.id: item.title or "Untitled" for item in items}
         except Exception:
             pass
 
+        # Preload personal artifact existence in one query instead of per-segment DB lookups.
+        personal_book_ids: set[UUID] = set()
+        try:
+            from app.models.user_content_artifact import UserContentArtifact
+
+            rows = self.db.scalars(
+                select(UserContentArtifact.content_item_id).where(
+                    UserContentArtifact.user_id == user_id,
+                    UserContentArtifact.content_item_id.in_(scoped_book_ids),
+                    UserContentArtifact.status == "ready",
+                )
+            )
+            personal_book_ids = {row for row in rows if row is not None}
+        except Exception:
+            personal_book_ids = {
+                bid for bid in scoped_book_ids if self._has_personal_artifact(user_id, bid)
+            }
+
         # Collect all segments across books with their metadata
         candidate_segments: list[tuple[UUID, dict, str]] = []  # (book_id, seg, text)
-        for bid in book_ids[:10]:  # safety
+        for bid in scoped_book_ids:
             segments = self._get_search_segments(user_id, bid, conversation_id)
             if not segments:
                 continue
@@ -580,6 +654,10 @@ class ConversationalRetrievalService:
 
         if not candidate_segments:
             return []
+
+        candidate_segments = self._prefilter_fine_segments(
+            query, candidate_segments, self.MAX_FINE_EMBED_CANDIDATES
+        )
 
         # Batch scoring: embed query + all chunk texts together (one provider call)
         scores = self._batch_score_segments(query, [s[2] for s in candidate_segments])
@@ -595,11 +673,7 @@ class ConversationalRetrievalService:
                 locator = {"segmentIndex": idx}
             locator = {**locator, "content_item_id": str(bid)}
 
-            source = (
-                "fine"
-                if self._has_personal_artifact(user_id, bid)
-                else "ondemand-fine"
-            )
+            source = "fine" if bid in personal_book_ids else "ondemand-fine"
             hits.append(
                 RetrievalHit(
                     content_item_id=bid,
@@ -701,7 +775,7 @@ class ConversationalRetrievalService:
         personal artifact (that is consent-based, see promote_to_personal).
         """
         item = self.db.get(ContentItem, content_item_id)
-        if not item:
+        if not item or getattr(item, "is_deleted", False):
             return []
 
         source_file = content_items_service.get_primary_file(item)
@@ -833,38 +907,54 @@ class ConversationalRetrievalService:
         def _now() -> datetime:
             return datetime.now(UTC)
 
-        async def _ensure_one(bid: UUID) -> int:
+        pending_artifacts: list[tuple[UUID, Any]] = []
+        for bid in book_ids:
             try:
                 artifact = pc.get_personal_copy(self.db, user_id, bid)
+            except Exception as ex:
+                logger.debug("ensure chunks skip for %s: %s", bid, ex)
+                continue
+            pending_artifacts.append((bid, artifact))
+
+        async def _ensure_one(bid: UUID, artifact: Any) -> tuple[Any | None, int]:
+            try:
                 if (
                     artifact
                     and artifact.status == "ready"
                     and artifact.search_segment_count > 0
                 ):
-                    return 1
+                    return None, 1
 
                 if artifact:
                     # CPU-bound asset build; run in thread to avoid blocking event loop.
-                    await asyncio.to_thread(
-                        pc.ensure_search_personal_copy_assets,
-                        Path(artifact.storage_path),
-                        pc.read_personal_copy_text(artifact) or "",
-                    )
-                    artifact.last_accessed_at = _now()
-                    self.db.commit()
-                    return 1
+                    def _build_assets() -> None:
+                        pc.ensure_search_personal_copy_assets(
+                            Path(artifact.storage_path),
+                            pc.read_personal_copy_text(artifact) or "",
+                        )
+
+                    await asyncio.to_thread(_build_assets)
+                    return artifact, 1
 
                 logger.info(
                     "on-demand materialization intent for unread book %s",
                     bid,
                 )
-                return 1
+                return None, 1
             except Exception as ex:
                 logger.debug("ensure chunks skip for %s: %s", bid, ex)
-                return 0
+                return None, 0
 
-        results = await asyncio.gather(*(_ensure_one(bid) for bid in book_ids))
-        return sum(results)
+        results = await asyncio.gather(
+            *(_ensure_one(bid, artifact) for bid, artifact in pending_artifacts)
+        )
+        updated_artifacts = [art for art, _ in results if art is not None]
+        if updated_artifacts:
+            now = _now()
+            for artifact in updated_artifacts:
+                artifact.last_accessed_at = now
+            self.db.commit()
+        return sum(count for _, count in results)
 
     async def promote_to_personal(
         self,

@@ -1,6 +1,6 @@
 'use client';
 
-import { type ColumnDef } from '@tanstack/react-table';
+import { type LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy';
 
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';

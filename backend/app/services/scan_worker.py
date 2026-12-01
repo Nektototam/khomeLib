@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
@@ -224,6 +225,7 @@ def run_worker_loop(
         exit_on_idle,
     )
     should_block_for_work = not once
+    consecutive_errors = 0
 
     while True:
         try:
@@ -231,7 +233,9 @@ def run_worker_loop(
                 block=should_block_for_work,
                 timeout=poll_timeout,
             )
+            consecutive_errors = 0
         except ScanWorkerJobNotFoundError:
+            consecutive_errors = 0
             processed_jobs += 1
             if once or (max_jobs is not None and processed_jobs >= max_jobs):
                 return processed_jobs
@@ -241,11 +245,17 @@ def run_worker_loop(
             logger.exception("Unhandled exception while processing scan payload in worker loop")
             if once or (max_jobs is not None and processed_jobs >= max_jobs):
                 raise
+            consecutive_errors += 1
+            backoff_seconds = min(0.5 * (2 ** (consecutive_errors - 1)), 30.0)
+            time.sleep(backoff_seconds)
             continue
 
         if job is None:
             if should_block_for_work:
-                reconcile_worker_health_on_idle()
+                try:
+                    reconcile_worker_health_on_idle()
+                except Exception:
+                    logger.exception("Unhandled exception while reconciling scan jobs on idle")
             if once or exit_on_idle:
                 logger.info(
                     "Worker exiting after idle poll (processed_jobs=%s)",

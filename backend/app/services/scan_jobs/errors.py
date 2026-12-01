@@ -8,6 +8,7 @@ from typing import Any
 
 from app.models.scan_job import ScanJob
 
+
 class ScanJobTargetNotFoundError(Exception):
     """Raised when one or more requested storage roots do not exist."""
 

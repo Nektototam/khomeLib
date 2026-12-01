@@ -163,6 +163,15 @@ task release:check            # перед production cut (optional but recommen
 # restart backend, worker, frontend
 ```
 
+На целевом хосте, где Аристотель запущен рабочей копией, обновление другое:
+
+```bash
+git pull
+task setup:update
+```
+
+Эта команда снимает дамп, пересобирает образы, применяет миграции и проверяет сайт. Порядок, откат и перенос на другой хост: [setup.md](setup.md).
+
 ### Product version
 
 Каноническая версия: `version.json` → синхронизация в `backend/pyproject.toml`, `frontend/package.json`.

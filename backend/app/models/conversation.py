@@ -22,6 +22,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Text,
     Uuid,
     func,
@@ -39,6 +40,9 @@ class Conversation(Base):
     """A single chat thread owned by one user."""
 
     __tablename__ = "conversations"
+    __table_args__ = (
+        Index("ix_conversations_user_last_activity_at", "user_id", "last_activity_at"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
@@ -93,6 +97,8 @@ class ConversationTurn(Base):
             "role IN ('user', 'assistant')",
             name="ck_conversation_turns_role",
         ),
+        Index("ix_conversation_turns_conversation_created_at", "conversation_id", "created_at"),
+        Index("ix_conversation_turns_user_created_at", "user_id", "created_at"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

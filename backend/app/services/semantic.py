@@ -404,7 +404,6 @@ def build_candidate_stmt(db: Session, payload: SemanticSearchRequest) -> Select[
         .where(ContentItem.is_deleted.is_(False))
         .options(
             selectinload(ContentItem.content_files),
-            selectinload(ContentItem.content_texts),
         )
     )
     stmt = apply_content_filters(stmt, payload.filters)
@@ -462,19 +461,28 @@ def semantic_search(db: Session, payload: SemanticSearchRequest) -> SemanticSear
             .where(ContentItem.is_deleted.is_(False))
             .options(
                 selectinload(ContentItem.content_files),
-                selectinload(ContentItem.content_texts),
             )
             .order_by(ContentItem.updated_at.desc()),
             payload.filters,
         )
         candidate_items = list(db.scalars(fallback_stmt.limit(max(payload.limit * 10, 50))))
 
-    hits: list[RetrievalHit] = []
+    prepared_candidates: list[tuple[ContentItem, str]] = []
     for content_item in candidate_items:
         source_text = build_item_semantic_text(content_item)
-        if not source_text:
-            continue
-        content_embedding = build_embeddings([source_text])[0]
+        if source_text:
+            prepared_candidates.append((content_item, source_text))
+
+    content_embeddings = []
+    batch_size = 64
+    texts_to_embed = [source_text for _, source_text in prepared_candidates]
+    for start in range(0, len(texts_to_embed), batch_size):
+        content_embeddings.extend(build_embeddings(texts_to_embed[start : start + batch_size]))
+
+    hits: list[RetrievalHit] = []
+    for (content_item, source_text), content_embedding in zip(
+        prepared_candidates, content_embeddings, strict=True
+    ):
         lexical_bonus = calculate_lexical_bonus(payload.query, content_item, source_text)
         score = cosine_similarity(query_embedding.vector, content_embedding.vector) + lexical_bonus
         if score <= 0:

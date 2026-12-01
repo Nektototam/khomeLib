@@ -2,6 +2,7 @@ import { LiveScanJobDetail } from '@/components/admin/live-scan-job-detail';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { getScanJob, listStorageRoots } from '@/lib/server/admin';
+import { requireAdminUser } from '@/lib/server/session';
 
 type ScanJobDetailPageProps = {
   params: Promise<{ id: string }>;
@@ -20,6 +21,7 @@ export default async function AdminScanJobDetailPage({
     params,
     searchParams ?? Promise.resolve<Record<string, string | string[] | undefined>>({}),
   ]);
+  await requireAdminUser(`/admin/scan-jobs/${id}`);
   const queued = getSingleValue(resolvedSearchParams.queued);
   const resumed = getSingleValue(resolvedSearchParams.resumed);
   const pauseRequested = getSingleValue(resolvedSearchParams.pause_requested);

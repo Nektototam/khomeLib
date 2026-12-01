@@ -57,15 +57,22 @@ export function AutoRefreshControl({
       return undefined;
     }
 
+    const runVisibleRefresh = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      void refresh();
+    };
+
     const initialTimerId =
       initialRefreshDelaySeconds > 0
         ? window.setTimeout(() => {
-            void refresh();
+            runVisibleRefresh();
           }, initialRefreshDelaySeconds * 1000)
         : null;
 
     const timerId = window.setInterval(() => {
-      void refresh();
+      runVisibleRefresh();
     }, intervalSeconds * 1000);
 
     return () => {

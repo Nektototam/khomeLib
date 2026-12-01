@@ -22,7 +22,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '26'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
@@ -40,3 +40,63 @@ jobs:
 
       - name: Quality gate
         run: task quality
+
+      - name: Frontend production build
+        run: task frontend:build
+
+  pg-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_DB: khomelib_test
+          POSTGRES_USER: khomelib
+          POSTGRES_PASSWORD: khomelib_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U khomelib -d khomelib_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      KHOMELIB_DATABASE_URL: postgresql+psycopg://khomelib:khomelib_test_password@127.0.0.1:5432/khomelib_test
+      KHOMELIB_RATE_LIMIT_ENABLED: 'false'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Install backend dependencies
+        run: uv sync --directory backend --dev
+
+      - name: Verify Alembic migrations on PostgreSQL
+        run: uv run --directory backend alembic upgrade head
+
+      - name: Run PostgreSQL integration tests
+        run: uv run --directory backend pytest -m pg_integration tests/test_pgvector_integration.py tests/test_conversation_history.py
+
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build backend image
+        run: docker build -f backend/Dockerfile -t khomelib-backend:ci backend
+
+      - name: Build frontend image
+        run: docker build -f frontend/Dockerfile --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 -t khomelib-frontend:ci frontend

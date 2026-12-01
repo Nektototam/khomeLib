@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Text,
     Uuid,
     func,
@@ -34,6 +35,9 @@ class ScanJob(Base):
             "mode IN ('full', 'incremental')",
             name="ck_scan_jobs_mode",
         ),
+        Index("ix_scan_jobs_status", "status"),
+        Index("ix_scan_jobs_started_at", "started_at"),
+        Index("ix_scan_jobs_storage_root_id", "storage_root_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { type ColumnDef } from '@tanstack/react-table';
+import { type LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy';
 
 import { ScanJobControls } from '@/components/admin/scan-job-controls';
 import { ScanJobStatusBadge } from '@/components/admin/scan-job-status-badge';

@@ -233,6 +233,14 @@ class Settings(BaseSettings):
     # but does not disable session-backed admin protection.
     admin_username: str = Field(default="admin", alias="KHOMELIB_ADMIN_USERNAME")
     admin_password: str = Field(default="", alias="KHOMELIB_ADMIN_PASSWORD")
+    allow_anonymous_downloads: bool = Field(
+        default=False,
+        alias="KHOMELIB_ALLOW_ANONYMOUS_DOWNLOADS",
+    )
+    allow_anonymous_opds: bool = Field(
+        default=False,
+        alias="KHOMELIB_ALLOW_ANONYMOUS_OPDS",
+    )
     runtime_data_dir: Path = Field(
         default=Path("data/runtime"),
         alias="KHOMELIB_RUNTIME_DATA_DIR",
@@ -267,6 +275,50 @@ class Settings(BaseSettings):
     log_backup_count: int = Field(
         default=5,
         alias="KHOMELIB_LOG_BACKUP_COUNT",
+        ge=1,
+    )
+    rate_limit_enabled: bool = Field(
+        default=True,
+        alias="KHOMELIB_RATE_LIMIT_ENABLED",
+    )
+    rate_limit_auth_requests: int = Field(
+        default=20,
+        alias="KHOMELIB_RATE_LIMIT_AUTH_REQUESTS",
+        ge=1,
+    )
+    rate_limit_auth_window_seconds: int = Field(
+        default=60,
+        alias="KHOMELIB_RATE_LIMIT_AUTH_WINDOW_SECONDS",
+        ge=1,
+    )
+    rate_limit_ai_requests: int = Field(
+        default=30,
+        alias="KHOMELIB_RATE_LIMIT_AI_REQUESTS",
+        ge=1,
+    )
+    rate_limit_ai_window_seconds: int = Field(
+        default=60,
+        alias="KHOMELIB_RATE_LIMIT_AI_WINDOW_SECONDS",
+        ge=1,
+    )
+    rate_limit_search_requests: int = Field(
+        default=60,
+        alias="KHOMELIB_RATE_LIMIT_SEARCH_REQUESTS",
+        ge=1,
+    )
+    rate_limit_search_window_seconds: int = Field(
+        default=60,
+        alias="KHOMELIB_RATE_LIMIT_SEARCH_WINDOW_SECONDS",
+        ge=1,
+    )
+    rate_limit_export_requests: int = Field(
+        default=10,
+        alias="KHOMELIB_RATE_LIMIT_EXPORT_REQUESTS",
+        ge=1,
+    )
+    rate_limit_export_window_seconds: int = Field(
+        default=60,
+        alias="KHOMELIB_RATE_LIMIT_EXPORT_WINDOW_SECONDS",
         ge=1,
     )
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import hashlib
-import shutil
 import tempfile
 import zipfile
 from collections.abc import Iterator
@@ -22,6 +21,28 @@ from app.services.ingestion import resolve_content_file_archive_reference
 
 ARCHIVE_MEMBER_DELIMITER = "::"
 DOWNLOAD_CHUNK_SIZE = 64 * 1024
+MAX_ARCHIVE_MEMBER_BYTES = 100 * 1024 * 1024  # 100 MiB
+
+
+def _is_within_root(candidate: Path, root: Path) -> bool:
+    try:
+        resolved_root = root.resolve(strict=False)
+        resolved_candidate = candidate.resolve(strict=False)
+        return resolved_candidate.is_relative_to(resolved_root)
+    except (OSError, ValueError):
+        return False
+
+
+def _sanitize_download_name(file_name: str, fallback: str = "download") -> str:
+    base_name = Path(file_name.replace("\\", "/")).name
+    cleaned = (
+        base_name.replace("\r", "")
+        .replace("\n", "")
+        .replace('"', "_")
+        .replace(";", "_")
+        .strip()
+    )
+    return cleaned or fallback
 
 
 @dataclass(slots=True)
@@ -45,17 +66,22 @@ def resolve_download_path(content_file: ContentFile) -> Path | None:
     if not content_file.is_available:
         return None
 
+    root_path = (
+        storage_root_fs_path(content_file.storage_root.root_path)
+        if content_file.storage_root is not None
+        else None
+    )
+
     candidates: list[Path] = []
     if content_file.absolute_path_cache:
         candidates.append(Path(content_file.absolute_path_cache))
 
-    if content_file.storage_root is not None:
-        candidates.append(
-            storage_root_fs_path(content_file.storage_root.root_path)
-            / content_file.relative_path
-        )
+    if root_path is not None:
+        candidates.append(root_path / content_file.relative_path)
 
     for candidate in candidates:
+        if root_path is not None and not _is_within_root(candidate, root_path):
+            continue
         try:
             if candidate.exists() and candidate.is_file():
                 return candidate
@@ -76,17 +102,22 @@ def _resolve_archive_member_reference(
     if archive_relative_path is None or archive_member_path is None:
         return None
 
+    root_path = (
+        storage_root_fs_path(content_file.storage_root.root_path)
+        if content_file.storage_root is not None
+        else None
+    )
+
     candidates: list[Path] = []
     if content_file.absolute_path_cache:
         candidates.append(Path(content_file.absolute_path_cache))
 
-    if content_file.storage_root is not None:
-        candidates.append(
-            storage_root_fs_path(content_file.storage_root.root_path)
-            / archive_relative_path
-        )
+    if root_path is not None:
+        candidates.append(root_path / archive_relative_path)
 
     for candidate in candidates:
+        if root_path is not None and not _is_within_root(candidate, root_path):
+            continue
         try:
             if candidate.exists() and candidate.is_file():
                 return candidate, archive_member_path
@@ -133,10 +164,20 @@ def iter_archive_member_bytes(
     archive_member_path: str,
     *,
     chunk_size: int = DOWNLOAD_CHUNK_SIZE,
+    max_bytes: int = MAX_ARCHIVE_MEMBER_BYTES,
 ) -> Iterator[bytes]:
     with zipfile.ZipFile(archive_path) as archive:
+        member_info = archive.getinfo(archive_member_path)
+        if member_info.file_size > max_bytes:
+            raise ValueError("Archive member exceeds maximum allowed uncompressed size.")
+        total_read = 0
         with archive.open(archive_member_path, "r") as member_stream:
             while chunk := member_stream.read(chunk_size):
+                total_read += len(chunk)
+                if total_read > max_bytes:
+                    raise ValueError(
+                        "Archive member exceeds maximum allowed uncompressed size."
+                    )
                 yield chunk
 
 
@@ -145,14 +186,15 @@ def build_download_headers(
     *,
     file_size_bytes: int | None = None,
 ) -> dict[str, str]:
+    safe_name = _sanitize_download_name(file_name)
     try:
-        file_name.encode("ascii")
+        safe_name.encode("ascii")
     except UnicodeEncodeError:
         content_disposition = (
-            f"attachment; filename*=UTF-8''{quote(file_name)}"
+            f"attachment; filename*=UTF-8''{quote(safe_name)}"
         )
     else:
-        content_disposition = f'attachment; filename="{file_name}"'
+        content_disposition = f'attachment; filename="{safe_name}"'
 
     headers = {"Content-Disposition": content_disposition}
     if file_size_bytes is not None:
@@ -209,18 +251,37 @@ def materialize_download_source(content_file: ContentFile) -> Iterator[Path]:
     )
     temp_root.mkdir(parents=True, exist_ok=True)
 
-    member_name = Path(archive_member_path).name or content_file.file_name
+    member_name = _sanitize_download_name(
+        archive_member_path, fallback=content_file.file_name or "source.bin"
+    )
     with tempfile.TemporaryDirectory(
         prefix="khomelib-export-",
         dir=temp_root,
     ) as temp_dir:
-        materialized_path = Path(temp_dir) / member_name
+        temp_root_path = Path(temp_dir).resolve(strict=False)
+        materialized_path = (temp_root_path / member_name).resolve(strict=False)
+        if not materialized_path.is_relative_to(temp_root_path):
+            raise FileNotFoundError(
+                "Archive-backed source path is outside temporary directory."
+            )
         materialized_path.parent.mkdir(parents=True, exist_ok=True)
         try:
             with zipfile.ZipFile(archive_path) as archive:
+                member_info = archive.getinfo(archive_member_path)
+                if member_info.file_size > MAX_ARCHIVE_MEMBER_BYTES:
+                    raise ValueError(
+                        "Archive member exceeds maximum allowed uncompressed size."
+                    )
+                total_copied = 0
                 with archive.open(archive_member_path, "r") as source_stream:
                     with materialized_path.open("wb") as target_stream:
-                        shutil.copyfileobj(source_stream, target_stream)
+                        while chunk := source_stream.read(DOWNLOAD_CHUNK_SIZE):
+                            total_copied += len(chunk)
+                            if total_copied > MAX_ARCHIVE_MEMBER_BYTES:
+                                raise ValueError(
+                                    "Archive member exceeds maximum allowed uncompressed size."
+                                )
+                            target_stream.write(chunk)
         except (KeyError, OSError, zipfile.BadZipFile) as exc:
             raise FileNotFoundError(
                 "Archive-backed source could not be materialized for export."

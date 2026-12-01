@@ -76,6 +76,10 @@ def isolate_settings(
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS", "15")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS", "20")
     monkeypatch.setenv("KHOMELIB_RUNTIME_DATA_DIR", str(runtime_data_dir))
+    monkeypatch.setenv("KHOMELIB_ADMIN_PASSWORD", "")
+    monkeypatch.setenv("KHOMELIB_ALLOW_ANONYMOUS_DOWNLOADS", "false")
+    monkeypatch.setenv("KHOMELIB_ALLOW_ANONYMOUS_OPDS", "false")
+    monkeypatch.setenv("KHOMELIB_RATE_LIMIT_ENABLED", "false")
     get_settings.cache_clear()
     try:
         yield
@@ -114,6 +118,40 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
 
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def admin_client(db_session: Session) -> Generator[TestClient, None, None]:
+    from app.services import auth as auth_service
+
+    _, session_token = auth_service.register_user(db_session, "test-admin", "password123")
+
+    def override_get_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        test_client.cookies.set(get_settings().session_cookie_name, session_token)
+        yield test_client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture()
+def auth_client(db_session: Session) -> Generator[TestClient, None, None]:
+    from app.services import auth as auth_service
+
+    if not auth_service.has_any_registered_users(db_session):
+        auth_service.register_user(db_session, "test-owner", "password123")
+    _, session_token = auth_service.register_user(db_session, "test-member", "password123")
+
+    def override_get_db() -> Generator[Session, None, None]:
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        test_client.cookies.set(get_settings().session_cookie_name, session_token)
         yield test_client
     app.dependency_overrides.clear()
 

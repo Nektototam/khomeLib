@@ -3,6 +3,13 @@ import type { NextRequest } from 'next/server';
 
 import { getApiBaseUrl } from '@/lib/api/client';
 import { logServerError, logServerWarn } from '@/lib/server/logger';
+import {
+  API_UNAVAILABLE_MESSAGE,
+  buildProxyResponse,
+  buildSafeUpstreamUrl,
+  validateProxyPath,
+  validateSameOriginMutation,
+} from '@/lib/server/proxy';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,55 +23,27 @@ const ALLOWED_PROXY_PATHS = [
   /^ai\/chat$/,
   /^ai\/chat\/stream$/,
   /^ai\/chat\/library$/,
-  /^ai\/chat\/content-items\/[^/]+$/,
+  /^ai\/chat\/content-items\/[A-Za-z0-9._-]+$/,
   /^ai\/conversations$/,
-  /^ai\/conversations\/[^/]+$/,
+  /^ai\/conversations\/[A-Za-z0-9._-]+$/,
 ];
-
-function isAllowedProxyPath(pathname: string): boolean {
-  return ALLOWED_PROXY_PATHS.some((pattern) => pattern.test(pathname));
-}
-
-function getApiUnavailableMessage(): string {
-  return 'API временно недоступен. Проверьте, что backend запущен и NEXT_PUBLIC_API_BASE_URL настроен корректно.';
-}
-
-function buildProxyResponse(response: Response, body: string): NextResponse {
-  const nextResponse =
-    response.status === 204 || response.status === 205 || response.status === 304
-      ? new NextResponse(null, { status: response.status })
-      : new NextResponse(body, {
-          status: response.status,
-          headers: {
-            'content-type':
-              response.headers.get('content-type') ?? 'application/json; charset=utf-8',
-          },
-        });
-
-  const setCookie = response.headers.get('set-cookie');
-  if (setCookie) {
-    nextResponse.headers.set('set-cookie', setCookie);
-  }
-
-  const contentType = response.headers.get('content-type');
-  if (contentType && !nextResponse.headers.has('content-type')) {
-    nextResponse.headers.set('content-type', contentType);
-  }
-
-  return nextResponse;
-}
 
 async function proxyRequest(
   request: NextRequest,
   context: AiProxyRouteContext,
   method: 'GET' | 'POST' | 'DELETE',
 ): Promise<NextResponse> {
-  const { path } = await context.params;
-  const normalizedPath = path.join('/');
+  const originRejection = validateSameOriginMutation(request, method);
+  if (originRejection) {
+    return originRejection;
+  }
 
-  if (!isAllowedProxyPath(normalizedPath)) {
+  const { path } = await context.params;
+  const normalizedPath = validateProxyPath(path, ALLOWED_PROXY_PATHS);
+
+  if (!normalizedPath) {
     logServerWarn('Rejected unsupported internal AI proxy path', {
-      normalizedPath,
+      path,
       method,
     });
     return NextResponse.json(
@@ -73,7 +52,18 @@ async function proxyRequest(
     );
   }
 
-  const upstreamUrl = `${getApiBaseUrl()}/${normalizedPath}${request.nextUrl.search}`;
+  const upstreamUrl = buildSafeUpstreamUrl(
+    getApiBaseUrl(),
+    normalizedPath,
+    request.nextUrl.search,
+  );
+  if (!upstreamUrl) {
+    return NextResponse.json(
+      { detail: 'Этот internal AI proxy path не поддерживается.' },
+      { status: 404 },
+    );
+  }
+
   const requestBody = method === 'GET' || method === 'DELETE' ? undefined : await request.text();
   const isStreamPath = normalizedPath === 'ai/chat/stream';
   const requestHeaders = new Headers({
@@ -94,6 +84,7 @@ async function proxyRequest(
     const response = await fetch(upstreamUrl, {
       method,
       cache: 'no-store',
+      signal: request.signal,
       headers: requestHeaders,
       body: requestBody,
     });
@@ -119,7 +110,7 @@ async function proxyRequest(
       upstreamUrl,
       method,
     });
-    return NextResponse.json({ detail: getApiUnavailableMessage() }, { status: 502 });
+    return NextResponse.json({ detail: API_UNAVAILABLE_MESSAGE }, { status: 502 });
   }
 }
 

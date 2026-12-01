@@ -5,7 +5,7 @@
 ## Runtime и quality gates
 
 - Backend: Python 3.13, FastAPI, SQLAlchemy 2, Alembic, Pydantic Settings, PostgreSQL/pgvector; тесты используют SQLite override.
-- Frontend: Node.js 22, Next.js App Router, React 19, TypeScript, Vitest.
+- Frontend: Node.js 26, Next.js App Router, React 19, TypeScript, Vitest.
 - Из корня доступны `task backend:test`, `task backend:lint`, `task frontend:typecheck`, `task frontend:test`, `task version:check`.
 - Для backend-команд из `backend/` предпочитай `uv run ...`; для frontend-команд из `frontend/` — `npm run ...`.
 

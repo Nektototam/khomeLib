@@ -4,8 +4,8 @@ from app.models.content_item import ContentItem
 from app.models.storage_root import StorageRoot
 
 
-def test_create_and_list_storage_root(client) -> None:
-    create_response = client.post(
+def test_create_and_list_storage_root(admin_client) -> None:
+    create_response = admin_client.post(
         "/api/v1/storage-roots",
         json={
             "name": "Main NAS Library",
@@ -21,15 +21,15 @@ def test_create_and_list_storage_root(client) -> None:
     assert created["name"] == "Main NAS Library"
     assert created["root_path"] == r"\\nas\books"
 
-    list_response = client.get("/api/v1/storage-roots")
+    list_response = admin_client.get("/api/v1/storage-roots")
     assert list_response.status_code == 200
     payload = list_response.json()
     assert payload["total"] == 1
     assert payload["items"][0]["id"] == created["id"]
 
 
-def test_create_storage_root_normalizes_json_escaped_unc(client) -> None:
-    create_response = client.post(
+def test_create_storage_root_normalizes_json_escaped_unc(admin_client) -> None:
+    create_response = admin_client.post(
         "/api/v1/storage-roots",
         json={
             "name": "Escaped NAS",
@@ -44,16 +44,16 @@ def test_create_storage_root_normalizes_json_escaped_unc(client) -> None:
     assert create_response.json()["root_path"] == r"\\nas\books"
 
 
-def test_list_storage_roots_rejects_limit_above_bound(client) -> None:
-    response = client.get("/api/v1/storage-roots?limit=101")
+def test_list_storage_roots_rejects_limit_above_bound(admin_client) -> None:
+    response = admin_client.get("/api/v1/storage-roots?limit=101")
 
     assert response.status_code == 422
     payload = response.json()
     assert payload["detail"][0]["loc"][-1] == "limit"
 
 
-def test_update_storage_root(client) -> None:
-    create_response = client.post(
+def test_update_storage_root(admin_client) -> None:
+    create_response = admin_client.post(
         "/api/v1/storage-roots",
         json={
             "name": "Docs",
@@ -66,7 +66,7 @@ def test_update_storage_root(client) -> None:
     )
     storage_root_id = create_response.json()["id"]
 
-    update_response = client.patch(
+    update_response = admin_client.patch(
         f"/api/v1/storage-roots/{storage_root_id}",
         json={
             "name": "Research Docs",
@@ -81,7 +81,7 @@ def test_update_storage_root(client) -> None:
     assert updated["is_enabled"] is False
 
 
-def test_storage_root_stats_from_real_db(client, db_session: Session) -> None:
+def test_storage_root_stats_from_real_db(admin_client, db_session: Session) -> None:
     storage_root = StorageRoot(
         name="Main NAS Library",
         source_type="nas",
@@ -100,14 +100,14 @@ def test_storage_root_stats_from_real_db(client, db_session: Session) -> None:
     )
     db_session.commit()
 
-    response = client.get(f"/api/v1/storage-roots/{storage_root.id}/stats")
+    response = admin_client.get(f"/api/v1/storage-roots/{storage_root.id}/stats")
     assert response.status_code == 200
     payload = response.json()
     assert payload["books_count"] == 1
     assert payload["documents_count"] == 1
 
 
-def test_duplicate_storage_root_path_returns_conflict(client) -> None:
+def test_duplicate_storage_root_path_returns_conflict(admin_client) -> None:
     payload = {
         "name": "Main NAS Library",
         "source_type": "nas",
@@ -116,8 +116,8 @@ def test_duplicate_storage_root_path_returns_conflict(client) -> None:
         "trust_level": "high",
         "priority": 100,
     }
-    assert client.post("/api/v1/storage-roots", json=payload).status_code == 201
-    duplicate_response = client.post("/api/v1/storage-roots", json=payload)
+    assert admin_client.post("/api/v1/storage-roots", json=payload).status_code == 201
+    duplicate_response = admin_client.post("/api/v1/storage-roots", json=payload)
     assert duplicate_response.status_code == 409
     assert duplicate_response.json() == {
         "error": {
@@ -128,10 +128,10 @@ def test_duplicate_storage_root_path_returns_conflict(client) -> None:
     }
 
 
-def test_missing_storage_root_returns_structured_404(client) -> None:
+def test_missing_storage_root_returns_structured_404(admin_client) -> None:
     missing_id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
 
-    response = client.get(f"/api/v1/storage-roots/{missing_id}")
+    response = admin_client.get(f"/api/v1/storage-roots/{missing_id}")
 
     assert response.status_code == 404
     assert response.json() == {

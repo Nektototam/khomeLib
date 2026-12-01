@@ -20,7 +20,7 @@ import type {
   ScanJobDto,
   StorageRootDto,
 } from '@/lib/types/admin';
-import { type ColumnDef } from '@tanstack/react-table';
+import { type LegacyColumnDef as ColumnDef } from '@tanstack/react-table/legacy';
 
 type DashboardData = {
   storageRoots: PaginatedResponse<StorageRootDto>;

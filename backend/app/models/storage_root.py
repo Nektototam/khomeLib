@@ -8,6 +8,7 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     DateTime,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -40,6 +41,8 @@ class StorageRoot(Base):
             "trust_level IN ('low', 'normal', 'high')",
             name="ck_storage_roots_trust_level",
         ),
+        Index("ix_storage_roots_is_enabled", "is_enabled"),
+        Index("ix_storage_roots_source_type", "source_type"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

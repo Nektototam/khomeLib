@@ -103,6 +103,9 @@ def parse_discovered_file_signature(
         return None
 
 
+MAX_ARCHIVE_MEMBER_BYTES = 50 * 1024 * 1024  # 50 MiB cap for archive ingestion
+
+
 def discover_archive_members(
     archive_path: Path,
     *,
@@ -146,8 +149,31 @@ def discover_archive_members(
 
                 yielded_members += 1
                 archive_member_bytes = None
+                if member_info.file_size > MAX_ARCHIVE_MEMBER_BYTES:
+                    logger.warning(
+                        (
+                            "Skipping oversized archive member during discovery "
+                            "relative_path=%s member=%s size=%s"
+                        ),
+                        archive_relative_path,
+                        member_path,
+                        member_info.file_size,
+                    )
+                    continue
                 if load_archive_member_bytes:
-                    archive_member_bytes = archive.read(member_info)
+                    with archive.open(member_info, "r") as member_stream:
+                        raw_bytes = member_stream.read(MAX_ARCHIVE_MEMBER_BYTES + 1)
+                    if len(raw_bytes) > MAX_ARCHIVE_MEMBER_BYTES:
+                        logger.warning(
+                            (
+                                "Skipping oversized uncompressed archive member "
+                                "relative_path=%s member=%s"
+                            ),
+                            archive_relative_path,
+                            member_path,
+                        )
+                        continue
+                    archive_member_bytes = raw_bytes
                 yield DiscoveredFile(
                     source_path=archive_path,
                     relative_path=(

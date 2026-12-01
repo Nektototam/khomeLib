@@ -1,4 +1,4 @@
-import { ApiError, fetchApi } from '@/lib/api/client';
+import { ApiError } from '@/lib/api/client';
 import { fetchApiWithSession } from '@/lib/server/session';
 import type {
   AdminUserSummary,
@@ -15,11 +15,6 @@ import type {
   StorageRootStatsDto,
   StorageRootUpdateInput,
 } from '@/lib/types/admin';
-
-type AdminAuthCredentials = {
-  username: string;
-  password: string;
-};
 
 type ListStorageRootsParams = {
   limit?: number;
@@ -47,31 +42,6 @@ type ListIngestEventsParams = {
 
 type ScanJobLifecycleAction = 'cancel' | 'pause' | 'resume';
 
-function getAdminCredentials(): AdminAuthCredentials | null {
-  const username =
-    process.env.KHOMELIB_FRONTEND_ADMIN_USERNAME ?? process.env.KHOMELIB_ADMIN_USERNAME ?? 'admin';
-  const password =
-    process.env.KHOMELIB_FRONTEND_ADMIN_PASSWORD ?? process.env.KHOMELIB_ADMIN_PASSWORD ?? '';
-
-  if (!password) {
-    return null;
-  }
-
-  return { username, password };
-}
-
-function getAdminAuthHeaders(): HeadersInit {
-  const credentials = getAdminCredentials();
-  if (credentials === null) {
-    return {};
-  }
-
-  const token = Buffer.from(`${credentials.username}:${credentials.password}`).toString('base64');
-  return {
-    Authorization: `Basic ${token}`,
-  };
-}
-
 function buildQueryString(params: Record<string, string | number | undefined>): string {
   const searchParams = new URLSearchParams();
 
@@ -85,21 +55,7 @@ function buildQueryString(params: Record<string, string | number | undefined>): 
 }
 
 async function fetchServerAdminApi<T>(path: string, init?: RequestInit): Promise<T> {
-  try {
-    return await fetchApiWithSession<T>(path, init);
-  } catch (error) {
-    if (!(error instanceof ApiError) || (error.status !== 401 && error.status !== 403)) {
-      throw error;
-    }
-
-    return fetchApi<T>(path, {
-      ...init,
-      headers: {
-        ...getAdminAuthHeaders(),
-        ...(init?.headers ?? {}),
-      },
-    });
-  }
+  return fetchApiWithSession<T>(path, init);
 }
 
 export async function listStorageRoots(

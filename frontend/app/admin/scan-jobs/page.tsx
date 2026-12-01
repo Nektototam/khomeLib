@@ -2,6 +2,7 @@ import { LiveScanJobsPage } from '@/components/admin/live-scan-jobs-page';
 import { ErrorState } from '@/components/ui/error-state';
 import { ApiError } from '@/lib/api/client';
 import { getStorageRootStats, listScanJobs, listStorageRoots } from '@/lib/server/admin';
+import { requireAdminUser } from '@/lib/server/session';
 import type {
   ScanJobsCatalogSummary,
   StorageRootDto,
@@ -72,6 +73,7 @@ function buildCatalogSummary(
 }
 
 export default async function AdminScanJobsPage({ searchParams }: ScanJobsPageProps) {
+  await requireAdminUser('/admin/scan-jobs');
   const resolvedSearchParams = (await searchParams) ?? {};
   const status = getSingleValue(resolvedSearchParams.status);
   const storageRootId = getSingleValue(resolvedSearchParams.storage_root_id);

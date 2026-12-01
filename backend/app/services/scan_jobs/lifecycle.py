@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from uuid import UUID
-
-import logging
 
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
@@ -306,17 +305,30 @@ def resume_scan_job(db: Session, job_id: UUID) -> ScanJob:
         max_archive_members_per_archive=request_payload.max_archive_members_per_archive,
     )
 
-    try:
-        scan_queue.enqueue_scan_job(queue_payload)
-    except scan_queue.ScanQueueUnavailableError as exc:
-        raise ScanQueueUnavailableError() from exc
+    prev_status = scan_job.status
+    prev_heartbeat_at = scan_job.heartbeat_at
+    prev_finished_at = scan_job.finished_at
+    prev_control_request_json = scan_job.control_request_json
+    prev_stats = dict(scan_job.stats or {})
 
     scan_job.status = "queued"
     scan_job.heartbeat_at = None
     scan_job.finished_at = None
     scan_job.control_request_json = None
-    scan_job.stats = _increment_stat(scan_job.stats or {}, "resumeCount")
+    scan_job.stats = _increment_stat(prev_stats, "resumeCount")
     commit_and_refresh(db, scan_job)
+
+    try:
+        scan_queue.enqueue_scan_job(queue_payload)
+    except scan_queue.ScanQueueUnavailableError as exc:
+        scan_job.status = prev_status
+        scan_job.heartbeat_at = prev_heartbeat_at
+        scan_job.finished_at = prev_finished_at
+        scan_job.control_request_json = prev_control_request_json
+        scan_job.stats = prev_stats
+        commit_and_refresh(db, scan_job)
+        raise ScanQueueUnavailableError() from exc
+
     logger.info("Re-queued paused scan job %s for resume", scan_job.id)
     return scan_job
 

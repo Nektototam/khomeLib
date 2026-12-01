@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Text, Uuid, func
+from sqlalchemy import JSON, CheckConstraint, DateTime, ForeignKey, Index, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -20,6 +20,9 @@ class IngestEvent(Base):
             "status IN ('queued', 'running', 'completed', 'partial', 'error')",
             name="ck_ingest_events_status",
         ),
+        Index("ix_ingest_events_content_file_id", "content_file_id"),
+        Index("ix_ingest_events_created_at", "created_at"),
+        Index("ix_ingest_events_status", "status"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

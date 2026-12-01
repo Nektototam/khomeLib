@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import logging
+import time
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.scan_job import ScanJob
@@ -75,8 +77,22 @@ def maybe_apply_scan_job_control(
     scan_job: ScanJob,
     stats: dict[str, Any],
     checkpoint: dict[str, Any],
+    *,
+    control_check_state: dict[str, float] | None = None,
+    min_interval_seconds: float = 1.0,
+    force: bool = True,
 ) -> ScanJob | None:
-    db.refresh(scan_job)
+    if not force and control_check_state is not None:
+        now_monotonic = time.monotonic()
+        last_checked = control_check_state.get("last_monotonic", 0.0)
+        if now_monotonic - last_checked < min_interval_seconds:
+            return None
+        control_check_state["last_monotonic"] = now_monotonic
+
+    raw_control_request = db.scalar(
+        select(ScanJob.control_request_json).where(ScanJob.id == scan_job.id)
+    )
+    scan_job.control_request_json = raw_control_request
     requested_action = get_requested_scan_job_action(scan_job)
     if requested_action is None:
         return None

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Text,
     UniqueConstraint,
@@ -26,6 +27,7 @@ class ContentText(Base):
     __tablename__ = "content_texts"
     __table_args__ = (
         UniqueConstraint("source_file_id", name="uq_content_texts_source_file_id"),
+        Index("ix_content_texts_content_item_id", "content_item_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.auth import verify_admin_credentials
 from app.db import get_db
 from app.schemas.common import (
     PaginatedResponse,
@@ -19,7 +20,7 @@ from app.schemas.storage_roots import (
 )
 from app.services import storage_roots as storage_roots_service
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(verify_admin_credentials)])
 DbSession = Annotated[Session, Depends(get_db)]
 StorageRootsPagination = Annotated[
     PaginationParams,

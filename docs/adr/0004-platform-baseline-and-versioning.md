@@ -26,13 +26,13 @@ Accepted
 - `uv` как основной Python workflow tool.
 
 #### Data/runtime baseline
-- PostgreSQL `17.x` как primary database;
+- PostgreSQL `18.x` как primary database;
 - Redis `7.x` как queue/cache runtime;
 - `pgvector` как основной vector backend;
 - `Qdrant` допускается как опциональное расширение, но не считается обязательной baseline-зависимостью.
 
 #### Frontend/runtime baseline
-- Node.js `22.x`;
+- Node.js `26.x`;
 - `Next.js 16.x` (updated from original 15; see package.json for exact pinned version);
 - `React 19`;
 - `TypeScript 5.8`.

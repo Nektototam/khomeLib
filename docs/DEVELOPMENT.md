@@ -27,19 +27,19 @@ The backend skeleton on FastAPI is functional, the frontend on Next.js is evolvi
 - **Runtime**: Python `3.13.x` (pinned in `.python-version` and `pyproject.toml`).
 - **Framework**: FastAPI `0.115.x`, Uvicorn.
 - **ORM / migrations**: SQLAlchemy 2, Alembic.
-- **Database**: PostgreSQL `17.x` + `pgvector` as the primary vector backend; SQLite is used for unit tests.
+- **Database**: PostgreSQL `18.x` + `pgvector` as the primary vector backend; SQLite is used for unit tests.
 - **Queue / background jobs**: Redis `7.x` + a dedicated worker process (`app/worker.py`).
 - **Package / env manager**: `uv` (`pyproject.toml` + `uv.lock`).
-- **AI runtimes**: Ollama (native `/api/chat`), OpenRouter (OpenAI-compatible), and deterministic `template` fallback.
+- **AI runtimes**: Ollama (native `/api/chat`), OpenRouter (OpenAI-compatible), central `nekto` gateway (`fast`/`strong` model routing), and deterministic `template` fallback.
 - **Key libraries**: `pydantic-settings`, `psycopg[binary]`, `redis`, `pwdlib[argon2]`, `pgvector`, `charset-normalizer`.
 
 ### Frontend
 
-- **Runtime**: Node.js `>=22.x`.
-- **Framework**: Next.js `16.2.4`, React `19.2.0`, TypeScript `5.8.3`.
-- **Styling**: Tailwind CSS `4.1.13` with CSS-based configuration.
+- **Runtime**: Node.js `>=26.x` (current LTS).
+- **Framework**: Next.js `16.4.x`, React `19.3.x`, TypeScript `6.0.x` (`@typescript/native` `7.x`).
+- **Styling**: Tailwind CSS `4.3.x` with CSS-based configuration.
 - **UI primitives**: Radix UI + shadcn/ui-style components in `components/ui/`.
-- **Forms / validation**: `react-hook-form`, Zod `4.1.8`.
+- **Forms / validation**: `react-hook-form`, Zod `4.6.x`.
 - **Tables**: TanStack Table via shared `DataTable` in `frontend/components/ui/data-table.tsx`.
 - **Icons**: Lucide.
 - **Testing**: Vitest + `@testing-library/react` + `jsdom`.
@@ -49,7 +49,7 @@ The backend skeleton on FastAPI is functional, the frontend on Next.js is evolvi
 
 - **Container runtime**: Podman / Docker Compose (`infra/docker-compose.yml`).
 - **Pinned images** (no `latest` tags):
-  - `pgvector/pgvector:pg17`
+  - `pgvector/pgvector:pg18`
   - `redis:7.4-alpine`
   - `qdrant/qdrant:v1.16.3` (optional, profile `vector`)
   - `ollama/ollama:0.19.0` (optional, profile `ai`)

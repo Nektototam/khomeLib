@@ -26,6 +26,14 @@ export function isAuthErrorStatus(status: number): boolean {
 }
 
 export function getApiBaseUrl(): string {
+  const serverBaseUrl = typeof window === 'undefined' ? process.env.API_BASE_URL : undefined;
+  return (serverBaseUrl ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(
+    /\/$/,
+    '',
+  );
+}
+
+export function getBrowserApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL).replace(/\/$/, '');
 }
 

@@ -5,7 +5,9 @@ from functools import lru_cache
 from uuid import UUID
 
 from redis import Redis
+from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
+from redis.retry import Retry
 
 from app.core.config import get_settings
 from app.schemas.admin import ScanQueuePayload
@@ -29,7 +31,7 @@ def create_redis_client(*, socket_timeout: float | None = None) -> Redis:
         decode_responses=True,
         socket_connect_timeout=settings.redis_socket_connect_timeout_seconds,
         socket_timeout=effective_socket_timeout,
-        retry_on_timeout=False,
+        retry=Retry(NoBackoff(), 0),
     )
 
 

@@ -24,6 +24,37 @@ from app.services.ingestion._models import DiscoveredFile, ExtractedMetadata, Ex
 
 logger = logging.getLogger(__name__)
 
+MAX_INGEST_FILE_BYTES = 50 * 1024 * 1024  # 50 MiB safety bound for extractor reads
+
+
+def _read_bounded_bytes(path: Path, *, max_bytes: int = MAX_INGEST_FILE_BYTES) -> bytes:
+    file_size = path.stat().st_size
+    if file_size > max_bytes:
+        raise ValueError(f"File exceeds ingestion size cap ({file_size} > {max_bytes})")
+    with path.open("rb") as handle:
+        data = handle.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"File exceeds ingestion size cap (> {max_bytes})")
+    return data
+
+
+def _read_zip_member_bounded(
+    archive: zipfile.ZipFile,
+    member_name: str,
+    *,
+    max_bytes: int = MAX_INGEST_FILE_BYTES,
+) -> bytes:
+    member_info = archive.getinfo(member_name)
+    if member_info.file_size > max_bytes:
+        raise ValueError(
+            f"Archive member {member_name} exceeds size cap ({member_info.file_size} > {max_bytes})"
+        )
+    with archive.open(member_info, "r") as handle:
+        data = handle.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise ValueError(f"Archive member {member_name} exceeds size cap (> {max_bytes})")
+    return data
+
 # ---------------------------------------------------------------------------
 # Encoding constants
 # ---------------------------------------------------------------------------
@@ -315,13 +346,15 @@ def extract_float(text: str | None) -> float | None:
 def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
     try:
         if file_path.archive_member_bytes is not None:
+            if len(file_path.archive_member_bytes) > MAX_INGEST_FILE_BYTES:
+                raise ValueError("FB2 archive member bytes exceed ingestion size cap")
             return parse_xml_bytes(file_path.archive_member_bytes)
         if file_path.is_archive_member:
             with zipfile.ZipFile(file_path.source_path) as archive:
-                content = archive.read(file_path.archive_member_path or "")
+                content = _read_zip_member_bounded(archive, file_path.archive_member_path or "")
             return parse_xml_bytes(content)
-        return parse_xml_bytes(file_path.source_path.read_bytes())
-    except (ElementTree.ParseError, OSError, KeyError, zipfile.BadZipFile) as exc:
+        return parse_xml_bytes(_read_bounded_bytes(file_path.source_path))
+    except (ElementTree.ParseError, OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
         logger.warning(
             (
                 "Failed to parse FB2 relative_path=%s archive_member=%s "
@@ -678,8 +711,9 @@ def build_fb2_text_from_tree(tree: ElementTree.ElementTree | None) -> ExtractedT
 
     body_parts = []
     for element in tree.findall(".//{*}body//{*}p"):
-        if element.text and element.text.strip():
-            body_parts.append(element.text.strip())
+        paragraph_text = "".join(element.itertext()).strip()
+        if paragraph_text:
+            body_parts.append(paragraph_text)
     full_text = normalize_text("\n\n".join(body_parts))
     return ExtractedText(
         full_text=full_text or None,
@@ -695,11 +729,11 @@ def build_fb2_text_from_tree(tree: ElementTree.ElementTree | None) -> ExtractedT
 def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
     try:
         with zipfile.ZipFile(file_path.source_path) as archive:
-            container_xml = archive.read("META-INF/container.xml")
+            container_xml = _read_zip_member_bounded(archive, "META-INF/container.xml")
             container_root = parse_xml_bytes(container_xml).getroot()
             rootfile = container_root.find(".//{*}rootfile")
             rootfile_path = rootfile.attrib.get("full-path") if rootfile is not None else None
-    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
         logger.warning(
             "Failed to read EPUB container relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -713,8 +747,10 @@ def extract_epub_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
 
     try:
         with zipfile.ZipFile(file_path.source_path) as archive:
-            package_root = parse_xml_bytes(archive.read(rootfile_path)).getroot()
-    except (KeyError, OSError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+            package_root = parse_xml_bytes(
+                _read_zip_member_bounded(archive, rootfile_path)
+            ).getroot()
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
         logger.warning(
             "Failed to parse EPUB package relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -753,11 +789,15 @@ def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
                 for name in archive.namelist()
                 if name.lower().endswith((".xhtml", ".html", ".htm"))
             ]
-            html_parts = [
-                strip_markup(decode_text_bytes(archive.read(name))[0])
-                for name in html_entries
-            ]
-    except (OSError, zipfile.BadZipFile) as exc:
+            html_parts: list[str] = []
+            remaining_bytes = MAX_INGEST_FILE_BYTES
+            for name in html_entries:
+                if remaining_bytes <= 0:
+                    raise ValueError("EPUB uncompressed HTML exceeds ingestion size cap")
+                raw_part = _read_zip_member_bounded(archive, name, max_bytes=remaining_bytes)
+                remaining_bytes -= len(raw_part)
+                html_parts.append(strip_markup(decode_text_bytes(raw_part)[0]))
+    except (OSError, ValueError, zipfile.BadZipFile) as exc:
         logger.warning(
             "Failed to extract EPUB text relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -780,8 +820,8 @@ def extract_epub_text(file_path: DiscoveredFile) -> ExtractedText:
 
 def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
     try:
-        content = file_path.source_path.read_bytes()
-    except OSError as exc:
+        content = _read_bounded_bytes(file_path.source_path)
+    except (OSError, ValueError) as exc:
         logger.warning(
             "Failed to read PDF metadata relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -809,8 +849,8 @@ def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -
 
 def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
-        content = file_path.source_path.read_bytes()
-    except OSError as exc:
+        content = _read_bounded_bytes(file_path.source_path)
+    except (OSError, ValueError) as exc:
         logger.warning(
             "Failed to read PDF text relative_path=%s source_path=%s error=%s",
             file_path.relative_path,

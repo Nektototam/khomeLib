@@ -131,7 +131,7 @@ tasks:
     cmds:
       - task: _backend:uv
         vars:
-          UV_ARGS: 'revision -m "{{.NAME}}"'
+          UV_ARGS: 'run alembic revision -m "{{.NAME}}"'
 
   backend:test:
     desc: Запустить backend тесты
@@ -242,6 +242,179 @@ tasks:
     desc: Смотреть compose-логи всех сервисов
     cmds:
       - '{{.COMPOSE_CMD}} -f {{.COMPOSE_FILE}} logs -f'
+
+  # Product copy in setup/. `task setup` remains the dev dependency install.
+  setup:env:
+    desc: Создать setup/.env из примера, не затирая существующий файл
+    cmds:
+      - cmd: powershell -NoProfile -Command "if (-not (Test-Path 'setup\.env')) { Copy-Item 'setup\.env.example' 'setup\.env' }"
+        platforms: [windows]
+      - cmd: test -f setup/.env || cp setup/.env.example setup/.env
+        platforms: [linux, darwin]
+
+  _setup:env-ready:
+    internal: true
+    silent: true
+    preconditions:
+      - sh: |
+          if [ ! -f setup/.env ]; then
+            exit 1
+          fi
+          password=""
+          library=""
+          while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+              POSTGRES_PASSWORD=*) password=${line#POSTGRES_PASSWORD=} ;;
+              KHOMELIB_LIBRARY_PATH=*) library=${line#KHOMELIB_LIBRARY_PATH=} ;;
+            esac
+          done < setup/.env
+          cr=$(printf '\r')
+          password=${password%$cr}
+          library=${library%$cr}
+          password=${password#\"}
+          password=${password%\"}
+          password=${password#\'}
+          password=${password%\'}
+          library=${library#\"}
+          library=${library%\"}
+          library=${library#\'}
+          library=${library%\'}
+          if [ -z "$password" ] || [ "$password" = "change-me" ]; then
+            exit 1
+          fi
+          if [ -z "$library" ] || [ ! -d "$library" ]; then
+            exit 1
+          fi
+        msg: |
+          setup/.env is not ready.
+          Run task setup:env, set POSTGRES_PASSWORD to a value other than change-me, and set KHOMELIB_LIBRARY_PATH to an existing host directory that contains the books.
+    cmds:
+      - echo setup/.env is ready
+
+  setup:build:
+    desc: Собрать образы рабочей копии
+    deps: [_setup:env-ready]
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml build'
+
+  setup:up:
+    desc: Собрать и поднять рабочую копию (Caddy, сайт, backend, worker, Postgres, Redis)
+    deps: [_setup:env-ready]
+    cmds:
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path 'data\runtime\db-backups' | Out-Null"
+        platforms: [windows]
+      - cmd: mkdir -p data/runtime/db-backups
+        platforms: [linux, darwin]
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml up -d --build --wait --wait-timeout 180'
+      - task: setup:migrate
+
+  setup:down:
+    desc: Остановить рабочую копию и сохранить тома с данными
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml down'
+
+  setup:logs:
+    desc: Смотреть логи рабочей копии
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml logs -f'
+
+  setup:ps:
+    desc: Показать контейнеры рабочей копии
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml ps'
+
+  setup:migrate:
+    desc: Применить миграции Alembic в рабочей копии
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml exec -T backend uv run alembic upgrade head'
+
+  setup:check:
+    desc: Проверить сайт, readiness и OPDS рабочей копии
+    vars:
+      SETUP_HTTP_PORT:
+        sh: |
+          value=""
+          if [ -f setup/.env ]; then
+            while IFS= read -r line || [ -n "$line" ]; do
+              case "$line" in
+                SETUP_HTTP_PORT=*) value=${line#SETUP_HTTP_PORT=} ;;
+              esac
+            done < setup/.env
+          fi
+          cr=$(printf '\r')
+          value=${value%$cr}
+          value=${value#\"}
+          value=${value%\"}
+          value=${value#\'}
+          value=${value%\'}
+          if [ -z "$value" ]; then
+            value=8080
+          fi
+          printf '%s' "$value"
+    cmds:
+      - cmd: powershell -NoProfile -File setup/scripts/check.ps1 -Port {{.SETUP_HTTP_PORT}}
+        platforms: [windows]
+      - cmd: |
+          curl -fsSk "https://127.0.0.1:{{.SETUP_HTTP_PORT}}/api/v1/health/ready"
+          echo
+          opds_code=$(curl -sSk -o /dev/null -w "%{http_code}" "https://127.0.0.1:{{.SETUP_HTTP_PORT}}/opds/v1")
+          echo "OPDS $opds_code"
+          if [ "$opds_code" != "200" ] && [ "$opds_code" != "401" ]; then
+            exit 1
+          fi
+          curl -fsSk -o /dev/null -w "SITE %{http_code}\n" "https://127.0.0.1:{{.SETUP_HTTP_PORT}}/"
+          curl -fsSk -o /dev/null -w "MANIFEST %{http_code}\n" "https://127.0.0.1:{{.SETUP_HTTP_PORT}}/manifest.webmanifest"
+          curl -fsSk -o /dev/null -w "SW %{http_code}\n" "https://127.0.0.1:{{.SETUP_HTTP_PORT}}/sw.js"
+          curl -fsSk -o /dev/null -w "CA %{http_code}\n" "https://127.0.0.1:{{.SETUP_HTTP_PORT}}/install/root.crt"
+        platforms: [linux, darwin]
+
+  setup:dump:
+    desc: Сохранить дамп Postgres рабочей копии в data/runtime/db-backups
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml exec -T postgres sh /usr/local/bin/postgres-dump.sh'
+
+  setup:restore:
+    desc: Восстановить рабочую копию из дампа (task setup:restore FILE=khomelib-YYYYMMDD-HHMMSS.dump)
+    requires:
+      vars: [FILE]
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml stop backend worker'
+      - defer: task setup:migrate
+      - defer: '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml up -d --wait --wait-timeout 180 backend worker'
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml exec -T postgres sh /usr/local/bin/postgres-restore.sh "{{.FILE}}"'
+
+  setup:set-library-path:
+    desc: Записать контейнерный путь библиотеки в storage_roots (task setup:set-library-path PATH=/library [ID=uuid])
+    requires:
+      vars: [PATH]
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml exec -T -e SETUP_LIBRARY_PATH="{{.PATH}}" -e SETUP_STORAGE_ROOT_ID="{{.ID | default ""}}" backend uv run python /opt/khomelib/set_library_path.py'
+
+  setup:update:
+    desc: Сделать дамп, обновить базовые образы, пересобрать рабочую копию и применить миграции
+    deps: [_setup:env-ready]
+    cmds:
+      - task: setup:dump
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml pull postgres redis caddy'
+      - task: setup:up
+      - task: setup:check
+
+  setup:remove:
+    desc: Удалить контейнеры и тома рабочей копии (task setup:remove CONFIRM=yes)
+    requires:
+      vars: [CONFIRM]
+    preconditions:
+      - sh: '[ "{{.CONFIRM}}" = "yes" ]'
+        msg: |
+          This deletes the product database, Redis, and runtime volumes.
+          Book files, setup/.env, and dumps in data/runtime/db-backups stay.
+          Re-run with CONFIRM=yes.
+    cmds:
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml down -v --remove-orphans'
+      - cmd: podman rmi khomelib-setup-backend:local khomelib-setup-frontend:local
+        ignore_error: true
+      - cmd: docker rmi khomelib-setup-backend:local khomelib-setup-frontend:local
+        ignore_error: true
 
   quality:
     desc: Прогнать основной quality-набор backend и frontend (strict gates)

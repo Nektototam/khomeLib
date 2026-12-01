@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { ApiError } from '@/lib/api/client';
 import { getContentFileDownloadOffers, prepareContentFileExport } from '@/lib/api/content-items';
 import type { ContentFileDto, DownloadOfferDto } from '@/lib/types/content-items';
 
@@ -180,7 +181,7 @@ export function useContentItemFileOffers({
                 ...current,
                 [file.id]: current[file.id] ?? getPreferredOfferKey(response.offers),
               }));
-            } catch {
+            } catch (error) {
               if (cancelled) {
                 return;
               }
@@ -188,7 +189,9 @@ export function useContentItemFileOffers({
               setFileMessages((current) => ({
                 ...current,
                 [file.id]:
-                  'Не удалось обновить список совместимых форматов. Оригинал по-прежнему доступен.',
+                  error instanceof ApiError && error.status === 401
+                    ? 'Войдите в аккаунт, чтобы скачивать и конвертировать файлы.'
+                    : 'Не удалось обновить список совместимых форматов. Оригинал по-прежнему доступен.',
               }));
             }
           }),

@@ -16,7 +16,7 @@ class AiSourceDto(BaseModel):
 
 
 class LibraryChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=4000)
     session_id: UUID | None = None
     filters: dict[str, list[str]] = Field(default_factory=dict)
 

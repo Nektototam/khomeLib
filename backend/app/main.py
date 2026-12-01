@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from time import perf_counter
@@ -22,11 +23,12 @@ settings = get_settings()
 configure_logging("backend")
 logger = logging.getLogger(__name__)
 REQUEST_ID_HEADER = "X-Request-ID"
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
 
 
 def _resolve_request_id(request: Request) -> str:
     request_id = request.headers.get(REQUEST_ID_HEADER, "").strip()
-    if request_id:
+    if request_id and _REQUEST_ID_PATTERN.fullmatch(request_id):
         return request_id
     return str(uuid4())
 

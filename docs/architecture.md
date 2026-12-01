@@ -31,10 +31,10 @@
 ## Целевой стек
 
 - backend/runtime: Python `3.13.x`, `FastAPI`, `SQLAlchemy 2`, `Alembic`, `psycopg 3`, `uvicorn`, `uv`;
-- primary database: PostgreSQL `17.x`;
+- primary database: PostgreSQL `18.x`;
 - background runtime: Redis `7.x` + отдельный worker process;
 - primary vector layer: `pgvector` на PostgreSQL; `Qdrant` допускается как опциональное расширение, но не считается baseline-зависимостью;
-- frontend/runtime: Node.js `22.x`, `Next.js 16.x` (actual pinned in package.json), `React 19`, `TypeScript 5.8`;
+- frontend/runtime: Node.js `26.x`, `Next.js 16.x` (actual pinned in package.json), `React 19`, `TypeScript 5.8`;
 - frontend UI baseline для следующего редизайна: `Tailwind CSS`, `Radix UI`, `shadcn/ui`, `react-hook-form`, `Zod`, `TanStack Table`, `Lucide`;
 - local model runtime: `Ollama`;
 - deployment: контейнерный, с явно pinned image versions.

@@ -1,5 +1,8 @@
 from types import SimpleNamespace
 
+from redis.backoff import NoBackoff
+from redis.retry import Retry
+
 from app.services import scan_queue
 
 
@@ -29,7 +32,7 @@ def test_scan_queue_redis_client_uses_fail_fast_socket_timeouts(monkeypatch) -> 
         "decode_responses": True,
         "socket_connect_timeout": 1.5,
         "socket_timeout": 2.5,
-        "retry_on_timeout": False,
+        "retry": Retry(NoBackoff(), 0),
     }
 
 

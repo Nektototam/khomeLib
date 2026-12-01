@@ -1,32 +1,56 @@
 # syntax=docker/dockerfile:1.7
-FROM python:3.13-slim
-COPY --from=ghcr.io/astral-sh/uv:0.7.21 /uv /uvx /bin/
+FROM python:3.13-slim AS builder
+COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /uvx /bin/
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy \
+    UV_PROJECT_ENVIRONMENT=/app/.venv
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock README.md ./
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-install-project --no-dev
+
+COPY app ./app
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev
+
+
+FROM python:3.13-slim AS runtime
+COPY --from=ghcr.io/astral-sh/uv:0.13.7 /uv /bin/
 
 ARG INSTALL_CALIBRE=0
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/app/.venv \
+    UV_NO_SYNC=1 \
+    PATH="/app/.venv/bin:${PATH}" \
+    HOME="/tmp" \
     KHOMELIB_EXPORT_CONVERTER_COMMAND=ebook-convert
 
 RUN if [ "$INSTALL_CALIBRE" = "1" ]; then \
         apt-get update && \
         apt-get install -y --no-install-recommends calibre && \
         rm -rf /var/lib/apt/lists/*; \
-    fi
+    fi && \
+    groupadd --system --gid 10001 khomelib && \
+    useradd --system --uid 10001 --gid khomelib --home-dir /app --shell /usr/sbin/nologin khomelib
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock README.md ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-install-project --dev
-
+COPY --from=builder /app/.venv /app/.venv
+COPY pyproject.toml alembic.ini ./
 COPY app ./app
-COPY tests ./tests
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --dev
+COPY alembic ./alembic
+
+RUN mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports && \
+    chown -R khomelib:khomelib /app /data
+
+USER khomelib
 
 EXPOSE 8000
 
-CMD ["uv", "run", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

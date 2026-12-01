@@ -96,4 +96,30 @@ describe('internal content proxy route', () => {
       export_id: 'exp-1',
     });
   });
+
+  it('rejects traversal segments and cross-origin mutations', async () => {
+    const traversal = await GET(
+      new NextRequest(
+        'http://localhost:3000/api/internal/content-proxy/content-files/../downloads',
+      ),
+      { params: Promise.resolve({ path: ['content-files', '..', 'downloads'] }) },
+    );
+    expect(traversal.status).toBe(404);
+
+    const crossOrigin = await POST(
+      new NextRequest(
+        'http://localhost:3000/api/internal/content-proxy/content-files/abc/exports',
+        {
+          method: 'POST',
+          headers: {
+            origin: 'https://evil.example',
+            host: 'localhost:3000',
+          },
+          body: '{}',
+        },
+      ),
+      { params: Promise.resolve({ path: ['content-files', 'abc', 'exports'] }) },
+    );
+    expect(crossOrigin.status).toBe(403);
+  });
 });

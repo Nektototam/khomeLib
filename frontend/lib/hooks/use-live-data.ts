@@ -20,11 +20,13 @@ export function useLiveData<T>({ initialData, fetcher }: UseLiveDataOptions<T>) 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const mountedRef = useRef(true);
-  const refreshInFlightRef = useRef(false);
+  const requestIdRef = useRef(0);
 
   useEffect(() => {
+    requestIdRef.current += 1;
     setData(initialData);
     setErrorMessage(null);
+    setIsRefreshing(false);
   }, [initialData]);
 
   useEffect(() => {
@@ -36,28 +38,23 @@ export function useLiveData<T>({ initialData, fetcher }: UseLiveDataOptions<T>) 
   }, []);
 
   const refresh = useCallback(async () => {
-    if (refreshInFlightRef.current) {
-      return;
-    }
-
-    refreshInFlightRef.current = true;
+    const requestId = ++requestIdRef.current;
     if (mountedRef.current) {
       setIsRefreshing(true);
     }
 
     try {
       const nextData = await fetcher();
-      if (mountedRef.current) {
+      if (mountedRef.current && requestId === requestIdRef.current) {
         setData(nextData);
         setErrorMessage(null);
       }
     } catch (error) {
-      if (mountedRef.current) {
+      if (mountedRef.current && requestId === requestIdRef.current) {
         setErrorMessage(getLiveDataErrorMessage(error));
       }
     } finally {
-      refreshInFlightRef.current = false;
-      if (mountedRef.current) {
+      if (mountedRef.current && requestId === requestIdRef.current) {
         setIsRefreshing(false);
       }
     }

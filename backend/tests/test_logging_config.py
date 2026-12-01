@@ -15,8 +15,8 @@ from app.main import logger as main_logger
 from app.models.storage_root import StorageRoot
 from app.schemas.admin import ScanRequest
 from app.services import admin as admin_service
-from app.services.scan_jobs import lifecycle as scan_job_lifecycle
 from app.services import scan_queue
+from app.services.scan_jobs import lifecycle as scan_job_lifecycle
 
 
 def build_test_settings(**overrides) -> Settings:
@@ -142,7 +142,9 @@ def test_request_middleware_preserves_request_id_and_logs_context(client, monkey
     assert captured[-1] == {"request_id": "req-test-1", "job_id": "-"}
 
 
-def test_request_logging_excludes_query_and_body_payloads(client, db_session, monkeypatch) -> None:
+def test_request_logging_excludes_query_and_body_payloads(
+    admin_client, db_session, monkeypatch
+) -> None:
     captured_messages: list[str] = []
     original_info = main_logger.info
 
@@ -161,10 +163,10 @@ def test_request_logging_excludes_query_and_body_payloads(client, db_session, mo
     db_session.add(storage_root)
     db_session.commit()
 
-    live_response = client.get("/api/v1/health/live?token=super-secret-query")
+    live_response = admin_client.get("/api/v1/health/live?token=super-secret-query")
     assert live_response.status_code == 200
 
-    scan_response = client.post(
+    scan_response = admin_client.post(
         "/api/v1/admin/scan",
         json={
             "storage_root_ids": [str(storage_root.id)],

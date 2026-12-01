@@ -66,7 +66,7 @@ def create_fb2_zip(zip_path: Path, member_path: str = "flibusta/roadside-picnic.
 
 
 def test_scan_runner_extracts_fb2_metadata(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -80,7 +80,7 @@ def test_scan_runner_extracts_fb2_metadata(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -100,7 +100,7 @@ def test_scan_runner_extracts_fb2_metadata(
 
 
 def test_scan_runner_extracts_epub_metadata(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -114,7 +114,7 @@ def test_scan_runner_extracts_epub_metadata(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -129,7 +129,7 @@ def test_scan_runner_extracts_epub_metadata(
 
 
 def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
-    client,
+    admin_client,
     db_session,
     tmp_path,
   fake_scan_queue,
@@ -143,7 +143,7 @@ def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -168,7 +168,7 @@ def test_scan_runner_extracts_pdf_metadata_and_logs_metadata_event(
 
 
 def test_scan_runner_extracts_fb2_metadata_from_zip_archive(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -182,7 +182,7 @@ def test_scan_runner_extracts_fb2_metadata_from_zip_archive(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
 
     process_single_queued_scan()
@@ -205,7 +205,7 @@ def test_scan_runner_extracts_fb2_metadata_from_zip_archive(
 
 
 def test_scan_runner_truncates_oversized_fb2_annotation_metadata(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -234,7 +234,7 @@ def test_scan_runner_truncates_oversized_fb2_annotation_metadata(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)]},
     )
@@ -256,7 +256,7 @@ def test_scan_runner_truncates_oversized_fb2_annotation_metadata(
 
 
 def test_scan_runner_handles_empty_fb2_sequence_name(
-  client,
+  admin_client,
   db_session,
   tmp_path,
   fake_scan_queue,
@@ -286,7 +286,7 @@ def test_scan_runner_handles_empty_fb2_sequence_name(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post(
+    response = admin_client.post(
         "/api/v1/admin/scan",
         json={"storage_root_ids": [str(storage_root.id)]},
     )
@@ -302,7 +302,7 @@ def test_scan_runner_handles_empty_fb2_sequence_name(
 
 
 def test_scan_uses_inpx_metadata_without_requiring_fb2_title(
-    client,
+    admin_client,
     db_session,
     tmp_path,
     fake_scan_queue,
@@ -341,7 +341,7 @@ def test_scan_uses_inpx_metadata_without_requiring_fb2_title(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
     process_single_queued_scan()
 
@@ -361,7 +361,7 @@ def test_scan_uses_inpx_metadata_without_requiring_fb2_title(
 
 
 def test_scan_without_inpx_still_reads_fb2_inside_zip(
-    client,
+    admin_client,
     db_session,
     tmp_path,
     fake_scan_queue,
@@ -379,7 +379,7 @@ def test_scan_without_inpx_still_reads_fb2_inside_zip(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
     process_single_queued_scan()
 
@@ -391,7 +391,7 @@ def test_scan_without_inpx_still_reads_fb2_inside_zip(
 
 
 def test_scan_falls_back_to_fb2_when_inpx_has_no_matching_file(
-    client,
+    admin_client,
     db_session,
     tmp_path,
     fake_scan_queue,
@@ -430,7 +430,7 @@ def test_scan_falls_back_to_fb2_when_inpx_has_no_matching_file(
     db_session.commit()
     db_session.refresh(storage_root)
 
-    response = client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
+    response = admin_client.post("/api/v1/admin/scan", json={"storage_root_ids": [str(storage_root.id)]})
     assert response.status_code == 202
     process_single_queued_scan()
 

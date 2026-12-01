@@ -1,0 +1,178 @@
+# Product copy. Run with: task setup:up
+# This project is named khomelib so its volumes stay separate from the dev
+# project in infra/ (infra_postgres-data-18 and the debug containers).
+
+name: khomelib
+
+x-app: &app
+  image: khomelib-setup-backend:local
+  build:
+    context: ../backend
+    dockerfile: Dockerfile
+    args:
+      INSTALL_CALIBRE: ${INSTALL_CALIBRE:-0}
+  env_file:
+    - .env
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  environment:
+    KHOMELIB_ENV: production
+    KHOMELIB_DEBUG: "false"
+    KHOMELIB_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-khomelib}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in setup/.env}@postgres:5432/${POSTGRES_DB:-khomelib}
+    KHOMELIB_REDIS_URL: redis://redis:6379/0
+    KHOMELIB_VECTOR_BACKEND: ${KHOMELIB_VECTOR_BACKEND:-pgvector}
+    KHOMELIB_OLLAMA_BASE_URL: ${KHOMELIB_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    KHOMELIB_RUNTIME_DATA_DIR: /data/runtime
+    KHOMELIB_DATABASE_BACKUP_DIR: /data/runtime/db-backups
+    KHOMELIB_EXPORT_CACHE_DIR: /data/runtime/exports
+    KHOMELIB_LOG_DIR: /data/logs
+    KHOMELIB_SESSION_SECURE: "true"
+  volumes:
+    - runtime-data:/data
+    - ${KHOMELIB_LIBRARY_PATH:?set KHOMELIB_LIBRARY_PATH in setup/.env}:/library:ro
+    - ./scripts/set_library_path.py:/opt/khomelib/set_library_path.py:ro
+    # App code resolves the repo root as parents[3]. In this image that is /.
+    - ../version.json:/version.json:ro
+  restart: unless-stopped
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine
+    container_name: khomelib-setup-caddy
+    environment:
+      KHOMELIB_PUBLIC_HOST: ${KHOMELIB_PUBLIC_HOST:?set KHOMELIB_PUBLIC_HOST in setup/.env}
+      SETUP_HTTP_PORT: ${SETUP_HTTP_PORT:-8080}
+      # Go's hybrid key share aborts handshakes from browsers and Windows with
+      # a TLS internal error. Classic groups keep the local certificate usable.
+      GODEBUG: tlsmlkem=0
+    ports:
+      - "${SETUP_HTTP_PORT:-8080}:${SETUP_HTTP_PORT:-8080}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./install.html:/srv/install.html:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget --no-check-certificate -qO /dev/null https://127.0.0.1:$${SETUP_HTTP_PORT}/api/v1/health/live",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    image: khomelib-setup-frontend:local
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: /api/v1
+    container_name: khomelib-setup-frontend
+    environment:
+      NODE_ENV: production
+      API_BASE_URL: http://backend:8000/api/v1
+      NEXT_PUBLIC_API_BASE_URL: /api/v1
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+  backend:
+    <<: *app
+    container_name: khomelib-setup-backend
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+
+  worker:
+    <<: *app
+    container_name: khomelib-setup-worker
+    command:
+      [
+        "sh",
+        "-c",
+        "mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports && exec uv run python -m app.worker",
+      ]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  postgres:
+    image: pgvector/pgvector:pg18
+    container_name: khomelib-setup-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-khomelib}
+      POSTGRES_USER: ${POSTGRES_USER:-khomelib}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in setup/.env}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ../data/runtime/db-backups:/backups
+      - ./scripts/postgres-dump.sh:/usr/local/bin/postgres-dump.sh:ro
+      - ./scripts/postgres-restore.sh:/usr/local/bin/postgres-restore.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-khomelib} -d ${POSTGRES_DB:-khomelib}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: khomelib-setup-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  runtime-data:
+  caddy-data:
+  caddy-config:
