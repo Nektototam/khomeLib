@@ -1,11 +1,14 @@
 import packageJson from '../package.json';
 
+const BUILD_ID_ENV_KEY = 'KHOMELIB_BUILD_ID';
+
 export function getAppVersion(): string {
   return packageJson.version;
 }
 
 export function getAppBuildId(): string | null {
-  const raw = process.env.KHOMELIB_BUILD_ID?.trim();
+  const env = process.env as Record<string, string | undefined>;
+  const raw = env[BUILD_ID_ENV_KEY]?.trim();
   return raw ? raw : null;
 }
 
