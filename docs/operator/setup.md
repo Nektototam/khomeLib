@@ -228,7 +228,7 @@ task setup:check
 
 - `version.json`
 - `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html`, `setup/scripts/`
-- `setup/.env` (настраивается один раз на сервере и при обновлениях не перезаписывается)
+- `setup/.env` и (при необходимости) `setup/docker-compose.override.yml` — настраиваются один раз на сервере и при обновлениях не перезаписываются
 
 1. На сборочной машине соберите образы и выгрузите их в tar-архив (при `setup:build` / `setup:up` в образ `frontend` автоматически вшивается `KHOMELIB_BUILD_ID` вида `YYYYMMDD-HHMM-<git-sha>`, который виден в шапке рядом с «Аристотель»):
 
@@ -238,24 +238,69 @@ task setup:export-images
 scp data/runtime/khomelib-images.tar user@<server-ip>:~/
 ```
 
-По умолчанию архив сохраняется в `data/runtime/khomelib-images.tar` (можно переопределить через `OUT=...`). Если менялись `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html` или `version.json`, скопируйте их в каталог деплоя на сервере (не затирая `setup/.env`).
+По умолчанию архив сохраняется в `data/runtime/khomelib-images.tar` (можно переопределить через `OUT=...`).
 
-2. На целевом сервере (из каталога деплоя, через обычный `docker` или `podman` — без `git` и без `task`):
+Если это первый деплой или менялись `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html`, `setup/scripts/` или `version.json`, скопируйте установочные файлы в `~/khomelib/` на сервере (команды не затрагивают `setup/.env` и `setup/docker-compose.override.yml`):
 
 ```bash
+ssh user@<server-ip> "mkdir -p ~/khomelib/setup"
+scp version.json user@<server-ip>:~/khomelib/
+scp setup/docker-compose.yml setup/Caddyfile setup/install.html user@<server-ip>:~/khomelib/setup/
+scp -r setup/scripts user@<server-ip>:~/khomelib/setup/
+```
+
+2. На целевом сервере (из `~/khomelib/`, через обычный `docker` или `podman` — без `git` и без `task`):
+
+```bash
+# Если на сервере есть setup/docker-compose.override.yml, всегда передавайте оба -f файла:
+COMPOSE="docker compose --env-file setup/.env -f setup/docker-compose.yml"
+[ -f setup/docker-compose.override.yml ] && COMPOSE="$COMPOSE -f setup/docker-compose.override.yml"
+
 # 1. Бэкап текущей БД (если стек уже работает)
-docker compose --env-file setup/.env -f setup/docker-compose.yml exec -T postgres sh /usr/local/bin/postgres-dump.sh
+$COMPOSE exec -T postgres sh /usr/local/bin/postgres-dump.sh
 
 # 2. Загрузка новых образов
 docker load -i ~/khomelib-images.tar
 rm ~/khomelib-images.tar
 
 # 3. Перезапуск без сборки и миграции
-docker compose --env-file setup/.env -f setup/docker-compose.yml up -d --no-build --wait --wait-timeout 180
-docker compose --env-file setup/.env -f setup/docker-compose.yml exec -T backend uv run alembic upgrade head
+$COMPOSE up -d --no-build --wait --wait-timeout 180
+$COMPOSE exec -T backend uv run alembic upgrade head
 ```
 
 *(Если на сервере используется Podman, замените `docker` на `podman` и `docker compose` на `podman compose`.)*
+
+### NFS-шары (QNAP/Synology), права контейнера и пути после переноса
+
+- **Права на NFS (`UID 10001`):** контейнеры `backend` и `worker` по умолчанию работают от `khomelib` (`10001:10001`). Если `ls /library` внутри `backend` возвращает `Permission denied` при том, что на хосте папка доступна пользователю (например `uid=1000`), NAS по NFSv4 (`sec=sys`) отклоняет неизвестный `UID 10001`. Решается один раз на сервере через `setup/docker-compose.override.yml`:
+
+  ```yaml
+  services:
+    backend:
+      user: "1000:1000"
+    worker:
+      user: "1000:1000"
+  ```
+
+  Один раз выдайте права этому `UID:GID` на том `/data` и пересоздайте контейнеры:
+
+  ```bash
+  docker compose --env-file setup/.env -f setup/docker-compose.yml exec -T -u 0 backend chown -R 1000:1000 /data
+  docker compose --env-file setup/.env -f setup/docker-compose.yml -f setup/docker-compose.override.yml up -d --no-build --force-recreate backend worker
+  ```
+
+  В тот же `setup/docker-compose.override.yml` выносите дополнительные монтирования (например `/mnt/nas-saved:/library-saved:ro`), чтобы их не затирать при обновлении `setup/docker-compose.yml`.
+
+- **Точный путь корня (`storage_roots.root_path`) и `is_available`:**
+  - `root_path` в БД должен указывать на точную папку **внутри контейнера**, относительно которой сохранены `content_files.relative_path` (например `/library/fb2.Flibusta.Net`, если в `KHOMELIB_LIBRARY_PATH` смонтирован родительский `/mnt/nas-libs`, а архивы лежат в подпапке `fb2.Flibusta.Net`). Проверить:
+    ```bash
+    $COMPOSE exec -T backend ls -la /library
+    $COMPOSE exec -T postgres psql -U khomelib -d khomelib -c "SELECT id, name, root_path FROM storage_roots;"
+    ```
+  - Если до починки прав или пути уже запускался скан и пометил файлы недоступными (`is_available = false`), читалка будет выдавать ошибку, пока флаг не сброшен. Вернуть доступность после проверки пути:
+    ```bash
+    $COMPOSE exec -T postgres psql -U khomelib -d khomelib -c "UPDATE content_files SET is_available = true WHERE storage_root_id = '<storage_root_id>' AND is_available = false;"
+    ```
 
 ---
 
