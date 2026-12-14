@@ -76,6 +76,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_BASE_URL: /api/v1
+        KHOMELIB_BUILD_ID: ${KHOMELIB_BUILD_ID:-}
     container_name: khomelib-setup-frontend
     environment:
       NODE_ENV: production

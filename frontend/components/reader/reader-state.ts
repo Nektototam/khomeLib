@@ -70,7 +70,11 @@ export {
   usePersistReaderProgress,
 } from './reader-persistence-hooks';
 export {
+  getReaderScrollTop,
+  getReaderViewportBounds,
+  isElementInternallyScrollable,
   scrollReaderTargetIntoView,
+  setReaderScrollTop,
   useResumeAnchorScroll,
 } from './reader-scroll';
 

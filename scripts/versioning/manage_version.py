@@ -11,6 +11,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from app.core.version import (  # noqa: E402
     VersioningError,
+    bump_product_version,
     check_version_surfaces,
     render_version_report,
     sync_product_version,
@@ -26,6 +27,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     set_parser = subparsers.add_parser("set", help="Set the next product version")
     set_parser.add_argument("--version", required=True, help="Target product version (SemVer)")
+
+    bump_parser = subparsers.add_parser("bump", help="Bump the product version")
+    bump_parser.add_argument(
+        "--part",
+        default="auto",
+        choices=["auto", "prerelease", "patch", "minor", "major"],
+        help="Version component to bump (default: auto)",
+    )
 
     return parser
 
@@ -47,6 +56,11 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "set":
             report = sync_product_version(args.version)
+            print(render_version_report(report))
+            return 1 if report.has_failures else 0
+
+        if args.command == "bump":
+            report = bump_product_version(part=args.part)
             print(render_version_report(report))
             return 1 if report.has_failures else 0
     except VersioningError as exc:

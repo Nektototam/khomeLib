@@ -27,6 +27,7 @@ export type ReaderChapterNavigationProps = Readonly<{
   chapters: ReaderDescriptor['chapters'];
   currentPlace: ReaderViewContentState['currentPlace'];
   descriptor: ReaderDescriptor;
+  onNavigateToTarget?: ReaderViewNavigationState['navigateToTarget'];
   onSelect: ReaderViewNavigationState['setActiveSection'];
 }>;
 
@@ -42,6 +43,7 @@ export type ReaderSavedPlacesCardProps = Readonly<{
   onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
   onClearSavedPlaces: ReaderViewSelectionState['onClearSavedPlaces'];
   onDeleteNote: ReaderViewSelectionState['onDeleteNote'];
+  onNavigateToTarget?: ReaderViewNavigationState['navigateToTarget'];
   onSaveMarkedPlace: ReaderViewSelectionState['onSaveCurrentPlace'];
 }>;
 
@@ -63,6 +65,7 @@ export function ReaderChapterNavigation({
   chapters,
   currentPlace,
   descriptor,
+  onNavigateToTarget,
   onSelect,
 }: Readonly<ReaderChapterNavigationProps>) {
   if (chapters.length === 0) {
@@ -83,12 +86,21 @@ export function ReaderChapterNavigation({
                 key={chapter.id}
                 href={`#${chapter.id}`}
                 className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
-                onClick={() => {
-                  onSelect({
+                onClick={(event) => {
+                  const nextPlace = {
                     label: chapter.title,
                     hint: getChapterHint(descriptor, chapter.id),
                     anchorId: chapter.id,
-                  });
+                  };
+                  if (onNavigateToTarget) {
+                    event.preventDefault();
+                    onNavigateToTarget({
+                      anchorId: chapter.id,
+                      place: nextPlace,
+                    });
+                    return;
+                  }
+                  onSelect(nextPlace);
                 }}
               >
                 <strong>{chapter.title}</strong>{' '}
@@ -109,6 +121,7 @@ function ReaderSavedPlacesList({
   currentSavedPlaceId,
   emptyHint = 'Выделите фрагмент или сохраните текущее место, чтобы потом быстро к нему вернуться.',
   emptyTitle = 'Пока без отметок',
+  onNavigateToTarget,
   savedPlaces,
   scrollable = true,
 }: Readonly<{
@@ -116,6 +129,7 @@ function ReaderSavedPlacesList({
   currentSavedPlaceId: string | null;
   emptyHint?: string;
   emptyTitle?: string;
+  onNavigateToTarget?: ReaderViewNavigationState['navigateToTarget'];
   savedPlaces: ReaderSavedPlace[];
   scrollable?: boolean;
 }>) {
@@ -131,6 +145,18 @@ function ReaderSavedPlacesList({
               key={place.id}
               href={href}
               className={`reader-sidebar-link${isCurrent ? ' current' : ''}`}
+              onClick={(event) => {
+                if (!onNavigateToTarget) {
+                  return;
+                }
+
+                event.preventDefault();
+                onNavigateToTarget({
+                  anchorId: place.anchorId,
+                  paragraphIndex: place.paragraphIndex ?? null,
+                  charOffset: place.charOffset ?? place.chunkOffset ?? null,
+                });
+              }}
             >
               <strong>{place.label}</strong>{' '}
               {place.hint ? (
@@ -157,10 +183,12 @@ function ReaderNotesList({
   basePath,
   notes,
   onDeleteNote,
+  onNavigateToTarget,
 }: Readonly<{
   basePath: string;
   notes: NoteDto[];
   onDeleteNote: (noteId: string) => void;
+  onNavigateToTarget?: ReaderViewNavigationState['navigateToTarget'];
 }>) {
   if (notes.length === 0) {
     return (
@@ -177,7 +205,38 @@ function ReaderNotesList({
     <div className="reader-sidebar-list scrollable">
       {notes.map((note) => (
         <div key={note.id} className="reader-sidebar-link reader-note-row">
-          <a href={buildNoteHref(basePath, note)}>
+          <a
+            href={buildNoteHref(basePath, note)}
+            onClick={(event) => {
+              if (!onNavigateToTarget) {
+                return;
+              }
+
+              const locator = note.locator;
+              const anchorId =
+                typeof locator?.anchor_id === 'string' && locator.anchor_id.trim()
+                  ? locator.anchor_id.trim()
+                  : null;
+              const paragraphIndex =
+                typeof locator?.paragraph_index === 'number' &&
+                Number.isFinite(locator.paragraph_index)
+                  ? Math.trunc(locator.paragraph_index)
+                  : null;
+              const charOffset =
+                typeof locator?.char_offset === 'number' && Number.isFinite(locator.char_offset)
+                  ? Math.trunc(locator.char_offset)
+                  : null;
+
+              if (anchorId || paragraphIndex !== null || charOffset !== null) {
+                event.preventDefault();
+                onNavigateToTarget({
+                  anchorId,
+                  paragraphIndex,
+                  charOffset,
+                });
+              }
+            }}
+          >
             <strong>{note.kind === 'highlight' ? 'Выделение' : 'Заметка'}</strong>{' '}
             <span className="muted">{note.body}</span>
           </a>
@@ -212,6 +271,7 @@ function ReaderPlacesAndNotes({
   onCaptureSelection,
   onClearSavedPlaces,
   onDeleteNote,
+  onNavigateToTarget,
   onSaveMarkedPlace,
 }: ReaderSavedPlacesCardProps & { emptyHint?: string }) {
   const hasSavedPlaces = savedPlaces.length > 0;
@@ -259,12 +319,18 @@ function ReaderPlacesAndNotes({
           basePath={basePath}
           currentSavedPlaceId={currentSavedPlaceId}
           emptyHint={emptyHint}
+          onNavigateToTarget={onNavigateToTarget}
           savedPlaces={savedPlaces}
         />
       </TabsContent>
       <TabsContent value="notes">
         <p className="muted">Заметки и выделения хранятся в личном списке и доступны AI как контекст.</p>
-        <ReaderNotesList basePath={basePath} notes={notes} onDeleteNote={onDeleteNote} />
+        <ReaderNotesList
+          basePath={basePath}
+          notes={notes}
+          onDeleteNote={onDeleteNote}
+          onNavigateToTarget={onNavigateToTarget}
+        />
       </TabsContent>
     </Tabs>
   );

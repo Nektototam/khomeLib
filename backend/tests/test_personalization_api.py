@@ -114,6 +114,57 @@ def test_weak_default_reader_update_does_not_clobber_saved_progress(client, db_s
     assert payload["view_preferences"] == {"theme": "sepia"}
 
 
+def test_zero_progress_update_with_navigation_label_does_not_clobber_saved_progress(
+    client, db_session: Session
+) -> None:
+    item = _create_content_item(db_session)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={"username": "owner", "password": PASSWORD},
+    )
+    assert response.status_code == 201
+
+    first_save = client.put(
+        f"/api/v1/me/content-items/{item.id}/reader-state",
+        json={
+            "current_locator": {
+                "anchor_id": "chapter-3",
+                "navigation_mode": "chapters",
+                "navigation_label": "Глава 3",
+                "paragraph_index": 42,
+                "char_offset": 18000,
+            },
+            "progress_percent": 64,
+            "view_preferences": {"theme": "sepia"},
+        },
+    )
+    assert first_save.status_code == 200
+
+    zen_zero_reset = client.put(
+        f"/api/v1/me/content-items/{item.id}/reader-state",
+        json={
+            "current_locator": {
+                "anchor_id": "chapter-1",
+                "navigation_mode": "chapters",
+                "navigation_label": "Глава 1",
+                "paragraph_index": 0,
+                "char_offset": 0,
+                "chunk_offset": 0,
+                "chunk_limit": 1800,
+                "reader_type": "fb2-html",
+            },
+            "progress_percent": 0,
+            "view_preferences": {"reader_type": "fb2-html", "saved_places": []},
+        },
+    )
+    assert zen_zero_reset.status_code == 200
+    payload = zen_zero_reset.json()
+
+    assert payload["progress_percent"] == 64
+    assert payload["current_locator"]["anchor_id"] == "chapter-3"
+    assert payload["current_locator"]["paragraph_index"] == 42
+
+
 def test_reader_state_update_preserves_saved_places_with_partial_view_preferences(client, db_session: Session) -> None:
     item = _create_content_item(db_session)
     response = client.post(

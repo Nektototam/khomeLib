@@ -39,6 +39,7 @@ describe('app shell', () => {
       '#main-content',
     );
     expect(document.getElementById('main-content')).not.toBeNull();
+    expect(screen.getByText('v1.0.0-beta')).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Основная навигация' })).not.toBeInTheDocument();
     expect(screen.queryByRole('contentinfo')).not.toBeInTheDocument();
   });

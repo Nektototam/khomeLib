@@ -18,6 +18,7 @@ export const READER_NEXT_PAGE_SHORTCUTS = 'ArrowRight PageDown';
 
 export type ReaderResumeBannerProps = Readonly<{
   isAtSavedPlace: ReaderViewNavigationState['isAtSavedPlace'];
+  onNavigateToTarget?: ReaderViewNavigationState['navigateToTarget'];
   resumeTarget: ReaderViewNavigationState['resumeTarget'];
 }>;
 
@@ -173,11 +174,30 @@ export function ReaderUtilityToolbar({
 
 export function ReaderResumeBanner({
   isAtSavedPlace,
+  onNavigateToTarget,
   resumeTarget,
 }: Readonly<ReaderResumeBannerProps>) {
   if (!resumeTarget || isAtSavedPlace) {
     return null;
   }
+
+  const handleResumeClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!onNavigateToTarget) {
+      return;
+    }
+
+    event.preventDefault();
+    onNavigateToTarget({
+      anchorId: resumeTarget.anchorId,
+      paragraphIndex: resumeTarget.paragraphIndex ?? null,
+      charOffset: resumeTarget.charOffset ?? null,
+      place: {
+        label: resumeTarget.label,
+        hint: resumeTarget.hint,
+        anchorId: resumeTarget.anchorId,
+      },
+    });
+  };
 
   return (
     <section className="reader-resume-banner reader-toolbar-panel">
@@ -191,9 +211,13 @@ export function ReaderResumeBanner({
       {resumeTarget.href ? (
         <Button asChild variant="secondary">
           {resumeTarget.href.startsWith('#') ? (
-            <a href={resumeTarget.href}>Перейти к месту</a>
+            <a href={resumeTarget.href} onClick={handleResumeClick}>
+              Перейти к месту
+            </a>
           ) : (
-            <Link href={resumeTarget.href}>Перейти к месту</Link>
+            <Link href={resumeTarget.href} onClick={handleResumeClick}>
+              Перейти к месту
+            </Link>
           )}
         </Button>
       ) : (

@@ -188,7 +188,7 @@ tasks:
     cmds:
       - task: _backend:uv
         vars:
-          UV_ARGS: 'run python {{joinPath .ROOT_DIR "scripts" "versioning" "manage_version.py"}} show'
+          UV_ARGS: 'run python ../scripts/versioning/manage_version.py show'
 
   version:set:
     desc: Обновить продуктовую версию и синхронизировать product-version surfaces (task version:set VERSION=0.2.0)
@@ -197,14 +197,21 @@ tasks:
     cmds:
       - task: _backend:uv
         vars:
-          UV_ARGS: 'run python {{joinPath .ROOT_DIR "scripts" "versioning" "manage_version.py"}} set --version "{{.VERSION}}"'
+          UV_ARGS: 'run python ../scripts/versioning/manage_version.py set --version "{{.VERSION}}"'
+
+  version:bump:
+    desc: Поднять продуктовую версию (task version:bump [PART=auto|prerelease|patch|minor|major])
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/versioning/manage_version.py bump --part "{{.PART | default "auto"}}"'
 
   version:check:
     desc: Проверить синхронность продуктовой версии и validation-only surfaces
     cmds:
       - task: _backend:uv
         vars:
-          UV_ARGS: 'run python {{joinPath .ROOT_DIR "scripts" "versioning" "manage_version.py"}} check'
+          UV_ARGS: 'run python ../scripts/versioning/manage_version.py check'
 
   release:check:
     desc: Прогнать release preflight для backend и frontend
@@ -294,12 +301,42 @@ tasks:
   setup:build:
     desc: Собрать образы рабочей копии
     deps: [_setup:env-ready]
+    vars:
+      SETUP_BUILD_ID:
+        sh: |
+          if [ -n "${KHOMELIB_BUILD_ID:-}" ]; then
+            printf '%s' "${KHOMELIB_BUILD_ID}"
+            exit 0
+          fi
+          sha=$(git rev-parse --short=7 HEAD 2>/dev/null || true)
+          if [ -n "$sha" ]; then
+            printf '%s-%s' '{{now | date "20060102-1504"}}' "$sha"
+          else
+            printf '%s' '{{now | date "20060102-1504"}}'
+          fi
+    env:
+      KHOMELIB_BUILD_ID: '{{.SETUP_BUILD_ID}}'
     cmds:
       - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml build'
 
   setup:up:
     desc: Собрать и поднять рабочую копию (Caddy, сайт, backend, worker, Postgres, Redis)
     deps: [_setup:env-ready]
+    vars:
+      SETUP_BUILD_ID:
+        sh: |
+          if [ -n "${KHOMELIB_BUILD_ID:-}" ]; then
+            printf '%s' "${KHOMELIB_BUILD_ID}"
+            exit 0
+          fi
+          sha=$(git rev-parse --short=7 HEAD 2>/dev/null || true)
+          if [ -n "$sha" ]; then
+            printf '%s-%s' '{{now | date "20060102-1504"}}' "$sha"
+          else
+            printf '%s' '{{now | date "20060102-1504"}}'
+          fi
+    env:
+      KHOMELIB_BUILD_ID: '{{.SETUP_BUILD_ID}}'
     cmds:
       - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path 'data\runtime\db-backups' | Out-Null"
         platforms: [windows]

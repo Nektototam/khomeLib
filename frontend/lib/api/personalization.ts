@@ -78,9 +78,11 @@ export async function getReaderState(contentItemId: string): Promise<ReaderState
 export async function saveReaderState(
   contentItemId: string,
   payload: SaveReaderStateInput,
+  options?: { keepalive?: boolean },
 ): Promise<ReaderState> {
   return fetchPersonalizationApi<ReaderState>(`/me/content-items/${contentItemId}/reader-state`, {
     method: 'PUT',
+    ...(options?.keepalive ? { keepalive: true } : {}),
     headers: {
       'Content-Type': 'application/json',
     },

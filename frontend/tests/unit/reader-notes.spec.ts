@@ -44,6 +44,22 @@ describe('reader notes helpers', () => {
     ).toBe('#fb2-section-1');
   });
 
+  it('includes precise paragraph and char offsets when provided', () => {
+    expect(
+      buildNoteLocatorFromSelection(
+        { label: 'Chapter 1', hint: 'Раздел 1', anchorId: 'fb2-section-1' },
+        { label: 'road to the zone', fullText: 'The road to the zone was quiet.' },
+        { paragraph_index: 12, char_offset: 3400 },
+      ),
+    ).toEqual({
+      anchor_id: 'fb2-section-1',
+      place_label: 'Chapter 1',
+      quote: 'road to the zone',
+      paragraph_index: 12,
+      char_offset: 3400,
+    });
+  });
+
   it('falls back to the reader path when the note has no anchor', () => {
     expect(buildNoteHref('/items/book-1/read', makeNote())).toBe('/items/book-1/read');
   });

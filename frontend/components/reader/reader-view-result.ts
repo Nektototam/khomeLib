@@ -24,6 +24,13 @@ export type ReaderViewContentState = Readonly<{
   readerStateHydrated: boolean;
 }>;
 
+export type ReaderNavigationTarget = Readonly<{
+  anchorId?: string | null;
+  paragraphIndex?: number | null;
+  charOffset?: number | null;
+  place?: ReaderCurrentPlace | null;
+}>;
+
 export type ReaderViewNavigationState = Readonly<{
   canGoToNextPage: boolean;
   canGoToPreviousPage: boolean;
@@ -33,6 +40,7 @@ export type ReaderViewNavigationState = Readonly<{
   goToPreviousPage: () => void;
   isAtSavedPlace: boolean;
   lastOpenedAt: string | null;
+  navigateToTarget?: (target: ReaderNavigationTarget) => void;
   normalModeProgressLabel: string;
   normalModeSecondaryProgressLabel: string | null;
   resumeTarget: ReaderResumeTarget | null;
@@ -86,6 +94,7 @@ export type ReaderViewSelectionState = Readonly<{
   onSaveMarkedPlace: () => void;
   onSaveNote: () => void;
   popover: ReaderSelectionSnapshot | null;
+  preserveSelectionSnapshot?: () => void;
   savedPlaces: ReaderSavedPlace[];
 }>;
 

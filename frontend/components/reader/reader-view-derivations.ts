@@ -40,7 +40,9 @@ export function buildReaderViewDerivations({
   );
   const currentLocator = buildPreciseReaderLocator(readingPosition);
   const currentLocationSignature = buildLocationSignature(currentPlace, readingPosition);
-  const currentSavedPlaceId = currentPlace ? buildSavedPlaceId(currentPlace) : null;
+  const currentSavedPlaceId = currentPlace
+    ? buildSavedPlaceId(currentPlace, readingPosition.paragraphIndex)
+    : null;
   const resumeTarget = buildResumeTarget(basePath, descriptor, persistedReaderState);
   const persistedViewPreferences = isRecord(persistedReaderState?.view_preferences)
     ? persistedReaderState.view_preferences
@@ -50,11 +52,29 @@ export function buildReaderViewDerivations({
     preferenceSeed,
   );
   const catalogReturnHref = buildCatalogReturnHref(basePath);
-  const isAtSavedPlace = Boolean(
-    resumeTarget?.anchorId &&
-      currentPlace?.anchorId &&
-      resumeTarget.anchorId === currentPlace.anchorId,
-  );
+  const isAtSavedPlace = (() => {
+    if (!resumeTarget) {
+      return false;
+    }
+
+    if (
+      typeof resumeTarget.paragraphIndex === 'number' &&
+      resumeTarget.paragraphIndex >= 0 &&
+      typeof readingPosition.paragraphIndex === 'number'
+    ) {
+      return Math.abs(resumeTarget.paragraphIndex - readingPosition.paragraphIndex) <= 1;
+    }
+
+    if (typeof resumeTarget.charOffset === 'number' && resumeTarget.charOffset > 0) {
+      return Math.abs(resumeTarget.charOffset - readingPosition.charOffset) <= 250;
+    }
+
+    return Boolean(
+      resumeTarget.anchorId &&
+        currentPlace?.anchorId &&
+        resumeTarget.anchorId === currentPlace.anchorId,
+    );
+  })();
   const lyceumBookHref = buildLyceumBookHref({
     contentItemId: descriptor.content_item_id,
     title: descriptor.title,

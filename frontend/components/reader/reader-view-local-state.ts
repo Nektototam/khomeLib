@@ -14,6 +14,14 @@ import {
 } from './reader-state';
 import type { ReaderSelectionSnapshot } from './reader-selection';
 
+export type ReaderViewportAnchor = {
+  paragraphIndex: number | null;
+  charOffset: number | null;
+  anchorId: string | null;
+  viewportOffsetPx: number;
+  fallbackScrollTop: number;
+};
+
 export function useReaderViewLocalState({
   descriptor,
   preferenceSeed,
@@ -49,12 +57,15 @@ export function useReaderViewLocalState({
   const readerBodyRef = useRef<HTMLElement | null>(null);
   const readerScrollContainerRef = useRef<HTMLElement | null>(null);
   const savedScrollTopRef = useRef<number>(0);
+  const savedViewportAnchorRef = useRef<ReaderViewportAnchor | null>(null);
   const didSaveScrollTopRef = useRef<boolean>(false);
+  const isRestoringPositionRef = useRef<boolean>(false);
 
   return {
     activeSection,
     didSaveScrollTopRef,
     hideZenFrontMatter,
+    isRestoringPositionRef,
     isSavingPlace,
     isSelectionGestureActiveRef,
     isZenMode,
@@ -68,6 +79,7 @@ export function useReaderViewLocalState({
     readerPreferences,
     readerSearchSession,
     savedScrollTopRef,
+    savedViewportAnchorRef,
     sectionReadingPosition,
     selectionFeedback,
     selectionPopover,

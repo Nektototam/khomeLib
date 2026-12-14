@@ -140,6 +140,7 @@ describe('content item reader smoke flow', () => {
   });
 
   afterEach(() => {
+    globalThis.window?.localStorage?.clear();
     vi.clearAllMocks();
   });
 
@@ -1324,6 +1325,262 @@ describe('content item reader smoke flow', () => {
     expect(screen.getByLabelText('Контекст возврата в каталог недоступен')).toHaveAttribute(
       'title',
       'Для этой ссылки не сохранён прошлый фильтр каталога, поэтому возврат откроет общий каталог.',
+    );
+  });
+
+  it('tracks window scroll on tablet viewport and preserves reading paragraph across Zen mode transitions', async () => {
+    const plainText = ['А'.repeat(900), 'Б'.repeat(900), 'В'.repeat(900), 'Г'.repeat(900)].join(
+      '\n\n',
+    );
+    const originalScrollTo = window.scrollTo;
+    const scrollToSpy = vi.fn();
+    Object.defineProperty(window, 'scrollTo', { configurable: true, value: scrollToSpy });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 1200 });
+
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Tablet Book',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 3600,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Tablet Book',
+      progress_percent: payload.progress_percent,
+      current_locator: payload.current_locator,
+      current_place_label: 'Полный текст',
+      current_place_hint: null,
+      has_meaningful_progress: true,
+      first_opened_at: '2026-04-06T10:00:00Z',
+      last_opened_at: '2026-04-06T10:05:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: payload.view_preferences ?? {},
+    }));
+
+    try {
+      await renderReaderPage(
+        await ContentItemReaderPage({
+          params: Promise.resolve({ id: 'item-1' }),
+        }),
+      );
+
+      const readerBody = screen.getByRole('article');
+      Object.defineProperty(readerBody, 'clientHeight', { configurable: true, value: 4000 });
+      Object.defineProperty(readerBody, 'scrollHeight', { configurable: true, value: 4000 });
+      Object.defineProperty(readerBody, 'getBoundingClientRect', {
+        configurable: true,
+        value: () => makeRect(-1200, 2800),
+      });
+
+      const paragraphTops = [-1000, -400, 120, 620];
+      paragraphTops.forEach((top, index) => {
+        const paragraph = document.getElementById(`paragraph-${index}`);
+        expect(paragraph).not.toBeNull();
+        Object.defineProperty(paragraph, 'getBoundingClientRect', {
+          configurable: true,
+          value: () => makeRect(top, top + 200),
+        });
+      });
+
+      await act(async () => {
+        fireEvent.scroll(window);
+        await Promise.resolve();
+      });
+
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Дзен-режим' }));
+        await Promise.resolve();
+      });
+
+      expect(screen.getByRole('dialog', { name: 'Дзен-режим чтения' })).toBeInTheDocument();
+      expect(screen.getByText('Страница 2 из 2 · 50%')).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Вернуться к обычному режиму' }));
+        await Promise.resolve();
+      });
+
+      expect(screen.queryByRole('dialog', { name: 'Дзен-режим чтения' })).not.toBeInTheDocument();
+      expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+    } finally {
+      Object.defineProperty(window, 'scrollTo', { configurable: true, value: originalScrollTo });
+    }
+  });
+
+  it('saves precise paragraph coordinates for marked places and navigates back without page reload', async () => {
+    const plainText = ['А'.repeat(900), 'Б'.repeat(900), 'В'.repeat(900), 'Г'.repeat(900)].join(
+      '\n\n',
+    );
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Bookmark Book',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: plainText,
+        char_count: 3600,
+        language: 'ru',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Bookmark Book',
+      progress_percent: payload.progress_percent,
+      current_locator: payload.current_locator,
+      current_place_label: 'Полный текст',
+      current_place_hint: null,
+      has_meaningful_progress: true,
+      first_opened_at: '2026-04-06T10:00:00Z',
+      last_opened_at: '2026-04-06T10:05:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: payload.view_preferences ?? {},
+    }));
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Следующая страница' }));
+      await Promise.resolve();
+    });
+
+    expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Отметить текущее место' }));
+      await Promise.resolve();
+    });
+
+    const lastPayload = saveReaderState.mock.calls.at(-1)?.[1];
+    expect(lastPayload?.view_preferences?.saved_places?.[0]).toEqual(
+      expect.objectContaining({
+        paragraph_index: 2,
+        char_offset: 1800,
+      }),
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Предыдущая страница' }));
+      await Promise.resolve();
+    });
+    expect(screen.getAllByText('Страница 1 из 2 · 0%').length).toBeGreaterThan(0);
+
+    const savedPlaceLink = screen.getByRole('link', { name: /Полный текст/i });
+    await act(async () => {
+      fireEvent.click(savedPlaceLink);
+      await Promise.resolve();
+    });
+
+    expect(screen.getAllByText('Страница 2 из 2 · 50%').length).toBeGreaterThan(0);
+  });
+
+  it('recovers selection popover after touch pointercancel and preserves selection when clicking popover actions', async () => {
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Touch Selection Book',
+      reader_type: 'plain-text',
+      reader_status: 'fallback',
+      source_file_id: 'file-1',
+      source_format: 'txt',
+      has_text: true,
+      content_text_id: 'text-1',
+      content: {
+        mime_type: 'text/plain',
+        text: 'The road to the zone was quiet and long.',
+        char_count: 40,
+        language: 'en',
+        extraction_method: 'plain-text',
+      },
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+    saveReaderState.mockImplementation(async (_contentItemId, payload) => ({
+      content_item_id: 'item-1',
+      content_item_title: 'Touch Selection Book',
+      progress_percent: payload.progress_percent,
+      current_locator: payload.current_locator,
+      current_place_label: 'Полный текст',
+      current_place_hint: null,
+      has_meaningful_progress: true,
+      first_opened_at: '2026-04-06T10:00:00Z',
+      last_opened_at: '2026-04-06T10:05:00Z',
+      completed_at: null,
+      open_count: 1,
+      view_preferences: payload.view_preferences ?? {},
+    }));
+
+    await renderReaderPage(
+      await ContentItemReaderPage({
+        params: Promise.resolve({ id: 'item-1' }),
+      }),
+    );
+
+    const paragraph = document.getElementById('paragraph-0');
+    expect(paragraph?.firstChild).not.toBeNull();
+    const textNode = paragraph!.firstChild as Text;
+
+    const range = document.createRange();
+    range.setStart(textNode, 4);
+    range.setEnd(textNode, 24);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    await act(async () => {
+      fireEvent.pointerDown(screen.getByRole('article'), { pointerType: 'mouse' });
+      fireEvent(window, new Event('pointercancel'));
+      fireEvent(document, new Event('selectionchange'));
+      await Promise.resolve();
+    });
+
+    const popover = screen.getByRole('dialog', { name: 'Действия для выделения' });
+    expect(popover).toBeInTheDocument();
+
+    const saveButton = screen.getByRole('button', { name: 'Сохранить пометку' });
+    await act(async () => {
+      fireEvent.pointerDown(saveButton, { pointerType: 'touch' });
+      fireEvent.click(saveButton);
+      await Promise.resolve();
+    });
+
+    const lastPayload = saveReaderState.mock.calls.at(-1)?.[1];
+    expect(lastPayload?.view_preferences?.saved_places?.[0]).toEqual(
+      expect.objectContaining({
+        label: 'road to the zone was',
+        paragraph_index: 0,
+      }),
     );
   });
 });

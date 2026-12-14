@@ -5,6 +5,7 @@ import type {
 } from '@/lib/types/reader';
 
 import type { ReaderParagraphElement } from './reader-search';
+import { getReaderViewportBounds, isElementInternallyScrollable } from './reader-scroll';
 
 export const STANDARD_READER_PAGE_CHAR_LIMIT = 1800;
 
@@ -337,12 +338,8 @@ export function findVisibleReaderParagraph(
     return null;
   }
 
-  const containerRect = container.getBoundingClientRect();
-  const viewportTop = containerRect.top;
-  const viewportBottom =
-    Number.isFinite(containerRect.bottom) && containerRect.bottom > viewportTop
-      ? containerRect.bottom
-      : viewportTop + Math.max(0, container.clientHeight);
+  const { top: viewportTop, bottom: viewportBottom, isWindowScroll } =
+    getReaderViewportBounds(container);
 
   const visibleParagraph = paragraphs.find(({ element }) => {
     const rect = element.getBoundingClientRect();
@@ -357,11 +354,25 @@ export function findVisibleReaderParagraph(
     return visibleParagraph;
   }
 
-  const scrollableDistance = Math.max(0, container.scrollHeight - container.clientHeight);
-  if (container.scrollTop > 12 && scrollableDistance > 0 && paragraphs.length > 1) {
-    const progress = Math.min(1, Math.max(0, container.scrollTop / scrollableDistance));
-    const index = Math.min(paragraphs.length - 1, Math.round(progress * (paragraphs.length - 1)));
-    return paragraphs[index] ?? paragraphs[0] ?? null;
+  if (isWindowScroll && globalThis.window !== undefined && globalThis.document !== undefined) {
+    const scrollElement = document.scrollingElement ?? document.documentElement;
+    const windowScrollTop = Math.max(0, globalThis.window.scrollY ?? scrollElement?.scrollTop ?? 0);
+    const scrollableDistance = Math.max(
+      0,
+      (scrollElement?.scrollHeight ?? 0) - (globalThis.window.innerHeight || scrollElement?.clientHeight || 0),
+    );
+    if (windowScrollTop > 12 && scrollableDistance > 0 && paragraphs.length > 1) {
+      const progress = Math.min(1, Math.max(0, windowScrollTop / scrollableDistance));
+      const index = Math.min(paragraphs.length - 1, Math.round(progress * (paragraphs.length - 1)));
+      return paragraphs[index] ?? paragraphs[0] ?? null;
+    }
+  } else if (isElementInternallyScrollable(container)) {
+    const scrollableDistance = Math.max(0, container.scrollHeight - container.clientHeight);
+    if (container.scrollTop > 12 && scrollableDistance > 0 && paragraphs.length > 1) {
+      const progress = Math.min(1, Math.max(0, container.scrollTop / scrollableDistance));
+      const index = Math.min(paragraphs.length - 1, Math.round(progress * (paragraphs.length - 1)));
+      return paragraphs[index] ?? paragraphs[0] ?? null;
+    }
   }
 
   return paragraphs[0] ?? null;

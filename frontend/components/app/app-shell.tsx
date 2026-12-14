@@ -16,18 +16,29 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-function AppBrand({ variant }: { variant: ShellVariant }) {
+function AppBrand({
+  variant,
+  appVersionLabel,
+}: {
+  variant: ShellVariant;
+  appVersionLabel: string;
+}) {
   const isOperator = variant === 'operator';
 
   return (
-    <Link
-      href={isOperator ? '/admin' : '/'}
-      className="app-brand"
-      aria-label={isOperator ? 'Аристотель — операторская консоль' : 'Аристотель — на главную'}
-    >
-      <span className="app-brand-mark">Аристотель</span>
-      {isOperator ? <span className="app-brand-mode">оператор</span> : null}
-    </Link>
+    <div className="app-brand-group">
+      <Link
+        href={isOperator ? '/admin' : '/'}
+        className="app-brand"
+        aria-label={isOperator ? 'Аристотель — операторская консоль' : 'Аристотель — на главную'}
+      >
+        <span className="app-brand-mark">Аристотель</span>
+        {isOperator ? <span className="app-brand-mode">оператор</span> : null}
+      </Link>
+      <span className="app-brand-version" title={`Версия сборки: ${appVersionLabel}`}>
+        {appVersionLabel}
+      </span>
+    </div>
   );
 }
 
@@ -73,13 +84,15 @@ function OperatorFooter({ appVersionLabel }: { appVersionLabel: string }) {
 function AppTopbar({
   variant,
   currentUser,
+  appVersionLabel,
 }: {
   variant: ShellVariant;
   currentUser: UserSummary | null;
+  appVersionLabel: string;
 }) {
   const inner = (
     <>
-      <AppBrand variant={variant} />
+      <AppBrand variant={variant} appVersionLabel={appVersionLabel} />
       <div className="app-topbar-actions">
         <AppNav currentUser={currentUser} variant={variant} />
       </div>
@@ -106,7 +119,7 @@ export function AppShell({ currentUser, appVersionLabel, children }: Readonly<Ap
       <a href="#main-content" className="skip-link">
         К содержимому
       </a>
-      <AppTopbar variant={variant} currentUser={currentUser} />
+      <AppTopbar variant={variant} currentUser={currentUser} appVersionLabel={appVersionLabel} />
       <main id="main-content" className="app-main" tabIndex={-1}>
         {children}
       </main>

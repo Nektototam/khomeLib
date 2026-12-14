@@ -7,7 +7,9 @@ import pytest
 
 from app.core.version import (
     VersioningError,
+    bump_product_version,
     check_version_surfaces,
+    compute_next_semver,
     get_product_version,
     load_version_manifest,
     render_version_report,
@@ -273,3 +275,22 @@ def test_render_version_report_contains_sync_and_validation_sections(version_rep
 def test_get_product_version_reads_default_manifest_after_cache_reset() -> None:
     reset_product_version_cache()
     assert get_product_version() == load_version_manifest().product_version
+
+
+def test_compute_next_semver_supports_auto_and_explicit_parts() -> None:
+    assert compute_next_semver("1.1.0-beta", "auto") == "1.1.0-beta.1"
+    assert compute_next_semver("1.1.0-beta.1", "auto") == "1.1.0-beta.2"
+    assert compute_next_semver("1.1.0", "auto") == "1.1.1"
+    assert compute_next_semver("1.1.0", "prerelease") == "1.1.1-beta.1"
+    assert compute_next_semver("1.1.0-beta", "patch") == "1.1.1"
+    assert compute_next_semver("1.1.0-beta", "minor") == "1.2.0"
+    assert compute_next_semver("1.1.0-beta", "major") == "2.0.0"
+
+
+def test_bump_product_version_syncs_all_surfaces(version_repo: Path) -> None:
+    manifest_path = version_repo / "version.json"
+    report = bump_product_version(part="prerelease", manifest_path=manifest_path)
+
+    assert report.has_failures is False
+    assert report.product_version == "0.1.1-beta.1"
+    assert json.loads((version_repo / "frontend/package.json").read_text(encoding="utf-8"))["version"] == "0.1.1-beta.1"

@@ -39,6 +39,8 @@ export type ReaderSelectionSnapshot = {
   label: string;
   fragment: string;
   fullText: string;
+  paragraphIndex?: number | null;
+  charOffset?: number | null;
   position: {
     top: number;
     left: number;
@@ -174,10 +176,32 @@ export function readSelectionSnapshotFromElement(
     return null;
   }
 
+  let paragraphIndex: number | null = null;
+  let charOffset: number | null = null;
+  const startNode = range.startContainer ?? selection.anchorNode ?? range.commonAncestorContainer;
+  const startElement = startNode
+    ? startNode.nodeType === Node.ELEMENT_NODE
+      ? (startNode as HTMLElement)
+      : startNode.parentElement
+    : null;
+  const paragraphElement = startElement?.closest<HTMLElement>('[data-reader-paragraph-index]');
+  if (paragraphElement && element.contains(paragraphElement)) {
+    const parsedIndex = Number(paragraphElement.dataset.readerParagraphIndex);
+    const parsedOffset = Number(paragraphElement.dataset.readerCharOffset);
+    if (Number.isFinite(parsedIndex) && parsedIndex >= 0) {
+      paragraphIndex = Math.trunc(parsedIndex);
+    }
+    if (Number.isFinite(parsedOffset) && parsedOffset >= 0) {
+      charOffset = Math.trunc(parsedOffset);
+    }
+  }
+
   return {
     label,
     fragment,
     fullText: normalizedText,
+    paragraphIndex,
+    charOffset,
     position,
   };
 }

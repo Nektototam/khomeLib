@@ -2,6 +2,8 @@ import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  findVisibleReaderParagraph,
+  isElementInternallyScrollable,
   scrollReaderTargetIntoView,
   useResumeAnchorScroll,
 } from '@/components/reader/reader-state';
@@ -191,5 +193,80 @@ describe('reader scroll helpers', () => {
     expect(secondScrollIntoView).not.toHaveBeenCalled();
 
     container.remove();
+  });
+
+  it('scrolls window instead of clamping to 0 when container is expanded for tablet viewport', () => {
+    const container = document.createElement('article');
+    const target = document.createElement('p');
+    const scrollToSpy = vi.fn();
+    const originalScrollTo = window.scrollTo;
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: scrollToSpy,
+    });
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      value: 500,
+    });
+    Object.defineProperty(window, 'innerHeight', {
+      configurable: true,
+      value: 800,
+    });
+
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 4000 });
+    Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 4000 });
+    Object.defineProperty(target, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(900, 980),
+    });
+
+    expect(isElementInternallyScrollable(container)).toBe(false);
+    const didScroll = scrollReaderTargetIntoView(container, target);
+
+    expect(didScroll).toBe(true);
+    expect(scrollToSpy).toHaveBeenCalledWith({
+      top: 1388,
+      behavior: 'auto',
+    });
+
+    Object.defineProperty(window, 'scrollTo', {
+      configurable: true,
+      value: originalScrollTo,
+    });
+  });
+
+  it('finds visible paragraph using window viewport bounds when container is not internally scrollable', () => {
+    const container = document.createElement('article');
+    Object.defineProperty(container, 'clientHeight', { configurable: true, value: 4000 });
+    Object.defineProperty(container, 'scrollHeight', { configurable: true, value: 4000 });
+    Object.defineProperty(container, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(-1200, 2800),
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+
+    const p0 = document.createElement('p');
+    const p1 = document.createElement('p');
+    const p2 = document.createElement('p');
+    Object.defineProperty(p0, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(-1100, -900),
+    });
+    Object.defineProperty(p1, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(-300, -100),
+    });
+    Object.defineProperty(p2, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => makeRect(120, 280),
+    });
+
+    const visible = findVisibleReaderParagraph(container, [
+      { element: p0, paragraphIndex: 0, charOffset: 0, textLength: 500 },
+      { element: p1, paragraphIndex: 1, charOffset: 500, textLength: 500 },
+      { element: p2, paragraphIndex: 2, charOffset: 1000, textLength: 500 },
+    ]);
+
+    expect(visible?.paragraphIndex).toBe(2);
   });
 });

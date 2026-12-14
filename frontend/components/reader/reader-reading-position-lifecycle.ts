@@ -27,6 +27,7 @@ function getRenderedReaderCharCount(paragraphs: ReadonlyArray<{ charOffset: numb
 type UseReaderReadingPositionLifecycleParams = {
   currentPlace: ReaderCurrentPlace | null;
   descriptor: ReaderDescriptor;
+  isRestoringPositionRef?: { current: boolean };
   isZenMode: boolean;
   readerBodyRef: RefObject<HTMLElement | null>;
   readerScrollContainerRef: RefObject<HTMLElement | null>;
@@ -46,6 +47,7 @@ type UseReaderReadingPositionLifecycleParams = {
 export function useReaderReadingPositionLifecycle({
   currentPlace,
   descriptor,
+  isRestoringPositionRef,
   isZenMode,
   readerBodyRef,
   readerScrollContainerRef,
@@ -98,6 +100,10 @@ export function useReaderReadingPositionLifecycle({
     }
 
     const updateReadingPosition = () => {
+      if (isRestoringPositionRef?.current) {
+        return;
+      }
+
       const visibleParagraphs = annotateReaderParagraphElements(readerBodyElement);
       const paragraph = findVisibleReaderParagraph(readerScrollContainerElement, visibleParagraphs);
       if (!paragraph) {
@@ -142,12 +148,19 @@ export function useReaderReadingPositionLifecycle({
     };
 
     readerScrollContainerElement.addEventListener('scroll', updateReadingPosition, { passive: true });
+    if (globalThis.window !== undefined && !isZenMode) {
+      globalThis.window.addEventListener('scroll', updateReadingPosition, { passive: true });
+    }
 
     return () => {
       readerScrollContainerElement.removeEventListener('scroll', updateReadingPosition);
+      if (globalThis.window !== undefined && !isZenMode) {
+        globalThis.window.removeEventListener('scroll', updateReadingPosition);
+      }
     };
   }, [
     descriptor,
+    isRestoringPositionRef,
     isZenMode,
     readerBodyRef,
     readerScrollContainerRef,

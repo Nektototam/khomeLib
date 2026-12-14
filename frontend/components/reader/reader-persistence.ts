@@ -63,8 +63,19 @@ export function getStateCurrentPlace(state: ReaderState | null): ReaderCurrentPl
   };
 }
 
-export function buildSavedPlaceId(currentPlace: ReaderCurrentPlace): string {
-  return currentPlace.anchorId ? `anchor:${currentPlace.anchorId}` : `label:${currentPlace.label}`;
+export function buildSavedPlaceId(
+  currentPlace: ReaderCurrentPlace,
+  paragraphIndex?: number | null,
+): string {
+  const base = currentPlace.anchorId
+    ? `anchor:${currentPlace.anchorId}`
+    : `label:${currentPlace.label}`;
+
+  if (typeof paragraphIndex === 'number' && Number.isFinite(paragraphIndex) && paragraphIndex > 0) {
+    return `${base}:p:${Math.trunc(paragraphIndex)}`;
+  }
+
+  return base;
 }
 
 function buildSelectionSavedPlaceId(
@@ -78,18 +89,40 @@ function buildSelectionSavedPlaceId(
   return `selection:${baseId}:${selectionKey}`;
 }
 
+function coerceOptionalNonNegativeInt(value: unknown): number | null {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') {
+    return null;
+  }
+
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric) || numeric < 0) {
+    return null;
+  }
+
+  return Math.trunc(numeric);
+}
+
 export function buildSavedPlaceFromSelection(
   currentPlace: ReaderCurrentPlace,
   selection: Pick<ReaderSelectionSnapshot, 'label' | 'fragment' | 'fullText'> | null,
+  preciseLocator?: ReaderLocator | null,
 ): ReaderSavedPlace {
+  const paragraphIndex = coerceOptionalNonNegativeInt(preciseLocator?.paragraph_index);
+  const charOffset = coerceOptionalNonNegativeInt(preciseLocator?.char_offset);
+  const chunkOffset = coerceOptionalNonNegativeInt(preciseLocator?.chunk_offset);
+  const rawChunkLimit = coerceOptionalNonNegativeInt(preciseLocator?.chunk_limit);
+  const chunkLimit = rawChunkLimit !== null && rawChunkLimit > 0 ? rawChunkLimit : null;
+
   if (!selection) {
     return {
-      id: buildSavedPlaceId(currentPlace),
+      id: buildSavedPlaceId(currentPlace, paragraphIndex),
       label: currentPlace.label,
       hint: currentPlace.hint,
       anchorId: currentPlace.anchorId,
-      chunkOffset: null,
-      chunkLimit: null,
+      paragraphIndex,
+      charOffset,
+      chunkOffset,
+      chunkLimit,
       createdAt: new Date().toISOString(),
     };
   }
@@ -103,30 +136,40 @@ export function buildSavedPlaceFromSelection(
     label: selection.label,
     hint: hintParts.length > 0 ? hintParts.join(' · ') : null,
     anchorId: currentPlace.anchorId,
-    chunkOffset: null,
-    chunkLimit: null,
+    paragraphIndex,
+    charOffset,
+    chunkOffset,
+    chunkLimit,
     createdAt: new Date().toISOString(),
   };
 }
 
 export function sanitizeSavedPlaces(places: ReaderSavedPlace[]): ReaderSavedPlace[] {
+  const uniqueById = new Map<string, ReaderSavedPlace>();
   const uniquePlaces = new Map<string, ReaderSavedPlace>();
 
   function buildSemanticPlaceKey(place: ReaderSavedPlace): string {
+    const isSelectionPlace = place.id.startsWith('selection:');
     return [
       place.anchorId ?? '',
       place.label.trim().toLocaleLowerCase(),
       place.hint?.trim().toLocaleLowerCase() ?? '',
-      place.chunkOffset ?? '',
-      place.chunkLimit ?? '',
+      isSelectionPlace ? '' : (place.paragraphIndex ?? ''),
+      isSelectionPlace ? '' : (place.chunkOffset ?? ''),
+      isSelectionPlace ? '' : (place.chunkLimit ?? ''),
     ].join('::');
   }
 
   for (const place of places) {
-    if (!place.id.trim()) {
+    const normalizedId = place.id.trim();
+    if (!normalizedId) {
       continue;
     }
 
+    uniqueById.set(normalizedId, place);
+  }
+
+  for (const place of uniqueById.values()) {
     uniquePlaces.set(buildSemanticPlaceKey(place), place);
   }
 
@@ -156,6 +199,8 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
       typeof rawPlace.anchor_id === 'string' && rawPlace.anchor_id.trim()
         ? rawPlace.anchor_id.trim()
         : null;
+    const paragraphIndex = coerceOptionalNonNegativeInt(rawPlace.paragraph_index);
+    const charOffset = coerceOptionalNonNegativeInt(rawPlace.char_offset);
     const rawChunkOffset = rawPlace.chunk_offset;
     const rawChunkLimit = rawPlace.chunk_limit;
     const chunkOffset =
@@ -177,6 +222,8 @@ function parseSavedPlaces(viewPreferences: Record<string, unknown>): ReaderSaved
         label,
         hint,
         anchorId,
+        paragraphIndex,
+        charOffset,
         chunkOffset:
           typeof chunkOffset === 'number' && Number.isFinite(chunkOffset) ? chunkOffset : null,
         chunkLimit:
@@ -201,6 +248,12 @@ export function serializeSavedPlaces(places: ReaderSavedPlace[]): Array<Record<s
     label: place.label,
     hint: place.hint,
     anchor_id: place.anchorId,
+    ...(place.paragraphIndex !== undefined && place.paragraphIndex !== null
+      ? { paragraph_index: place.paragraphIndex }
+      : {}),
+    ...(place.charOffset !== undefined && place.charOffset !== null
+      ? { char_offset: place.charOffset }
+      : {}),
     chunk_offset: place.chunkOffset,
     chunk_limit: place.chunkLimit,
     created_at: place.createdAt,
@@ -300,10 +353,15 @@ export function buildResumeTarget(
     return null;
   }
 
+  const paragraphIndex = coerceOptionalNonNegativeInt(state.current_locator?.paragraph_index);
+  const charOffset = coerceOptionalNonNegativeInt(state.current_locator?.char_offset);
+
   if (!currentPlace.anchorId) {
     return {
       ...currentPlace,
       href: basePath,
+      paragraphIndex,
+      charOffset,
     };
   }
 
@@ -314,5 +372,7 @@ export function buildResumeTarget(
   return {
     ...currentPlace,
     href: hasKnownAnchor ? `#${currentPlace.anchorId}` : basePath,
+    paragraphIndex,
+    charOffset,
   };
 }

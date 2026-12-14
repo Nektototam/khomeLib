@@ -551,6 +551,48 @@ def sync_product_version(version: str, manifest_path: Path | None = None) -> Rel
     )
 
 
+def compute_next_semver(
+    current_version: str,
+    part: Literal["auto", "prerelease", "patch", "minor", "major"] = "auto",
+) -> str:
+    normalized = _ensure_semver(current_version)
+    base_and_pre = normalized.split("+", 1)[0]
+    if "-" in base_and_pre:
+        core_str, prerelease = base_and_pre.split("-", 1)
+    else:
+        core_str, prerelease = base_and_pre, None
+
+    major, minor, patch = (int(segment) for segment in core_str.split("."))
+    effective_part = ("prerelease" if prerelease is not None else "patch") if part == "auto" else part
+
+    if effective_part == "major":
+        return f"{major + 1}.0.0"
+    if effective_part == "minor":
+        return f"{major}.{minor + 1}.0"
+    if effective_part == "patch":
+        return f"{major}.{minor}.{patch + 1}"
+    if effective_part == "prerelease":
+        if prerelease is None:
+            return f"{major}.{minor}.{patch + 1}-beta.1"
+        segments = prerelease.split(".")
+        if segments[-1].isdigit():
+            segments[-1] = str(int(segments[-1]) + 1)
+        else:
+            segments.append("1")
+        return f"{major}.{minor}.{patch}-{'.'.join(segments)}"
+
+    raise VersioningError(f"Unsupported bump part: {part!r}")
+
+
+def bump_product_version(
+    part: Literal["auto", "prerelease", "patch", "minor", "major"] = "auto",
+    manifest_path: Path | None = None,
+) -> ReleaseVersionReport:
+    manifest = load_version_manifest(manifest_path)
+    next_version = compute_next_semver(manifest.product_version, part=part)
+    return sync_product_version(next_version, manifest_path=manifest.manifest_path)
+
+
 def render_version_report(report: ReleaseVersionReport) -> str:
     lines: list[str] = [f"Product version: {report.product_version}", ""]
 

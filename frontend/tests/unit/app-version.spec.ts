@@ -20,4 +20,19 @@ describe('app version helpers', () => {
       packageJson.version = originalVersion;
     }
   });
+
+  it('appends KHOMELIB_BUILD_ID as SemVer build metadata when configured', () => {
+    const previousBuildId = process.env.KHOMELIB_BUILD_ID;
+    process.env.KHOMELIB_BUILD_ID = '20261214-2010-abc1234';
+
+    try {
+      expect(getAppVersionLabel()).toBe(`v${packageJson.version}+20261214-2010-abc1234`);
+    } finally {
+      if (previousBuildId === undefined) {
+        delete process.env.KHOMELIB_BUILD_ID;
+      } else {
+        process.env.KHOMELIB_BUILD_ID = previousBuildId;
+      }
+    }
+  });
 });

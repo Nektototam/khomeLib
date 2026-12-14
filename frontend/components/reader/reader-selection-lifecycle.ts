@@ -63,12 +63,16 @@ export function useReaderSelectionLifecycle({
 
     document.addEventListener('selectionchange', handleSelectionChange);
     globalThis.addEventListener('pointerup', handleSelectionGestureEnd, true);
+    globalThis.addEventListener('pointercancel', handleSelectionGestureEnd, true);
     globalThis.addEventListener('mouseup', handleSelectionGestureEnd, true);
+    globalThis.addEventListener('touchend', handleSelectionGestureEnd, true);
 
     return () => {
       document.removeEventListener('selectionchange', handleSelectionChange);
       globalThis.removeEventListener('pointerup', handleSelectionGestureEnd, true);
+      globalThis.removeEventListener('pointercancel', handleSelectionGestureEnd, true);
       globalThis.removeEventListener('mouseup', handleSelectionGestureEnd, true);
+      globalThis.removeEventListener('touchend', handleSelectionGestureEnd, true);
     };
   }, [isSelectionGestureActiveRef, pendingSelectionRef, readerBodyRef, setSelectionFeedback, setSelectionPopover]);
 
@@ -78,17 +82,53 @@ export function useReaderSelectionLifecycle({
     }
 
     const readerBodyElement = readerBodyRef.current;
+    const initialWindowScrollY = globalThis.window?.scrollY ?? 0;
+    const initialBodyScrollTop = readerBodyElement?.scrollTop ?? 0;
+    const initialWindowWidth = globalThis.window?.innerWidth ?? 0;
 
-    globalThis.addEventListener('scroll', handleCloseSelectionPopover, true);
-    globalThis.addEventListener('resize', handleCloseSelectionPopover);
-    readerBodyElement?.addEventListener('scroll', handleCloseSelectionPopover);
+    const isCoarsePointer =
+      typeof globalThis.window?.matchMedia === 'function' &&
+      globalThis.window.matchMedia('(pointer: coarse)').matches;
+
+    const handleScrollDismiss = () => {
+      if (isCoarsePointer) {
+        const windowDelta = Math.abs((globalThis.window?.scrollY ?? 0) - initialWindowScrollY);
+        const bodyDelta = Math.abs((readerBodyElement?.scrollTop ?? 0) - initialBodyScrollTop);
+        if (windowDelta < 24 && bodyDelta < 24) {
+          return;
+        }
+      }
+
+      setSelectionPopover(null);
+      setSelectionFeedback(null);
+    };
+
+    const handleResizeDismiss = () => {
+      const nextWidth = globalThis.window?.innerWidth ?? 0;
+      // Ignore vertical-only viewport resizes caused by mobile/tablet address bars.
+      if (Math.abs(nextWidth - initialWindowWidth) < 2) {
+        return;
+      }
+
+      handleCloseSelectionPopover();
+    };
+
+    globalThis.addEventListener('scroll', handleScrollDismiss, true);
+    globalThis.addEventListener('resize', handleResizeDismiss);
+    readerBodyElement?.addEventListener('scroll', handleScrollDismiss);
 
     return () => {
-      globalThis.removeEventListener('scroll', handleCloseSelectionPopover, true);
-      globalThis.removeEventListener('resize', handleCloseSelectionPopover);
-      readerBodyElement?.removeEventListener('scroll', handleCloseSelectionPopover);
+      globalThis.removeEventListener('scroll', handleScrollDismiss, true);
+      globalThis.removeEventListener('resize', handleResizeDismiss);
+      readerBodyElement?.removeEventListener('scroll', handleScrollDismiss);
     };
-  }, [handleCloseSelectionPopover, readerBodyRef, selectionPopover]);
+  }, [
+    handleCloseSelectionPopover,
+    readerBodyRef,
+    selectionPopover,
+    setSelectionFeedback,
+    setSelectionPopover,
+  ]);
 
   useEffect(() => {
     if (!selectionPopover) {

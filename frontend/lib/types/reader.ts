@@ -32,6 +32,8 @@ export type ReaderSavedPlace = {
   label: string;
   hint: string | null;
   anchorId: string | null;
+  paragraphIndex?: number | null;
+  charOffset?: number | null;
   chunkOffset: number | null;
   chunkLimit: number | null;
   createdAt: string;
@@ -39,6 +41,8 @@ export type ReaderSavedPlace = {
 
 export type ReaderResumeTarget = ReaderCurrentPlace & {
   href: string | null;
+  paragraphIndex?: number | null;
+  charOffset?: number | null;
 };
 
 export type ReaderPersonalCopy = {

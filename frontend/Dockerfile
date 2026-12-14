@@ -34,6 +34,9 @@ COPY --from=build /app/public ./public
 COPY --from=build /app/scripts ./scripts
 COPY --from=build /app/next.config.mjs ./
 
+ARG KHOMELIB_BUILD_ID=
+ENV KHOMELIB_BUILD_ID=$KHOMELIB_BUILD_ID
+
 RUN chown -R node:node /app
 
 USER node

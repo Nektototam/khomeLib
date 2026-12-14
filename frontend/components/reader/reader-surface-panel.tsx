@@ -39,7 +39,8 @@ export type ReaderSelectionPopoverProps = Readonly<{
   isSavingPlace: ReaderViewSelectionState['isSavingPlace'];
   readerStateHydrated: ReaderViewContentState['readerStateHydrated'];
   selection: ReaderSelectionPopoverState;
-  onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onCaptureSelection?: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onPreserveSelection?: ReaderViewSelectionState['preserveSelectionSnapshot'];
   onClose: ReaderViewSelectionState['onClosePopover'];
   onCopySelection: ReaderViewSelectionState['onCopySelection'];
   onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
@@ -64,6 +65,7 @@ export type ReaderReadingSurfaceProps = Readonly<Omit<ReaderContentProps, 'onSel
   zenFontScale?: ReaderViewZenState['fontScale'];
   zenMode?: boolean;
   onCaptureSelection: ReaderViewSelectionState['captureSelectionSnapshot'];
+  onPreserveSelection?: ReaderViewSelectionState['preserveSelectionSnapshot'];
   onCloseSelectionPopover: ReaderViewSelectionState['onClosePopover'];
   onCopySelection: ReaderViewSelectionState['onCopySelection'];
   onExplainSelection: ReaderViewSelectionState['onExplainSelection'];
@@ -98,6 +100,15 @@ function ReaderContent({
     [descriptor.content?.html],
   );
 
+  const handleArticlePointerDownCapture = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (event.pointerType !== 'touch') {
+        onSelectionGestureStart();
+      }
+    },
+    [onSelectionGestureStart],
+  );
+
   if (hasRenderableHtml) {
     return (
       <article
@@ -106,7 +117,7 @@ function ReaderContent({
         className="reader-document reader-document-html reader-body reader-scroll-frame reader-rich-content"
         data-reader-scroll-container={zenMode ? undefined : 'true'}
         onMouseDownCapture={onSelectionGestureStart}
-        onPointerDownCapture={onSelectionGestureStart}
+        onPointerDownCapture={handleArticlePointerDownCapture}
         dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
       />
     );
@@ -120,7 +131,7 @@ function ReaderContent({
         className="reader-document reader-document-plain reader-body reader-scroll-frame stack compact-gap"
         data-reader-scroll-container={zenMode ? undefined : 'true'}
         onMouseDownCapture={onSelectionGestureStart}
-        onPointerDownCapture={onSelectionGestureStart}
+        onPointerDownCapture={handleArticlePointerDownCapture}
       >
         {plainTextParagraphs.map((paragraph, index) => (
           <p key={`${paragraph}-${paragraph.length}`} id={`paragraph-${index}`}>
@@ -147,7 +158,7 @@ function ReaderSelectionPopover({
   isSavingPlace,
   readerStateHydrated,
   selection,
-  onCaptureSelection,
+  onPreserveSelection,
   onClose,
   onCopySelection,
   onExplainSelection,
@@ -157,6 +168,24 @@ function ReaderSelectionPopover({
 }: Readonly<ReaderSelectionPopoverProps>) {
   const canSaveSelection = Boolean(currentPlace) && readerStateHydrated;
   const popoverRef = useRef<HTMLDialogElement | null>(null);
+
+  const handleActionMouseDownCapture = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      onPreserveSelection?.();
+    },
+    [onPreserveSelection],
+  );
+
+  const handleActionPointerDownCapture = useCallback(
+    (event: React.PointerEvent<HTMLButtonElement>) => {
+      if (event.pointerType === 'mouse') {
+        event.preventDefault();
+      }
+      onPreserveSelection?.();
+    },
+    [onPreserveSelection],
+  );
 
   useLayoutEffect(() => {
     const element = popoverRef.current;
@@ -199,14 +228,8 @@ function ReaderSelectionPopover({
           variant="secondary"
           size="sm"
           disabled={!canSaveSelection || isSavingPlace}
-          onMouseDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
-          onPointerDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
+          onMouseDownCapture={handleActionMouseDownCapture}
+          onPointerDownCapture={handleActionPointerDownCapture}
           onClick={onSaveMarkedPlace}
         >
           {isSavingPlace ? 'Сохраняем…' : 'Сохранить пометку'}
@@ -216,14 +239,8 @@ function ReaderSelectionPopover({
           variant="secondary"
           size="sm"
           disabled={!canSaveSelection || isSavingPlace}
-          onMouseDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
-          onPointerDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
+          onMouseDownCapture={handleActionMouseDownCapture}
+          onPointerDownCapture={handleActionPointerDownCapture}
           onClick={onSaveHighlight}
         >
           Выделить
@@ -233,14 +250,8 @@ function ReaderSelectionPopover({
           variant="secondary"
           size="sm"
           disabled={!canSaveSelection || isSavingPlace}
-          onMouseDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
-          onPointerDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
+          onMouseDownCapture={handleActionMouseDownCapture}
+          onPointerDownCapture={handleActionPointerDownCapture}
           onClick={onSaveNote}
         >
           Заметка
@@ -249,14 +260,8 @@ function ReaderSelectionPopover({
           type="button"
           variant="secondary"
           size="sm"
-          onMouseDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
-          onPointerDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
+          onMouseDownCapture={handleActionMouseDownCapture}
+          onPointerDownCapture={handleActionPointerDownCapture}
           onClick={onCopySelection}
         >
           Копировать цитату
@@ -265,14 +270,8 @@ function ReaderSelectionPopover({
           type="button"
           variant="secondary"
           size="sm"
-          onMouseDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
-          onPointerDownCapture={(event) => {
-            event.preventDefault();
-            onCaptureSelection();
-          }}
+          onMouseDownCapture={handleActionMouseDownCapture}
+          onPointerDownCapture={handleActionPointerDownCapture}
           onClick={onExplainSelection}
         >
           Помощь по фрагменту
@@ -306,6 +305,7 @@ export function ReaderReadingSurface({
   zenFontScale = 'default',
   zenMode = false,
   onCaptureSelection,
+  onPreserveSelection,
   onCloseSelectionPopover,
   onCopySelection,
   onExplainSelection,
@@ -391,7 +391,7 @@ export function ReaderReadingSurface({
           isSavingPlace={isSavingPlace}
           readerStateHydrated={readerStateHydrated}
           selection={selectionPopover}
-          onCaptureSelection={onCaptureSelection}
+          onPreserveSelection={onPreserveSelection}
           onClose={onCloseSelectionPopover}
           onCopySelection={onCopySelection}
           onExplainSelection={onExplainSelection}

@@ -178,11 +178,29 @@ textarea {
   isolation: isolate;
 }
 
+.app-brand-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
 .app-brand {
   display: inline-flex;
   align-items: center;
   gap: 14px;
   min-width: 0;
+}
+
+.app-brand-version {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .app-brand-mark {
@@ -4061,6 +4079,28 @@ textarea {
     overflow-y: visible;
     overflow-anchor: auto;
     scrollbar-gutter: auto;
+  }
+
+  .reader-zen-page-zone {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .reader-zen-page-zone {
+    display: none;
+  }
+
+  .reader-selection-popover,
+  .reader-selection-popover[data-placement='above'],
+  .reader-selection-popover[data-placement='below'],
+  .reader-selection-popover[data-placement='floating'] {
+    width: min(100vw - 24px, 520px);
+    left: 50%;
+    top: auto;
+    right: auto;
+    bottom: max(16px, env(safe-area-inset-bottom, 0px));
+    transform: translate(-50%, 0);
   }
 }
 

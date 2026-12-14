@@ -89,11 +89,39 @@ export function useReaderSelectionActions({
     [pendingSelectionRef, readerBodyRef, selectionPopover],
   );
 
-  const captureSelectionSnapshot = useCallback(() => {
+  const resetSelectionSnapshot = useCallback(() => {
     pendingSelectionRef.current = null;
     setSelectionPopover(null);
     setSelectionFeedback(null);
   }, [pendingSelectionRef, setSelectionFeedback, setSelectionPopover]);
+
+  const preserveSelectionSnapshot = useCallback(() => {
+    const liveSelection = readSelectionSnapshotFromElement(readerBodyRef.current);
+    if (liveSelection) {
+      pendingSelectionRef.current = liveSelection;
+    }
+  }, [pendingSelectionRef, readerBodyRef]);
+
+  const resolveEffectiveLocator = useCallback(
+    (selection: ReaderSelectionSnapshot | null): ReaderLocator | null => {
+      if (
+        selection?.paragraphIndex !== undefined &&
+        selection.paragraphIndex !== null &&
+        selection.paragraphIndex >= 0
+      ) {
+        return {
+          ...currentLocator,
+          paragraph_index: selection.paragraphIndex,
+          ...(selection.charOffset !== undefined && selection.charOffset !== null
+            ? { char_offset: selection.charOffset }
+            : {}),
+        };
+      }
+
+      return currentLocator;
+    },
+    [currentLocator],
+  );
 
   const persistSavedPlace = useCallback(
     (selection: ReaderSelectionSnapshot | null) => {
@@ -101,9 +129,10 @@ export function useReaderSelectionActions({
         return;
       }
 
+      const effectiveLocator = resolveEffectiveLocator(selection);
       const nextSavedPlaces = sanitizeSavedPlaces([
         ...savedPlaces,
-        buildSavedPlaceFromSelection(currentPlace, selection),
+        buildSavedPlaceFromSelection(currentPlace, selection, effectiveLocator),
       ]);
       const previousSavedPlaces = savedPlaces;
       const payload = buildReaderStatePayload(
@@ -150,6 +179,7 @@ export function useReaderSelectionActions({
       descriptor,
       persistedViewPreferences,
       readingProgressPercent,
+      resolveEffectiveLocator,
       savedPlaces,
       setIsSavingPlace,
       setPersistedReaderState,
@@ -236,7 +266,11 @@ export function useReaderSelectionActions({
         content_item_id: descriptor.content_item_id,
         kind,
         body,
-        locator: buildNoteLocatorFromSelection(currentPlace, selection),
+        locator: buildNoteLocatorFromSelection(
+          currentPlace,
+          selection,
+          resolveEffectiveLocator(selection),
+        ),
         source: 'reader',
       })
         .then((note) => {
@@ -261,6 +295,7 @@ export function useReaderSelectionActions({
       descriptor.content_item_id,
       dismissSelectionPopover,
       readPendingSelection,
+      resolveEffectiveLocator,
       setIsSavingPlace,
       setNotes,
       setSelectionFeedback,
@@ -346,7 +381,7 @@ export function useReaderSelectionActions({
   ]);
 
   return {
-    captureSelectionSnapshot,
+    captureSelectionSnapshot: resetSelectionSnapshot,
     dismissSelectionPopover,
     handleClearSavedPlaces,
     handleCloseSelectionPopover,
@@ -357,5 +392,6 @@ export function useReaderSelectionActions({
     handleSaveHighlight,
     handleSaveMarkedPlace,
     handleSaveNote,
+    preserveSelectionSnapshot,
   };
 }

@@ -134,24 +134,42 @@ def _has_meaningful_reader_position(
     return isinstance(saved_places, list) and len(saved_places) > 0
 
 
+def _has_non_zero_reading_offset(
+    current_locator: dict[str, Any],
+    progress_percent: float,
+) -> bool:
+    if progress_percent > 0:
+        return True
+
+    paragraph_index = _as_finite_number(current_locator.get("paragraph_index"))
+    char_offset = _as_finite_number(current_locator.get("char_offset"))
+    chunk_offset = _as_finite_number(current_locator.get("chunk_offset"))
+    return (
+        (paragraph_index is not None and paragraph_index > 0)
+        or (char_offset is not None and char_offset > 0)
+        or (chunk_offset is not None and chunk_offset > 0)
+    )
+
+
 def _is_weak_default_reader_update(
     current_locator: dict[str, Any],
     progress_percent: float,
     view_preferences: dict[str, Any],
 ) -> bool:
-    if progress_percent > 0:
+    if _has_non_zero_reading_offset(current_locator, progress_percent):
         return False
 
-    if _has_meaningful_reader_position(
-        current_locator,
-        progress_percent,
-        view_preferences,
-    ):
+    saved_places = view_preferences.get("saved_places")
+    if isinstance(saved_places, list) and len(saved_places) > 0:
+        return False
+
+    if isinstance(view_preferences.get("reader_preferences_v1"), dict):
         return False
 
     anchor_id = _as_non_empty_string(current_locator.get("anchor_id"))
     chunk_offset = _as_finite_number(current_locator.get("chunk_offset"))
     chunk_limit = _as_finite_number(current_locator.get("chunk_limit"))
+    paragraph_index = _as_finite_number(current_locator.get("paragraph_index"))
 
     return (
         _as_non_empty_string(current_locator.get("navigation_mode"))
@@ -160,6 +178,7 @@ def _is_weak_default_reader_update(
         or anchor_id is not None
         or chunk_offset is not None
         or chunk_limit is not None
+        or paragraph_index is not None
     )
 
 

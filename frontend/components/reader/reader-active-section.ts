@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 
 import type {
@@ -9,6 +9,7 @@ import type {
 } from '@/lib/types/reader';
 
 import { getChapterHint } from './reader-navigation';
+import { isElementInternallyScrollable } from './reader-scroll';
 
 function getObservedReaderSections(descriptor: ReaderDescriptor): HTMLElement[] {
   return descriptor.chapters.flatMap((chapter) => {
@@ -47,6 +48,24 @@ export function useTrackHtmlActiveSection(
   isZenMode: boolean,
   scrollContainerRef?: RefObject<HTMLElement | null>,
 ) {
+  const [viewportModeTick, setViewportModeTick] = useState(0);
+
+  useEffect(() => {
+    if (globalThis.window === undefined || typeof globalThis.window.matchMedia !== 'function') {
+      return;
+    }
+
+    const mediaQuery = globalThis.window.matchMedia('(max-width: 1024px)');
+    const handleChange = () => {
+      setViewportModeTick((value) => value + 1);
+    };
+
+    mediaQuery.addEventListener?.('change', handleChange);
+    return () => {
+      mediaQuery.removeEventListener?.('change', handleChange);
+    };
+  }, []);
+
   useEffect(() => {
     if (descriptor.content?.mime_type !== 'text/html' || !descriptor.content?.html) {
       return;
@@ -60,6 +79,14 @@ export function useTrackHtmlActiveSection(
     if (sectionElements.length === 0) {
       return;
     }
+
+    const candidateContainer =
+      scrollContainerRef?.current ??
+      document.querySelector<HTMLElement>('[data-reader-scroll-container="true"]') ??
+      document.querySelector<HTMLElement>('.reader-body');
+    const observerRoot = isElementInternallyScrollable(candidateContainer)
+      ? candidateContainer
+      : null;
 
     const visibility = new Map<Element, IntersectionObserverEntry>();
     const observer = new IntersectionObserver(
@@ -76,10 +103,7 @@ export function useTrackHtmlActiveSection(
         setActiveSection(buildActiveSection(descriptor, closestEntry.target as HTMLElement));
       },
       {
-        root:
-          scrollContainerRef?.current ??
-          document.querySelector<HTMLElement>('[data-reader-scroll-container="true"]') ??
-          document.querySelector<HTMLElement>('.reader-body'),
+        root: observerRoot,
         rootMargin: '-12% 0px -70% 0px',
         threshold: [0, 0.05, 0.2, 0.5],
       },
@@ -90,5 +114,5 @@ export function useTrackHtmlActiveSection(
     return () => {
       observer.disconnect();
     };
-  }, [descriptor, isZenMode, scrollContainerRef, setActiveSection]);
+  }, [descriptor, isZenMode, scrollContainerRef, setActiveSection, viewportModeTick]);
 }

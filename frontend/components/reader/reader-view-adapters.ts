@@ -106,6 +106,7 @@ export function buildReaderStandardLayoutProps({
       chapters: descriptor.chapters,
       currentPlace: state.content.currentPlace,
       descriptor,
+      onNavigateToTarget: state.navigation.navigateToTarget,
       onSelect: state.navigation.setActiveSection,
     },
     descriptor,
@@ -165,6 +166,7 @@ export function buildReaderStandardLayoutProps({
       readerStateHydrated: state.content.readerStateHydrated,
       selectionPopover: state.selection.popover,
       onCaptureSelection: state.selection.captureSelectionSnapshot,
+      onPreserveSelection: state.selection.preserveSelectionSnapshot,
       onCloseSelectionPopover: state.selection.onClosePopover,
       onCopySelection: state.selection.onCopySelection,
       onExplainSelection: state.selection.onExplainSelection,
@@ -174,6 +176,7 @@ export function buildReaderStandardLayoutProps({
     },
     resumeBannerProps: {
       isAtSavedPlace: state.navigation.isAtSavedPlace,
+      onNavigateToTarget: state.navigation.navigateToTarget,
       resumeTarget: state.navigation.resumeTarget,
     },
     savedPlacesCardProps: {
@@ -185,9 +188,11 @@ export function buildReaderStandardLayoutProps({
       readerStateHydrated: state.content.readerStateHydrated,
       savedPlaces: state.selection.savedPlaces,
       notes: state.selection.notes,
-      onCaptureSelection: state.selection.captureSelectionSnapshot,
+      onCaptureSelection:
+        state.selection.preserveSelectionSnapshot ?? state.selection.captureSelectionSnapshot,
       onClearSavedPlaces: state.selection.onClearSavedPlaces,
       onDeleteNote: state.selection.onDeleteNote,
+      onNavigateToTarget: state.navigation.navigateToTarget,
       onSaveMarkedPlace: state.selection.onSaveCurrentPlace,
     },
     searchControlsProps: {
@@ -267,6 +272,7 @@ export function buildReaderZenLayoutProps({
       zenFontScale: state.zen.fontScale,
       zenMode: true,
       onCaptureSelection: state.selection.captureSelectionSnapshot,
+      onPreserveSelection: state.selection.preserveSelectionSnapshot,
       onCloseSelectionPopover: state.selection.onClosePopover,
       onCopySelection: state.selection.onCopySelection,
       onExplainSelection: state.selection.onExplainSelection,
@@ -283,9 +289,11 @@ export function buildReaderZenLayoutProps({
       readerStateHydrated: state.content.readerStateHydrated,
       savedPlaces: state.selection.savedPlaces,
       notes: state.selection.notes,
-      onCaptureSelection: state.selection.captureSelectionSnapshot,
+      onCaptureSelection:
+        state.selection.preserveSelectionSnapshot ?? state.selection.captureSelectionSnapshot,
       onClearSavedPlaces: state.selection.onClearSavedPlaces,
       onDeleteNote: state.selection.onDeleteNote,
+      onNavigateToTarget: state.navigation.navigateToTarget,
       onSaveMarkedPlace: state.selection.onSaveCurrentPlace,
     },
     searchControlsProps: {
