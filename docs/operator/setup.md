@@ -14,6 +14,7 @@
 - [Обновление](#обновление)
 - [Удаление](#удаление)
 - [Перенос на другой хост](#перенос-на-другой-хост)
+- [Деплой готовыми образами на другой хост](#деплой-готовыми-образами-на-другой-хост)
 - [Команды](#команды)
 - [HTTPS](#https)
 - [Рядом с отладочным стеком](#рядом-с-отладочным-стеком)
@@ -221,6 +222,43 @@ task setup:check
 
 ---
 
+## Деплой готовыми образами на другой хост
+
+Если целевой сервер не должен собирать Docker/Podman-образы сам и на нём **нет git-репозитория и `task`**, на сервере достаточно держать только минимальный набор файлов деплоя (например в `~/khomelib/`):
+
+- `version.json`
+- `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html`, `setup/scripts/`
+- `setup/.env` (настраивается один раз на сервере и при обновлениях не перезаписывается)
+
+1. На сборочной машине соберите образы и выгрузите их в tar-архив (при `setup:build` / `setup:up` в образ `frontend` автоматически вшивается `KHOMELIB_BUILD_ID` вида `YYYYMMDD-HHMM-<git-sha>`, который виден в шапке рядом с «Аристотель»):
+
+```bash
+task setup:build
+task setup:export-images
+scp data/runtime/khomelib-images.tar user@<server-ip>:~/
+```
+
+По умолчанию архив сохраняется в `data/runtime/khomelib-images.tar` (можно переопределить через `OUT=...`). Если менялись `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html` или `version.json`, скопируйте их в каталог деплоя на сервере (не затирая `setup/.env`).
+
+2. На целевом сервере (из каталога деплоя, через обычный `docker` или `podman` — без `git` и без `task`):
+
+```bash
+# 1. Бэкап текущей БД (если стек уже работает)
+docker compose --env-file setup/.env -f setup/docker-compose.yml exec -T postgres sh /usr/local/bin/postgres-dump.sh
+
+# 2. Загрузка новых образов
+docker load -i ~/khomelib-images.tar
+rm ~/khomelib-images.tar
+
+# 3. Перезапуск без сборки и миграции
+docker compose --env-file setup/.env -f setup/docker-compose.yml up -d --no-build --wait --wait-timeout 180
+docker compose --env-file setup/.env -f setup/docker-compose.yml exec -T backend uv run alembic upgrade head
+```
+
+*(Если на сервере используется Podman, замените `docker` на `podman` и `docker compose` на `podman compose`.)*
+
+---
+
 ## Команды
 
 Все команды запускаются из корня репозитория.
@@ -239,6 +277,9 @@ task setup:check
 | `task setup:restore FILE=<имя>` | Восстановить дамп из этого каталога |
 | `task setup:set-library-path PATH=/library` | Записать путь корня внутри контейнера |
 | `task setup:update` | Дамп, обновление базовых образов, пересборка, миграции, проверка |
+| `task setup:export-images` | Выгрузить образы `backend` и `frontend` в `data/runtime/khomelib-images.tar` |
+| `task setup:import-images FILE=<путь>` | Загрузить образы из tar-архива на целевом хосте |
+| `task setup:up-prebuilt` | Поднять стек без сборки (`--no-build`), применить миграции и проверить |
 | `task setup:remove CONFIRM=yes` | Удалить контейнеры и тома рабочей копии |
 
 `task setup` к этой копии не относится: она ставит зависимости для разработки.

@@ -33,6 +33,29 @@ vars:
         exit 0
       fi
       printf '%s' 'docker compose'
+  CONTAINER_CMD:
+    sh: |
+      if [ -n "${CONTAINER_CMD:-}" ]; then
+        printf '%s' "${CONTAINER_CMD}"
+        exit 0
+      fi
+      if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        printf '%s' 'docker'
+        exit 0
+      fi
+      if command -v podman >/dev/null 2>&1; then
+        printf '%s' 'podman'
+        exit 0
+      fi
+      if command -v podman.exe >/dev/null 2>&1; then
+        printf '%s' 'podman.exe'
+        exit 0
+      fi
+      if command -v docker.exe >/dev/null 2>&1; then
+        printf '%s' 'docker.exe'
+        exit 0
+      fi
+      printf '%s' 'docker'
 
 tasks:
   default:
@@ -434,6 +457,37 @@ tasks:
       - task: setup:dump
       - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml pull postgres redis caddy'
       - task: setup:up
+      - task: setup:check
+
+  setup:export-images:
+    desc: Выгрузить собранные образы backend и frontend в tar-архив (OUT=data/runtime/khomelib-images.tar)
+    vars:
+      OUT: '{{.OUT | default "data/runtime/khomelib-images.tar"}}'
+    cmds:
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path 'data\runtime' | Out-Null"
+        platforms: [windows]
+      - cmd: mkdir -p data/runtime
+        platforms: [linux, darwin]
+      - '{{.CONTAINER_CMD}} save -o "{{.OUT}}" khomelib-setup-backend:local khomelib-setup-frontend:local'
+      - echo "Saved images to {{.OUT}}"
+
+  setup:import-images:
+    desc: Загрузить образы backend и frontend из tar-архива (FILE=data/runtime/khomelib-images.tar)
+    vars:
+      FILE: '{{.FILE | default "data/runtime/khomelib-images.tar"}}'
+    cmds:
+      - '{{.CONTAINER_CMD}} load -i "{{.FILE}}"'
+
+  setup:up-prebuilt:
+    desc: Поднять рабочую копию из уже загруженных образов без сборки, применить миграции и проверить
+    deps: [_setup:env-ready]
+    cmds:
+      - cmd: powershell -NoProfile -Command "New-Item -ItemType Directory -Force -Path 'data\runtime\db-backups' | Out-Null"
+        platforms: [windows]
+      - cmd: mkdir -p data/runtime/db-backups
+        platforms: [linux, darwin]
+      - '{{.COMPOSE_CMD}} --env-file setup/.env -f setup/docker-compose.yml up -d --no-build --wait --wait-timeout 180'
+      - task: setup:migrate
       - task: setup:check
 
   setup:remove:
