@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-15
+
+### Performance
+- Batched scan upserts, lazy INPX catalog loading, and bulk reconciliation during library ingestion (`664991a`).
+
+### Database
+- Added Alembic migration `20260418_0025_add_content_files_last_seen_index` indexing `content_files` last-seen timestamps for faster scan reconciliation.
+
 ## [1.2.0] - 2026-12-15
 
 ### Added

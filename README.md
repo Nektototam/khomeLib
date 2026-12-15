@@ -1,12 +1,12 @@
 # Аристотель (khomeLib)
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.2.0-brightgreen)](version.json)
+[![Version](https://img.shields.io/badge/version-1.2.1-brightgreen)](version.json)
 [![CI Status](https://github.com/Nektototam/khomeLib/actions/workflows/ci.yml/badge.svg)](https://github.com/Nektototam/khomeLib/actions)
 
 **Аристотель** — локальная AI-первая система управления библиотекой книг и документов с поддержкой семантического поиска, чтения и многомодальных диалогов.
 
-Проект находится в **активной разработке** (v1.2.0). Это полнофункциональный backend/frontend skeleton с реальными обработчиками хранения, аутентификации, чтения и AI возможностями.
+Проект находится в **активной разработке** (v1.2.1). Это полнофункциональный backend/frontend skeleton с реальными обработчиками хранения, аутентификации, чтения и AI возможностями.
 
 ---
 
