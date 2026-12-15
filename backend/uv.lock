@@ -434,7 +434,7 @@ wheels = [
 
 [[package]]
 name = "khomelib-backend"
-version = "1.1.0b0"
+version = "1.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "alembic" },

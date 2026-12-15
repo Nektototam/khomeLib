@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
+### Added
+- Direct Google Gemini chat runtime (`google-genai` SDK) with two-tier `fast`/`strong` model routing, `ThinkingLevel` control, configurable context budget (`32000` chars), and structured JSON output for `llm_judge`.
+- Prebuilt image export and gitless server deploy workflow (`deploy-prebuilt.sh`, `setup:export-images`, `setup:up-prebuilt`).
+
+### Changed
+- Replaced separate Ollama, OpenRouter, and nekto-ai chat adapters and startup warmup with direct `gemini` and a thin `openai_compatible` fallback chat provider.
+
 ## [1.1.0-beta] - 2026-08-17
 
 ### Added

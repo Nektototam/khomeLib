@@ -563,7 +563,9 @@ def compute_next_semver(
         core_str, prerelease = base_and_pre, None
 
     major, minor, patch = (int(segment) for segment in core_str.split("."))
-    effective_part = ("prerelease" if prerelease is not None else "patch") if part == "auto" else part
+    effective_part = (
+        ("prerelease" if prerelease is not None else "patch") if part == "auto" else part
+    )
 
     if effective_part == "major":
         return f"{major + 1}.0.0"
