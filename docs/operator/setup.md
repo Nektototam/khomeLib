@@ -249,26 +249,13 @@ scp setup/docker-compose.yml setup/Caddyfile setup/install.html user@<server-ip>
 scp -r setup/scripts user@<server-ip>:~/khomelib/setup/
 ```
 
-2. На целевом сервере (из `~/khomelib/`, через обычный `docker` или `podman` — без `git` и без `task`):
+2. На целевом сервере (из `~/khomelib/`, через обычный `docker` или `podman` — без `git` и без `task`) запустите скрипт установки/обновления:
 
 ```bash
-# Если на сервере есть setup/docker-compose.override.yml, всегда передавайте оба -f файла:
-COMPOSE="docker compose --env-file setup/.env -f setup/docker-compose.yml"
-[ -f setup/docker-compose.override.yml ] && COMPOSE="$COMPOSE -f setup/docker-compose.override.yml"
-
-# 1. Бэкап текущей БД (если стек уже работает)
-$COMPOSE exec -T postgres sh /usr/local/bin/postgres-dump.sh
-
-# 2. Загрузка новых образов
-docker load -i ~/khomelib-images.tar
-rm ~/khomelib-images.tar
-
-# 3. Перезапуск без сборки и миграции
-$COMPOSE up -d --no-build --wait --wait-timeout 180
-$COMPOSE exec -T backend uv run alembic upgrade head
+sh setup/scripts/deploy-prebuilt.sh ~/khomelib-images.tar
 ```
 
-*(Если на сервере используется Podman, замените `docker` на `podman` и `docker compose` на `podman compose`.)*
+Скрипт сам определяет `docker`/`podman`, автоматически подхватывает `setup/docker-compose.override.yml` (если он есть), снимает бэкап PostgreSQL (если база уже запущена), загружает и удаляет tar-архив, поднимает контейнеры с `--no-build`, применяет миграции Alembic, проверяет доступность `/library` и все HTTP-эндпоинты и печатает активный `KHOMELIB_BUILD_ID`. Полезные флаги: `--keep-tar`, `--skip-backup`, `--no-load`.
 
 ### NFS-шары (QNAP/Synology), права контейнера и пути после переноса
 
