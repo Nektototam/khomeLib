@@ -141,3 +141,123 @@ def test_inpx_requires_full_member_pass_when_catalog_is_newer() -> None:
         InpxCatalog(newest_mtime=datetime.now(UTC)),
         last_scan,
     ) is False
+
+
+def test_lazy_inpx_lookup_handles_libid_overwrites_and_direct_records(tmp_path: Path) -> None:
+    from app.services.ingestion.inpx import InpxCatalog, InpxRecord
+
+    create_inpx(
+        tmp_path / "flibusta.inpx",
+        rows=[
+            _inp_row(
+                "Первый,Автор:",
+                "sf",
+                "Первая версия",
+                "",
+                "",
+                "file-100",
+                "100",
+                "lib-200",
+                "0",
+                "fb2",
+                "2001",
+                "ru",
+                "0",
+                "",
+            ),
+            _inp_row(
+                "Второй,Автор:",
+                "sf",
+                "Актуальная версия",
+                "",
+                "",
+                "file-100",
+                "120",
+                "lib-200",
+                "0",
+                "fb2",
+                "2002",
+                "ru",
+                "0",
+                "",
+            ),
+            _inp_row(
+                "Удалённый,Автор:",
+                "sf",
+                "Удалённая",
+                "",
+                "",
+                "file-300",
+                "10",
+                "lib-300",
+                "1",
+                "fb2",
+                "2003",
+                "ru",
+                "0",
+                "",
+            ),
+        ],
+    )
+
+    catalog = load_inpx_catalog(tmp_path)
+    assert catalog.record_count == 2
+    assert catalog.skipped_deleted == 1
+
+    by_libid = catalog.lookup(
+        DiscoveredFile(
+            source_path=tmp_path / "a.zip",
+            relative_path="a.zip::lib-200.fb2",
+            file_name="lib-200.fb2",
+            suffix=".fb2",
+            stem="lib-200",
+            archive_relative_path="a.zip",
+            archive_member_path="lib-200.fb2",
+        )
+    )
+    assert by_libid is not None
+    assert by_libid.title == "Актуальная версия"
+    assert by_libid.publication_year == 2002
+
+    # Extension mismatch on fallback should not falsely match when stem itself isn't in raw_by_key
+    wrong_ext = catalog.lookup(
+        DiscoveredFile(
+            source_path=tmp_path / "a.zip",
+            relative_path="a.zip::file-100.epub",
+            file_name="file-100.epub",
+            suffix=".epub",
+            stem="other",
+            archive_relative_path="a.zip",
+            archive_member_path="other.epub",
+        )
+    )
+    assert wrong_ext is None
+
+    # Deleted record is skipped
+    deleted = catalog.lookup(
+        DiscoveredFile(
+            source_path=tmp_path / "a.zip",
+            relative_path="a.zip::file-300.fb2",
+            file_name="file-300.fb2",
+            suffix=".fb2",
+            stem="file-300",
+        )
+    )
+    assert deleted is None
+
+    # Direct InpxCatalog(records_by_key=...) construction still works
+    direct = InpxCatalog(
+        records_by_key={"custom": InpxRecord(file_id="custom", title="Direct Record")},
+        record_count=1,
+    )
+    direct_hit = direct.lookup(
+        DiscoveredFile(
+            source_path=tmp_path / "custom.fb2",
+            relative_path="custom.fb2",
+            file_name="custom.fb2",
+            suffix=".fb2",
+            stem="custom",
+        )
+    )
+    assert direct_hit is not None
+    assert direct_hit.title == "Direct Record"

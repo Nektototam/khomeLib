@@ -48,6 +48,11 @@ class ContentFile(Base):
         Index("ix_content_files_is_primary", "is_primary"),
         Index("ix_content_files_media_format", "media_format"),
         Index("ix_content_files_extract_status", "extract_status"),
+        Index(
+            "ix_content_files_storage_root_last_seen_at",
+            "storage_root_id",
+            "last_seen_at",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)

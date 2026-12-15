@@ -18,6 +18,7 @@ def discover_supported_files(
     *,
     max_files: int | None = None,
     max_archive_members_per_archive: int | None = None,
+    load_archive_member_bytes: bool = False,
     stats: dict[str, Any] | None = None,
 ) -> Iterable[DiscoveredFile]:
     discovered_files = 0
@@ -58,6 +59,7 @@ def discover_supported_files(
             root_path=root_path,
             max_files_remaining=remaining_files,
             max_archive_members_per_archive=max_archive_members_per_archive,
+            load_archive_member_bytes=load_archive_member_bytes,
             stats=stats,
         ):
             discovered_files += 1

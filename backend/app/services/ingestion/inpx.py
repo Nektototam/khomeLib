@@ -65,21 +65,49 @@ class InpxRecord:
 
 
 @dataclass(slots=True)
+class _InpxSourceMeta:
+    field_names: tuple[str, ...]
+    field_indices: dict[str, int]
+    genre_labels: dict[str, str]
+    source_inpx: str
+
+
+@dataclass(slots=True)
 class InpxCatalog:
     records_by_key: dict[str, InpxRecord] = field(default_factory=dict)
     source_paths: list[str] = field(default_factory=list)
     newest_mtime: datetime | None = None
     record_count: int = 0
     skipped_deleted: int = 0
+    _sources: list[_InpxSourceMeta] = field(default_factory=list, repr=False)
+    _raw_by_key: dict[str, tuple[str, int]] = field(default_factory=dict, repr=False)
 
     @property
     def is_empty(self) -> bool:
         return self.record_count <= 0
 
     def lookup(self, file_path: DiscoveredFile) -> InpxRecord | None:
-        for key in _lookup_keys_for_discovered_file(file_path):
+        lookup_keys = _lookup_keys_for_discovered_file(file_path)
+        for key in lookup_keys:
             record = self.records_by_key.get(key)
             if record is not None:
+                return record
+            raw_entry = self._raw_by_key.get(key)
+            if raw_entry is not None:
+                return _parse_raw_entry(self._sources, raw_entry)
+
+        for key in lookup_keys:
+            if "." not in key:
+                continue
+            stem_key, _, ext_part = key.rpartition(".")
+            raw_entry = self._raw_by_key.get(stem_key)
+            if raw_entry is None:
+                continue
+            record = _parse_raw_entry(self._sources, raw_entry)
+            if (
+                record is not None
+                and (record.extension or "fb2").lstrip(".").casefold() == ext_part
+            ):
                 return record
         return None
 
@@ -201,6 +229,49 @@ def build_metadata_from_inpx(record: InpxRecord) -> ExtractedMetadata:
     )
 
 
+def _load_inp_member(
+    archive: zipfile.ZipFile,
+    member: zipfile.ZipInfo,
+    *,
+    catalog: InpxCatalog,
+    source_idx: int,
+    del_idx: int | None,
+    file_idx: int | None,
+    libid_idx: int | None,
+) -> None:
+    payload = archive.read(member)
+    text = _decode_inpx_text(payload)
+    del payload
+    raw_by_key = catalog._raw_by_key
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        values = _split_inp_fields(line)
+        if del_idx is not None and del_idx < len(values) and _is_deleted_flag(values[del_idx]):
+            catalog.skipped_deleted += 1
+            continue
+        if len(values) < 6:
+            continue
+        raw_file = (
+            values[file_idx].strip() if file_idx is not None and file_idx < len(values) else ""
+        )
+        raw_libid = (
+            values[libid_idx].strip() if libid_idx is not None and libid_idx < len(values) else ""
+        )
+        file_id = raw_file or raw_libid
+        if not file_id:
+            continue
+        entry = (line, source_idx)
+        file_key = file_id.casefold()
+        raw_by_key[file_key] = entry
+        if raw_libid:
+            lib_key = raw_libid.casefold()
+            if lib_key != file_key:
+                raw_by_key[lib_key] = entry
+        catalog.record_count += 1
+
+
 def _load_inpx_archive(inpx_path: Path, catalog: InpxCatalog) -> None:
     source_relative = inpx_path.name
     stat = inpx_path.stat()
@@ -211,26 +282,34 @@ def _load_inpx_archive(inpx_path: Path, catalog: InpxCatalog) -> None:
     with zipfile.ZipFile(inpx_path) as archive:
         field_names = _parse_structure_info(archive)
         genre_labels = _parse_genre_labels(archive)
+        field_indices = {name: idx for idx, name in enumerate(field_names)}
+        catalog._sources.append(
+            _InpxSourceMeta(
+                field_names=field_names,
+                field_indices=field_indices,
+                genre_labels=genre_labels,
+                source_inpx=source_relative,
+            )
+        )
+        source_idx = len(catalog._sources) - 1
+        del_idx = field_indices.get("DEL")
+        file_idx = field_indices.get("FILE")
+        libid_idx = field_indices.get("LIBID")
         catalog.source_paths.append(source_relative)
         for member in archive.infolist():
             if member.is_dir():
                 continue
             if Path(member.filename).suffix.lower() != ".inp":
                 continue
-            payload = archive.read(member)
-            text = _decode_inpx_text(payload)
-            for raw_line in text.splitlines():
-                record = _parse_inp_line(
-                    raw_line,
-                    field_names=field_names,
-                    genre_labels=genre_labels,
-                    source_inpx=source_relative,
-                )
-                if record is None:
-                    if _line_is_deleted(raw_line, field_names):
-                        catalog.skipped_deleted += 1
-                    continue
-                _index_record(catalog, record)
+            _load_inp_member(
+                archive,
+                member,
+                catalog=catalog,
+                source_idx=source_idx,
+                del_idx=del_idx,
+                file_idx=file_idx,
+                libid_idx=libid_idx,
+            )
 
 
 def _parse_structure_info(archive: zipfile.ZipFile) -> tuple[str, ...]:
@@ -267,10 +346,37 @@ def _parse_genre_labels(archive: zipfile.ZipFile) -> dict[str, str]:
     return labels
 
 
+def _get_field(
+    values: list[str],
+    field_indices: dict[str, int],
+    name: str,
+) -> str:
+    idx = field_indices.get(name)
+    if idx is None or idx >= len(values):
+        return ""
+    return values[idx].strip()
+
+
+def _parse_raw_entry(
+    sources: list[_InpxSourceMeta],
+    raw_entry: tuple[str, int],
+) -> InpxRecord | None:
+    line, source_idx = raw_entry
+    meta = sources[source_idx]
+    return _parse_inp_line(
+        line,
+        field_names=meta.field_names,
+        field_indices=meta.field_indices,
+        genre_labels=meta.genre_labels,
+        source_inpx=meta.source_inpx,
+    )
+
+
 def _parse_inp_line(
     raw_line: str,
     *,
     field_names: tuple[str, ...],
+    field_indices: dict[str, int] | None = None,
     genre_labels: dict[str, str],
     source_inpx: str,
 ) -> InpxRecord | None:
@@ -280,28 +386,26 @@ def _parse_inp_line(
     values = _split_inp_fields(line)
     if len(values) < 6:
         return None
-    fields = {
-        field_names[index]: values[index].strip()
-        for index in range(min(len(field_names), len(values)))
+    indices = field_indices if field_indices is not None else {
+        name: idx for idx, name in enumerate(field_names)
     }
-    if _is_deleted_flag(fields.get("DEL")):
+    if _is_deleted_flag(_get_field(values, indices, "DEL") or None):
         return None
-    file_id = fields.get("FILE") or fields.get("LIBID") or ""
-    file_id = file_id.strip()
+    file_id = _get_field(values, indices, "FILE") or _get_field(values, indices, "LIBID")
     if not file_id:
         return None
 
-    title = normalize_text(fields.get("TITLE") or "") or None
-    authors = parse_inpx_authors(fields.get("AUTHOR") or "")
-    genres = parse_inpx_genres(fields.get("GENRE") or "", genre_labels)
-    keywords = parse_inpx_keywords(fields.get("KEYWORDS") or "")
-    series_name = normalize_text(fields.get("SERIES") or "") or None
-    series_position = extract_float(fields.get("SERNO"))
-    language = normalize_text(fields.get("LANG") or "") or None
-    date_text = normalize_text(fields.get("DATE") or "") or None
-    extension = normalize_text(fields.get("EXT") or "") or None
-    lib_id = normalize_text(fields.get("LIBID") or "") or None
-    size_raw = (fields.get("SIZE") or "").strip()
+    title = normalize_text(_get_field(values, indices, "TITLE")) or None
+    authors = parse_inpx_authors(_get_field(values, indices, "AUTHOR"))
+    genres = parse_inpx_genres(_get_field(values, indices, "GENRE"), genre_labels)
+    keywords = parse_inpx_keywords(_get_field(values, indices, "KEYWORDS"))
+    series_name = normalize_text(_get_field(values, indices, "SERIES")) or None
+    series_position = extract_float(_get_field(values, indices, "SERNO") or None)
+    language = normalize_text(_get_field(values, indices, "LANG")) or None
+    date_text = normalize_text(_get_field(values, indices, "DATE")) or None
+    extension = normalize_text(_get_field(values, indices, "EXT")) or None
+    lib_id = normalize_text(_get_field(values, indices, "LIBID")) or None
+    size_raw = _get_field(values, indices, "SIZE")
     size_bytes = int(size_raw) if size_raw.isdigit() else None
 
     return InpxRecord(
@@ -386,11 +490,14 @@ def _format_inpx_person(value: str) -> str | None:
 
 
 def _split_inp_fields(line: str) -> list[str]:
-    if line.count(INP_FIELD_SEPARATOR) >= 5:
-        return line.split(INP_FIELD_SEPARATOR)
-    if line.count(";") >= 5:
-        return line.split(";")
-    return line.split(INP_FIELD_SEPARATOR)
+    parts = line.split(INP_FIELD_SEPARATOR)
+    if len(parts) >= 6:
+        return parts
+    if ";" in line:
+        semi_parts = line.split(";")
+        if len(semi_parts) >= 6:
+            return semi_parts
+    return parts
 
 
 def _is_deleted_flag(value: str | None) -> bool:

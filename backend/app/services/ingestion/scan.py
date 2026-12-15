@@ -42,11 +42,88 @@ from app.services.ingestion.progress import (
     maybe_persist_scan_job_progress,
 )
 from app.services.ingestion.upsert import (
-    process_discovered_file,
+    process_discovered_batch,
     reconcile_storage_root_missing_files,
 )
 
 logger = logging.getLogger(__name__)
+
+SCAN_DB_BATCH_SIZE = 250
+SCAN_BATCH_MAX_BYTES = 16 * 1024 * 1024
+
+
+class _ScanBatchBuffer:
+    def __init__(
+        self,
+        *,
+        db: Session,
+        scan_job: ScanJob,
+        storage_root: StorageRoot,
+        root_path: Any,
+        payload: ScanRequest | None,
+        stats: dict[str, Any],
+        storage_root_index: int,
+        progress_log_state: dict[str, Any],
+        progress_persist_state: dict[str, Any],
+        heartbeat_state: dict[str, Any],
+        control_check_state: dict[str, float],
+        inpx_catalog: Any,
+    ) -> None:
+        self.db = db
+        self.scan_job = scan_job
+        self.storage_root = storage_root
+        self.root_path = root_path
+        self.payload = payload
+        self.stats = stats
+        self.storage_root_index = storage_root_index
+        self.progress_log_state = progress_log_state
+        self.progress_persist_state = progress_persist_state
+        self.heartbeat_state = heartbeat_state
+        self.control_check_state = control_check_state
+        self.inpx_catalog = inpx_catalog
+        self.files: list[DiscoveredFile] = []
+        self.buffered_bytes = 0
+
+    def enqueue(
+        self,
+        discovered: DiscoveredFile,
+        checkpoint: dict[str, Any],
+    ) -> tuple[dict[str, Any], ScanJob | None]:
+        self.files.append(discovered)
+        if discovered.archive_member_bytes is not None:
+            self.buffered_bytes += len(discovered.archive_member_bytes)
+        if (
+            len(self.files) >= SCAN_DB_BATCH_SIZE
+            or self.buffered_bytes >= SCAN_BATCH_MAX_BYTES
+        ):
+            return self.flush(checkpoint)
+        return checkpoint, None
+
+    def flush(
+        self,
+        checkpoint: dict[str, Any],
+    ) -> tuple[dict[str, Any], ScanJob | None]:
+        if not self.files:
+            return checkpoint, None
+        batch = self.files
+        self.files = []
+        self.buffered_bytes = 0
+        return process_discovered_batch(
+            self.db,
+            scan_job=self.scan_job,
+            storage_root=self.storage_root,
+            root_path=self.root_path,
+            files=batch,
+            payload=self.payload,
+            stats=self.stats,
+            storage_root_index=self.storage_root_index,
+            progress_log_state=self.progress_log_state,
+            progress_persist_state=self.progress_persist_state,
+            heartbeat_state=self.heartbeat_state,
+            control_check_state=self.control_check_state,
+            checkpoint=checkpoint,
+            inpx_catalog=self.inpx_catalog,
+        )
 
 
 def run_basic_scan(
@@ -207,6 +284,21 @@ def run_basic_scan(
             )
         )
 
+        batch_buffer = _ScanBatchBuffer(
+            db=db,
+            scan_job=scan_job,
+            storage_root=storage_root,
+            root_path=root_path,
+            payload=payload,
+            stats=stats,
+            storage_root_index=storage_root_index,
+            progress_log_state=progress_log_state,
+            progress_persist_state=progress_persist_state,
+            heartbeat_state=heartbeat_state,
+            control_check_state=control_check_state,
+            inpx_catalog=inpx_catalog,
+        )
+
         if root_checkpoint is not None:
             discovered_files = list(
                 discover_supported_files(
@@ -222,30 +314,12 @@ def run_basic_scan(
             resume_checkpoint = None
 
             for file_path in files_to_process:
-                control_result = maybe_apply_scan_job_control(
-                    db,
-                    scan_job,
-                    stats,
-                    checkpoint,
-                    control_check_state=control_check_state,
-                    force=False,
-                )
+                checkpoint, control_result = batch_buffer.enqueue(file_path, checkpoint)
                 if control_result is not None:
                     return control_result
-                checkpoint = process_discovered_file(
-                    db,
-                    scan_job=scan_job,
-                    storage_root=storage_root,
-                    root_path=root_path,
-                    file_path=file_path,
-                    payload=payload,
-                    stats=stats,
-                    storage_root_index=storage_root_index,
-                    progress_log_state=progress_log_state,
-                    progress_persist_state=progress_persist_state,
-                    heartbeat_state=heartbeat_state,
-                    inpx_catalog=inpx_catalog,
-                )
+            checkpoint, control_result = batch_buffer.flush(checkpoint)
+            if control_result is not None:
+                return control_result
         elif incremental_archive_fast_skip_enabled:
             for source_path in root_path.rglob("*"):
                 control_result = maybe_apply_scan_job_control(
@@ -264,30 +338,26 @@ def run_basic_scan(
                 suffix = source_path.suffix.lower()
                 if suffix in SUPPORTED_FORMATS:
                     relative_path = source_path.relative_to(root_path).as_posix()
-                    checkpoint = process_discovered_file(
-                        db,
-                        scan_job=scan_job,
-                        storage_root=storage_root,
-                        root_path=root_path,
-                        file_path=DiscoveredFile(
+                    checkpoint, control_result = batch_buffer.enqueue(
+                        DiscoveredFile(
                             source_path=source_path,
                             relative_path=relative_path,
                             file_name=source_path.name,
                             suffix=suffix,
                             stem=source_path.stem,
                         ),
-                        payload=payload,
-                        stats=stats,
-                        storage_root_index=storage_root_index,
-                        progress_log_state=progress_log_state,
-                        progress_persist_state=progress_persist_state,
-                        heartbeat_state=heartbeat_state,
-                        inpx_catalog=inpx_catalog,
+                        checkpoint,
                     )
+                    if control_result is not None:
+                        return control_result
                     continue
 
                 if suffix not in ARCHIVE_FORMATS:
                     continue
+
+                checkpoint, control_result = batch_buffer.flush(checkpoint)
+                if control_result is not None:
+                    return control_result
 
                 fast_skip_result = try_fast_skip_unchanged_archive(
                     db,
@@ -354,30 +424,12 @@ def run_basic_scan(
                     load_archive_member_bytes=inpx_catalog.is_empty,
                     stats=stats,
                 ):
-                    control_result = maybe_apply_scan_job_control(
-                        db,
-                        scan_job,
-                        stats,
-                        checkpoint,
-                        control_check_state=control_check_state,
-                        force=False,
-                    )
+                    checkpoint, control_result = batch_buffer.enqueue(file_path, checkpoint)
                     if control_result is not None:
                         return control_result
-                    checkpoint = process_discovered_file(
-                        db,
-                        scan_job=scan_job,
-                        storage_root=storage_root,
-                        root_path=root_path,
-                        file_path=file_path,
-                        payload=payload,
-                        stats=stats,
-                        storage_root_index=storage_root_index,
-                        progress_log_state=progress_log_state,
-                        progress_persist_state=progress_persist_state,
-                        heartbeat_state=heartbeat_state,
-                        inpx_catalog=inpx_catalog,
-                    )
+            checkpoint, control_result = batch_buffer.flush(checkpoint)
+            if control_result is not None:
+                return control_result
         else:
             for file_path in discover_supported_files(
                 root_path,
@@ -385,32 +437,15 @@ def run_basic_scan(
                 max_archive_members_per_archive=(
                     payload.max_archive_members_per_archive if payload is not None else None
                 ),
+                load_archive_member_bytes=inpx_catalog.is_empty,
                 stats=stats,
             ):
-                control_result = maybe_apply_scan_job_control(
-                    db,
-                    scan_job,
-                    stats,
-                    checkpoint,
-                    control_check_state=control_check_state,
-                    force=False,
-                )
+                checkpoint, control_result = batch_buffer.enqueue(file_path, checkpoint)
                 if control_result is not None:
                     return control_result
-                checkpoint = process_discovered_file(
-                    db,
-                    scan_job=scan_job,
-                    storage_root=storage_root,
-                    root_path=root_path,
-                    file_path=file_path,
-                    payload=payload,
-                    stats=stats,
-                    storage_root_index=storage_root_index,
-                    progress_log_state=progress_log_state,
-                    progress_persist_state=progress_persist_state,
-                    heartbeat_state=heartbeat_state,
-                    inpx_catalog=inpx_catalog,
-                )
+            checkpoint, control_result = batch_buffer.flush(checkpoint)
+            if control_result is not None:
+                return control_result
 
         storage_root.last_scan_at = datetime.now(UTC)
         if not resume_from_started_root:

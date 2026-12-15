@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import exists, select, update
+from sqlalchemy.orm import Session, joinedload
 
 from app.models.content_file import ContentFile
 from app.models.content_item import ContentItem
@@ -21,7 +22,10 @@ from app.services.ingestion.archive import (
     build_discovered_file_signature,
     resolve_content_file_archive_reference,
 )
-from app.services.ingestion.checkpoints import build_scan_checkpoint
+from app.services.ingestion.checkpoints import (
+    build_scan_checkpoint,
+    maybe_apply_scan_job_control,
+)
 from app.services.ingestion.extractors import (
     build_ingest_summary_event,
     build_searchable_metadata_text,
@@ -50,6 +54,8 @@ MEDIA_FORMATS: dict[str, str] = {
     ".pdf": "pdf",
     ".txt": "txt",
 }
+
+_UNSET = object()
 
 
 def infer_extract_status(file_path: DiscoveredFile) -> str:
@@ -135,9 +141,38 @@ def upsert_content_text_metadata(
     content_item: ContentItem,
     content_file: ContentFile,
     extracted_text: ExtractedText,
+    *,
+    is_new_file: bool = False,
+    prefetched_text: ContentText | None | object = _UNSET,
+    flush: bool = True,
 ) -> None:
-    existing_text = db.scalar(
-        select(ContentText).where(ContentText.source_file_id == content_file.id)
+    if is_new_file:
+        if not extracted_text.has_text:
+            return None
+        full_text = extracted_text.full_text or ""
+        token_estimate = estimate_tokens(full_text)
+        content_text = ContentText(
+            id=uuid.uuid4(),
+            content_item_id=content_item.id,
+            source_file_id=content_file.id,
+            extraction_method=extracted_text.extraction_method,
+            language=extracted_text.language or content_item.language,
+            # raw text is never persisted; runtime artifacts are materialized on demand
+            full_text=None,
+            char_count=len(full_text),
+            token_estimate=token_estimate,
+        )
+        db.add(content_text)
+        if flush:
+            db.flush()
+        return None
+
+    existing_text: ContentText | None = (
+        prefetched_text  # type: ignore[assignment]
+        if prefetched_text is not _UNSET
+        else db.scalar(
+            select(ContentText).where(ContentText.source_file_id == content_file.id)
+        )
     )
     if not extracted_text.has_text:
         if existing_text is not None:
@@ -152,6 +187,7 @@ def upsert_content_text_metadata(
     token_estimate = estimate_tokens(full_text)
     if existing_text is None:
         content_text = ContentText(
+            id=uuid.uuid4(),
             content_item_id=content_item.id,
             source_file_id=content_file.id,
             extraction_method=extracted_text.extraction_method,
@@ -162,7 +198,8 @@ def upsert_content_text_metadata(
             token_estimate=token_estimate,
         )
         db.add(content_text)
-        db.flush()
+        if flush:
+            db.flush()
     else:
         content_text = existing_text
         content_text.extraction_method = extracted_text.extraction_method
@@ -191,6 +228,9 @@ def upsert_discovered_file(
     *,
     skip_unchanged: bool = False,
     inpx_catalog: InpxCatalog | None = None,
+    prefetched_existing: ContentFile | None | object = _UNSET,
+    prefetched_text: ContentText | None | object = _UNSET,
+    flush: bool = True,
 ) -> tuple[ContentFile, bool, bool, bool, bool]:
     relative_path = file_path.relative_path
     stat_result = None
@@ -233,10 +273,16 @@ def upsert_discovered_file(
         source_file_mtime_ns=source_file_mtime_ns,
         current_file_size=current_file_size,
     )
-    existing_file = db.scalar(
-        select(ContentFile).where(
-            ContentFile.storage_root_id == storage_root.id,
-            ContentFile.relative_path == relative_path,
+    existing_file: ContentFile | None = (
+        prefetched_existing  # type: ignore[assignment]
+        if prefetched_existing is not _UNSET
+        else db.scalar(
+            select(ContentFile)
+            .options(joinedload(ContentFile.content_item))
+            .where(
+                ContentFile.storage_root_id == storage_root.id,
+                ContentFile.relative_path == relative_path,
+            )
         )
     )
     created_content_item = False
@@ -275,7 +321,8 @@ def upsert_discovered_file(
         existing_file.is_available = not file_path.is_archive_member
         existing_file.last_seen_at = datetime.now(UTC)
         existing_file.content_signature = current_signature
-        db.flush()
+        if flush:
+            db.flush()
         return existing_file, False, False, True, restored_content_item
 
     if inpx_record is not None:
@@ -307,8 +354,10 @@ def upsert_discovered_file(
             }
         )
 
+    now_utc = datetime.now(UTC)
     content_item = existing_file.content_item if existing_file is not None else None
     if content_item is None:
+        item_id = uuid.uuid4()
         title = extracted_metadata.title or humanize_title(file_path.stem)
         summary = extracted_metadata.summary
         searchable_metadata_text = build_searchable_metadata_text(
@@ -319,6 +368,7 @@ def upsert_discovered_file(
             raw_metadata=raw_metadata_json,
         )
         content_item = ContentItem(
+            id=item_id,
             storage_root_id=storage_root.id,
             content_type=extracted_metadata.content_type
             or infer_content_type(storage_root, file_path),
@@ -335,7 +385,6 @@ def upsert_discovered_file(
             metadata_quality="normalized" if extracted_metadata.is_meaningful else "raw",
         )
         db.add(content_item)
-        db.flush()
         created_content_item = True
     else:
         if content_item.is_deleted:
@@ -354,8 +403,14 @@ def upsert_discovered_file(
             content_item.searchable_metadata_text = searchable_metadata_text
 
     if existing_file is None:
+        file_id = uuid.uuid4()
+        is_primary = True if created_content_item else not has_primary_file(db, content_item.id)
+        if is_primary:
+            content_item.canonical_file_id = file_id
         content_file = ContentFile(
+            id=file_id,
             content_item_id=content_item.id,
+            content_item=content_item,
             storage_root_id=storage_root.id,
             relative_path=relative_path,
             archive_relative_path=file_path.archive_relative_path,
@@ -371,14 +426,13 @@ def upsert_discovered_file(
             content_signature=current_signature,
             extract_status=extract_status,
             is_available=not file_path.is_archive_member,
-            is_primary=not has_primary_file(db, content_item.id),
-            last_seen_at=datetime.now(UTC),
-            discovered_at=datetime.now(UTC),
-            indexed_at=datetime.now(UTC),
+            is_primary=is_primary,
+            last_seen_at=now_utc,
+            discovered_at=now_utc,
+            indexed_at=now_utc,
             raw_metadata_json=raw_metadata_json,
         )
         db.add(content_file)
-        db.flush()
         created_content_file = True
     else:
         content_file = existing_file
@@ -395,15 +449,24 @@ def upsert_discovered_file(
         content_file.content_signature = current_signature
         content_file.extract_status = extract_status
         content_file.is_available = not file_path.is_archive_member
-        content_file.last_seen_at = datetime.now(UTC)
-        content_file.indexed_at = datetime.now(UTC)
+        content_file.last_seen_at = now_utc
+        content_file.indexed_at = now_utc
         content_file.raw_metadata_json = raw_metadata_json
+        if content_file.is_primary:
+            content_item.canonical_file_id = content_file.id
 
-    upsert_content_text_metadata(db, content_item, content_file, extracted_text)
+    upsert_content_text_metadata(
+        db,
+        content_item,
+        content_file,
+        extracted_text,
+        is_new_file=created_content_file,
+        prefetched_text=prefetched_text,
+        flush=flush,
+    )
 
-    if content_file.is_primary:
-        content_item.canonical_file_id = content_file.id
-    db.flush()
+    if flush:
+        db.flush()
     return (
         content_file,
         created_content_item,
@@ -420,37 +483,55 @@ def reconcile_storage_root_missing_files(
     seen_cutoff: datetime,
     stats: dict[str, Any],
 ) -> None:
-    stale_files_stmt = select(ContentFile).where(
-        ContentFile.storage_root_id == storage_root.id,
-        (ContentFile.last_seen_at.is_(None)) | (ContentFile.last_seen_at < seen_cutoff),
+    db.flush()
+    stale_condition = (ContentFile.storage_root_id == storage_root.id) & (
+        (ContentFile.last_seen_at.is_(None)) | (ContentFile.last_seen_at < seen_cutoff)
     )
-    stale_files = list(db.scalars(stale_files_stmt))
-    if not stale_files:
+    stale_files_result = db.execute(
+        update(ContentFile)
+        .where(stale_condition)
+        .values(is_available=False)
+        .execution_options(synchronize_session=False)
+    )
+    marked_missing = int(stale_files_result.rowcount or 0)
+    if marked_missing <= 0:
         return
-
-    affected_item_ids = {content_file.content_item_id for content_file in stale_files}
-    for content_file in stale_files:
-        content_file.is_available = False
 
     stats["contentFilesMarkedMissing"] = int(
         stats.get("contentFilesMarkedMissing", 0)
-    ) + len(stale_files)
+    ) + marked_missing
 
-    affected_items = list(
-        db.scalars(select(ContentItem).where(ContentItem.id.in_(affected_item_ids)))
+    affected_item_ids_subq = (
+        select(ContentFile.content_item_id)
+        .where(stale_condition)
+        .distinct()
     )
-    for content_item in affected_items:
-        has_seen_file = any(
-            was_seen_after_cutoff(content_file.last_seen_at, seen_cutoff)
-            for content_file in content_item.content_files
+    seen_sibling_exists = exists(
+        select(ContentFile.id).where(
+            ContentFile.content_item_id == ContentItem.id,
+            ContentFile.last_seen_at.is_not(None),
+            ContentFile.last_seen_at >= seen_cutoff,
         )
-        if has_seen_file:
-            continue
-        if not content_item.is_deleted:
-            content_item.is_deleted = True
-            stats["contentItemsMarkedDeleted"] = int(
-                stats.get("contentItemsMarkedDeleted", 0)
-            ) + 1
+    )
+    deleted_items_result = db.execute(
+        update(ContentItem)
+        .where(
+            ContentItem.is_deleted.is_(False),
+            ContentItem.id.in_(affected_item_ids_subq),
+            ~seen_sibling_exists,
+        )
+        .values(is_deleted=True)
+        .execution_options(synchronize_session=False)
+    )
+    marked_deleted = int(deleted_items_result.rowcount or 0)
+    if marked_deleted > 0:
+        stats["contentItemsMarkedDeleted"] = int(
+            stats.get("contentItemsMarkedDeleted", 0)
+        ) + marked_deleted
+
+    for obj in list(db.identity_map.values()):
+        if isinstance(obj, (ContentFile, ContentItem)):
+            db.expire(obj)
 
     logger.info(
         (
@@ -458,12 +539,12 @@ def reconcile_storage_root_missing_files(
             "files_marked_missing=%s, items_marked_deleted=%s"
         ),
         storage_root.id,
-        len(stale_files),
+        marked_missing,
         stats.get("contentItemsMarkedDeleted", 0),
     )
 
 
-def process_discovered_file(
+def _process_discovered_file_core(
     db: Session,
     *,
     scan_job: Any,
@@ -477,7 +558,12 @@ def process_discovered_file(
     progress_persist_state: dict[str, Any],
     heartbeat_state: dict[str, Any],
     inpx_catalog: InpxCatalog | None = None,
-) -> dict[str, Any]:
+    prefetched_existing: ContentFile | None | object = _UNSET,
+    prefetched_text: ContentText | None | object = _UNSET,
+    flush: bool = True,
+    update_storage_root_last_scan_at: bool = True,
+    persist_progress: bool = True,
+) -> tuple[dict[str, Any], ContentFile]:
     scan_job_id = scan_job.id
     storage_root_id = storage_root.id
     storage_root_name = storage_root.name
@@ -496,6 +582,9 @@ def process_discovered_file(
             file_path,
             skip_unchanged=(payload is not None and payload.mode == "incremental"),
             inpx_catalog=inpx_catalog,
+            prefetched_existing=prefetched_existing,
+            prefetched_text=prefetched_text,
+            flush=flush,
         )
     except Exception:
         logger.exception(
@@ -534,8 +623,6 @@ def process_discovered_file(
         db.add(build_ingest_summary_event(content_file))
         stats["ingestEventsCreated"] += 1
 
-    storage_root.last_scan_at = datetime.now(UTC)
-    maybe_persist_scan_job_heartbeat(scan_job, heartbeat_state)
     checkpoint = build_scan_checkpoint(
         storage_root_index=storage_root_index,
         processed_files=int(stats.get("filesDiscovered", 0)),
@@ -543,13 +630,157 @@ def process_discovered_file(
         relative_path=file_path.relative_path,
         archive_member_path=file_path.archive_member_path,
     )
-    maybe_persist_scan_job_progress(
+    if update_storage_root_last_scan_at:
+        storage_root.last_scan_at = datetime.now(UTC)
+    if persist_progress:
+        maybe_persist_scan_job_heartbeat(scan_job, heartbeat_state)
+        maybe_persist_scan_job_progress(
+            db,
+            scan_job,
+            stats,
+            progress_persist_state,
+            checkpoint=checkpoint,
+        )
+        if isinstance(scan_job.heartbeat_at, datetime):
+            mark_scan_job_heartbeat_persisted(heartbeat_state, scan_job.heartbeat_at)
+        maybe_log_scan_progress(
+            scan_job,
+            storage_root,
+            stats,
+            checkpoint,
+            progress_log_state,
+        )
+    return checkpoint, content_file
+
+
+def process_discovered_file(
+    db: Session,
+    *,
+    scan_job: Any,
+    storage_root: StorageRoot,
+    root_path: Path,
+    file_path: DiscoveredFile,
+    payload: Any,
+    stats: dict[str, Any],
+    storage_root_index: int,
+    progress_log_state: dict[str, Any],
+    progress_persist_state: dict[str, Any],
+    heartbeat_state: dict[str, Any],
+    inpx_catalog: InpxCatalog | None = None,
+) -> dict[str, Any]:
+    checkpoint, _ = _process_discovered_file_core(
+        db,
+        scan_job=scan_job,
+        storage_root=storage_root,
+        root_path=root_path,
+        file_path=file_path,
+        payload=payload,
+        stats=stats,
+        storage_root_index=storage_root_index,
+        progress_log_state=progress_log_state,
+        progress_persist_state=progress_persist_state,
+        heartbeat_state=heartbeat_state,
+        inpx_catalog=inpx_catalog,
+    )
+    return checkpoint
+
+
+def process_discovered_batch(
+    db: Session,
+    *,
+    scan_job: Any,
+    storage_root: StorageRoot,
+    root_path: Path,
+    files: list[DiscoveredFile],
+    payload: Any,
+    stats: dict[str, Any],
+    storage_root_index: int,
+    progress_log_state: dict[str, Any],
+    progress_persist_state: dict[str, Any],
+    heartbeat_state: dict[str, Any],
+    control_check_state: dict[str, float],
+    checkpoint: dict[str, Any],
+    inpx_catalog: InpxCatalog | None = None,
+) -> tuple[dict[str, Any], Any]:
+    if not files:
+        return checkpoint, None
+
+    relative_paths = list(dict.fromkeys(file_item.relative_path for file_item in files))
+    existing_rows = db.scalars(
+        select(ContentFile)
+        .options(joinedload(ContentFile.content_item))
+        .where(
+            ContentFile.storage_root_id == storage_root.id,
+            ContentFile.relative_path.in_(relative_paths),
+        )
+    ).all()
+    existing_by_path: dict[str, ContentFile] = {
+        row.relative_path: row for row in existing_rows
+    }
+    existing_texts_by_file_id: dict[Any, ContentText] = (
+        {
+            ct.source_file_id: ct
+            for ct in db.scalars(
+                select(ContentText).where(
+                    ContentText.source_file_id.in_([row.id for row in existing_rows])
+                )
+            ).all()
+        }
+        if existing_rows
+        else {}
+    )
+
+    for file_path in files:
+        control_result = maybe_apply_scan_job_control(
+            db,
+            scan_job,
+            stats,
+            checkpoint,
+            control_check_state=control_check_state,
+            force=False,
+        )
+        if control_result is not None:
+            return checkpoint, control_result
+
+        prefetched_existing = existing_by_path.get(file_path.relative_path)
+        prefetched_text = (
+            existing_texts_by_file_id.get(prefetched_existing.id)
+            if prefetched_existing is not None
+            else None
+        )
+        checkpoint, content_file = _process_discovered_file_core(
+            db,
+            scan_job=scan_job,
+            storage_root=storage_root,
+            root_path=root_path,
+            file_path=file_path,
+            payload=payload,
+            stats=stats,
+            storage_root_index=storage_root_index,
+            progress_log_state=progress_log_state,
+            progress_persist_state=progress_persist_state,
+            heartbeat_state=heartbeat_state,
+            inpx_catalog=inpx_catalog,
+            prefetched_existing=prefetched_existing,
+            prefetched_text=prefetched_text,
+            flush=False,
+            update_storage_root_last_scan_at=False,
+            persist_progress=False,
+        )
+        existing_by_path[file_path.relative_path] = content_file
+        file_path.archive_member_bytes = None
+
+    storage_root.last_scan_at = datetime.now(UTC)
+    maybe_persist_scan_job_heartbeat(scan_job, heartbeat_state)
+    persisted = maybe_persist_scan_job_progress(
         db,
         scan_job,
         stats,
         progress_persist_state,
         checkpoint=checkpoint,
     )
+    if not persisted:
+        db.flush()
     if isinstance(scan_job.heartbeat_at, datetime):
         mark_scan_job_heartbeat_persisted(heartbeat_state, scan_job.heartbeat_at)
     maybe_log_scan_progress(
@@ -559,4 +790,4 @@ def process_discovered_file(
         checkpoint,
         progress_log_state,
     )
-    return checkpoint
+    return checkpoint, None
