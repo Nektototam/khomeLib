@@ -92,16 +92,16 @@ Readiness backend (`GET /api/v1/health/ready`) проверяет доступн
 
 | Переменная | Default | Обяз. | Описание |
 |------------|---------|-------|----------|
-| `KHOMELIB_AI_CHAT_PROVIDER` | `template` | нет | `template` \| `ollama` \| `openrouter` |
-| `KHOMELIB_AI_CHAT_MODEL` | `qwen3.5:4b` | нет | Идентификатор модели у провайдера |
+| `KHOMELIB_AI_CHAT_PROVIDER` | `template` | нет | `template` \| `gemini` \| `openai_compatible` |
+| `KHOMELIB_AI_CHAT_MODEL` | `gemini-3.5-flash-lite` | нет | Базовая модель чата у провайдера |
+| `KHOMELIB_AI_CHAT_MODEL_FAST` | *(пусто)* | нет | Модель для planning и простых ходов (по умолчанию `AI_CHAT_MODEL`) |
+| `KHOMELIB_AI_CHAT_MODEL_STRONG` | *(пусто)* | нет | Модель для глубокого кросс-книжного синтеза и judge |
 | `KHOMELIB_AI_CHAT_TEMPERATURE` | `0.2` | нет | Temperature (0.0–2.0) |
-| `KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS` | `900` | нет | Лимит output tokens |
-| `KHOMELIB_AI_CHAT_REASONING_EFFORT` | `low` | нет | `none`…`xhigh` (reasoning models) |
-| `KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS` | `0` | нет | Budget reasoning tokens (`0` = provider default) |
+| `KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS` | `2048` | нет | Лимит output tokens |
+| `KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS` | `32000` | нет | Бюджет символов для контекста в промпте (≥ 1000) |
+| `KHOMELIB_AI_CHAT_REASONING_EFFORT` | `low` | нет | `none`…`xhigh` (thinking / reasoning models) |
+| `KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS` | `0` | нет | Budget reasoning tokens (`0` = по `REASONING_EFFORT`) |
 | `KHOMELIB_AI_CHAT_TIMEOUT_SECONDS` | `120` | нет | Таймаут chat request |
-| `KHOMELIB_AI_CHAT_KEEP_ALIVE` | `-1` | нет | Ollama keep_alive (строка, напр. `-1`) |
-| `KHOMELIB_AI_CHAT_WARMUP_ENABLED` | `false` | нет | Warmup модели при старте backend |
-| `KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS` | `180` | нет | Таймаут warmup |
 
 **См.:** [ai-providers.md](ai-providers.md)
 
@@ -130,9 +130,13 @@ Readiness backend (`GET /api/v1/health/ready`) проверяет доступн
 
 | Переменная | Default | Обяз. | Описание |
 |------------|---------|-------|----------|
-| `KHOMELIB_OLLAMA_BASE_URL` | `http://localhost:11434` | при `ollama` | Base URL Ollama API |
-| `KHOMELIB_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | нет | OpenRouter API base |
-| `KHOMELIB_OPENROUTER_API_KEY` | *(пусто)* | при `openrouter` | API key (secret) |
+| `KHOMELIB_GEMINI_API_KEY` | *(пусто)* | при `gemini` | API key для прямого Gemini API (secret) |
+| `KHOMELIB_GEMINI_BASE_URL` | *(пусто)* | нет | Опциональный override base URL для Gemini SDK |
+| `KHOMELIB_OPENAI_COMPATIBLE_BASE_URL` | *(пусто)* | при `openai_compatible` | Base URL OpenAI-совместимого endpoint |
+| `KHOMELIB_OPENAI_COMPATIBLE_API_KEY` | *(пусто)* | опц. | API key для OpenAI-совместимого endpoint |
+| `KHOMELIB_OLLAMA_BASE_URL` | `http://localhost:11434` | при `ollama` embeddings | Base URL Ollama API (embeddings) |
+| `KHOMELIB_OPENROUTER_BASE_URL` | `https://openrouter.ai/api/v1` | нет | OpenRouter API base (rerank) |
+| `KHOMELIB_OPENROUTER_API_KEY` | *(пусто)* | при `openrouter` rerank | API key (secret) |
 | `KHOMELIB_OPENROUTER_SITE_URL` | *(пусто)* | рекоменд. | Referer для OpenRouter dashboard |
 | `KHOMELIB_OPENROUTER_SITE_NAME` | *(пусто)* | рекоменд. | Имя приложения для OpenRouter |
 

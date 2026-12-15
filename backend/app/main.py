@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -17,7 +16,6 @@ from app.core.config import get_settings
 from app.core.logging import configure_logging, request_log_context
 from app.core.version import get_product_version
 from app.schemas.common import ErrorDetails, ErrorResponse, HealthResponse
-from app.services import ai as ai_service
 
 settings = get_settings()
 configure_logging("backend")
@@ -43,7 +41,6 @@ async def lifespan(_: FastAPI):
         runtime_settings.resolved_log_dir,
     )
     try:
-        await asyncio.to_thread(ai_service.warmup_chat_provider)
         yield
     finally:
         logger.info("Backend API shutting down")

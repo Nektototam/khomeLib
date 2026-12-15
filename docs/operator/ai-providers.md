@@ -7,10 +7,10 @@
 - [Обзор провайдеров](#обзор-провайдеров)
 - [Быстрый старт: .env](#быстрый-старт-env)
 - [Профиль: template (offline dev)](#профиль-template-offline-dev)
-- [Профиль: Ollama (локальная модель)](#профиль-ollama-локальная-модель)
-- [Профиль: OpenRouter (cloud)](#профиль-openrouter-cloud)
+- [Профиль: Gemini (direct cloud — рекомендуемый)](#профиль-gemini-direct-cloud--рекомендуемый)
+- [Профиль: OpenAI-compatible (fallback)](#профиль-openai-compatible-fallback)
 - [Embeddings и semantic layer](#embeddings-и-semantic-layer)
-- [Warmup и smoke chat](#warmup-и-smoke-chat)
+- [Smoke chat](#smoke-chat)
 - [Admin eval](#admin-eval)
 - [Безопасность](#безопасность)
 
@@ -21,8 +21,8 @@
 | Provider | Назначение | Когда использовать |
 |----------|------------|-------------------|
 | `template` | Deterministic fallback без внешних API | Dev, smoke, CI, offline-демо |
-| `ollama` | Локальная LLM через `/api/chat` | Приватность, self-host без облака |
-| `openrouter` | Cloud models (OpenAI-compatible) | Качество ответов, production-like |
+| `gemini` | Прямой доступ к Google Gemini (`google-genai` SDK) | Основной продуктовый режим с двухтировым роутингом (`fast`/`strong`) |
+| `openai_compatible` | Любой OpenAI-compatible endpoint | Запасной режим (локальный Ollama/vLLM/LM Studio или иной API) |
 
 Chat provider задаётся переменной `KHOMELIB_AI_CHAT_PROVIDER`. Embeddings и rerank настраиваются отдельно.
 
@@ -48,10 +48,10 @@ KHOMELIB_AI_CHAT_PROVIDER=template
 
 ```env
 KHOMELIB_AI_CHAT_PROVIDER=template
-KHOMELIB_AI_CHAT_MODEL=qwen3.5:4b
+KHOMELIB_AI_CHAT_MODEL=gemini-3.5-flash-lite
 KHOMELIB_AI_CHAT_TEMPERATURE=0.2
-KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS=900
-KHOMELIB_AI_CHAT_WARMUP_ENABLED=false
+KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS=2048
+KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS=32000
 ```
 
 **Что ожидать:**
@@ -64,73 +64,48 @@ KHOMELIB_AI_CHAT_WARMUP_ENABLED=false
 
 ---
 
-## Профиль: Ollama (локальная модель)
+## Профиль: Gemini (direct cloud — рекомендуемый)
 
-**Шаг 1 — поднять Ollama** (опциональный compose profile):
+Прямое подключение к Google Gemini через официальный `google-genai` SDK без агрегаторов, с поддержкой двухтирового роутинга (`fast` для планирования инструментов и простых ходов, `strong` для кросс-книжного синтеза и `llm_judge`).
 
-```bash
-task infra:up-ai
-# или: podman compose --profile ai up -d ollama
-```
-
-**Шаг 2 — загрузить модель** (вручную в Ollama):
-
-```bash
-ollama pull qwen3.5:4b
-```
-
-**Шаг 3 — настроить `.env`:**
-
-```env
-KHOMELIB_AI_CHAT_PROVIDER=ollama
-KHOMELIB_OLLAMA_BASE_URL=http://localhost:11434
-KHOMELIB_AI_CHAT_MODEL=qwen3.5:4b
-KHOMELIB_AI_CHAT_KEEP_ALIVE=-1
-KHOMELIB_AI_CHAT_WARMUP_ENABLED=true
-KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS=180
-
-# Опционально — embeddings через Ollama:
-# KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER=ollama
-# KHOMELIB_SEMANTIC_EMBEDDING_MODEL=nomic-embed-text
-```
-
-**Примечания:**
-
-- `KHOMELIB_OLLAMA_BASE_URL` должен быть доступен процессу backend.
-- Warmup (`KHOMELIB_AI_CHAT_WARMUP_ENABLED=true`) сокращает latency первого запроса после старта.
-- Качество зависит от выбранной модели и ресурсов хоста (RAM, GPU).
-
----
-
-## Профиль: OpenRouter (cloud)
-
-**Шаг 1 — получить API key** на [openrouter.ai](https://openrouter.ai).
+**Шаг 1 — получить API key** в Google AI Studio. Для приватности личных заметок и фрагментов книг рекомендуется **Paid API tier** (данные не используются для дообучения моделей).
 
 **Шаг 2 — настроить `.env`:**
 
 ```env
-KHOMELIB_AI_CHAT_PROVIDER=openrouter
-KHOMELIB_OPENROUTER_API_KEY=sk-or-...
-KHOMELIB_OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-KHOMELIB_OPENROUTER_SITE_URL=https://your-host.example
-KHOMELIB_OPENROUTER_SITE_NAME=Аристотель
+KHOMELIB_AI_CHAT_PROVIDER=gemini
+KHOMELIB_GEMINI_API_KEY=AIza...
+# Префикс gemini: или models/ опционален — нормализуется автоматически
+KHOMELIB_AI_CHAT_MODEL=gemini-3.5-flash-lite
+KHOMELIB_AI_CHAT_MODEL_FAST=gemini-3.5-flash-lite
+KHOMELIB_AI_CHAT_MODEL_STRONG=gemini-3.8-flash
 
-KHOMELIB_AI_CHAT_MODEL=deepseek/deepseek-v4-flash
-KHOMELIB_AI_CHAT_TEMPERATURE=0.15
-KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS=1200
+KHOMELIB_AI_CHAT_TEMPERATURE=0.2
+KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS=2048
+KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS=32000
 KHOMELIB_AI_CHAT_REASONING_EFFORT=low
-KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS=512
-
-# Опционально — rerank через OpenRouter:
-# KHOMELIB_SEMANTIC_RERANK_PROVIDER=openrouter
-# KHOMELIB_SEMANTIC_RERANK_MODEL=cohere/rerank-4-fast
 ```
 
 **Примечания:**
 
 - Ключ храните **только** в `.env` (файл в `.gitignore`).
-- `KHOMELIB_OPENROUTER_SITE_URL` и `SITE_NAME` — рекомендуемые метаданные для OpenRouter dashboard.
-- Модель можно менять без изменения кода; следите за лимитами и стоимостью.
+- На шаге планирования инструментов (`planning`) используется минимальный поддерживаемый уровень thinking (`MINIMAL` для Flash-Lite и `LOW` для Flash/Pro), чтобы не тратить лишние output-токены на выбор инструмента.
+- Для `llm_judge` в Gemini используется нативный Structured Output (`response_schema`).
+
+---
+
+## Профиль: OpenAI-compatible (fallback)
+
+Запасной профиль для любого OpenAI-совместимого API (`/chat/completions`), включая локальные серверы (Ollama `/v1`, vLLM, LM Studio) или альтернативные облачные эндпоинты:
+
+```env
+KHOMELIB_AI_CHAT_PROVIDER=openai_compatible
+KHOMELIB_OPENAI_COMPATIBLE_BASE_URL=http://localhost:11434/v1
+KHOMELIB_OPENAI_COMPATIBLE_API_KEY=ollama
+KHOMELIB_AI_CHAT_MODEL=qwen3.5:4b
+```
+
+Если для локальной модели не нужен огромный контекст, можно уменьшить `KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS` (например, до `6000`).
 
 ---
 
@@ -156,7 +131,7 @@ KHOMELIB_CONVERSATION_CACHE_TTL_MINUTES=45
 
 ---
 
-## Warmup и smoke chat
+## Smoke chat
 
 ### Session auth обязателен
 
@@ -203,8 +178,8 @@ Eval выполняется **синхронно** и рассчитан на н
 ## Безопасность
 
 - Не коммитьте `.env` и API keys.
-- OpenRouter key — только в локальном `.env` или secrets manager на production-хосте.
+- `KHOMELIB_GEMINI_API_KEY` и ключи fallback-провайдеров — только в локальном `.env` или secrets manager на production-хосте.
+- Для Gemini используйте Paid API tier, чтобы содержимое личной библиотеки не использовалось для обучения моделей.
 - `template` provider безопасен для публичных dev-инстансов (нет исходящих вызовов к LLM).
-- Для Ollama убедитесь, что порт `11434` не exposed в интернет без аутентификации.
 
 Пользовательское описание AI-возможностей: [chat-and-ai.md](../product/chat-and-ai.md)

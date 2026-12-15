@@ -1,3 +1,4 @@
+import os
 from collections.abc import Generator
 
 import pytest
@@ -6,10 +7,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app.core.config import get_settings
-from app.db import Base, get_db
-from app.main import app
-from app.services import scan_queue, scan_worker
+# Ensure test collection does not fail if a developer's local .env still sets a
+# removed provider before the autouse isolate_settings fixture runs.
+os.environ["KHOMELIB_AI_CHAT_PROVIDER"] = "template"
+
+from app.core.config import get_settings  # noqa: E402
+from app.db import Base, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.services import scan_queue, scan_worker  # noqa: E402
 
 
 class FakeRedis:
@@ -49,15 +54,19 @@ def isolate_settings(
 ) -> Generator[None, None, None]:
     runtime_data_dir = tmp_path_factory.mktemp("runtime-data")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "template")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL_FAST", "")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL_STRONG", "")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.2")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "900")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "2048")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS", "32000")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_EFFORT", "low")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS", "0")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "15")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "15m")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_ENABLED", "false")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "")
+    monkeypatch.setenv("KHOMELIB_GEMINI_BASE_URL", "")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_API_KEY", "")
     monkeypatch.setenv(
         "KHOMELIB_OPENROUTER_BASE_URL",
         "https://openrouter.ai/api/v1",

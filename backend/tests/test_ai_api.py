@@ -1,13 +1,11 @@
-import json
+from types import SimpleNamespace
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
+import pytest
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from app import main as main_module
 from app.core.config import get_settings
-from app.main import app
 from app.models.content_item import ContentItem
 from app.models.user_content_artifact import UserContentArtifact
 from app.services import ai as ai_service
@@ -16,20 +14,6 @@ from app.services import semantic as semantic_service
 
 def _raise_ai_provider_error(**_) -> str:
     raise ai_service.AiChatProviderError("offline")
-
-
-class _FakeJsonResponse:
-    def __init__(self, payload: dict[str, object]) -> None:
-        self._payload = payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        return False
-
-    def read(self) -> bytes:
-        return json.dumps(self._payload).encode("utf-8")
 
 
 def test_library_chat_returns_filtered_catalog_sources(
@@ -121,7 +105,7 @@ def test_chat_content_item_returns_404_for_missing_item(auth_client) -> None:
     assert response.status_code == 404
 
 
-def test_library_chat_uses_ollama_provider_when_configured(
+def test_library_chat_uses_gemini_provider_when_configured(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -137,12 +121,13 @@ def test_library_chat_uses_ollama_provider_when_configured(
     )
     db_session.commit()
 
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "ollama")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "gemini")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "gemini-3.5-flash-lite")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
     monkeypatch.setattr(
         ai_service,
-        "_chat_with_ollama",
-        lambda **_: "Это уже не шаблон, а ответ qwen по найденному контексту.",
+        "_chat_with_gemini",
+        lambda **_: "Gemini подготовил ответ по найденному контексту.",
     )
     get_settings.cache_clear()
 
@@ -157,14 +142,14 @@ def test_library_chat_uses_ollama_provider_when_configured(
         assert response.status_code == 200
         payload = response.json()
         assert payload["content"] == (
-            "Это уже не шаблон, а ответ qwen по найденному контексту."
+            "Gemini подготовил ответ по найденному контексту."
         )
         assert len(payload["sources"]) == 1
     finally:
         get_settings.cache_clear()
 
 
-def test_library_chat_falls_back_when_ollama_provider_fails(
+def test_library_chat_falls_back_when_gemini_provider_fails(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -180,10 +165,11 @@ def test_library_chat_falls_back_when_ollama_provider_fails(
     )
     db_session.commit()
 
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "ollama")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "gemini")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
     monkeypatch.setattr(
         ai_service,
-        "_chat_with_ollama",
+        "_chat_with_gemini",
         _raise_ai_provider_error,
     )
     get_settings.cache_clear()
@@ -201,7 +187,7 @@ def test_library_chat_falls_back_when_ollama_provider_fails(
         get_settings.cache_clear()
 
 
-def test_library_chat_uses_openrouter_provider_when_configured(
+def test_library_chat_uses_openai_compatible_provider_when_configured(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -217,13 +203,13 @@ def test_library_chat_uses_openrouter_provider_when_configured(
     )
     db_session.commit()
 
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openrouter")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "deepseek/deepseek-v4-flash")
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "http://localhost:11434/v1")
     monkeypatch.setattr(
         ai_service,
-        "_chat_with_openrouter",
-        lambda **_: "DeepSeek через OpenRouter подготовил grounded-ответ.",
+        "_chat_with_openai_compatible",
+        lambda **_: "OpenAI-compatible endpoint подготовил grounded-ответ.",
     )
     get_settings.cache_clear()
 
@@ -237,13 +223,16 @@ def test_library_chat_uses_openrouter_provider_when_configured(
         )
         assert response.status_code == 200
         payload = response.json()
-        assert payload["content"] == "DeepSeek через OpenRouter подготовил grounded-ответ."
+        assert (
+            payload["content"]
+            == "OpenAI-compatible endpoint подготовил grounded-ответ."
+        )
         assert len(payload["sources"]) == 1
     finally:
         get_settings.cache_clear()
 
 
-def test_library_chat_falls_back_when_openrouter_provider_fails(
+def test_library_chat_falls_back_when_openai_compatible_provider_fails(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -259,12 +248,11 @@ def test_library_chat_falls_back_when_openrouter_provider_fails(
     )
     db_session.commit()
 
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openrouter")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "deepseek/deepseek-v4-flash")
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "http://localhost:11434/v1")
     monkeypatch.setattr(
         ai_service,
-        "_chat_with_openrouter",
+        "_chat_with_openai_compatible",
         _raise_ai_provider_error,
     )
     get_settings.cache_clear()
@@ -282,7 +270,7 @@ def test_library_chat_falls_back_when_openrouter_provider_fails(
         get_settings.cache_clear()
 
 
-def test_chat_content_item_uses_ollama_provider_when_configured(
+def test_chat_content_item_uses_gemini_provider_when_configured(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -296,11 +284,12 @@ def test_chat_content_item_uses_ollama_provider_when_configured(
     db_session.commit()
     db_session.refresh(item)
 
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "ollama")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "gemini")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
     monkeypatch.setattr(
         ai_service,
-        "_chat_with_ollama",
-        lambda **_: "Qwen кратко объяснил материал по локальному контексту.",
+        "_chat_with_gemini",
+        lambda **_: "Gemini кратко объяснил материал по локальному контексту.",
     )
     get_settings.cache_clear()
 
@@ -312,173 +301,150 @@ def test_chat_content_item_uses_ollama_provider_when_configured(
         assert response.status_code == 200
         payload = response.json()
         assert payload["content"] == (
-            "Qwen кратко объяснил материал по локальному контексту."
+            "Gemini кратко объяснил материал по локальному контексту."
         )
         assert len(payload["sources"]) == 1
     finally:
         get_settings.cache_clear()
 
 
-def test_chat_with_ollama_uses_configured_keep_alive(monkeypatch) -> None:
+def test_chat_with_gemini_calls_sdk_and_normalizes_model(monkeypatch) -> None:
     captured: dict[str, object] = {}
 
-    class _FakeResponse:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
-
-        def __iter__(self):
-            yield (
-                '{"message":{"content":"Ликей готов."},"done":true}\n'.encode(
-                    "utf-8"
-                )
+    class _FakeModels:
+        def generate_content(self, *, model, contents, config):
+            captured["model"] = model
+            captured["contents"] = contents
+            captured["config"] = config
+            return SimpleNamespace(
+                candidates=[
+                    SimpleNamespace(
+                        content=SimpleNamespace(
+                            parts=[
+                                SimpleNamespace(text="internal thought", thought=True),
+                                SimpleNamespace(text="Ликей отвечает через Gemini.", thought=False),
+                            ]
+                        )
+                    )
+                ]
             )
 
-    def _fake_urlopen(request, timeout):
-        captured["payload"] = json.loads(request.data.decode("utf-8"))
-        captured["timeout"] = timeout
-        return _FakeResponse()
+    class _FakeClient:
+        def __init__(self, *, api_key, http_options):
+            captured["api_key"] = api_key
+            captured["http_options"] = http_options
+            self.models = _FakeModels()
 
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "-1")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "77")
-    monkeypatch.setattr(ai_service, "urlopen", _fake_urlopen)
-    get_settings.cache_clear()
+        def close(self) -> None:
+            captured["closed"] = True
 
-    try:
-        content = ai_service._chat_with_ollama(
-            system_prompt="system",
-            user_prompt="user",
-        )
-        assert content == "Ликей готов."
-        assert captured["timeout"] == 77
-        assert captured["payload"]["keep_alive"] == -1
-    finally:
-        get_settings.cache_clear()
+    import google.genai as genai_mod
 
-
-def test_warmup_ollama_chat_model_uses_configured_timeout(monkeypatch) -> None:
-    captured: dict[str, object] = {}
-
-    class _FakeResponse:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, exc_type, exc, tb):
-            return False
-
-        def read(self) -> bytes:
-            return b'{"done": true}'
-
-    def _fake_urlopen(request, timeout):
-        captured["payload"] = json.loads(request.data.decode("utf-8"))
-        captured["timeout"] = timeout
-        return _FakeResponse()
-
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_KEEP_ALIVE", "-1")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS", "181")
-    monkeypatch.setattr(ai_service, "urlopen", _fake_urlopen)
-    get_settings.cache_clear()
-
-    try:
-        ai_service._warmup_ollama_chat_model()
-        assert captured["timeout"] == 181
-        assert captured["payload"] == {
-            "model": "qwen3.5:4b",
-            "stream": False,
-            "keep_alive": -1,
-        }
-    finally:
-        get_settings.cache_clear()
-
-
-def test_chat_with_openrouter_uses_reasoning_and_headers(monkeypatch) -> None:
-    captured: dict[str, object] = {}
-
-    def _fake_urlopen(request, timeout):
-        captured["url"] = request.full_url
-        captured["headers"] = dict(request.header_items())
-        captured["payload"] = json.loads(request.data.decode("utf-8"))
-        captured["timeout"] = timeout
-        return _FakeJsonResponse(
-            {
-                "choices": [
-                    {
-                        "message": {
-                            "content": "Ликей отвечает через OpenRouter.",
-                        }
-                    }
-                ]
-            }
-        )
-
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_API_KEY", "test-key")
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_URL", "https://khome.example")
-    monkeypatch.setenv("KHOMELIB_OPENROUTER_SITE_NAME", "khomeLib")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "deepseek/deepseek-v4-flash")
+    monkeypatch.setattr(genai_mod, "Client", _FakeClient)
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "gemini:gemini-3.5-flash-lite")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.15")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "777")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_EFFORT", "low")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_REASONING_MAX_TOKENS", "512")
     monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "44")
-    monkeypatch.setattr(ai_service, "urlopen", _fake_urlopen)
     get_settings.cache_clear()
 
     try:
-        content = ai_service._chat_with_openrouter(
+        content = ai_service._chat_with_gemini(
             system_prompt="system",
             user_prompt="user",
         )
-        assert content == "Ликей отвечает через OpenRouter."
-        assert captured["url"] == "https://openrouter.ai/api/v1/chat/completions"
-        assert captured["timeout"] == 44
-        assert captured["headers"]["Authorization"] == "Bearer test-key"
-        assert captured["headers"]["Http-referer"] == "https://khome.example"
-        assert captured["headers"]["X-openrouter-title"] == "khomeLib"
-        assert captured["payload"] == {
-            "model": "deepseek/deepseek-v4-flash",
+        assert content == "Ликей отвечает через Gemini."
+        assert captured["api_key"] == "test-gemini-key"
+        assert captured["model"] == "gemini-3.5-flash-lite"
+        assert captured["contents"] == "user"
+        assert captured["http_options"].timeout == 44000
+        assert captured["config"].system_instruction == "system"
+        assert captured["config"].temperature == 0.15
+        assert captured["config"].max_output_tokens == 777
+        assert captured["closed"] is True
+    finally:
+        get_settings.cache_clear()
+
+
+def test_chat_with_gemini_requires_api_key(monkeypatch) -> None:
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(ai_service.AiChatProviderError, match="KHOMELIB_GEMINI_API_KEY"):
+            ai_service._chat_with_gemini(system_prompt="sys", user_prompt="usr")
+    finally:
+        get_settings.cache_clear()
+
+
+def test_chat_with_openai_compatible_calls_sdk_and_handles_missing_base_url(
+    monkeypatch,
+) -> None:
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "")
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(
+            ai_service.AiChatProviderError,
+            match="KHOMELIB_OPENAI_COMPATIBLE_BASE_URL",
+        ):
+            ai_service._chat_with_openai_compatible(
+                system_prompt="sys", user_prompt="usr"
+            )
+    finally:
+        get_settings.cache_clear()
+
+    captured: dict[str, object] = {}
+
+    class _FakeCompletions:
+        def create(self, **kwargs):
+            captured["kwargs"] = kwargs
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(content="Ликей отвечает через fallback.")
+                    )
+                ]
+            )
+
+    class _FakeOpenAI:
+        def __init__(self, *, base_url, api_key, timeout):
+            captured["base_url"] = base_url
+            captured["api_key"] = api_key
+            captured["timeout"] = timeout
+            self.chat = SimpleNamespace(completions=_FakeCompletions())
+
+        def close(self) -> None:
+            captured["closed"] = True
+
+    import openai as openai_mod
+
+    monkeypatch.setattr(openai_mod, "OpenAI", _FakeOpenAI)
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "http://localhost:11434/v1")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_API_KEY", "local-key")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MODEL", "qwen3.5:4b")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TEMPERATURE", "0.25")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS", "555")
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_TIMEOUT_SECONDS", "30")
+    get_settings.cache_clear()
+
+    try:
+        content = ai_service._chat_with_openai_compatible(
+            system_prompt="system",
+            user_prompt="user",
+        )
+        assert content == "Ликей отвечает через fallback."
+        assert captured["base_url"] == "http://localhost:11434/v1"
+        assert captured["api_key"] == "local-key"
+        assert captured["timeout"] == 30.0
+        assert captured["kwargs"] == {
+            "model": "qwen3.5:4b",
             "messages": [
                 {"role": "system", "content": "system"},
                 {"role": "user", "content": "user"},
             ],
-            "temperature": 0.15,
-            "max_tokens": 777,
-            "reasoning": {
-                "enabled": True,
-                "exclude": True,
-                "effort": "low",
-                "max_tokens": 512,
-            },
+            "temperature": 0.25,
+            "max_tokens": 555,
         }
-    finally:
-        get_settings.cache_clear()
-
-
-def test_backend_startup_runs_chat_warmup_when_enabled(monkeypatch) -> None:
-    warmup_calls = 0
-
-    def _warmup_spy() -> bool:
-        nonlocal warmup_calls
-        warmup_calls += 1
-        return True
-
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "ollama")
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_WARMUP_ENABLED", "true")
-    monkeypatch.setattr(
-        main_module.ai_service,
-        "warmup_chat_provider",
-        _warmup_spy,
-    )
-    get_settings.cache_clear()
-
-    try:
-        with TestClient(app) as test_client:
-            response = test_client.get("/")
-            assert response.status_code == 200
-        assert warmup_calls == 1
+        assert captured["closed"] is True
     finally:
         get_settings.cache_clear()
 

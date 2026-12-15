@@ -6,8 +6,8 @@ Provides judge prompts that score assistant responses on:
   divergences surfaced?
 
 The judge is implemented as a wrapper around LlmClient. In production it can use
-a real model (Ollama/OpenRouter). For CI/offline use the ``template`` provider
-returns a deterministic parseable response.
+a real model (Gemini or OpenAI-compatible). For CI/offline use the ``template``
+provider returns a deterministic parseable response.
 
 All prompts demand JSON output so results are machine-readable.
 """
@@ -19,9 +19,19 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel
+
 from .llm_client import LlmClient
 
 logger = logging.getLogger(__name__)
+
+
+class _JudgeResponseSchema(BaseModel):
+    """Structured JSON output schema for LLM judge evaluations."""
+
+    score: float
+    passed: bool
+    explanation: str
 
 
 @dataclass
@@ -187,12 +197,16 @@ class ConversationalLlmJudge:
             {"role": "user", "content": prompt},
         ]
         try:
+            chat_kwargs: dict[str, Any] = {}
+            if isinstance(self.llm, LlmClient):
+                chat_kwargs["response_schema"] = _JudgeResponseSchema
             raw = await self.llm.chat(
                 messages=messages,
                 tools=None,
                 stream=False,
                 temperature=0.0,
                 max_tokens=400,
+                **chat_kwargs,
             )
             content = raw
             if hasattr(raw, "choices"):

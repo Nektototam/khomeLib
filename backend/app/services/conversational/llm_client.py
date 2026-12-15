@@ -2,27 +2,18 @@
 LLM Client abstraction for the conversational core.
 
 Supports:
-- Native Ollama (via direct /api/chat, matching our diagnostic script style)
-- OpenAI-compatible providers (OpenRouter, etc.) via the openai package
+- Direct Google Gemini via the native ``google-genai`` SDK
+- Any OpenAI-compatible endpoint via the ``openai`` package
+- Deterministic ``template`` provider for tests, CI, and unconfigured dev
 
 Designed to be config-driven so model/provider can be swapped in settings
 without changing conversational logic.
 
 The client handles:
-- Tool loop (planning + execution + final)
+- Two-tier model routing (fast planning vs. fast/strong synthesis)
+- Tool loop (planning -> parallel execution -> final answer)
 - Streaming
-- Personal context + memory injection (passed in by caller)
-- Fallbacks (if model skips tools, still do grounded synthesis in final prompt)
-
-Usage example (will be wired into chat_service):
-    client = LlmClient.from_settings()
-    response = await client.chat(
-        messages=[...],  # already with personal + memory + chunks
-        tools=TOOLS,
-        stream=True,
-    )
-
-See experiment scripts for the exact prompt + tool schemas that work.
+- Fallbacks when model skips tools
 """
 
 from __future__ import annotations
@@ -31,7 +22,7 @@ import json
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
 
@@ -210,30 +201,251 @@ class BaseLlmAdapter(ABC):
         pass
 
 
-def _normalize_keep_alive(value: Any) -> int | str:
-    if isinstance(value, str):
-        stripped = value.strip()
+def normalize_gemini_model_name(model: str) -> str:
+    """Normalize a Gemini model identifier (supports 'gemini:...' or 'models/...')."""
+    normalized = (model or "").strip()
+    if normalized.startswith("gemini:"):
+        normalized = normalized[len("gemini:") :].strip()
+    if normalized.startswith("models/"):
+        normalized = normalized[len("models/") :].strip()
+    return normalized
+
+
+def _convert_openai_tools_to_gemini(tools: list[dict[str, Any]]) -> list[Any]:
+    from google.genai import types
+
+    declarations: list[types.FunctionDeclaration] = []
+    for tool in tools:
+        fn = tool.get("function") if isinstance(tool, dict) else None
+        if not isinstance(fn, dict):
+            continue
+        name = fn.get("name")
+        if not name:
+            continue
+        declarations.append(
+            types.FunctionDeclaration(
+                name=name,
+                description=fn.get("description") or "",
+                parameters_json_schema=fn.get("parameters"),
+            )
+        )
+    return [types.Tool(function_declarations=declarations)] if declarations else []
+
+
+def _parse_tool_result_dict(content: Any) -> dict[str, Any]:
+    if isinstance(content, dict):
+        return content
+    if isinstance(content, str):
         try:
-            return int(stripped)
+            parsed = json.loads(content)
+            if isinstance(parsed, dict):
+                return parsed
+            return {"result": parsed}
         except ValueError:
-            return stripped
-    return value
+            return {"result": content}
+    return {"result": content}
 
 
-class NativeOllamaAdapter(BaseLlmAdapter):
-    """Adapter for native Ollama /api/chat using httpx.AsyncClient for true async."""
+def _convert_messages_to_gemini(
+    messages: list[dict[str, Any]],
+) -> tuple[str | None, list[Any]]:
+    from google.genai import types
+
+    system_parts: list[str] = []
+    contents: list[types.Content] = []
+    tool_call_names: dict[str, str] = {}
+    pending_tool_parts: list[types.Part] = []
+
+    def _flush_tool_parts() -> None:
+        if pending_tool_parts:
+            contents.append(types.Content(role="user", parts=list(pending_tool_parts)))
+            pending_tool_parts.clear()
+
+    for msg in messages:
+        role = msg.get("role")
+        if role == "system":
+            text = str(msg.get("content") or "").strip()
+            if text:
+                system_parts.append(text)
+            continue
+
+        if role == "tool":
+            tool_call_id = msg.get("tool_call_id")
+            fn_name = msg.get("name") or (
+                tool_call_names.get(str(tool_call_id)) if tool_call_id else None
+            ) or "unknown"
+            resp_dict = _parse_tool_result_dict(msg.get("content"))
+            pending_tool_parts.append(
+                types.Part.from_function_response(name=fn_name, response=resp_dict)
+            )
+            continue
+
+        _flush_tool_parts()
+
+        if role == "user":
+            text = str(msg.get("content") or "")
+            contents.append(types.Content(role="user", parts=[types.Part.from_text(text=text)]))
+            continue
+
+        if role == "assistant":
+            tool_calls = msg.get("tool_calls") or []
+            for tc in tool_calls:
+                if isinstance(tc, dict):
+                    tc_id = tc.get("id")
+                    fn = tc.get("function") or {}
+                    fn_name = fn.get("name")
+                else:
+                    tc_id = getattr(tc, "id", None)
+                    fn = getattr(tc, "function", None)
+                    fn_name = getattr(fn, "name", None) if fn is not None else None
+                if tc_id and fn_name:
+                    tool_call_names[str(tc_id)] = str(fn_name)
+
+            raw_gemini_content = msg.get("_gemini_content")
+            if raw_gemini_content is not None:
+                contents.append(raw_gemini_content)
+                continue
+
+            parts: list[types.Part] = []
+            text = msg.get("content")
+            if isinstance(text, str) and text:
+                parts.append(types.Part.from_text(text=text))
+            for tc in tool_calls:
+                if isinstance(tc, dict):
+                    fn = tc.get("function") or {}
+                    fn_name = fn.get("name")
+                    raw_args = fn.get("arguments", "{}")
+                else:
+                    fn = getattr(tc, "function", None)
+                    fn_name = getattr(fn, "name", None) if fn is not None else None
+                    raw_args = getattr(fn, "arguments", "{}") if fn is not None else "{}"
+                if not fn_name:
+                    continue
+                if isinstance(raw_args, str):
+                    try:
+                        args_dict = json.loads(raw_args) if raw_args else {}
+                    except ValueError:
+                        args_dict = {}
+                elif isinstance(raw_args, dict):
+                    args_dict = raw_args
+                else:
+                    args_dict = {}
+                if not isinstance(args_dict, dict):
+                    args_dict = {}
+                parts.append(types.Part.from_function_call(name=str(fn_name), args=args_dict))
+            if parts:
+                contents.append(types.Content(role="model", parts=parts))
+
+    _flush_tool_parts()
+    system_instruction = "\n\n".join(system_parts) if system_parts else None
+    return system_instruction, contents
+
+
+class GeminiAdapter(BaseLlmAdapter):
+    """Native adapter for Google Gemini via the ``google-genai`` SDK."""
 
     def __init__(
         self,
-        base_url: str,
+        api_key: str,
         model: str,
-        keep_alive: str | int = "-1",
-        timeout: float = 300.0,
+        base_url: str = "",
+        timeout: float = 120.0,
+        reasoning_effort: str = "low",
+        reasoning_max_tokens: int = 0,
     ):
-        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
         self.model = model
-        self.keep_alive = _normalize_keep_alive(keep_alive)
+        self.base_url = base_url.strip()
         self.timeout = max(5.0, float(timeout))
+        self.reasoning_effort = reasoning_effort
+        self.reasoning_max_tokens = reasoning_max_tokens
+        self._client: Any = None
+
+    def _get_client(self) -> Any:
+        if not self.api_key.strip():
+            raise ValueError(
+                "Gemini API key is not configured. Set KHOMELIB_GEMINI_API_KEY."
+            )
+        if self._client is None:
+            from google import genai
+            from google.genai import types
+
+            http_opts_kwargs: dict[str, Any] = {
+                "timeout": int(self.timeout * 1000),
+            }
+            if self.base_url:
+                http_opts_kwargs["base_url"] = self.base_url
+            self._client = genai.Client(
+                api_key=self.api_key.strip(),
+                http_options=types.HttpOptions(**http_opts_kwargs),
+            )
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            aio = getattr(self._client, "aio", None)
+            aio_aclose = getattr(aio, "aclose", None) if aio is not None else None
+            if callable(aio_aclose):
+                await aio_aclose()
+            close = getattr(self._client, "close", None)
+            if callable(close):
+                close()
+            self._client = None
+
+    def _build_thinking_config(
+        self, *, is_planning: bool, model_name: str = ""
+    ) -> Any:
+        from google.genai import types
+
+        is_lite = "lite" in model_name.lower()
+        minimal_or_low = (
+            types.ThinkingLevel.MINIMAL if is_lite else types.ThinkingLevel.LOW
+        )
+
+        if is_planning:
+            return types.ThinkingConfig(thinking_level=minimal_or_low)
+
+        if self.reasoning_max_tokens > 0:
+            return types.ThinkingConfig(thinking_budget=self.reasoning_max_tokens)
+
+        effort = (self.reasoning_effort or "low").lower()
+        level_map = {
+            "none": minimal_or_low,
+            "minimal": minimal_or_low,
+            "low": types.ThinkingLevel.LOW,
+            "medium": types.ThinkingLevel.MEDIUM,
+            "high": types.ThinkingLevel.HIGH,
+            "xhigh": types.ThinkingLevel.HIGH,
+        }
+        level = level_map.get(effort, types.ThinkingLevel.LOW)
+        return types.ThinkingConfig(thinking_level=level)
+
+    @staticmethod
+    def _extract_parts_from_candidate_content(
+        candidate_content: Any,
+    ) -> tuple[str, list[dict[str, Any]]]:
+        parts = getattr(candidate_content, "parts", None) or []
+        text_chunks: list[str] = []
+        tool_calls: list[dict[str, Any]] = []
+        for idx, part in enumerate(parts):
+            part_text = getattr(part, "text", None)
+            if part_text and not getattr(part, "thought", False):
+                text_chunks.append(part_text)
+            fc = getattr(part, "function_call", None)
+            if fc is not None:
+                fc_id = getattr(fc, "id", None) or f"gemini_call_{idx}"
+                fc_args = dict(getattr(fc, "args", None) or {})
+                tool_calls.append(
+                    {
+                        "id": fc_id,
+                        "type": "function",
+                        "function": {
+                            "name": fc.name,
+                            "arguments": json.dumps(fc_args, ensure_ascii=False),
+                        },
+                    }
+                )
+        return "".join(text_chunks), tool_calls
 
     async def chat(
         self,
@@ -243,55 +455,78 @@ class NativeOllamaAdapter(BaseLlmAdapter):
         temperature=0.2,
         max_tokens=800,
         model=None,
+        response_schema: Any = None,
     ):
-        import httpx
+        from google.genai import types
 
-        payload: dict[str, Any] = {
-            "model": model or self.model,
-            "messages": messages,
-            "stream": stream,
-            "think": False,
-            "keep_alive": self.keep_alive,
-            "options": {
-                "temperature": temperature,
-                "num_predict": max_tokens,
-            },
+        client = self._get_client()
+        resolved_model = normalize_gemini_model_name(model or self.model)
+        system_instruction, contents = _convert_messages_to_gemini(messages)
+
+        config_kwargs: dict[str, Any] = {
+            "temperature": temperature,
+            "max_output_tokens": max_tokens,
+            "thinking_config": self._build_thinking_config(
+                is_planning=bool(tools), model_name=resolved_model
+            ),
         }
+        if system_instruction:
+            config_kwargs["system_instruction"] = system_instruction
         if tools:
-            payload["tools"] = tools
+            gemini_tools = _convert_openai_tools_to_gemini(tools)
+            if gemini_tools:
+                config_kwargs["tools"] = gemini_tools
+        if response_schema is not None:
+            config_kwargs["response_mime_type"] = "application/json"
+            config_kwargs["response_schema"] = response_schema
 
-        url = f"{self.base_url}/api/chat"
+        config = types.GenerateContentConfig(**config_kwargs)
 
         if not stream:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(
-                    url,
-                    json=payload,
-                    headers={"Content-Type": "application/json"},
+            resp = await client.aio.models.generate_content(
+                model=resolved_model,
+                contents=contents,
+                config=config,
+            )
+            candidates = getattr(resp, "candidates", None) or []
+            candidate_content = getattr(candidates[0], "content", None) if candidates else None
+            if candidate_content is not None:
+                visible_text, tool_calls = self._extract_parts_from_candidate_content(
+                    candidate_content
                 )
-                resp.raise_for_status()
-                return resp.json()
+            else:
+                visible_text = getattr(resp, "text", None) or ""
+                tool_calls = []
+            result: dict[str, Any] = {
+                "message": {"content": visible_text, "tool_calls": tool_calls},
+            }
+            if candidate_content is not None:
+                result["_gemini_content"] = candidate_content
+            return result
 
-        # True async streaming: yield parsed JSON chunks as they arrive.
         async def _stream():
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                async with client.stream(
-                    "POST",
-                    url,
-                    json=payload,
-                    headers={"Content-Type": "application/json"},
-                ) as resp:
-                    resp.raise_for_status()
-                    async for line in resp.aiter_lines():
-                        line = line.strip()
-                        if line:
-                            yield json.loads(line)
+            stream_resp = await client.aio.models.generate_content_stream(
+                model=resolved_model,
+                contents=contents,
+                config=config,
+            )
+            async for chunk in stream_resp:
+                candidates = getattr(chunk, "candidates", None) or []
+                candidate_content = (
+                    getattr(candidates[0], "content", None) if candidates else None
+                )
+                if candidate_content is not None:
+                    text, _ = self._extract_parts_from_candidate_content(candidate_content)
+                else:
+                    text = getattr(chunk, "text", None) or ""
+                if text:
+                    yield {"message": {"content": text}}
 
         return _stream()
 
 
 class OpenAICompatibleAdapter(BaseLlmAdapter):
-    """Adapter for OpenRouter / any OpenAI-compatible endpoint."""
+    """Adapter for any OpenAI-compatible fallback endpoint."""
 
     def __init__(
         self,
@@ -311,10 +546,15 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
     def _get_client(self):
         from openai import AsyncOpenAI
 
+        if not self.base_url.strip():
+            raise ValueError(
+                "OpenAI-compatible base_url is not configured. "
+                "Set KHOMELIB_OPENAI_COMPATIBLE_BASE_URL."
+            )
         if self._client is None:
             self._client = AsyncOpenAI(
                 base_url=self.base_url,
-                api_key=self.api_key,
+                api_key=self.api_key or "not-needed",
                 default_headers=self.default_headers,
                 timeout=self.timeout,
             )
@@ -325,6 +565,18 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
             await self._client.close()
             self._client = None
 
+    @staticmethod
+    def _sanitize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        sanitized: list[dict[str, Any]] = []
+        for msg in messages:
+            if isinstance(msg, dict):
+                sanitized.append(
+                    {k: v for k, v in msg.items() if not str(k).startswith("_")}
+                )
+            else:
+                sanitized.append(msg)
+        return sanitized
+
     async def chat(
         self,
         messages,
@@ -333,12 +585,13 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
         temperature=0.2,
         max_tokens=800,
         model=None,
+        response_schema: Any = None,
     ):
         client = self._get_client()
 
-        kwargs = {
+        kwargs: dict[str, Any] = {
             "model": model or self.model,
-            "messages": messages,
+            "messages": self._sanitize_messages(messages),
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": stream,
@@ -348,26 +601,6 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
             kwargs["tool_choice"] = "auto"
 
         return await client.chat.completions.create(**kwargs)
-
-
-class NektoAdapter(OpenAICompatibleAdapter):
-    """Adapter for the central nekto-ai gateway."""
-
-    def __init__(
-        self,
-        base_url: str,
-        api_key: str,
-        model: str,
-        timeout: float = 300.0,
-    ):
-        normalized = base_url.rstrip("/")
-        super().__init__(
-            base_url=f"{normalized}/v1",
-            api_key=api_key,
-            model=model,
-            default_headers={"X-Project-Id": "khomeLib"},
-            timeout=timeout,
-        )
 
 
 class TemplateAdapter(BaseLlmAdapter):
@@ -388,6 +621,7 @@ class TemplateAdapter(BaseLlmAdapter):
         temperature=0.2,
         max_tokens=800,
         model=None,
+        response_schema: Any = None,
     ):
         # Extract last user content for a minimal echo-like grounded reply
         last_user = ""
@@ -398,7 +632,7 @@ class TemplateAdapter(BaseLlmAdapter):
 
         content = (
             "Это шаблонный (template) режим conversational чата. "
-            "Настоящая модель не сконфигурирована (используй ollama или openrouter). "
+            "Настоящая модель не сконфигурирована (используй gemini или openai_compatible). "
             f"Твой запрос: {last_user}. "
             "В продакшене здесь будет полный tool-loop + личный контекст + "
             "синтез с точными цитатами."
@@ -418,10 +652,9 @@ class LlmClient:
     High-level client used by conversational services.
 
     Responsibilities:
-    - Choose provider based on settings (or future routing)
-    - Run the tool loop (planning → execute → final)
+    - Choose provider based on settings (gemini, openai_compatible, or template)
+    - Run the tool loop (planning -> execute -> final) with two-tier model routing
     - Stream final answer
-    - Inject context (personal + memory + retrieved) – caller is responsible for assembly
     - Provide graceful fallback when model doesn't call tools
     """
 
@@ -439,12 +672,10 @@ class LlmClient:
         self.synthesis_model = synthesis_model or model
         self._adapter: BaseLlmAdapter
 
-        if provider == "ollama":
-            self._adapter = NativeOllamaAdapter(model=model, **provider_kwargs)
-        elif provider in ("openrouter", "openai_compatible"):
+        if provider == "gemini":
+            self._adapter = GeminiAdapter(model=model, **provider_kwargs)
+        elif provider == "openai_compatible":
             self._adapter = OpenAICompatibleAdapter(model=model, **provider_kwargs)
-        elif provider == "nekto":
-            self._adapter = NektoAdapter(model=model, **provider_kwargs)
         elif provider == "template":
             self._adapter = TemplateAdapter(model=model)
         else:
@@ -462,28 +693,18 @@ class LlmClient:
 
         timeout = max(5.0, float(settings.ai_chat_timeout_seconds))
 
-        if provider == "ollama":
-            kwargs = {
-                "base_url": settings.ollama_base_url,
-                "keep_alive": settings.ai_chat_keep_alive,
+        if provider == "gemini":
+            kwargs: dict[str, Any] = {
+                "api_key": settings.gemini_api_key,
+                "base_url": settings.gemini_base_url,
                 "timeout": timeout,
+                "reasoning_effort": settings.ai_chat_reasoning_effort,
+                "reasoning_max_tokens": settings.ai_chat_reasoning_max_tokens,
             }
-        elif provider == "openrouter":
-            default_headers: dict[str, str] = {}
-            if settings.openrouter_site_url:
-                default_headers["HTTP-Referer"] = settings.openrouter_site_url
-            if settings.openrouter_site_name:
-                default_headers["X-Title"] = settings.openrouter_site_name
+        elif provider == "openai_compatible":
             kwargs = {
-                "base_url": settings.openrouter_base_url,
-                "api_key": settings.openrouter_api_key,
-                "default_headers": default_headers,
-                "timeout": timeout,
-            }
-        elif provider == "nekto":
-            kwargs = {
-                "base_url": settings.nekto_ai_base_url,
-                "api_key": settings.nekto_ai_api_key,
+                "base_url": settings.openai_compatible_base_url,
+                "api_key": settings.openai_compatible_api_key,
                 "timeout": timeout,
             }
         else:
@@ -506,11 +727,19 @@ class LlmClient:
         temperature: float = 0.2,
         max_tokens: int = 800,
         tool_executor: Any = None,
+        synthesis_tier: Literal["fast", "strong"] | None = None,
+        response_schema: Any = None,
     ) -> Any:
         """
         Main entry point. Runs a full tool loop when tools are provided.
         tool_executor signature: async def execute(tc: dict | object) -> str | dict
         """
+        target_synthesis_model = (
+            self.planning_model if synthesis_tier == "fast" else self.synthesis_model
+        )
+        extra_kwargs: dict[str, Any] = {}
+        if response_schema is not None:
+            extra_kwargs["response_schema"] = response_schema
 
         if tools is None:
             # Simple case – no tools requested
@@ -519,17 +748,18 @@ class LlmClient:
                 stream=stream,
                 temperature=temperature,
                 max_tokens=max_tokens,
-                model=self.synthesis_model,
+                model=target_synthesis_model,
+                **extra_kwargs,
             )
 
-        # Full tool loop (the pattern from our diagnostic scripts)
+        # Full tool loop
         current_messages = list(messages)
 
         # Planning turn
         planning_resp = await self._adapter.chat(
             messages=current_messages,
             tools=tools,
-            stream=False,           # planning is usually non-streaming
+            stream=False,
             temperature=temperature,
             max_tokens=max_tokens,
             model=self.planning_model,
@@ -544,7 +774,7 @@ class LlmClient:
                 tool_calls = list(getattr(msg, "tool_calls", None) or [])
             else:
                 tool_calls = []
-        else:  # Native Ollama style
+        else:  # Dict style (Gemini / Template)
             msg = planning_resp.get("message", {}) if isinstance(planning_resp, dict) else {}
             if not isinstance(msg, dict):
                 msg = {}
@@ -556,11 +786,14 @@ class LlmClient:
                 tc.model_dump(exclude_none=True) if hasattr(tc, "model_dump") else tc
                 for tc in tool_calls
             ]
-            current_messages.append({
+            assistant_entry: dict[str, Any] = {
                 "role": "assistant",
                 "content": assistant_content,
                 "tool_calls": serialized_tool_calls,
-            })
+            }
+            if isinstance(planning_resp, dict) and "_gemini_content" in planning_resp:
+                assistant_entry["_gemini_content"] = planning_resp["_gemini_content"]
+            current_messages.append(assistant_entry)
 
             # Agentic: execute independent tool_calls in parallel with best-effort retry.
             import asyncio
@@ -610,14 +843,15 @@ class LlmClient:
                 stream=stream,
                 temperature=temperature,
                 max_tokens=max_tokens,
-                model=self.synthesis_model,
+                model=target_synthesis_model,
+                **extra_kwargs,
             )
             return final_resp
 
         # Model returned a direct text answer without tools: avoid a redundant second
         # request when planning and synthesis share the same model.
         if (
-            self.planning_model == self.synthesis_model
+            self.planning_model == target_synthesis_model
             and isinstance(assistant_content, str)
             and assistant_content.strip()
         ):
@@ -631,7 +865,8 @@ class LlmClient:
             stream=stream,
             temperature=temperature,
             max_tokens=max_tokens,
-            model=self.synthesis_model,
+            model=target_synthesis_model,
+            **extra_kwargs,
         )
 
     async def aclose(self) -> None:
@@ -646,7 +881,7 @@ def get_llm_client() -> LlmClient:
 
 
 def _delta_from_chunk(chunk: Any) -> str:
-    """Extract a visible text delta from an Ollama, OpenAI, or template stream chunk."""
+    """Extract a visible text delta from a Gemini, OpenAI, or template stream chunk."""
     if chunk is None:
         return ""
     if isinstance(chunk, dict):

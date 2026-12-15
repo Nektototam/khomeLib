@@ -1,8 +1,8 @@
 """Context window budgeting for the conversational core (Phase 3 scale).
 
-Small local models (qwen3.5:4b baseline) have tight context windows. This module
-provides deterministic trimming so the prompt stays within a token budget while
-preserving the highest-priority signals in order:
+Provides deterministic trimming so the prompt stays within a configurable token
+budget (``KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS``) while preserving the
+highest-priority signals in order:
 
 1. System prompt
 2. Personal context + notes + long-term profile
@@ -18,9 +18,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-# Conservative character budget assuming ~4 chars/token. This leaves headroom for
-# the system prompt, tool schemas, and LLM response generation.
-DEFAULT_CHAR_BUDGET = 6000
+# Default character budget (~8k tokens at ~4 chars/token), suitable for direct
+# Gemini models while still leaving generous headroom for tools and output.
+DEFAULT_CHAR_BUDGET = 32000
 
 
 @dataclass

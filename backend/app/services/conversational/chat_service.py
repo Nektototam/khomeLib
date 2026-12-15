@@ -23,7 +23,7 @@ from .chat_prompt import (
 )
 from .chat_tools import execute_chat_tool
 from .conversation_store import ConversationRewindError
-from .llm_client import DEFAULT_TOOLS, get_llm_client, iter_assistant_text_deltas
+from .llm_client import DEFAULT_TOOLS, LlmClient, get_llm_client, iter_assistant_text_deltas
 from .memory_service import MemoryService
 from .metrics import extract_metrics_from_trace, log_turn_metrics
 from .retrieval_service import ConversationalRetrievalService
@@ -223,6 +223,13 @@ class ChatService:
             recency_turns=recency_turns,
             recall_turns=recall_turns,
             synth_stage_value=synth_plan.stage.value,
+            budget_chars=settings.ai_chat_context_budget_chars,
+        )
+
+        synthesis_tier: Literal["fast", "strong"] = (
+            "strong"
+            if (synth_plan.stage.value >= 2 or polyphony_mod.is_cross_book(built.voices))
+            else "fast"
         )
 
         trace: dict[str, Any] = {
@@ -234,6 +241,7 @@ class ChatService:
             "profile_used": bool(user_profile),
             "synthesis_stage": synth_plan.stage.value,
             "synthesis_depth": synth_plan.depth.value,
+            "synthesis_tier": synthesis_tier,
             "synthesis_reason": synth_plan.reason,
             "memory_turns": len(recency_turns) + len(recall_turns),
             "context_trimmed_hits": built.context_trimmed_hits,
@@ -262,6 +270,9 @@ class ChatService:
             )
 
         try:
+            chat_kwargs: dict[str, Any] = {}
+            if isinstance(self.llm, LlmClient):
+                chat_kwargs["synthesis_tier"] = synthesis_tier
             response = await self.llm.chat(
                 messages=built.messages,
                 tools=DEFAULT_TOOLS,
@@ -269,6 +280,7 @@ class ChatService:
                 temperature=settings.ai_chat_temperature,
                 max_tokens=settings.ai_chat_max_output_tokens,
                 tool_executor=_execute_tool,
+                **chat_kwargs,
             )
 
             assistant_text = ""

@@ -17,8 +17,9 @@ These rules optimize work on project “models”: ORM models, Pydantic schemas/
 
 - Treat provider/model/backend/dimensions as an explicit runtime contract, not an incidental setting.
 - Keep the no-secret default usable for tests and smoke runs: `KHOMELIB_AI_CHAT_PROVIDER=template`, `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER=local-hash`.
-- Cloud profile: OpenRouter chat/rerank may be enabled only via env, with `KHOMELIB_OPENROUTER_API_KEY` supplied locally.
-- Local private profile: Ollama may be enabled via `KHOMELIB_AI_CHAT_PROVIDER=ollama` and/or `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER=ollama`.
+- Cloud profile (primary): direct Gemini (`KHOMELIB_AI_CHAT_PROVIDER=gemini`) via `google-genai` SDK with `KHOMELIB_GEMINI_API_KEY` supplied locally (paid tier recommended for personal library privacy) and optional two-tier `KHOMELIB_AI_CHAT_MODEL_FAST` / `KHOMELIB_AI_CHAT_MODEL_STRONG` routing.
+- Fallback chat profile: `KHOMELIB_AI_CHAT_PROVIDER=openai_compatible` with `KHOMELIB_OPENAI_COMPATIBLE_BASE_URL` and optional `KHOMELIB_OPENAI_COMPATIBLE_API_KEY`.
+- Semantic embeddings/rerank remain separately configured (`local-hash`, `ollama`, `nekto` for embeddings; `none`, `openrouter` for rerank).
 - `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` is fixed at `64` for revision `20260404_0007`; changing it requires ORM/migration updates and a reindex/backfill plan.
 - AI provider failures must degrade gracefully to deterministic/template/local fallback paths.
 

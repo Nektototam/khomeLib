@@ -25,18 +25,21 @@ def test_embedding_builder_uses_nekto_provider_when_configured(
         get_settings.cache_clear()
 
 
-def test_llm_client_supports_nekto_provider(monkeypatch) -> None:
-    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "nekto")
-    monkeypatch.setenv("KHOMELIB_NEKTO_AI_BASE_URL", "http://localhost:8100")
-    monkeypatch.setenv("KHOMELIB_NEKTO_AI_API_KEY", "dev-key")
+def test_llm_client_supports_nekto_via_openai_compatible(monkeypatch) -> None:
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "openai_compatible")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "http://localhost:8100/v1")
+    monkeypatch.setenv("KHOMELIB_OPENAI_COMPATIBLE_API_KEY", "dev-key")
     get_settings.cache_clear()
 
     try:
-        from app.services.conversational.llm_client import LlmClient, NektoAdapter
+        from app.services.conversational.llm_client import (
+            LlmClient,
+            OpenAICompatibleAdapter,
+        )
 
         client = LlmClient.from_settings()
-        assert client.provider == "nekto"
-        assert isinstance(client._adapter, NektoAdapter)
+        assert client.provider == "openai_compatible"
+        assert isinstance(client._adapter, OpenAICompatibleAdapter)
         assert client._adapter.base_url == "http://localhost:8100/v1"
     finally:
         get_settings.cache_clear()

@@ -132,12 +132,28 @@ class Settings(BaseSettings):
         default="dev-key",
         alias="KHOMELIB_NEKTO_AI_API_KEY",
     )
-    ai_chat_provider: Literal["template", "ollama", "openrouter", "nekto"] = Field(
+    gemini_api_key: str = Field(
+        default="",
+        alias="KHOMELIB_GEMINI_API_KEY",
+    )
+    gemini_base_url: str = Field(
+        default="",
+        alias="KHOMELIB_GEMINI_BASE_URL",
+    )
+    openai_compatible_base_url: str = Field(
+        default="",
+        alias="KHOMELIB_OPENAI_COMPATIBLE_BASE_URL",
+    )
+    openai_compatible_api_key: str = Field(
+        default="",
+        alias="KHOMELIB_OPENAI_COMPATIBLE_API_KEY",
+    )
+    ai_chat_provider: Literal["template", "gemini", "openai_compatible"] = Field(
         default="template",
         alias="KHOMELIB_AI_CHAT_PROVIDER",
     )
     ai_chat_model: str = Field(
-        default="qwen3.5:4b",
+        default="gemini-3.5-flash-lite",
         alias="KHOMELIB_AI_CHAT_MODEL",
     )
     ai_chat_model_fast: str = Field(
@@ -155,9 +171,14 @@ class Settings(BaseSettings):
         le=2.0,
     )
     ai_chat_max_output_tokens: int = Field(
-        default=900,
+        default=2048,
         alias="KHOMELIB_AI_CHAT_MAX_OUTPUT_TOKENS",
         ge=1,
+    )
+    ai_chat_context_budget_chars: int = Field(
+        default=32000,
+        alias="KHOMELIB_AI_CHAT_CONTEXT_BUDGET_CHARS",
+        ge=1000,
     )
     ai_chat_reasoning_effort: Literal[
         "none",
@@ -178,19 +199,6 @@ class Settings(BaseSettings):
     ai_chat_timeout_seconds: int = Field(
         default=120,
         alias="KHOMELIB_AI_CHAT_TIMEOUT_SECONDS",
-        ge=1,
-    )
-    ai_chat_keep_alive: str = Field(
-        default="-1",
-        alias="KHOMELIB_AI_CHAT_KEEP_ALIVE",
-    )
-    ai_chat_warmup_enabled: bool = Field(
-        default=False,
-        alias="KHOMELIB_AI_CHAT_WARMUP_ENABLED",
-    )
-    ai_chat_warmup_timeout_seconds: int = Field(
-        default=180,
-        alias="KHOMELIB_AI_CHAT_WARMUP_TIMEOUT_SECONDS",
         ge=1,
     )
     semantic_rerank_provider: Literal["none", "openrouter"] = Field(

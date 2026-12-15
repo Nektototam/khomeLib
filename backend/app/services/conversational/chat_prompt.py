@@ -6,6 +6,8 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from app.core.config import get_settings
+
 from . import polyphony as polyphony_mod
 from .context_window import trim_context_parts
 
@@ -128,6 +130,7 @@ def build_chat_messages(
     recency_turns: list[Any],
     recall_turns: list[Any],
     synth_stage_value: int,
+    budget_chars: int | None = None,
 ) -> BuiltPrompt:
     context_parts: list[str] = []
     context_trimmed_hits = False
@@ -190,7 +193,12 @@ def build_chat_messages(
     if not context_parts:
         context_parts.append("Контекст: личная библиотека пользователя (пока нет записей).")
 
-    trimmed = trim_context_parts(context_parts, budget_chars=6000)
+    effective_budget = (
+        budget_chars
+        if budget_chars is not None
+        else get_settings().ai_chat_context_budget_chars
+    )
+    trimmed = trim_context_parts(context_parts, budget_chars=effective_budget)
     context_block = "\n\n".join(trimmed.parts)
     if trimmed.dropped_parts:
         context_trimmed_hits = True
