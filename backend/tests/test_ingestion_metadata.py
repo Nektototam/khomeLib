@@ -1,5 +1,9 @@
+import io
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
+
+from pypdf import PdfWriter
+from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
 from app.models import ContentFile, ContentItem, IngestEvent, ScanJob, StorageRoot
 from app.services.ingestion.extractors import (
@@ -22,11 +26,36 @@ FB2_SAMPLE = """<?xml version='1.0' encoding='utf-8'?>
 </FictionBook>
 """
 
-PDF_SAMPLE = (
-    b"%PDF-1.4\n1 0 obj\n"
-    b"<< /Title (Stoicism Manual) /Subject (Practical notes) "
-    b"/CreationDate (D:20240101000000) >>\nendobj\n"
-)
+def _build_pdf_sample() -> bytes:
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=400, height=200)
+    font = DictionaryObject(
+        {
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        }
+    )
+    font_ref = writer._add_object(font)
+    page[NameObject("/Resources")] = DictionaryObject(
+        {NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref})}
+    )
+    stream = DecodedStreamObject()
+    stream.set_data(b"BT /F1 12 Tf 20 100 Td (Focus on what you can control.) Tj ET")
+    page[NameObject("/Contents")] = writer._add_object(stream)
+    writer.add_metadata(
+        {
+            "/Title": "Stoicism Manual",
+            "/Subject": "Practical notes",
+            "/CreationDate": "D:20240101000000",
+        }
+    )
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+PDF_SAMPLE = _build_pdf_sample()
 
 
 def create_epub(epub_path: Path) -> None:

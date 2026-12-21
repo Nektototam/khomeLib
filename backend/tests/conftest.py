@@ -2,6 +2,7 @@ import os
 from collections.abc import Generator
 
 import pytest
+from dramatiq.brokers.stub import StubBroker
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -17,34 +18,10 @@ from app.main import app  # noqa: E402
 from app.services import scan_queue, scan_worker  # noqa: E402
 
 
-class FakeRedis:
-    def __init__(self) -> None:
-        self._items: list[tuple[str, str]] = []
-
-    def rpush(self, key: str, value: str) -> int:
-        self._items.append((key, value))
-        return len(self._items)
-
-    def lpop(self, key: str) -> str | None:
-        if not self._items:
-            return None
-        queued_key, value = self._items.pop(0)
-        assert queued_key == key
-        return value
-
-    def blpop(self, key: str, timeout: int = 0) -> tuple[str, str] | None:
-        value = self.lpop(key)
-        if value is None:
-            return None
-        return key, value
-
-    def lrange(self, key: str, start: int, end: int) -> list[str]:
-        values = [
-            value for queued_key, value in self._items if queued_key == key
-        ]
-        if end == -1:
-            return values[start:]
-        return values[start:end + 1]
+def _create_stub_broker() -> StubBroker:
+    broker = StubBroker()
+    broker.declare_queue(scan_queue.get_dramatiq_queue_name())
+    return broker
 
 
 @pytest.fixture(autouse=True)
@@ -166,17 +143,17 @@ def auth_client(db_session: Session) -> Generator[TestClient, None, None]:
 
 
 @pytest.fixture()
-def fake_scan_queue(monkeypatch) -> FakeRedis:
-    fake_redis = FakeRedis()
-    monkeypatch.setattr(scan_queue, "get_redis_client", lambda: fake_redis)
-    return fake_redis
+def fake_scan_queue(monkeypatch) -> StubBroker:
+    broker = _create_stub_broker()
+    monkeypatch.setattr(scan_queue, "get_broker", lambda: broker)
+    return broker
 
 
 @pytest.fixture()
-def fake_worker_queues(monkeypatch) -> FakeRedis:
-    fake_redis = FakeRedis()
-    monkeypatch.setattr(scan_queue, "get_redis_client", lambda: fake_redis)
-    return fake_redis
+def fake_worker_queues(monkeypatch) -> StubBroker:
+    broker = _create_stub_broker()
+    monkeypatch.setattr(scan_queue, "get_broker", lambda: broker)
+    return broker
 
 
 @pytest.fixture()

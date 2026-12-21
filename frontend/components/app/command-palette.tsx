@@ -1,14 +1,15 @@
 'use client';
 
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { Command } from 'cmdk';
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from '@/components/ui/dialog';
 
 // E.3 "быстрый путь не наказывается": a global command palette that reaches the
 // catalog and personal search in one step, bypassing the conversation. Other
@@ -129,8 +130,6 @@ export function CommandPalette({ isAuthenticated }: Readonly<CommandPaletteProps
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [activeIndex, setActiveIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -155,24 +154,15 @@ export function CommandPalette({ isAuthenticated }: Readonly<CommandPaletteProps
   }, []);
 
   useEffect(() => {
-    if (!open) {
-      return;
+    if (open) {
+      setQuery('');
     }
-    setQuery('');
-    setActiveIndex(0);
-    inputRef.current?.focus();
   }, [open]);
 
   const commands = useMemo(
     () => buildCommands(query, isAuthenticated),
     [query, isAuthenticated],
   );
-
-  useEffect(() => {
-    setActiveIndex((index) => Math.min(index, Math.max(0, commands.length - 1)));
-  }, [commands.length]);
-
-  const close = useCallback(() => setOpen(false), []);
 
   const runCommand = useCallback(
     (command: PaletteCommand) => {
@@ -182,77 +172,50 @@ export function CommandPalette({ isAuthenticated }: Readonly<CommandPaletteProps
     [router, query],
   );
 
-  function onInputKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      setActiveIndex((index) => Math.min(index + 1, commands.length - 1));
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setActiveIndex((index) => Math.max(index - 1, 0));
-    } else if (event.key === 'Enter') {
-      event.preventDefault();
-      const command = commands[activeIndex];
-      if (command) {
-        runCommand(command);
-      }
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      close();
-    }
-  }
-
-  if (!open) {
-    return null;
-  }
-
   return (
-    <div className="command-palette-overlay" role="presentation" onClick={close}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Быстрый поиск и команды"
-        className="command-palette"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={onInputKeyDown}
-          placeholder="Найти книгу, открыть раздел или спросить…"
-          aria-label="Запрос для быстрого поиска"
-          className="command-palette-input"
-        />
-        <ul role="listbox" aria-label="Команды" className="command-palette-list">
-          {commands.length === 0 ? (
-            <li className="command-palette-empty">Ничего не найдено</li>
-          ) : (
-            commands.map((command, index) => (
-              <li key={command.id} role="option" aria-selected={index === activeIndex}>
-                <button
-                  type="button"
-                  className={
-                    index === activeIndex
-                      ? 'command-palette-item is-active'
-                      : 'command-palette-item'
-                  }
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => runCommand(command)}
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="command-palette-dialog" aria-label="Быстрый поиск и команды">
+        <DialogTitle className="sr-only">Быстрый поиск и команды</DialogTitle>
+        <DialogDescription className="sr-only">
+          Поиск по каталогу, переход к разделам и быстрый вопрос Аристотелю.
+        </DialogDescription>
+        <Command
+          label="Быстрый поиск и команды"
+          shouldFilter={false}
+          loop
+          className="command-palette"
+        >
+          <Command.Input
+            value={query}
+            onValueChange={setQuery}
+            placeholder="Найти книгу, открыть раздел или спросить…"
+            aria-label="Запрос для быстрого поиска"
+            className="command-palette-input"
+          />
+          <Command.List aria-label="Команды" className="command-palette-list">
+            {commands.length === 0 ? (
+              <div className="command-palette-empty">Ничего не найдено</div>
+            ) : (
+              commands.map((command) => (
+                <Command.Item
+                  key={command.id}
+                  value={command.id}
+                  onSelect={() => runCommand(command)}
+                  className="command-palette-item"
                 >
                   <span className="command-palette-item-label">{command.label}</span>
                   {command.hint ? (
                     <span className="command-palette-item-hint">{command.hint}</span>
                   ) : null}
-                </button>
-              </li>
-            ))
-          )}
-        </ul>
-        <p className="command-palette-footer">
-          Enter — открыть · ↑↓ — выбрать · Esc — закрыть
-        </p>
-      </div>
-    </div>
+                </Command.Item>
+              ))
+            )}
+          </Command.List>
+          <p className="command-palette-footer">
+            Enter — открыть · ↑↓ — выбрать · Esc — закрыть
+          </p>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }

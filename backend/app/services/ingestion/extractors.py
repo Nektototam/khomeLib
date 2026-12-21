@@ -7,15 +7,19 @@ searchable-labels builders, and ingest-event constructors.
 from __future__ import annotations
 
 import codecs
+import io
 import logging
 import re
 import zipfile
 from html import unescape
 from pathlib import Path
 from typing import Any
-from xml.etree import ElementTree
 
 from charset_normalizer import from_bytes
+from lxml import etree
+from lxml import html as lxml_html
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from app.models.content_file import ContentFile
 from app.models.ingest_event import IngestEvent
@@ -78,14 +82,10 @@ HTML_META_CHARSET_PATTERN = re.compile(
     rb"<meta[^>]+charset=[\"']?\s*([A-Za-z0-9._-]+)",
     flags=re.IGNORECASE,
 )
-_HTML_TAG_RE = re.compile(r"<[^>]+>")
 _XML_DECL_RE = re.compile(r"^\ufeff?\s*<\?xml[^>]+\?>\s*")
 _YEAR_RE = re.compile(r"(19|20)\d{2}")
 _KEYWORDS_SPLIT_RE = re.compile(r"[,;\n]+")
-_PDF_TITLE_RE = re.compile(rb"/Title\s*\((.*?)\)", re.DOTALL)
-_PDF_SUBJECT_RE = re.compile(rb"/Subject\s*\((.*?)\)", re.DOTALL)
-_PDF_CREATION_RE = re.compile(rb"/CreationDate\s*\((.*?)\)", re.DOTALL)
-_PDF_STRINGS_RE = re.compile(rb"\(([^\)]{5,})\)")
+_NON_CONTENT_HTML_TAGS = ("script", "style", "noscript")
 TEXT_ENCODING_ALIASES = {
     "utf8": ("utf_8", "utf_8_sig"),
     "utf_8": ("utf_8", "utf_8_sig"),
@@ -131,8 +131,22 @@ def normalize_text(value: str) -> str:
 
 
 def strip_markup(value: str) -> str:
-    without_tags = _HTML_TAG_RE.sub(" ", value)
-    return normalize_text(without_tags)
+    if not value or not value.strip():
+        return ""
+
+    if "<" not in value:
+        return normalize_text(value)
+
+    try:
+        document = lxml_html.fromstring(value)
+    except (etree.ParserError, etree.XMLSyntaxError, ValueError):
+        return normalize_text(value)
+
+    for tag in _NON_CONTENT_HTML_TAGS:
+        for element in document.xpath(f".//{tag}"):
+            element.drop_tree()
+
+    return normalize_text(document.text_content())
 
 
 def estimate_tokens(value: str) -> int:
@@ -283,15 +297,32 @@ def strip_xml_declaration(value: str) -> str:
     return _XML_DECL_RE.sub("", value, count=1)
 
 
-def parse_xml_bytes(raw_bytes: bytes) -> ElementTree.ElementTree:
+def _create_xml_parser(*, recover: bool) -> etree.XMLParser:
+    return etree.XMLParser(
+        resolve_entities=False,
+        no_network=True,
+        recover=recover,
+    )
+
+
+def parse_xml_bytes(raw_bytes: bytes) -> etree._ElementTree:
+    strict_parser = _create_xml_parser(recover=False)
     try:
-        root = ElementTree.fromstring(raw_bytes)
-        return ElementTree.ElementTree(root)
-    except ElementTree.ParseError:
+        root = etree.fromstring(raw_bytes, parser=strict_parser)
+        return etree.ElementTree(root)
+    except etree.XMLSyntaxError:
         decoded_text, _ = decode_text_bytes(raw_bytes)
         sanitized_text = strip_xml_declaration(decoded_text)
-        root = ElementTree.fromstring(sanitized_text)
-        return ElementTree.ElementTree(root)
+        try:
+            root = etree.fromstring(sanitized_text.encode("utf-8"), parser=strict_parser)
+            return etree.ElementTree(root)
+        except etree.XMLSyntaxError:
+            # Flibusta archives contain real-world FB2/OPF files with minor XML syntax defects.
+            recovery_parser = _create_xml_parser(recover=True)
+            root = etree.fromstring(sanitized_text.encode("utf-8"), parser=recovery_parser)
+            if root is None:
+                raise
+            return etree.ElementTree(root)
 
 
 def read_text_file_with_detected_encoding(file_path: Path) -> str:
@@ -301,26 +332,14 @@ def read_text_file_with_detected_encoding(file_path: Path) -> str:
 
 
 def find_xml_text(
-    document: ElementTree.ElementTree | ElementTree.Element,
+    document: Any,
     query: str,
 ) -> str | None:
-    if isinstance(document, ElementTree.ElementTree):
-        element = document.find(query)
-    else:
-        element = document.find(query)
+    element = document.find(query)
     if element is None or element.text is None:
         return None
     text = element.text.strip()
     return text or None
-
-
-# ---------------------------------------------------------------------------
-# PDF helper
-# ---------------------------------------------------------------------------
-
-
-def decode_pdf_string(value: bytes) -> str:
-    return value.decode("latin-1", errors="replace").replace("\\)", ")").replace("\\(", "(")
 
 
 # ---------------------------------------------------------------------------
@@ -354,7 +373,7 @@ def extract_float(text: str | None) -> float | None:
 # ---------------------------------------------------------------------------
 
 
-def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
+def parse_fb2_tree(file_path: DiscoveredFile) -> etree._ElementTree | None:
     try:
         if file_path.archive_member_bytes is not None:
             if len(file_path.archive_member_bytes) > MAX_INGEST_FILE_BYTES:
@@ -365,7 +384,7 @@ def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
                 content = _read_zip_member_bounded(archive, file_path.archive_member_path or "")
             return parse_xml_bytes(content)
         return parse_xml_bytes(_read_bounded_bytes(file_path.source_path))
-    except (ElementTree.ParseError, OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+    except (etree.XMLSyntaxError, OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
         logger.warning(
             (
                 "Failed to parse FB2 relative_path=%s archive_member=%s "
@@ -380,7 +399,7 @@ def parse_fb2_tree(file_path: DiscoveredFile) -> ElementTree.ElementTree | None:
 
 
 def extract_fb2_people(
-    tree: ElementTree.ElementTree | ElementTree.Element,
+    tree: Any,
     query: str,
     role: str,
 ) -> list[dict[str, str]]:
@@ -415,7 +434,7 @@ def dedupe_contributors(contributors: list[dict[str, str]]) -> list[dict[str, st
 
 
 def extract_fb2_genres(
-    tree: ElementTree.ElementTree | ElementTree.Element,
+    tree: Any,
 ) -> list[dict[str, str | None]]:
     genres: list[dict[str, str | None]] = []
     seen: set[tuple[str | None, str]] = set()
@@ -432,7 +451,7 @@ def extract_fb2_genres(
     return genres
 
 
-def extract_fb2_keywords(tree: ElementTree.ElementTree | ElementTree.Element) -> list[str]:
+def extract_fb2_keywords(tree: Any) -> list[str]:
     keywords_text = find_xml_text(tree, ".//{*}title-info/{*}keywords")
     if keywords_text is None:
         return []
@@ -450,7 +469,7 @@ def extract_fb2_keywords(tree: ElementTree.ElementTree | ElementTree.Element) ->
 
 
 def extract_fb2_identifiers(
-    tree: ElementTree.ElementTree | ElementTree.Element,
+    tree: Any,
 ) -> list[dict[str, str]]:
     identifiers: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
@@ -474,7 +493,7 @@ def extract_fb2_identifiers(
 
 
 def extract_fb2_document_info(
-    tree: ElementTree.ElementTree | ElementTree.Element,
+    tree: Any,
 ) -> dict[str, Any]:
     document_info: dict[str, Any] = {}
     program_used = find_xml_text(tree, ".//{*}document-info/{*}program-used")
@@ -622,14 +641,14 @@ def extract_fb2_metadata(file_path: DiscoveredFile) -> ExtractedMetadata:
 
 
 def build_fb2_metadata_from_tree(
-    tree: ElementTree.ElementTree | None,
+    tree: Any,
 ) -> ExtractedMetadata:
     if tree is None:
         return ExtractedMetadata(content_type="book")
 
     root = tree.getroot()
     description = root.find("./{*}description") if root is not None else None
-    meta_scope: ElementTree.ElementTree | ElementTree.Element = (
+    meta_scope: Any = (
         description if description is not None else tree
     )
 
@@ -722,7 +741,7 @@ def extract_fb2_text(file_path: DiscoveredFile) -> ExtractedText:
     return build_fb2_text_from_tree(parse_fb2_tree(file_path))
 
 
-def build_fb2_text_from_tree(tree: ElementTree.ElementTree | None) -> ExtractedText:
+def build_fb2_text_from_tree(tree: Any) -> ExtractedText:
     if tree is None:
         return ExtractedText(extraction_method="fb2-body")
 
@@ -758,7 +777,7 @@ def _parse_epub_metadata_from_archive(
         container_root = parse_xml_bytes(container_xml).getroot()
         rootfile = container_root.find(".//{*}rootfile")
         rootfile_path = rootfile.attrib.get("full-path") if rootfile is not None else None
-    except (KeyError, OSError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile, etree.XMLSyntaxError) as exc:
         logger.warning(
             "Failed to read EPUB container relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -774,7 +793,7 @@ def _parse_epub_metadata_from_archive(
         package_root = parse_xml_bytes(
             _read_zip_member_bounded(archive, rootfile_path)
         ).getroot()
-    except (KeyError, OSError, ValueError, zipfile.BadZipFile, ElementTree.ParseError) as exc:
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile, etree.XMLSyntaxError) as exc:
         logger.warning(
             "Failed to parse EPUB package relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -884,47 +903,62 @@ def extract_epub_content(file_path: DiscoveredFile) -> tuple[ExtractedMetadata, 
 
 
 # ---------------------------------------------------------------------------
-# PDF extraction
+# PDF extraction (pypdf)
 # ---------------------------------------------------------------------------
 
 
-def _extract_pdf_metadata_from_bytes(
-    content: bytes,
+def _extract_pdf_metadata_from_reader(
+    reader: PdfReader,
     file_path: DiscoveredFile,
     storage_root: StorageRoot,
 ) -> ExtractedMetadata:
-    title_match = _PDF_TITLE_RE.search(content)
-    subject_match = _PDF_SUBJECT_RE.search(content)
-    creation_match = _PDF_CREATION_RE.search(content)
+    metadata = reader.metadata
+    title = normalize_text(str(metadata.title)) if metadata and metadata.title else None
+    subject = str(metadata.subject) if metadata and metadata.subject else None
+    creation_year: int | None = None
+    if metadata is not None:
+        creation_date = metadata.creation_date
+        if creation_date is not None:
+            creation_year = creation_date.year
+        elif metadata.creation_date_raw:
+            creation_year = extract_year(str(metadata.creation_date_raw))
     return ExtractedMetadata(
-        title=decode_pdf_string(title_match.group(1)) if title_match else None,
+        title=title or None,
         summary=clamp_metadata_text(
-            decode_pdf_string(subject_match.group(1)) if subject_match else None,
+            subject,
             max_chars=METADATA_SUMMARY_MAX_CHARS,
         ),
-        publication_year=extract_year(
-            decode_pdf_string(creation_match.group(1)) if creation_match else None
-        ),
+        publication_year=creation_year,
         content_type=infer_content_type(storage_root, file_path),
         raw_metadata={"sourceFormat": "pdf"},
     )
 
 
-def _extract_pdf_text_from_bytes(content: bytes) -> ExtractedText:
-    strings = [decode_pdf_string(match) for match in _PDF_STRINGS_RE.findall(content)]
-    filtered = [text for text in strings if not text.startswith("D:")]
-    full_text = normalize_text("\n".join(filtered))
+def _extract_pdf_text_from_reader(reader: PdfReader) -> ExtractedText:
+    page_texts: list[str] = []
+    for page in reader.pages:
+        extracted = page.extract_text() or ""
+        normalized_page = normalize_text(extracted)
+        if normalized_page:
+            page_texts.append(normalized_page)
+    full_text = "\n\n".join(page_texts).strip()
     return ExtractedText(
         full_text=full_text or None,
-        extraction_method="pdf-basic",
+        extraction_method="pypdf",
         language=None,
     )
+
+
+def _open_pdf_reader(content: bytes) -> PdfReader:
+    return PdfReader(io.BytesIO(content), strict=False)
 
 
 def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedMetadata:
     try:
         content = _read_bounded_bytes(file_path.source_path)
-    except (OSError, ValueError) as exc:
+        reader = _open_pdf_reader(content)
+        return _extract_pdf_metadata_from_reader(reader, file_path, storage_root)
+    except (OSError, ValueError, PdfReadError) as exc:
         logger.warning(
             "Failed to read PDF metadata relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -933,22 +967,20 @@ def extract_pdf_metadata(file_path: DiscoveredFile, storage_root: StorageRoot) -
         )
         return ExtractedMetadata(content_type=infer_content_type(storage_root, file_path))
 
-    return _extract_pdf_metadata_from_bytes(content, file_path, storage_root)
-
 
 def extract_pdf_text(file_path: DiscoveredFile, storage_root: StorageRoot) -> ExtractedText:
     try:
         content = _read_bounded_bytes(file_path.source_path)
-    except (OSError, ValueError) as exc:
+        reader = _open_pdf_reader(content)
+        return _extract_pdf_text_from_reader(reader)
+    except (OSError, ValueError, PdfReadError) as exc:
         logger.warning(
             "Failed to read PDF text relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
             file_path.source_path,
             summarize_exception(exc),
         )
-        return ExtractedText(extraction_method="pdf-basic")
-
-    return _extract_pdf_text_from_bytes(content)
+        return ExtractedText(extraction_method="pypdf")
 
 
 def extract_pdf_content(
@@ -957,7 +989,12 @@ def extract_pdf_content(
 ) -> tuple[ExtractedMetadata, ExtractedText]:
     try:
         content = _read_bounded_bytes(file_path.source_path)
-    except (OSError, ValueError) as exc:
+        reader = _open_pdf_reader(content)
+        return (
+            _extract_pdf_metadata_from_reader(reader, file_path, storage_root),
+            _extract_pdf_text_from_reader(reader),
+        )
+    except (OSError, ValueError, PdfReadError) as exc:
         logger.warning(
             "Failed to read PDF relative_path=%s source_path=%s error=%s",
             file_path.relative_path,
@@ -966,13 +1003,8 @@ def extract_pdf_content(
         )
         return (
             ExtractedMetadata(content_type=infer_content_type(storage_root, file_path)),
-            ExtractedText(extraction_method="pdf-basic"),
+            ExtractedText(extraction_method="pypdf"),
         )
-
-    return (
-        _extract_pdf_metadata_from_bytes(content, file_path, storage_root),
-        _extract_pdf_text_from_bytes(content),
-    )
 
 
 # ---------------------------------------------------------------------------

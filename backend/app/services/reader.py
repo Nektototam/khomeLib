@@ -7,13 +7,12 @@ from app.models.content_item import ContentItem
 from app.models.content_text import ContentText
 from app.models.user_account import UserAccount
 from app.schemas.reader import (
-    ReaderChapterDto,
     ReaderContentDto,
     ReaderDescriptorDto,
     ReaderPersonalCopyDto,
 )
 from app.services import content_items as content_items_service
-from app.services import personal_content, reader_formats
+from app.services import personal_content
 
 
 def build_reader_descriptor(
@@ -44,34 +43,13 @@ def build_reader_descriptor(
         if personal_copy is not None
         else (preferred_text.extraction_method if preferred_text is not None else None)
     )
-    rich_html = personal_content.read_personal_copy_html(personal_copy)
-    rich_document = None
-    if not rich_html:
-        rich_document = reader_formats.render_rich_reader_document(source_file)
-        rich_html = rich_document.html if rich_document is not None else ""
-    has_renderable_full_text = bool(full_text.strip())
-    has_rich_html = bool(rich_html.strip())
-    has_renderable_text = has_renderable_full_text or has_rich_html
+    has_renderable_text = bool(full_text.strip())
 
     reader_type = determine_reader_type(source_file, has_renderable_text)
     reader_status = determine_reader_status(reader_type, has_renderable_text, source_file)
 
     content = None
-    rich_html_mode = bool(
-        source_file is not None
-        and (source_file.media_format or "").casefold() == "fb2"
-        and has_rich_html
-    )
-    if rich_html_mode and has_renderable_full_text:
-        content = ReaderContentDto(
-            mime_type="text/html",
-            text=full_text,
-            html=rich_html,
-            char_count=full_text_char_count,
-            language=full_text_language,
-            extraction_method=full_text_extraction_method,
-        )
-    elif has_renderable_full_text:
+    if has_renderable_text:
         content = ReaderContentDto(
             mime_type="text/plain",
             text=full_text,
@@ -90,7 +68,7 @@ def build_reader_descriptor(
         has_text=item.has_text,
         content_text_id=preferred_text.id if preferred_text is not None else None,
         content=content,
-        chapters=build_html_chapters(rich_html) if rich_html_mode else [],
+        chapters=[],
         personal_copy=(
             ReaderPersonalCopyDto(
                 char_count=personal_copy_for_response.char_count,
@@ -159,40 +137,6 @@ def determine_reader_status(
         return "unavailable"
 
     return "pending"
-
-
-def build_html_chapters(html: str) -> list[ReaderChapterDto]:
-    if not html:
-        return []
-
-    import re
-
-    chapters: list[ReaderChapterDto] = []
-    chapter_matches = re.finditer(
-        r'<section id="([^"]+)"([^>]*)>\s*<h([1-6])[^>]*>(.*?)</h\3>',
-        html,
-        flags=re.IGNORECASE | re.DOTALL,
-    )
-    for chapter_match in chapter_matches:
-        chapter_id, section_attrs, heading_level, title_html = chapter_match.groups()
-        title = re.sub(r"<[^>]+>", " ", title_html)
-        title = " ".join(title.split()).strip()
-        if not title:
-            continue
-        depth_match = re.search(r"fb2-depth-(\d+)", section_attrs, flags=re.IGNORECASE)
-        depth = (
-            int(depth_match.group(1))
-            if depth_match is not None
-            else max(1, int(heading_level) - 1)
-        )
-        chapters.append(
-            ReaderChapterDto(
-                id=chapter_id,
-                title=title,
-                depth=max(1, depth),
-            )
-        )
-    return chapters
 
 
 def build_status_message(

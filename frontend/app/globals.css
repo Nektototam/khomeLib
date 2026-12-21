@@ -414,6 +414,31 @@ textarea {
   box-shadow: var(--shadow);
 }
 
+.dialog-content.command-palette-dialog {
+  top: 12vh;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.sheet-content.reader-panels-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  width: min(400px, 100vw);
+  overflow: hidden;
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--background);
+  color: var(--foreground);
+}
+
 .command-palette {
   width: min(640px, 100%);
   display: flex;
@@ -468,6 +493,7 @@ textarea {
   cursor: pointer;
 }
 
+.command-palette-item[data-selected='true'],
 .command-palette-item.is-active {
   background: var(--accent);
 }

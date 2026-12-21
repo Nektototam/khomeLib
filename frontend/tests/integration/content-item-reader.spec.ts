@@ -218,6 +218,8 @@ describe('content item reader flow (foliate-js)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('foliate-canvas')).toHaveAttribute('data-flow', 'scrolled');
     });
+    // Close modal settings sheet so background page controls are accessible again
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть панель' }));
     expect(screen.getByRole('button', { name: 'Предыдущая страница' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Следующая страница' })).toBeInTheDocument();
     expect(saveReaderState).toHaveBeenCalled();

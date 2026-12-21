@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-import json
 import logging
 import math
 import re
 import zlib
 from dataclasses import dataclass
-from urllib.error import HTTPError
-from urllib.request import Request, urlopen
 from uuid import UUID
 
+import httpx
 from sqlalchemy import Select, or_, select
 from sqlalchemy.orm import Session, selectinload
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from app.core.config import get_settings
 from app.models.content_item import ContentItem
@@ -113,33 +112,61 @@ def get_target_model_name() -> str:
     return settings.semantic_embedding_model
 
 
+def _is_retryable_http_error(exc: BaseException) -> bool:
+    if isinstance(exc, (httpx.ConnectError, httpx.ReadTimeout, httpx.ConnectTimeout)):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc.response.status_code in {429, 500, 502, 503, 504}
+    return False
+
+
+def _post_json_with_retry(
+    url: str,
+    *,
+    payload: dict[str, object],
+    headers: dict[str, str],
+    timeout: float,
+) -> dict[str, object]:
+    @retry(
+        retry=retry_if_exception(_is_retryable_http_error),
+        stop=stop_after_attempt(2),
+        wait=wait_exponential(multiplier=0.25, min=0.25, max=2.0),
+        reraise=True,
+    )
+    def _send() -> httpx.Response:
+        with httpx.Client(timeout=timeout) as client:
+            response = client.post(url, json=payload, headers=headers)
+            response.raise_for_status()
+            return response
+
+    response = _send()
+    body = response.json()
+    if not isinstance(body, dict):
+        raise ValueError("Expected JSON object response")
+    return body
+
+
 def _embed_with_ollama(texts: list[str]) -> list[list[float]]:
     settings = get_settings()
     endpoint = f"{settings.ollama_base_url.rstrip('/')}/api/embed"
-    payload = json.dumps(
-        {
-            "model": settings.semantic_embedding_model,
-            "input": texts,
-            "truncate": True,
-        }
-    ).encode("utf-8")
-    request = Request(
-        endpoint,
-        data=payload,
-        headers={
-            "Accept": JSON_CONTENT_TYPE,
-            "Content-Type": JSON_CONTENT_TYPE,
-        },
-        method="POST",
-    )
+    payload = {
+        "model": settings.semantic_embedding_model,
+        "input": texts,
+        "truncate": True,
+    }
+    headers = {
+        "Accept": JSON_CONTENT_TYPE,
+        "Content-Type": JSON_CONTENT_TYPE,
+    }
 
     try:
-        with urlopen(
-            request,
+        body = _post_json_with_retry(
+            endpoint,
+            payload=payload,
+            headers=headers,
             timeout=settings.semantic_embedding_timeout_seconds,
-        ) as response:
-            body = json.loads(response.read().decode("utf-8"))
-    except (OSError, ValueError) as exc:
+        )
+    except (httpx.HTTPError, OSError, ValueError) as exc:
         raise SemanticEmbeddingProviderError(str(exc)) from exc
 
     embeddings = body.get("embeddings")
@@ -159,32 +186,26 @@ def _embed_with_ollama(texts: list[str]) -> list[list[float]]:
 def _embed_with_nekto(texts: list[str]) -> list[list[float]]:
     settings = get_settings()
     endpoint = f"{settings.nekto_ai_base_url.rstrip('/')}/v1/embeddings"
-    payload = json.dumps(
-        {
-            "model": settings.semantic_embedding_model,
-            "input": texts,
-            "dimensions": settings.semantic_embedding_dimensions,
-        }
-    ).encode("utf-8")
-    request = Request(
-        endpoint,
-        data=payload,
-        headers={
-            "Accept": JSON_CONTENT_TYPE,
-            "Content-Type": JSON_CONTENT_TYPE,
-            "Authorization": f"Bearer {settings.nekto_ai_api_key}",
-            "X-Project-Id": "khomeLib",
-        },
-        method="POST",
-    )
+    payload = {
+        "model": settings.semantic_embedding_model,
+        "input": texts,
+        "dimensions": settings.semantic_embedding_dimensions,
+    }
+    headers = {
+        "Accept": JSON_CONTENT_TYPE,
+        "Content-Type": JSON_CONTENT_TYPE,
+        "Authorization": f"Bearer {settings.nekto_ai_api_key}",
+        "X-Project-Id": "khomeLib",
+    }
 
     try:
-        with urlopen(
-            request,
+        body = _post_json_with_retry(
+            endpoint,
+            payload=payload,
+            headers=headers,
             timeout=settings.semantic_embedding_timeout_seconds,
-        ) as response:
-            body = json.loads(response.read().decode("utf-8"))
-    except (OSError, ValueError) as exc:
+        )
+    except (httpx.HTTPError, OSError, ValueError) as exc:
         raise SemanticEmbeddingProviderError(str(exc)) from exc
 
     data = body.get("data")
@@ -275,33 +296,28 @@ def _rerank_with_openrouter(
 
     top_window_size = min(settings.semantic_rerank_max_documents, len(hits))
     top_window = hits[:top_window_size]
-    request = Request(
-        f"{settings.openrouter_base_url.rstrip('/')}/rerank",
-        data=json.dumps(
-            {
-                "model": settings.semantic_rerank_model,
-                "query": query,
-                "documents": [
-                    truncate_snippet(hit.source_text, limit=1200)
-                    for hit in top_window
-                ],
-                "top_n": top_window_size,
-            }
-        ).encode("utf-8"),
-        headers=_build_openrouter_headers(),
-        method="POST",
-    )
+    endpoint = f"{settings.openrouter_base_url.rstrip('/')}/rerank"
+    request_payload = {
+        "model": settings.semantic_rerank_model,
+        "query": query,
+        "documents": [
+            truncate_snippet(hit.source_text, limit=1200)
+            for hit in top_window
+        ],
+        "top_n": top_window_size,
+    }
 
     try:
-        with urlopen(
-            request,
+        payload = _post_json_with_retry(
+            endpoint,
+            payload=request_payload,
+            headers=_build_openrouter_headers(),
             timeout=settings.semantic_rerank_timeout_seconds,
-        ) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        details = exc.read().decode("utf-8", errors="replace")
+        )
+    except httpx.HTTPStatusError as exc:
+        details = exc.response.text
         raise SemanticRerankProviderError(details or str(exc)) from exc
-    except (OSError, ValueError) as exc:
+    except (httpx.HTTPError, OSError, ValueError) as exc:
         raise SemanticRerankProviderError(str(exc)) from exc
 
     results = payload.get("results")

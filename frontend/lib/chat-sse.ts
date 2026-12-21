@@ -1,40 +1,44 @@
+import { createParser, type EventSourceMessage } from 'eventsource-parser';
+
 export type SseEvent = {
   event: string;
   data: unknown;
 };
 
-export function parseSseBlock(block: string): SseEvent | null {
-  let eventName = 'message';
-  const dataLines: string[] = [];
-
-  for (const rawLine of block.split('\n')) {
-    const line = rawLine.replace(/\r$/, '');
-    if (!line || line.startsWith(':')) {
-      continue;
-    }
-    if (line.startsWith('event:')) {
-      eventName = line.slice(6).trim();
-      continue;
-    }
-    if (line.startsWith('data:')) {
-      dataLines.push(line.slice(5).trimStart());
-    }
+function decodeSseMessage(message: EventSourceMessage): SseEvent | null {
+  if (!message.data) {
+    return null;
   }
 
-  if (dataLines.length === 0) {
+  let parsedData: unknown;
+  try {
+    parsedData = JSON.parse(message.data);
+  } catch {
     return null;
   }
 
   return {
-    event: eventName,
-    data: JSON.parse(dataLines.join('\n')),
+    event: message.event ?? 'message',
+    data: parsedData,
   };
 }
 
-export function splitSseBuffer(buffer: string): { frames: string[]; rest: string } {
-  const parts = buffer.split('\n\n');
-  return {
-    frames: parts.slice(0, -1),
-    rest: parts.at(-1) ?? '',
-  };
+export function createSseEventParser(onEvent: (event: SseEvent) => void) {
+  return createParser({
+    onEvent(message) {
+      const decoded = decodeSseMessage(message);
+      if (decoded) {
+        onEvent(decoded);
+      }
+    },
+  });
+}
+
+export function parseSseBlock(block: string): SseEvent | null {
+  let result: SseEvent | null = null;
+  const parser = createSseEventParser((event) => {
+    result = event;
+  });
+  parser.feed(`${block}\n\n`);
+  return result;
 }

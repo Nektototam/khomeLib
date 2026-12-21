@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { QueryClient } from '@tanstack/react-query';
 
 function getLiveDataErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message.trim().length > 0) {
@@ -16,6 +17,19 @@ type UseLiveDataOptions<T> = {
 };
 
 export function useLiveData<T>({ initialData, fetcher }: UseLiveDataOptions<T>) {
+  const queryId = useId();
+  const queryClientRef = useRef<QueryClient | null>(null);
+  if (queryClientRef.current === null) {
+    queryClientRef.current = new QueryClient({
+      defaultOptions: {
+        queries: {
+          retry: false,
+          gcTime: 0,
+        },
+      },
+    });
+  }
+
   const [data, setData] = useState(initialData);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -24,27 +38,40 @@ export function useLiveData<T>({ initialData, fetcher }: UseLiveDataOptions<T>) 
 
   useEffect(() => {
     requestIdRef.current += 1;
+    void queryClientRef.current?.cancelQueries({ queryKey: ['live-data', queryId] });
+    queryClientRef.current?.setQueryData(['live-data', queryId], initialData);
     setData(initialData);
     setErrorMessage(null);
     setIsRefreshing(false);
-  }, [initialData]);
+  }, [initialData, queryId]);
 
   useEffect(() => {
     mountedRef.current = true;
+    const client = queryClientRef.current;
 
     return () => {
       mountedRef.current = false;
+      void client?.cancelQueries({ queryKey: ['live-data', queryId] });
+      client?.clear();
     };
-  }, []);
+  }, [queryId]);
 
   const refresh = useCallback(async () => {
     const requestId = ++requestIdRef.current;
+    const queryKey = ['live-data', queryId, requestId] as const;
+    const client = queryClientRef.current;
     if (mountedRef.current) {
       setIsRefreshing(true);
     }
 
     try {
-      const nextData = await fetcher();
+      const nextData = client
+        ? await client.fetchQuery({
+            queryKey,
+            queryFn: fetcher,
+            staleTime: 0,
+          })
+        : await fetcher();
       if (mountedRef.current && requestId === requestIdRef.current) {
         setData(nextData);
         setErrorMessage(null);
@@ -58,7 +85,7 @@ export function useLiveData<T>({ initialData, fetcher }: UseLiveDataOptions<T>) 
         setIsRefreshing(false);
       }
     }
-  }, [fetcher]);
+  }, [fetcher, queryId]);
 
   return {
     data,

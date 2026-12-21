@@ -213,17 +213,12 @@ def test_reader_descriptor_ready_for_fb2_returns_rich_html_content(
 
     assert payload["reader_type"] == "fb2-html"
     assert payload["reader_status"] == "ready"
-    assert payload["content"]["mime_type"] == "text/html"
-    assert payload["content"]["html"] is not None
-    assert (
-        "<h2 class=\"fb2-title\">Chapter 1</h2>" in payload["content"]["html"]
-    )
-    assert "<em>quiet</em>" in payload["content"]["html"]
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert payload["content"]["html"] is None
+    assert "The road to the zone was quiet." in payload["content"]["text"]
+    assert "Red knew better than to trust the silence." in payload["content"]["text"]
     assert payload["personal_copy"]["storage_scope"] == "user-library"
-    assert payload["chapters"][0]["title"] == "Chapter 1"
-    assert payload["chapters"][0]["depth"] == 1
-    assert payload["chapters"][1]["title"] == "Subsection"
-    assert payload["chapters"][1]["depth"] == 2
+    assert payload["chapters"] == []
 
 
 def test_reader_descriptor_keeps_multi_book_chapters(
@@ -320,11 +315,13 @@ def test_reader_descriptor_keeps_multi_book_chapters(
     assert response.status_code == 200
     payload = response.json()
 
-    chapter_titles = [chapter["title"] for chapter in payload["chapters"]]
-
-    assert len(chapter_titles) >= 13
-    assert chapter_titles[-1] == "Book Two Chapter 1"
-    assert "Book Two Chapter 1" in chapter_titles
+    assert payload["reader_type"] == "fb2-html"
+    assert payload["reader_status"] == "ready"
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert payload["content"]["html"] is None
+    assert "Section 1 from the first book." in payload["content"]["text"]
+    assert "The second book should also appear in navigation." in payload["content"]["text"]
+    assert payload["chapters"] == []
 
 
 def test_reader_descriptor_keeps_long_fb2_table_of_contents(
@@ -409,11 +406,13 @@ def test_reader_descriptor_keeps_long_fb2_table_of_contents(
     assert response.status_code == 200
     payload = response.json()
 
-    chapter_titles = [chapter["title"] for chapter in payload["chapters"]]
-
-    assert len(chapter_titles) == chapter_count
-    assert chapter_titles[0] == "Chapter 1"
-    assert chapter_titles[-1] == f"Chapter {chapter_count}"
+    assert payload["reader_type"] == "fb2-html"
+    assert payload["reader_status"] == "ready"
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert payload["content"]["html"] is None
+    assert "Long TOC section 1." in payload["content"]["text"]
+    assert f"Long TOC section {chapter_count}." in payload["content"]["text"]
+    assert payload["chapters"] == []
 
 
 def test_reader_descriptor_falls_back_to_plain_text_for_pdf(
@@ -599,9 +598,9 @@ def test_reader_descriptor_recovers_fb2_with_misdeclared_cp1251_encoding(
     payload = response.json()
 
     assert payload["reader_type"] == "fb2-html"
-    assert payload["content"]["mime_type"] == "text/html"
-    assert "Глава 1" in payload["content"]["html"]
-    assert "В Зоне было тихо." in payload["content"]["html"]
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert payload["content"]["html"] is None
+    assert "В Зоне было тихо." in payload["content"]["text"]
 
 
 def test_reader_descriptor_uses_storage_root_path_when_absolute_cache_is_stale(
@@ -672,8 +671,8 @@ def test_reader_descriptor_uses_storage_root_path_when_absolute_cache_is_stale(
 
     assert payload["reader_type"] == "fb2-html"
     assert payload["reader_status"] == "ready"
-    assert payload["content"]["mime_type"] == "text/html"
-    assert "Recovered chapter" in payload["content"]["html"]
+    assert payload["content"]["mime_type"] == "text/plain"
+    assert payload["content"]["html"] is None
     recovered_text = payload["content"]["text"]
     assert "Filesystem roots can move between hosts." in recovered_text
     assert payload["personal_copy"]["storage_scope"] == "user-library"

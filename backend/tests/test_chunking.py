@@ -47,3 +47,13 @@ def test_chunk_size_respects_max() -> None:
     text = " ".join([f"Sentence {i} word." for i in range(50)])
     chunks = build_conversational_chunks(text, max_chunk_chars=200)
     assert all(len(c["text"]) <= 250 for c in chunks)  # small overshoot is fine
+
+
+def test_russian_abbreviations_and_initials_stay_together() -> None:
+    text = (
+        "А. С. Пушкин писал, т. е. творил в XIX веке. "
+        "Это вторая фраза о классике."
+    )
+    chunks = build_conversational_chunks(text, max_chunk_chars=50, overlap_chars=0)
+    assert chunks[0]["text"] == "А. С. Пушкин писал, т. е. творил в XIX веке."
+    assert chunks[1]["text"] == "Это вторая фраза о классике."

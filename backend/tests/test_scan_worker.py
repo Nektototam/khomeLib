@@ -422,3 +422,48 @@ def test_process_scan_payload_suppresses_overlapping_queued_duplicates(
     assert primary_job.started_at <= comparison_now
     assert duplicate_job.status == "error"
     assert duplicate_job.stats["duplicateSuppressed"] == 1
+
+
+def test_process_next_scan_job_acks_on_success_and_nacks_on_error(monkeypatch) -> None:
+    events: list[str] = []
+
+    class FakeConsumer:
+        def ack(self, message) -> None:
+            events.append("ack")
+
+        def nack(self, message) -> None:
+            events.append("nack")
+
+        def close(self) -> None:
+            events.append("close")
+
+    class FakeSession:
+        def close(self) -> None:
+            events.append("db_close")
+
+    payload = ScanQueuePayload(job_id=uuid4(), storage_root_ids=[], mode="incremental")
+    monkeypatch.setattr(scan_worker, "SessionLocal", lambda: FakeSession())
+    monkeypatch.setattr(
+        scan_worker.scan_queue,
+        "consume_next_scan_message",
+        lambda **kwargs: (FakeConsumer(), object(), payload),
+    )
+    monkeypatch.setattr(
+        scan_worker,
+        "process_scan_payload",
+        lambda db, p: SimpleNamespace(id=p.job_id),
+    )
+
+    result = scan_worker.process_next_scan_job(block=False)
+    assert result.id == payload.job_id
+    assert events == ["ack", "db_close", "close"]
+
+    events.clear()
+    monkeypatch.setattr(
+        scan_worker,
+        "process_scan_payload",
+        lambda db, p: (_ for _ in ()).throw(RuntimeError("crash")),
+    )
+    with pytest.raises(RuntimeError, match="crash"):
+        scan_worker.process_next_scan_job(block=False)
+    assert events == ["nack", "db_close", "close"]

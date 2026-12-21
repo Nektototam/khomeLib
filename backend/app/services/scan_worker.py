@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+import signal
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
 
+import dramatiq
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -187,16 +189,58 @@ def mark_scan_job_error(
     return scan_job
 
 
+def register_scan_actor(broker: dramatiq.Broker | None = None) -> dramatiq.Actor:
+    """Register the Dramatiq actor for scan jobs on the configured broker."""
+    target_broker = broker or scan_queue.get_broker()
+    queue_name = scan_queue.get_dramatiq_queue_name()
+    target_broker.declare_queue(queue_name)
+
+    existing = target_broker.actors.get(scan_queue.SCAN_ACTOR_NAME)
+    if existing is not None:
+        return existing
+
+    def _execute_scan_job(raw_payload: str) -> None:
+        payload = ScanQueuePayload.model_validate_json(raw_payload)
+        db = SessionLocal()
+        try:
+            process_scan_payload(db, payload)
+        except ScanWorkerJobNotFoundError:
+            return
+        finally:
+            db.close()
+
+    return dramatiq.actor(
+        _execute_scan_job,
+        broker=target_broker,
+        queue_name=queue_name,
+        actor_name=scan_queue.SCAN_ACTOR_NAME,
+        max_retries=0,
+    )
+
+
 def process_next_scan_job(*, block: bool = True, timeout: int | None = None) -> ScanJob | None:
-    payload = scan_queue.dequeue_scan_job(block=block, timeout=timeout)
-    if payload is None:
+    consumed = scan_queue.consume_next_scan_message(block=block, timeout=timeout)
+    if consumed is None:
         return None
+    consumer, message_proxy, payload = consumed
 
     db = SessionLocal()
     try:
-        return process_scan_payload(db, payload)
+        job = process_scan_payload(db, payload)
+    except ScanWorkerJobNotFoundError:
+        consumer.ack(message_proxy)
+        raise
+    except Exception:
+        consumer.nack(message_proxy)
+        raise
+    else:
+        consumer.ack(message_proxy)
+        return job
     finally:
         db.close()
+        close = getattr(consumer, "close", None)
+        if callable(close):
+            close()
 
 
 def reconcile_worker_health_on_idle() -> None:
@@ -209,6 +253,48 @@ def reconcile_worker_health_on_idle() -> None:
         db.close()
 
 
+def _run_dramatiq_daemon_worker(*, poll_timeout: int | None = None) -> int:
+    broker = scan_queue.get_broker()
+    register_scan_actor(broker)
+    queue_name = scan_queue.get_dramatiq_queue_name()
+    worker_timeout_ms = max(250, int((poll_timeout or 1) * 1000))
+
+    try:
+        reconcile_worker_health_on_idle()
+    except Exception:
+        logger.exception("Unhandled exception while reconciling scan jobs on startup")
+
+    worker = dramatiq.Worker(
+        broker,
+        queues={queue_name},
+        worker_timeout=worker_timeout_ms,
+        worker_threads=1,
+    )
+    stop_requested = False
+
+    def _handle_stop(_signum, _frame) -> None:
+        nonlocal stop_requested
+        stop_requested = True
+
+    previous_sigint = signal.signal(signal.SIGINT, _handle_stop)
+    previous_sigterm = signal.signal(signal.SIGTERM, _handle_stop)
+
+    logger.info(
+        "Starting Dramatiq worker (queue=%s, timeout_ms=%s)",
+        queue_name,
+        worker_timeout_ms,
+    )
+    worker.start()
+    try:
+        while not stop_requested:
+            time.sleep(0.5)
+    finally:
+        worker.stop()
+        signal.signal(signal.SIGINT, previous_sigint)
+        signal.signal(signal.SIGTERM, previous_sigterm)
+    return 0
+
+
 def run_worker_loop(
     *,
     once: bool = False,
@@ -216,6 +302,9 @@ def run_worker_loop(
     poll_timeout: int | None = None,
     exit_on_idle: bool = False,
 ) -> int:
+    if not once and max_jobs is None and not exit_on_idle:
+        return _run_dramatiq_daemon_worker(poll_timeout=poll_timeout)
+
     processed_jobs = 0
     logger.info(
         "Entering worker loop (once=%s, max_jobs=%s, poll_timeout=%s, exit_on_idle=%s)",

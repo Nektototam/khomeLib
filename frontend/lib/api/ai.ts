@@ -1,5 +1,5 @@
 import { ApiError, fetchApi, fetchApiByUrl, getApiBaseUrl } from '@/lib/api/client';
-import { parseSseBlock, splitSseBuffer } from '@/lib/chat-sse';
+import { createSseEventParser } from '@/lib/chat-sse';
 import type { AiChatResponse, ConversationalChatResponse, LibraryChatRequest } from '@/lib/types/ai';
 
 const INTERNAL_AI_PROXY_PREFIX = '/api/internal/ai-proxy';
@@ -89,35 +89,35 @@ export async function chatConversational(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = '';
   let donePayload: ConversationalChatResponse | null = null;
   let streamError: string | null = null;
+
+  const parser = createSseEventParser((parsed) => {
+    if (parsed.event === 'token') {
+      const text = (parsed.data as { text?: string } | null)?.text;
+      if (text) {
+        options.onToken?.(text);
+      }
+    } else if (parsed.event === 'done') {
+      donePayload = parsed.data as ConversationalChatResponse;
+    } else if (parsed.event === 'error') {
+      streamError = (parsed.data as { message?: string } | null)?.message ?? 'Ошибка потока.';
+    }
+  });
 
   while (true) {
     const { done, value } = await reader.read();
     if (done) {
       break;
     }
-    buffer += decoder.decode(value, { stream: true });
-    const { frames, rest } = splitSseBuffer(buffer);
-    buffer = rest;
-    for (const frame of frames) {
-      const parsed = parseSseBlock(frame);
-      if (!parsed) {
-        continue;
-      }
-      if (parsed.event === 'token') {
-        const text = (parsed.data as { text?: string } | null)?.text;
-        if (text) {
-          options.onToken?.(text);
-        }
-      } else if (parsed.event === 'done') {
-        donePayload = parsed.data as ConversationalChatResponse;
-      } else if (parsed.event === 'error') {
-        streamError = (parsed.data as { message?: string } | null)?.message ?? 'Ошибка потока.';
-      }
-    }
+    parser.feed(decoder.decode(value, { stream: true }));
   }
+
+  const trailing = decoder.decode();
+  if (trailing) {
+    parser.feed(trailing);
+  }
+  parser.feed('\n\n');
 
   if (streamError) {
     throw new ApiError(0, streamError);

@@ -16,11 +16,9 @@ from app.models.content_text import ContentText
 from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
 from app.schemas.personalization import PersonalCopyDto
-from app.services import reader_formats
 from app.services.ingestion.archive import extract_text_on_demand
 
 PERSONAL_COPY_FILE_NAME = "content.txt"
-PERSONAL_COPY_HTML_FILE_NAME = "content.html"
 PERSONAL_COPY_SEARCH_FILE_NAME = "search.json"
 
 
@@ -84,7 +82,6 @@ def ensure_personal_copy(
         and existing.status == "ready"
         and not is_personal_copy_stale(existing, source_file)
     ):
-        ensure_rich_personal_copy_assets(existing_path, source_file)
         ensure_search_personal_copy_assets(existing_path, read_personal_copy_text(existing))
         existing.last_accessed_at = _now()
         db.commit()
@@ -138,7 +135,6 @@ def ensure_personal_copy(
     storage_path = build_personal_copy_path(user.id, content_item.id)
     storage_path.parent.mkdir(parents=True, exist_ok=True)
     storage_path.write_text(full_text, encoding="utf-8")
-    ensure_rich_personal_copy_assets(storage_path, source_file)
     ensure_search_personal_copy_assets(storage_path, full_text)
 
     search_segment_count = len(build_search_segments(full_text))
@@ -193,21 +189,8 @@ def build_personal_copy_path(user_id: UUID, content_item_id: UUID) -> Path:
     )
 
 
-def build_personal_copy_html_path(storage_path: Path) -> Path:
-    return storage_path.with_name(PERSONAL_COPY_HTML_FILE_NAME)
-
-
 def build_personal_copy_search_path(storage_path: Path) -> Path:
     return storage_path.with_name(PERSONAL_COPY_SEARCH_FILE_NAME)
-
-
-def ensure_rich_personal_copy_assets(storage_path: Path, source_file: ContentFile | None) -> None:
-    rich_document = reader_formats.render_rich_reader_document(source_file)
-    if rich_document is None or not rich_document.html.strip():
-        return
-
-    html_path = build_personal_copy_html_path(storage_path)
-    html_path.write_text(rich_document.html, encoding="utf-8")
 
 
 def build_search_segments(full_text: str) -> list[dict[str, object]]:
@@ -243,18 +226,6 @@ def read_personal_copy_text(personal_copy: UserContentArtifact | None) -> str:
         return ""
     try:
         return storage_path.read_text(encoding="utf-8")
-    except OSError:
-        return ""
-
-
-def read_personal_copy_html(personal_copy: UserContentArtifact | None) -> str:
-    if personal_copy is None:
-        return ""
-    html_path = build_personal_copy_html_path(Path(personal_copy.storage_path))
-    if not html_path.exists():
-        return ""
-    try:
-        return html_path.read_text(encoding="utf-8")
     except OSError:
         return ""
 

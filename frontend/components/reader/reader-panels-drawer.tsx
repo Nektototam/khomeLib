@@ -17,6 +17,14 @@ import {
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { NoteDto } from '@/lib/types/notes';
 import type {
   ReaderContentWidth,
@@ -203,84 +211,67 @@ export function ReaderPanelsDrawer({
   const [confirmDeleteCopy, setConfirmDeleteCopy] = useState(false);
   const totalSearchMatches = searchGroups.reduce((sum, group) => sum + group.subitems.length, 0);
 
-  if (!open) {
-    return null;
-  }
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 bg-black/35 backdrop-blur-[1px]"
-        onClick={() => onOpenChange(false)}
-      />
-      <aside
-        role="dialog"
-        aria-modal="true"
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="right"
         aria-label="Панель навигации и настроек чтения"
-        className="relative z-10 flex h-dvh w-full max-w-[400px] flex-col gap-0 border-l border-[var(--border)] bg-[var(--background)] p-0 text-[var(--foreground)] shadow-2xl"
+        className="reader-panels-sheet"
       >
         <div className="flex items-center justify-between gap-2 border-b border-[var(--border)] px-4 py-3">
           <div className="min-w-0">
-            <h2 className="m-0 truncate text-sm font-semibold">{title}</h2>
+            <SheetTitle className="m-0 truncate text-sm font-semibold">{title}</SheetTitle>
+            <SheetDescription className="sr-only">
+              Оглавление, поиск по книге, закладки, заметки и настройки отображения.
+            </SheetDescription>
           </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label="Закрыть панель"
-            onClick={() => onOpenChange(false)}
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          <SheetClose asChild>
+            <Button type="button" variant="ghost" size="sm" aria-label="Закрыть панель">
+              <X className="h-4 w-4" />
+            </Button>
+          </SheetClose>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Разделы панели чтения"
-          className="grid grid-cols-4 gap-1 border-b border-[var(--border)] bg-[var(--surface-soft)] p-1.5"
+        <Tabs
+          value={activeTab}
+          onValueChange={(value) => onTabChange(value as ReaderDrawerTab)}
+          className="flex min-h-0 flex-1 flex-col"
         >
-          {TAB_ITEMS.map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id;
-            return (
-              <button
+          <TabsList
+            aria-label="Разделы панели чтения"
+            className="grid grid-cols-4 gap-1 rounded-none border-b border-[var(--border)] bg-[var(--surface-soft)] p-1.5"
+          >
+            {TAB_ITEMS.map(({ id, label, icon: Icon }) => (
+              <TabsTrigger
                 key={id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => onTabChange(id)}
-                className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? 'bg-[var(--surface-strong)] text-[var(--foreground)] shadow-xs'
-                    : 'text-[var(--muted)] hover:text-[var(--foreground)]'
-                }`}
+                value={id}
+                className="flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium"
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{label}</span>
-              </button>
-            );
-          })}
-        </div>
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-        <div className="flex-1 overflow-y-auto p-4">
-          {activeTab === 'toc' ? (
-            toc.length > 0 ? (
-              <TocBranch
-                items={toc}
-                activeHref={activeTocHref}
-                onSelect={(href) => {
-                  onSelectTocHref(href);
-                  onOpenChange(false);
-                }}
-              />
-            ) : (
-              <p className="text-sm text-[var(--muted)]">
-                В этой книге нет размеченного оглавления. Используйте полосу прокрутки внизу или поиск.
-              </p>
-            )
-          ) : null}
+          <div className="flex-1 overflow-y-auto p-4">
+            <TabsContent value="toc" className="m-0 mt-0">
+              {toc.length > 0 ? (
+                <TocBranch
+                  items={toc}
+                  activeHref={activeTocHref}
+                  onSelect={(href) => {
+                    onSelectTocHref(href);
+                    onOpenChange(false);
+                  }}
+                />
+              ) : (
+                <p className="text-sm text-[var(--muted)]">
+                  В этой книге нет размеченного оглавления. Используйте полосу прокрутки внизу или поиск.
+                </p>
+              )}
+            </TabsContent>
 
-          {activeTab === 'search' ? (
+            <TabsContent value="search" className="m-0 mt-0">
             <div className="space-y-4">
               {canSearch ? (
                 <>
@@ -353,9 +344,9 @@ export function ReaderPanelsDrawer({
                 </p>
               )}
             </div>
-          ) : null}
+            </TabsContent>
 
-          {activeTab === 'notes' ? (
+            <TabsContent value="notes" className="m-0 mt-0">
             <div className="space-y-6">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -527,9 +518,9 @@ export function ReaderPanelsDrawer({
                 ) : null}
               </div>
             </div>
-          ) : null}
+            </TabsContent>
 
-          {activeTab === 'settings' ? (
+            <TabsContent value="settings" className="m-0 mt-0">
             <div className="space-y-5">
               {canChangeFlow ? (
                 <SegmentedOption<ReaderFlowMode>
@@ -597,9 +588,10 @@ export function ReaderPanelsDrawer({
                 onChange={(content_width) => onPreferencesChange({ content_width })}
               />
             </div>
-          ) : null}
-        </div>
-      </aside>
-    </div>
+            </TabsContent>
+          </div>
+        </Tabs>
+      </SheetContent>
+    </Sheet>
   );
 }

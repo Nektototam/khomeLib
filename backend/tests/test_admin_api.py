@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from dramatiq.brokers.stub import StubBroker
 from sqlalchemy.orm import Session
 
 # Pre-import submodules so monkeypatch string targets for their internal imports
@@ -21,38 +22,11 @@ from app.services import scan_queue, scan_worker
 from app.services.ingestion.progress import persist_scan_job_progress as _persist_scan_job_progress
 
 
-class FakeRedis:
-    def __init__(self) -> None:
-        self._items: list[tuple[str, str]] = []
-
-    def rpush(self, key: str, value: str) -> int:
-        self._items.append((key, value))
-        return len(self._items)
-
-    def lpop(self, key: str) -> str | None:
-        if not self._items:
-            return None
-        queued_key, value = self._items.pop(0)
-        assert queued_key == key
-        return value
-
-    def blpop(self, key: str, timeout: int = 0) -> tuple[str, str] | None:
-        value = self.lpop(key)
-        if value is None:
-            return None
-        return key, value
-
-    def lrange(self, key: str, start: int, end: int) -> list[str]:
-        values = [value for queued_key, value in self._items if queued_key == key]
-        if end == -1:
-            return values[start:]
-        return values[start : end + 1]
-
-
-def install_fake_scan_queue(monkeypatch) -> FakeRedis:
-    fake_redis = FakeRedis()
-    monkeypatch.setattr(scan_queue, "get_redis_client", lambda: fake_redis)
-    return fake_redis
+def install_fake_scan_queue(monkeypatch) -> StubBroker:
+    broker = StubBroker()
+    broker.declare_queue(scan_queue.get_dramatiq_queue_name())
+    monkeypatch.setattr(scan_queue, "get_broker", lambda: broker)
+    return broker
 
 
 def process_single_queued_scan(db_session: Session) -> ScanJob:
@@ -1442,7 +1416,7 @@ def test_cancel_queued_scan_job_finishes_immediately(admin_client, db_session: S
     assert job.stats["cancelAcknowledged"] == 1
 
 def test_resume_paused_scan_job_requeues_same_job(admin_client, db_session: Session, monkeypatch) -> None:
-    fake_queue = install_fake_scan_queue(monkeypatch)
+    install_fake_scan_queue(monkeypatch)
 
     storage_root = StorageRoot(
         name="Resume Library",
@@ -1486,7 +1460,7 @@ def test_resume_paused_scan_job_requeues_same_job(admin_client, db_session: Sess
     assert queued_payload.job_id == job.id
     assert queued_payload.storage_root_ids == [storage_root.id]
     assert queued_payload.max_files == 5
-    assert fake_queue._items == []
+    assert scan_queue.list_queued_scan_jobs() == []
 
 def test_delete_terminal_scan_job_archives_it_from_history(admin_client, db_session: Session) -> None:
     job = ScanJob(

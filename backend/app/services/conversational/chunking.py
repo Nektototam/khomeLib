@@ -11,20 +11,21 @@ sentence terminators (. ! ?), and keeps fragments whole where possible.
 
 from __future__ import annotations
 
-import re
 from typing import Any
+
+from razdel import sentenize
 
 DEFAULT_MAX_CHUNK_CHARS = 1200
 DEFAULT_OVERLAP_CHARS = 120
 
-_SENTENCE_END_RE = re.compile(r"(?<=[.!?])\s+")
-
 
 def _split_into_sentences(text: str) -> list[str]:
-    """Split text into sentences, preserving trailing punctuation."""
+    """Split text into sentences via razdel (handles Russian abbreviations/initials)."""
 
-    parts = _SENTENCE_END_RE.split(text.strip())
-    return [p.strip() for p in parts if p.strip()]
+    stripped = text.strip()
+    if not stripped:
+        return []
+    return [segment.text.strip() for segment in sentenize(stripped) if segment.text.strip()]
 
 
 def build_conversational_chunks(

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import setCookieParser from 'set-cookie-parser';
 
 import { logServerWarn } from '@/lib/server/logger';
 
@@ -108,67 +109,42 @@ export function getResponseSetCookies(response: Response): string[] {
 }
 
 function parseSetCookie(cookie: string): ParsedSetCookie | null {
-  const [nameValue, ...attributeParts] = cookie
-    .split(';')
-    .map((part) => part.trim())
-    .filter(Boolean);
-
-  if (!nameValue) {
+  if (!cookie.trim() || !cookie.includes('=')) {
     return null;
   }
 
-  const separatorIndex = nameValue.indexOf('=');
-  if (separatorIndex <= 0) {
+  const parsed = setCookieParser.parseString(cookie, { decodeValues: false });
+  if (!parsed || !parsed.name) {
     return null;
   }
 
-  const name = nameValue.slice(0, separatorIndex).trim();
-  const value = nameValue.slice(separatorIndex + 1);
   const options: ParsedSetCookie['options'] = {};
-
-  for (const attribute of attributeParts) {
-    const [rawKey, ...rawValueParts] = attribute.split('=');
-    const key = rawKey.trim().toLowerCase();
-    const rawValue = rawValueParts.join('=').trim();
-
-    switch (key) {
-      case 'domain':
-        options.domain = rawValue;
-        break;
-      case 'expires':
-        if (rawValue) {
-          options.expires = new Date(rawValue);
-        }
-        break;
-      case 'httponly':
-        options.httpOnly = true;
-        break;
-      case 'max-age': {
-        const parsedMaxAge = Number(rawValue);
-        if (!Number.isNaN(parsedMaxAge)) {
-          options.maxAge = parsedMaxAge;
-        }
-        break;
-      }
-      case 'path':
-        options.path = rawValue;
-        break;
-      case 'samesite': {
-        const sameSite = rawValue.toLowerCase();
-        if (sameSite === 'lax' || sameSite === 'strict' || sameSite === 'none') {
-          options.sameSite = sameSite;
-        }
-        break;
-      }
-      case 'secure':
-        options.secure = true;
-        break;
-      default:
-        break;
+  if (parsed.domain) {
+    options.domain = parsed.domain;
+  }
+  if (parsed.expires) {
+    options.expires = parsed.expires;
+  }
+  if (parsed.httpOnly) {
+    options.httpOnly = true;
+  }
+  if (typeof parsed.maxAge === 'number' && !Number.isNaN(parsed.maxAge)) {
+    options.maxAge = parsed.maxAge;
+  }
+  if (parsed.path) {
+    options.path = parsed.path;
+  }
+  if (parsed.sameSite) {
+    const sameSite = parsed.sameSite.toLowerCase();
+    if (sameSite === 'lax' || sameSite === 'strict' || sameSite === 'none') {
+      options.sameSite = sameSite;
     }
   }
+  if (parsed.secure) {
+    options.secure = true;
+  }
 
-  return { name, value, options };
+  return { name: parsed.name, value: parsed.value, options };
 }
 
 export const API_UNAVAILABLE_MESSAGE =

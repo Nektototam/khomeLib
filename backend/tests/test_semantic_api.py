@@ -1,5 +1,3 @@
-import json
-
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -263,30 +261,33 @@ def test_semantic_search_uses_openrouter_rerank_when_configured(
 def test_rerank_with_openrouter_uses_configured_model(monkeypatch) -> None:
     captured: dict[str, object] = {}
 
-    def _fake_urlopen(request, timeout):
-        captured["url"] = request.full_url
-        captured["headers"] = dict(request.header_items())
-        captured["payload"] = json.loads(request.data.decode("utf-8"))
-        captured["timeout"] = timeout
+    class _FakeResponse:
+        def raise_for_status(self) -> None:
+            return None
 
-        class _Response:
-            def __enter__(self):
-                return self
+        def json(self) -> dict[str, object]:
+            return {
+                "results": [
+                    {"index": 1, "relevance_score": 0.91},
+                    {"index": 0, "relevance_score": 0.12},
+                ]
+            }
 
-            def __exit__(self, exc_type, exc, tb):
-                return False
+    class _FakeClient:
+        def __init__(self, *, timeout: float) -> None:
+            captured["timeout"] = timeout
 
-            def read(self) -> bytes:
-                return json.dumps(
-                    {
-                        "results": [
-                            {"index": 1, "relevance_score": 0.91},
-                            {"index": 0, "relevance_score": 0.12},
-                        ]
-                    }
-                ).encode("utf-8")
+        def __enter__(self):
+            return self
 
-        return _Response()
+        def __exit__(self, exc_type, exc, tb):
+            return False
+
+        def post(self, url: str, *, json: dict[str, object], headers: dict[str, str]):
+            captured["url"] = url
+            captured["headers"] = dict(headers)
+            captured["payload"] = json
+            return _FakeResponse()
 
     monkeypatch.setenv(
         "KHOMELIB_OPENROUTER_BASE_URL",
@@ -301,7 +302,7 @@ def test_rerank_with_openrouter_uses_configured_model(monkeypatch) -> None:
     )
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_TIMEOUT_SECONDS", "21")
     monkeypatch.setenv("KHOMELIB_SEMANTIC_RERANK_MAX_DOCUMENTS", "5")
-    monkeypatch.setattr(semantic, "urlopen", _fake_urlopen)
+    monkeypatch.setattr(semantic.httpx, "Client", _FakeClient)
     get_settings.cache_clear()
 
     try:
@@ -336,8 +337,8 @@ def test_rerank_with_openrouter_uses_configured_model(monkeypatch) -> None:
         assert captured["url"] == "https://openrouter.ai/api/v1/rerank"
         assert captured["timeout"] == 21
         assert captured["headers"]["Authorization"] == "Bearer test-key"
-        assert captured["headers"]["Http-referer"] == "https://khome.example"
-        assert captured["headers"]["X-openrouter-title"] == "khomeLib"
+        assert captured["headers"]["HTTP-Referer"] == "https://khome.example"
+        assert captured["headers"]["X-OpenRouter-Title"] == "khomeLib"
         assert captured["payload"] == {
             "model": "cohere/rerank-4-fast",
             "query": "артефакты и зона",
