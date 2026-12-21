@@ -21,6 +21,7 @@ import {
   buildFoliateStyles,
   getExpectedFileExtension,
   getThemePalette,
+  normalizeFoliateFilename,
   type ReaderFlowMode,
 } from './foliate-config';
 
@@ -99,7 +100,7 @@ function resolveFilenameFromResponse(response: Response, fallbackExt: string): s
   const utf8Match = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
   if (utf8Match?.[1]) {
     try {
-      return decodeURIComponent(utf8Match[1]);
+      return normalizeFoliateFilename(decodeURIComponent(utf8Match[1]), fallbackExt);
     } catch {
       // Fall through to ascii filename.
     }
@@ -107,10 +108,10 @@ function resolveFilenameFromResponse(response: Response, fallbackExt: string): s
 
   const asciiMatch = /filename="?([^";]+)"?/i.exec(disposition);
   if (asciiMatch?.[1]) {
-    return asciiMatch[1];
+    return normalizeFoliateFilename(asciiMatch[1], fallbackExt);
   }
 
-  return `book.${fallbackExt}`;
+  return normalizeFoliateFilename('', fallbackExt);
 }
 
 export const FoliateReaderCanvas = forwardRef<FoliateReaderHandle, FoliateReaderCanvasProps>(
@@ -249,7 +250,22 @@ export const FoliateReaderCanvas = forwardRef<FoliateReaderHandle, FoliateReader
       const activeAnnotationCfis = activeAnnotationCfisRef.current;
       let cancelled = false;
       let mountedView: FoliateViewElement | null = null;
+      let footnoteHost: HTMLDivElement | null = null;
+      let activeFootnoteView: FoliateViewElement | null = null;
       const cleanupDocListeners: Array<() => void> = [];
+
+      const closeActiveFootnoteView = () => {
+        if (!activeFootnoteView) {
+          return;
+        }
+        try {
+          activeFootnoteView.close();
+        } catch {
+          // Ignore footnote view close errors.
+        }
+        activeFootnoteView.remove();
+        activeFootnoteView = null;
+      };
 
       async function initBook() {
         setIsLoading(true);
@@ -292,32 +308,54 @@ export const FoliateReaderCanvas = forwardRef<FoliateReaderHandle, FoliateReader
           mountedView = view;
           viewRef.current = view;
 
+          footnoteHost = document.createElement('div');
+          footnoteHost.setAttribute('aria-hidden', 'true');
+          footnoteHost.style.cssText =
+            'position:fixed;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;';
+          document.body.appendChild(footnoteHost);
+
           const footnoteHandler = new FootnoteHandler();
           footnoteHandler.detectFootnotes = true;
           footnoteHandler.addEventListener('before-render', (event) => {
             const detail = (event as CustomEvent<{ view: FoliateViewElement }>).detail;
-            detail.view.addEventListener('load', (loadEvent) => {
-              const { doc } = (loadEvent as CustomEvent<{ doc: Document }>).detail;
-              const text = doc.body?.innerText?.trim() || doc.body?.textContent?.trim() || '';
-              if (text) {
-                callbacksRef.current.onFootnoteOpen?.(text);
-              }
-            });
+            closeActiveFootnoteView();
+            activeFootnoteView = detail.view;
+            footnoteHost?.appendChild(detail.view);
+          });
+          footnoteHandler.addEventListener('render', (event) => {
+            const detail = (
+              event as CustomEvent<{ view: FoliateViewElement; target?: Element | null }>
+            ).detail;
+            const footnoteDoc = detail.view.renderer?.getContents?.()[0]?.doc;
+            const text =
+              footnoteDoc?.body?.innerText?.trim() ||
+              footnoteDoc?.body?.textContent?.trim() ||
+              detail.target?.textContent?.trim() ||
+              '';
+            if (text) {
+              callbacksRef.current.onFootnoteOpen?.(text);
+            }
+            try {
+              detail.view.close();
+            } catch {
+              // Ignore footnote view close errors.
+            }
+            detail.view.remove();
+            if (activeFootnoteView === detail.view) {
+              activeFootnoteView = null;
+            }
           });
 
           view.addEventListener('link', (event) => {
             const customEvent = event as CustomEvent<{ a: HTMLAnchorElement; href: string }>;
-            if (footnoteHandler.detectFootnotes) {
-              footnoteHandler
-                .handle(view.book, customEvent.detail)
-                .then((handled) => {
-                  if (handled) {
-                    customEvent.preventDefault();
-                  }
-                })
-                .catch(() => {
-                  // Ignore footnote detection errors; fall back to normal navigation.
-                });
+            if (!footnoteHandler.detectFootnotes) {
+              return;
+            }
+            const handledPromise = footnoteHandler.handle(view.book, customEvent);
+            if (handledPromise) {
+              handledPromise.catch(() => {
+                void view.goTo(customEvent.detail.href);
+              });
             }
           });
 
@@ -562,6 +600,9 @@ export const FoliateReaderCanvas = forwardRef<FoliateReaderHandle, FoliateReader
         for (const cleanup of cleanupDocListeners) {
           cleanup();
         }
+        closeActiveFootnoteView();
+        footnoteHost?.remove();
+        footnoteHost = null;
         if (mountedView) {
           try {
             mountedView.close();

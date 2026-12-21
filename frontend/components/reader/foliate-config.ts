@@ -44,6 +44,19 @@ export function getExpectedFileExtension(sourceFormat: string | null | undefined
   return normalized.startsWith('.') ? normalized.slice(1) : normalized;
 }
 
+export function normalizeFoliateFilename(rawFilename: string, fallbackExt: string): string {
+  const cleaned = rawFilename.trim();
+  const safeExt = getExpectedFileExtension(fallbackExt);
+  if (!cleaned) {
+    return `book.${safeExt}`;
+  }
+  const lowerExtMatch = /(\.fb2\.zip|\.[a-z0-9]+)$/i.exec(cleaned);
+  if (lowerExtMatch) {
+    return `${cleaned.slice(0, lowerExtMatch.index)}${lowerExtMatch[1].toLowerCase()}`;
+  }
+  return `${cleaned}.${safeExt}`;
+}
+
 export function extractFlowMode(viewPreferences: Record<string, unknown> | null | undefined): ReaderFlowMode {
   const raw = viewPreferences?.[READER_FLOW_MODE_KEY];
   return raw === 'scrolled' ? 'scrolled' : DEFAULT_READER_FLOW_MODE;

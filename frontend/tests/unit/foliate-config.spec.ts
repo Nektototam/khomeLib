@@ -9,6 +9,7 @@ import {
   isFoliateSupportedFormat,
   mergeFlowModeIntoViewPreferences,
   mergeSavedPlacesIntoViewPreferences,
+  normalizeFoliateFilename,
   resolveInitialFoliateTarget,
 } from '@/components/reader/foliate-config';
 import { DEFAULT_READER_PREFERENCES_V1 } from '@/components/reader/reader-preferences';
@@ -32,6 +33,14 @@ describe('foliate-config', () => {
     expect(getExpectedFileExtension('.epub')).toBe('epub');
     expect(getExpectedFileExtension('FB2')).toBe('fb2');
     expect(getExpectedFileExtension(null)).toBe('fb2');
+  });
+
+  it('normalizes uppercase filenames for foliate-js format detection', () => {
+    expect(normalizeFoliateFilename('BOOK.FB2', 'fb2')).toBe('BOOK.fb2');
+    expect(normalizeFoliateFilename('Archive.FB2.ZIP', 'fb2.zip')).toBe('Archive.fb2.zip');
+    expect(normalizeFoliateFilename('COMIC.CBZ', 'cbz')).toBe('COMIC.cbz');
+    expect(normalizeFoliateFilename('noext', 'fb2')).toBe('noext.fb2');
+    expect(normalizeFoliateFilename('', 'epub')).toBe('book.epub');
   });
 
   it('defaults to paginated flow and round-trips scrolled flow in view_preferences', () => {

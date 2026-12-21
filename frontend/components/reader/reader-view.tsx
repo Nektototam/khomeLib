@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Bookmark,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Highlighter,
   List,
@@ -73,6 +73,7 @@ type ReaderViewProps = Readonly<{
   descriptor: ReaderDescriptor;
   basePath: string;
   preferenceSeed?: Partial<ReaderPreferencesV1> | null;
+  initialCfi?: string | null;
 }>;
 
 type ActiveSelection = {
@@ -154,6 +155,7 @@ export function ReaderView({
   descriptor,
   basePath,
   preferenceSeed = null,
+  initialCfi = null,
 }: ReaderViewProps) {
   const router = useRouter();
   const foliateRef = useRef<FoliateReaderHandle | null>(null);
@@ -214,6 +216,19 @@ export function ReaderView({
   const lastPersistedKeyRef = useRef<string>('');
 
   const catalogReturnHref = useMemo(() => extractCatalogReturnHref(basePath), [basePath]);
+  const resolvedInitialCfi = useMemo(() => {
+    const explicit = typeof initialCfi === 'string' ? initialCfi.trim() : '';
+    if (explicit) {
+      return explicit;
+    }
+    const [, search = ''] = basePath.split('?');
+    if (!search) {
+      return null;
+    }
+    const fromBasePath = new URLSearchParams(search).get('cfi')?.trim() ?? '';
+    return fromBasePath || null;
+  }, [basePath, initialCfi]);
+  const lastAppliedDeepLinkCfiRef = useRef<string | null>(null);
   const lyceumBookHref = useMemo(
     () =>
       buildLyceumBookHref({
@@ -266,7 +281,14 @@ export function ReaderView({
       setFlowMode(extractFlowMode(viewPrefs));
       setSavedPlaces(extractSavedPlaces(viewPrefs));
 
-      if (useBackup && localBackup) {
+      if (resolvedInitialCfi) {
+        lastAppliedDeepLinkCfiRef.current = resolvedInitialCfi;
+        setInitialTarget(resolvedInitialCfi);
+        setCurrentLocation((prev) => ({
+          ...prev,
+          cfi: resolvedInitialCfi,
+        }));
+      } else if (useBackup && localBackup) {
         const target = localBackup.cfi ?? (localBackup.fraction > 0 ? { fraction: localBackup.fraction } : null);
         setInitialTarget(target);
         setCurrentLocation((prev) => ({
@@ -302,7 +324,15 @@ export function ReaderView({
     return () => {
       cancelled = true;
     };
-  }, [descriptor.content_item_id, preferenceSeed]);
+  }, [descriptor.content_item_id, preferenceSeed, resolvedInitialCfi]);
+
+  useEffect(() => {
+    if (!hydrated || !resolvedInitialCfi || lastAppliedDeepLinkCfiRef.current === resolvedInitialCfi) {
+      return;
+    }
+    lastAppliedDeepLinkCfiRef.current = resolvedInitialCfi;
+    void foliateRef.current?.goTo(resolvedInitialCfi);
+  }, [hydrated, resolvedInitialCfi]);
 
   const buildViewPreferencesPayload = useCallback(
     (
@@ -867,6 +897,15 @@ export function ReaderView({
           </div>
 
           <div className="flex shrink-0 items-center gap-1">
+            <span
+              className="shrink-0 pr-1 text-xs font-medium tabular-nums"
+              style={{ color: palette.muted }}
+            >
+              {currentLocation.progressPercent}%
+              {currentLocation.locationCurrent && currentLocation.locationTotal
+                ? ` · ${currentLocation.locationCurrent}/${currentLocation.locationTotal}`
+                : ''}
+            </span>
             <Button
               type="button"
               variant="ghost"
@@ -927,8 +966,9 @@ export function ReaderView({
       ) : null}
 
       {/* Main Reading Viewport (fixed bounds, never shifts!) */}
-      <div className="relative min-h-0 flex-1 overflow-hidden">
-        {engineError ? (
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
+          {engineError ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
             <p className="text-sm font-medium">{engineError}</p>
             <Button
@@ -1134,74 +1174,44 @@ export function ReaderView({
             )}
           </div>
         ) : null}
-      </div>
+        </div>
 
-      {/* Bottom Progress & Page Navigation Bar */}
-      {showChrome ? (
-        <footer
-          className="flex shrink-0 items-center gap-2 border-t px-3 py-2 sm:gap-3 sm:px-4"
-          style={{
-            borderColor:
-              preferences.theme === 'dark'
-                ? 'rgba(232, 228, 220, 0.14)'
-                : 'rgba(35, 31, 32, 0.1)',
-          }}
-        >
-          {canUseFoliate && flowMode === 'paginated' ? (
+        {canUseFoliate && showChrome && hydrated && !engineError ? (
+          <nav
+            aria-label="Листание страниц"
+            className="flex w-11 shrink-0 flex-col items-center justify-center gap-2 border-l px-1 sm:w-12"
+            style={{
+              borderColor:
+                preferences.theme === 'dark'
+                  ? 'rgba(232, 228, 220, 0.14)'
+                  : 'rgba(35, 31, 32, 0.1)',
+            }}
+          >
             <Button
               type="button"
               variant="ghost"
               size="sm"
               aria-label="Предыдущая страница"
+              title="Предыдущая страница (← / PageUp)"
               onClick={() => void foliateRef.current?.prev()}
+              className="h-10 w-9 p-0"
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronUp className="h-5 w-5" />
             </Button>
-          ) : null}
-
-          <input
-            type="range"
-            min={0}
-            max={1}
-            step={0.001}
-            value={currentLocation.fraction}
-            aria-label="Позиция в книге"
-            disabled={!canUseFoliate}
-            onChange={(event) => {
-              const nextFraction = Number(event.target.value);
-              setCurrentLocation((prev) => ({
-                ...prev,
-                fraction: nextFraction,
-                progressPercent: Math.round(nextFraction * 100),
-              }));
-              void foliateRef.current?.goToFraction(nextFraction);
-            }}
-            className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
-          />
-
-          <span
-            className="shrink-0 text-xs font-medium tabular-nums"
-            style={{ color: palette.muted }}
-          >
-            {currentLocation.progressPercent}%
-            {currentLocation.locationCurrent && currentLocation.locationTotal
-              ? ` · ${currentLocation.locationCurrent}/${currentLocation.locationTotal}`
-              : ''}
-          </span>
-
-          {canUseFoliate && flowMode === 'paginated' ? (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               aria-label="Следующая страница"
+              title="Следующая страница (→ / PageDown)"
               onClick={() => void foliateRef.current?.next()}
+              className="h-10 w-9 p-0"
             >
-              <ChevronRight className="h-4 w-4" />
+              <ChevronDown className="h-5 w-5" />
             </Button>
-          ) : null}
-        </footer>
-      ) : null}
+          </nav>
+        ) : null}
+      </div>
 
       <ReaderPanelsDrawer
         open={drawerOpen}

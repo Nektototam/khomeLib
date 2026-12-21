@@ -22,6 +22,10 @@ const { listNotes, createNote, deleteNote } = vi.hoisted(() => ({
   createNote: vi.fn(),
   deleteNote: vi.fn(),
 }));
+const { mockFoliatePrev, mockFoliateNext } = vi.hoisted(() => ({
+  mockFoliatePrev: vi.fn(),
+  mockFoliateNext: vi.fn(),
+}));
 
 vi.mock('@/lib/server/reader', () => ({
   getContentItemReaderForSession,
@@ -51,6 +55,7 @@ vi.mock('@/components/reader/foliate-reader-canvas', async () => {
       props: {
         sourceFileId: string;
         flowMode: string;
+        initialTarget?: string | { fraction: number } | null;
         onReady: (toc: Array<{ label: string; href: string }>, fractions: number[]) => void;
         onRelocate: (payload: {
           cfi: string;
@@ -72,8 +77,8 @@ vi.mock('@/components/reader/foliate-reader-canvas', async () => {
       ref: React.ForwardedRef<unknown>,
     ) {
       React.useImperativeHandle(ref, () => ({
-        prev: vi.fn(),
-        next: vi.fn(),
+        prev: mockFoliatePrev,
+        next: mockFoliateNext,
         goTo: vi.fn(),
         goToFraction: vi.fn(),
         deselect: vi.fn(),
@@ -98,7 +103,16 @@ vi.mock('@/components/reader/foliate-reader-canvas', async () => {
 
       return React.createElement(
         'div',
-        { 'data-testid': 'foliate-canvas', 'data-flow': props.flowMode },
+        {
+          'data-testid': 'foliate-canvas',
+          'data-flow': props.flowMode,
+          'data-initial-target':
+            typeof props.initialTarget === 'string'
+              ? props.initialTarget
+              : props.initialTarget
+                ? JSON.stringify(props.initialTarget)
+                : '',
+        },
         React.createElement(
           'button',
           {
@@ -189,6 +203,14 @@ describe('content item reader flow (foliate-js)', () => {
       expect(screen.getByText('25% · 5/20')).toBeInTheDocument();
     });
 
+    // Bottom scrubber removed in favor of right-side vertical page-turn buttons
+    expect(screen.queryByRole('slider', { name: 'Позиция в книге' })).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Листание страниц' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Предыдущая страница' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Следующая страница' }));
+    expect(mockFoliatePrev).toHaveBeenCalledTimes(1);
+    expect(mockFoliateNext).toHaveBeenCalledTimes(1);
+
     // Open settings drawer and switch to scrolled flow
     fireEvent.click(screen.getByRole('button', { name: 'Настройки чтения' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Прокрутка' }));
@@ -196,6 +218,8 @@ describe('content item reader flow (foliate-js)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('foliate-canvas')).toHaveAttribute('data-flow', 'scrolled');
     });
+    expect(screen.getByRole('button', { name: 'Предыдущая страница' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Следующая страница' })).toBeInTheDocument();
     expect(saveReaderState).toHaveBeenCalled();
   });
 
@@ -293,5 +317,49 @@ describe('content item reader flow (foliate-js)', () => {
 
     expect(screen.getByText('Материал пока недоступен')).toBeInTheDocument();
     expect(screen.getByText('PDF пока не поддерживается.')).toBeInTheDocument();
+  });
+
+  it('prefers URL ?cfi deep-link over persisted reader state', async () => {
+    getReaderState.mockResolvedValue({
+      content_item_id: 'item-1',
+      content_item_title: 'Пикник на обочине',
+      progress_percent: 40,
+      current_locator: { cfi: 'epubcfi(/6/4!/4/2)' },
+      current_place_label: 'Глава 2',
+      current_place_hint: '40%',
+      has_meaningful_progress: true,
+      first_opened_at: null,
+      last_opened_at: '2026-12-21T10:00:00Z',
+      completed_at: null,
+      open_count: 2,
+      view_preferences: {},
+    });
+    getContentItemReaderForSession.mockResolvedValue({
+      content_item_id: 'item-1',
+      title: 'Пикник на обочине',
+      reader_type: 'epub-html',
+      reader_status: 'ready',
+      source_file_id: 'file-epub-1',
+      source_format: 'epub',
+      has_text: true,
+      content_text_id: null,
+      content: null,
+      chapters: [],
+      personal_copy: null,
+      status_message: null,
+    });
+
+    const element = await ContentItemReaderPage({
+      params: Promise.resolve({ id: 'item-1' }),
+      searchParams: Promise.resolve({ cfi: 'epubcfi(/6/8!/4/2)' }),
+    });
+    render(element);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('foliate-canvas')).toHaveAttribute(
+        'data-initial-target',
+        'epubcfi(/6/8!/4/2)',
+      );
+    });
   });
 });

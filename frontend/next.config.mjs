@@ -1,7 +1,12 @@
-const allowedDevOrigins = (process.env.NEXT_ALLOWED_DEV_ORIGINS ?? '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedDevOrigins = Array.from(
+  new Set([
+    ...(process.env.NEXT_ALLOWED_DEV_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+    ...(process.env.NODE_ENV !== 'production' ? ['127.0.0.1', 'localhost'] : []),
+  ]),
+);
 
 function buildConnectSources() {
   const sources = new Set(["'self'"]);

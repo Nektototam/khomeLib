@@ -32,6 +32,13 @@ export default async function ContentItemReaderPage({
   const { id } = await params;
   const resolvedSearchParams = (await searchParams) ?? {};
   const catalogReturnHref = getCatalogReturnHrefFromSearchParams(resolvedSearchParams);
+  const rawCfi = resolvedSearchParams.cfi;
+  const initialCfi =
+    typeof rawCfi === 'string' && rawCfi.trim()
+      ? rawCfi.trim()
+      : Array.isArray(rawCfi) && typeof rawCfi[0] === 'string' && rawCfi[0].trim()
+        ? rawCfi[0].trim()
+        : null;
   const readerHref = buildContentItemReaderHref(id, catalogReturnHref);
   await requireAuthenticatedUser(readerHref);
 
@@ -68,7 +75,12 @@ export default async function ContentItemReaderPage({
             )}
           </div>
         </div>
-        <ReaderView descriptor={descriptor} basePath={readerHref} preferenceSeed={preferenceSeed} />
+        <ReaderView
+          descriptor={descriptor}
+          basePath={readerHref}
+          preferenceSeed={preferenceSeed}
+          initialCfi={initialCfi}
+        />
       </div>
     );
   } catch (error) {

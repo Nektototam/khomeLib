@@ -119,6 +119,9 @@ declare module '@/vendor/foliate-js/overlayer.js' {
 declare module '@/vendor/foliate-js/footnotes.js' {
   export class FootnoteHandler extends EventTarget {
     detectFootnotes: boolean;
-    handle: (book: unknown, detail: { a: HTMLAnchorElement; href: string }) => Promise<boolean>;
+    handle: (
+      book: unknown,
+      event: CustomEvent<{ a: HTMLAnchorElement; href: string }>,
+    ) => Promise<void> | undefined;
   }
 }
