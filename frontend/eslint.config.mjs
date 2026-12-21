@@ -38,6 +38,7 @@ export default defineConfig([
     'build/**',
     'coverage/**',
     'logs/**',
+    'vendor/**',
     'next-env.d.ts',
     'tsconfig.tsbuildinfo',
   ]),

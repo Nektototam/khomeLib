@@ -31,13 +31,14 @@ function buildContentSecurityPolicy() {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    "frame-src 'self' blob:",
     "object-src 'none'",
     "img-src 'self' data: blob:",
-    "font-src 'self' data:",
-    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self' data: blob:",
+    "style-src 'self' 'unsafe-inline' blob:",
     `script-src ${scriptSrc}`,
-    `connect-src ${buildConnectSources()}`,
-    "worker-src 'self'",
+    `connect-src ${buildConnectSources()} blob:`,
+    "worker-src 'self' blob:",
     "manifest-src 'self'",
   ].join('; ');
 }
