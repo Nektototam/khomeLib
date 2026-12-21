@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-21
+
+### Added
+- Vendored `foliate-js` e-book reader engine (FB2, FB2.ZIP/FBZ, EPUB, MOBI/AZW3/KF8, CBZ) with paginated/scrolled modes, TOC/search/notes/settings drawer, highlights, footnotes, and internal reader file proxy (`/api/internal/reader-file/[fileId]`).
+- Right-side vertical page-turn controls (`↑`/`↓`) with compact header progress readout.
+
+### Fixed
+- Synchronous footnote event interception and isolated offscreen rendering, `?cfi=` deep-link restoration from notes/highlights, case-insensitive file extension handling (`.FB2`, `.FB2.ZIP`, `.CBZ`), and default `127.0.0.1`/`localhost` dev origins.
+
 ## [1.2.1] - 2026-12-15
 
 ### Performance

@@ -6,7 +6,8 @@
 
 | Version | Supported |
 |---------|-----------|
-| 1.2.x | ✅ |
+| 1.3.x | ✅ |
+| 1.2.x | ⚠️ best effort |
 | 1.1.x-beta | ⚠️ best effort |
 | 1.0.x-beta | ⚠️ best effort |
 | < 1.0.0-beta | ⚠️ best effort |
