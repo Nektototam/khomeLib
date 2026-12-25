@@ -148,6 +148,14 @@ class Settings(BaseSettings):
         default="",
         alias="KHOMELIB_OPENAI_COMPATIBLE_API_KEY",
     )
+    pasparto_base_url: str = Field(
+        default="",
+        alias="KHOMELIB_PASPARTO_BASE_URL",
+    )
+    pasparto_api_key: str = Field(
+        default="",
+        alias="KHOMELIB_PASPARTO_API_KEY",
+    )
     ai_chat_provider: Literal["template", "gemini", "openai_compatible"] = Field(
         default="template",
         alias="KHOMELIB_AI_CHAT_PROVIDER",

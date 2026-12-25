@@ -8,6 +8,7 @@ grow a second conversational stack here.
 from __future__ import annotations
 
 import logging
+import time
 from uuid import UUID, uuid4
 
 from sqlalchemy import Select, or_, select
@@ -20,6 +21,11 @@ from app.schemas.ai import AiChatResponse, AiSourceDto, LibraryChatRequest
 from app.schemas.search import SemanticSearchRequest
 from app.services import semantic
 from app.services.conversational.llm_client import normalize_gemini_model_name
+from app.services.llm_usage_reporter import (
+    LLMUsageEvent,
+    calculate_cost_usd,
+    report_llm_usage_sync,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -146,8 +152,9 @@ def _chat_with_gemini(*, system_prompt: str, user_prompt: str) -> str:
         api_key=api_key,
         http_options=types.HttpOptions(**http_opts_kwargs),
     )
+    model_name = normalize_gemini_model_name(settings.ai_chat_model)
+    started = time.perf_counter()
     try:
-        model_name = normalize_gemini_model_name(settings.ai_chat_model)
         is_lite = "lite" in model_name.lower()
         minimal_or_low = (
             types.ThinkingLevel.MINIMAL if is_lite else types.ThinkingLevel.LOW
@@ -181,11 +188,39 @@ def _chat_with_gemini(*, system_prompt: str, user_prompt: str) -> str:
             config=types.GenerateContentConfig(**config_kwargs),
         )
     except Exception as exc:
+        report_llm_usage_sync(
+            LLMUsageEvent(
+                provider="gemini",
+                model=model_name,
+                feature="legacy_chat",
+                input_tokens=0,
+                output_tokens=0,
+                cost_usd=0.0,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                status="error",
+            )
+        )
         raise AiChatProviderError(str(exc)) from exc
     finally:
         close = getattr(client, "close", None)
         if callable(close):
             close()
+
+    usage = getattr(response, "usage_metadata", None)
+    input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+    output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+    report_llm_usage_sync(
+        LLMUsageEvent(
+            provider="gemini",
+            model=model_name,
+            feature="legacy_chat",
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost_usd=calculate_cost_usd(input_tokens, output_tokens, model_name),
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            status="ok",
+        )
+    )
 
     content = _extract_gemini_visible_text(response)
     if not content:
@@ -209,6 +244,7 @@ def _chat_with_openai_compatible(*, system_prompt: str, user_prompt: str) -> str
         api_key=settings.openai_compatible_api_key.strip() or "not-needed",
         timeout=max(5.0, float(settings.ai_chat_timeout_seconds)),
     )
+    started = time.perf_counter()
     try:
         response = client.chat.completions.create(
             model=settings.ai_chat_model,
@@ -220,11 +256,39 @@ def _chat_with_openai_compatible(*, system_prompt: str, user_prompt: str) -> str
             max_tokens=settings.ai_chat_max_output_tokens,
         )
     except Exception as exc:
+        report_llm_usage_sync(
+            LLMUsageEvent(
+                provider="openai_compatible",
+                model=settings.ai_chat_model,
+                feature="legacy_chat",
+                input_tokens=0,
+                output_tokens=0,
+                cost_usd=0.0,
+                latency_ms=int((time.perf_counter() - started) * 1000),
+                status="error",
+            )
+        )
         raise AiChatProviderError(str(exc)) from exc
     finally:
         close = getattr(client, "close", None)
         if callable(close):
             close()
+
+    usage = getattr(response, "usage", None)
+    input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+    output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+    report_llm_usage_sync(
+        LLMUsageEvent(
+            provider="openai_compatible",
+            model=settings.ai_chat_model,
+            feature="legacy_chat",
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            cost_usd=calculate_cost_usd(input_tokens, output_tokens, settings.ai_chat_model),
+            latency_ms=int((time.perf_counter() - started) * 1000),
+            status="ok",
+        )
+    )
 
     choices = getattr(response, "choices", None) or []
     if not choices:

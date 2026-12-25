@@ -20,9 +20,16 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from typing import Any, Literal
+
+from app.services.llm_usage_reporter import (
+    LLMUsageEvent,
+    calculate_cost_usd,
+    report_llm_usage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -481,12 +488,45 @@ class GeminiAdapter(BaseLlmAdapter):
             config_kwargs["response_schema"] = response_schema
 
         config = types.GenerateContentConfig(**config_kwargs)
+        feature = "chat_planning" if tools else "chat"
+        started = time.perf_counter()
 
         if not stream:
-            resp = await client.aio.models.generate_content(
-                model=resolved_model,
-                contents=contents,
-                config=config,
+            try:
+                resp = await client.aio.models.generate_content(
+                    model=resolved_model,
+                    contents=contents,
+                    config=config,
+                )
+            except Exception:
+                await report_llm_usage(
+                    LLMUsageEvent(
+                        provider="gemini",
+                        model=resolved_model,
+                        feature=feature,
+                        input_tokens=0,
+                        output_tokens=0,
+                        cost_usd=0.0,
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        status="error",
+                    )
+                )
+                raise
+
+            usage = getattr(resp, "usage_metadata", None)
+            input_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+            output_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+            await report_llm_usage(
+                LLMUsageEvent(
+                    provider="gemini",
+                    model=resolved_model,
+                    feature=feature,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cost_usd=calculate_cost_usd(input_tokens, output_tokens, resolved_model),
+                    latency_ms=int((time.perf_counter() - started) * 1000),
+                    status="ok",
+                )
             )
             candidates = getattr(resp, "candidates", None) or []
             candidate_content = getattr(candidates[0], "content", None) if candidates else None
@@ -505,22 +545,50 @@ class GeminiAdapter(BaseLlmAdapter):
             return result
 
         async def _stream():
-            stream_resp = await client.aio.models.generate_content_stream(
-                model=resolved_model,
-                contents=contents,
-                config=config,
-            )
-            async for chunk in stream_resp:
-                candidates = getattr(chunk, "candidates", None) or []
-                candidate_content = (
-                    getattr(candidates[0], "content", None) if candidates else None
+            input_tokens = 0
+            output_tokens = 0
+            stream_status: Literal["ok", "error"] = "ok"
+            try:
+                stream_resp = await client.aio.models.generate_content_stream(
+                    model=resolved_model,
+                    contents=contents,
+                    config=config,
                 )
-                if candidate_content is not None:
-                    text, _ = self._extract_parts_from_candidate_content(candidate_content)
-                else:
-                    text = getattr(chunk, "text", None) or ""
-                if text:
-                    yield {"message": {"content": text}}
+                async for chunk in stream_resp:
+                    usage = getattr(chunk, "usage_metadata", None)
+                    if usage is not None:
+                        in_val = getattr(usage, "prompt_token_count", None)
+                        out_val = getattr(usage, "candidates_token_count", None)
+                        if in_val is not None:
+                            input_tokens = int(in_val)
+                        if out_val is not None:
+                            output_tokens = int(out_val)
+                    candidates = getattr(chunk, "candidates", None) or []
+                    candidate_content = (
+                        getattr(candidates[0], "content", None) if candidates else None
+                    )
+                    if candidate_content is not None:
+                        text, _ = self._extract_parts_from_candidate_content(candidate_content)
+                    else:
+                        text = getattr(chunk, "text", None) or ""
+                    if text:
+                        yield {"message": {"content": text}}
+            except Exception:
+                stream_status = "error"
+                raise
+            finally:
+                await report_llm_usage(
+                    LLMUsageEvent(
+                        provider="gemini",
+                        model=resolved_model,
+                        feature=feature,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens,
+                        cost_usd=calculate_cost_usd(input_tokens, output_tokens, resolved_model),
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        status=stream_status,
+                    )
+                )
 
         return _stream()
 
@@ -589,8 +657,11 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
     ):
         client = self._get_client()
 
+        resolved_model = model or self.model
+        feature = "chat_planning" if tools else "chat"
+        started = time.perf_counter()
         kwargs: dict[str, Any] = {
-            "model": model or self.model,
+            "model": resolved_model,
             "messages": self._sanitize_messages(messages),
             "temperature": temperature,
             "max_tokens": max_tokens,
@@ -600,7 +671,75 @@ class OpenAICompatibleAdapter(BaseLlmAdapter):
             kwargs["tools"] = tools
             kwargs["tool_choice"] = "auto"
 
-        return await client.chat.completions.create(**kwargs)
+        if not stream:
+            try:
+                resp = await client.chat.completions.create(**kwargs)
+            except Exception:
+                await report_llm_usage(
+                    LLMUsageEvent(
+                        provider="openai_compatible",
+                        model=resolved_model,
+                        feature=feature,
+                        input_tokens=0,
+                        output_tokens=0,
+                        cost_usd=0.0,
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        status="error",
+                    )
+                )
+                raise
+
+            usage = getattr(resp, "usage", None)
+            input_tokens = int(getattr(usage, "prompt_tokens", 0) or 0)
+            output_tokens = int(getattr(usage, "completion_tokens", 0) or 0)
+            await report_llm_usage(
+                LLMUsageEvent(
+                    provider="openai_compatible",
+                    model=resolved_model,
+                    feature=feature,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
+                    cost_usd=calculate_cost_usd(input_tokens, output_tokens, resolved_model),
+                    latency_ms=int((time.perf_counter() - started) * 1000),
+                    status="ok",
+                )
+            )
+            return resp
+
+        async def _openai_stream():
+            input_tokens = 0
+            output_tokens = 0
+            stream_status: Literal["ok", "error"] = "ok"
+            try:
+                stream_resp = await client.chat.completions.create(**kwargs)
+                async for chunk in stream_resp:
+                    usage = getattr(chunk, "usage", None)
+                    if usage is not None:
+                        in_val = getattr(usage, "prompt_tokens", None)
+                        out_val = getattr(usage, "completion_tokens", None)
+                        if in_val is not None:
+                            input_tokens = int(in_val)
+                        if out_val is not None:
+                            output_tokens = int(out_val)
+                    yield chunk
+            except Exception:
+                stream_status = "error"
+                raise
+            finally:
+                await report_llm_usage(
+                    LLMUsageEvent(
+                        provider="openai_compatible",
+                        model=resolved_model,
+                        feature=feature,
+                        input_tokens=input_tokens,
+                        output_tokens=output_tokens,
+                        cost_usd=calculate_cost_usd(input_tokens, output_tokens, resolved_model),
+                        latency_ms=int((time.perf_counter() - started) * 1000),
+                        status=stream_status,
+                    )
+                )
+
+        return _openai_stream()
 
 
 class TemplateAdapter(BaseLlmAdapter):
