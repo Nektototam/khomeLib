@@ -65,7 +65,7 @@ export function ChatRailBody({
                 <button
                   type="button"
                   onClick={() => onDeleteThread(conversation.id)}
-                  className="text-xs text-muted-foreground hover:text-red-600"
+                  className="text-xs text-muted-foreground hover:text-[var(--danger)]"
                   title="Удалить диалог"
                   aria-label="Удалить диалог"
                 >

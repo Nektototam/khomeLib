@@ -82,7 +82,7 @@ export function ChatMessageCard({
                   <span>{label}</span>
                 )}
                 {levelLabel && (
-                  <span className="rounded-full border px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+                  <span className="rounded-full border px-1.5 py-0.5 text-xs leading-none text-muted-foreground">
                     {levelLabel}
                   </span>
                 )}
@@ -99,8 +99,7 @@ export function ChatMessageCard({
 
       {voices.length > 0 ? (
         <div className="mt-2 rounded-md border p-2">
-          <div className="mb-1.5 inline-flex items-center gap-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-            <span aria-hidden>♟</span>
+          <div className="mb-1.5 inline-flex items-center gap-1 text-xs font-medium tabular-nums text-muted-foreground">
             Полифония: {voices.length} голосов — каждый атрибутирован
           </div>
           <div className="stack gap-1.5">
@@ -115,7 +114,7 @@ export function ChatMessageCard({
                     <span className="shrink-0 text-muted-foreground">Голос {i + 1}:</span>
                     <span className="truncate font-medium">{v.title}</span>
                     {levelLabel && (
-                      <span className="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-none text-muted-foreground">
+                      <span className="shrink-0 rounded-full border px-1.5 py-0.5 text-xs leading-none text-muted-foreground">
                         {levelLabel}
                       </span>
                     )}

@@ -328,7 +328,7 @@ export function ReaderPanelsDrawer({
                             className="w-full rounded-lg border border-[var(--border)] bg-[var(--surface-strong)] p-2.5 text-left text-sm leading-relaxed transition-colors hover:border-[var(--accent)]"
                           >
                             <span className="text-[var(--muted)]">{item.excerpt.pre}</span>
-                            <mark className="rounded bg-amber-200/70 px-0.5 text-inherit">
+                            <mark className="rounded bg-[var(--accent-soft)] px-0.5 text-inherit">
                               {item.excerpt.match}
                             </mark>
                             <span className="text-[var(--muted)]">{item.excerpt.post}</span>

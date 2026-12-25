@@ -39,7 +39,7 @@ function PassFail({
 
   return (
     <>
-      <span className={ok ? "text-green-600" : "text-red-600"}>
+      <span className={ok ? "text-[var(--accent-strong)]" : "text-[var(--danger)]"}>
         {passed ? "PASS" : "FAIL"}
       </span>
       <span className="text-muted-foreground ml-2">

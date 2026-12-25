@@ -108,7 +108,7 @@ function CatalogEditionSection({
               {fact.label}
             </span>
           ))}
-          <span className="catalog-group-count">{formatVariantCount(editionGroup.items.length)}</span>
+          <span className="catalog-group-count tabular-nums">{formatVariantCount(editionGroup.items.length)}</span>
         </div>
       </header>
 
@@ -249,7 +249,7 @@ function CatalogSeriesSection({
           </div>
           <h4 className="catalog-group-title">{seriesGroup.title}</h4>
         </div>
-        <span className="catalog-group-count">{seriesGroup.itemsCount}</span>
+        <span className="catalog-group-count tabular-nums">{seriesGroup.itemsCount}</span>
       </header>
 
       <div className="catalog-book-list">
@@ -286,7 +286,7 @@ function CatalogLanguageSection({
           </div>
           <h3 className="catalog-group-title">{languageGroup.title}</h3>
         </div>
-        <span className="catalog-group-count">{formatItemCount(languageGroup.itemsCount)}</span>
+        <span className="catalog-group-count tabular-nums">{formatItemCount(languageGroup.itemsCount)}</span>
       </header>
 
       <div className="catalog-series-group-list">
