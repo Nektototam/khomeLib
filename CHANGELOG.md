@@ -7,6 +7,19 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-26
+
+### Added
+- TTS Audio Reader powered by Google Cloud Text-to-Speech (`Chirp 3: HD`) with local per-chapter `.m4a` + `sync.json` cache (`/data/runtime/tts`), `ffmpeg` concat pipeline with crash-safe `.tmp/` resume, dynamic `/v1/voices` caching, monthly free-tier quota guard (`950,000` chars) with over-quota confirmation dialog, fail-soft Pasparto usage telemetry, reader mini-player with `Media Session` lock-screen controls, `N+1` auto-prefetch, paragraph sync highlighting, and reading-position handoff (`POST /api/v1/content-items/{item_id}/tts/locate`).
+- Dedicated plain-HTTP Caddy listener (`SETUP_TUNNEL_PORT=8081`) with `X-Forwarded-Proto: https` for Cloudflare Tunnel (`cloudflared`) without exposing LAN-only `/install` routes.
+- Dev-host Ubuntu deploy preparation workflow (`scripts/deploy/prepare_deploy.py`, `setup/.env.prod.example`, `task deploy:env|check|build|stage|push|prepare`) with `linux/amd64` builds, LF/UTF-8-no-BOM bundle staging, SHA-256 verification, and Podman→Docker `localhost/*` image retagging.
+
+### Changed
+- `setup/scripts/deploy-prebuilt.sh` now skips the pre-upgrade PostgreSQL dump automatically when the database is already at the target Alembic head revision (override with `--backup` or `--skip-backup`) and verifies the active frontend `KHOMELIB_BUILD_ID` against `deploy-manifest.json`.
+
+### Database
+- Added Alembic migration `20261226_0026_add_tts_tables` creating `tts_usage_log` and `tts_playback_state`.
+
 ## [1.3.0] - 2026-12-21
 
 ### Added
