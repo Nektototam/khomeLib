@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-26
+
+### Fixed
+- Kept split parts of oversized sentences (`> 700` UTF-8 bytes) as separate TTS chunks instead of re-packing them together without sentence-ending punctuation, avoiding Google `Chirp 3: HD` `HTTP 400` (`sentences that are too long`) errors.
+- Added automatic recursive bisection (up to depth 4) on `HTTP 400` `too long` responses with WAV frame concatenation as a safety net.
+- Omitted `sampleRateHertz` from `Chirp 3: HD` `audioConfig` requests (sending `{"audioEncoding": "LINEAR16"}`) and aligned `voice.languageCode` with the selected voice ID locale.
+- Lowered TTS chunk concurrency (`MAX_CONCURRENT_CHUNKS = 2`) and added `Retry-After`-aware retry backoff (`max_attempts = 4`, base delay `1.0s`).
+- Improved Google TTS error logging (redacted API key) and returned actionable Russian error messages for `400`, `401`/`403`, and `429` responses.
+- Treated an empty `KHOMELIB_GOOGLE_TTS_API_KEY=""` env override as unset so `GOOGLE_TTS_API_KEY` fallback works reliably.
+
 ## [1.4.0] - 2026-12-26
 
 ### Added
