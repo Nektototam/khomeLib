@@ -10,6 +10,7 @@ from app.models.content_item import ContentItem
 from app.models.storage_root import StorageRoot
 from app.services import auth as auth_service
 from app.services.tts.preprocessor import (
+    MAX_SINGLE_SENTENCE_UTF8_BYTES,
     MAX_TTS_CHUNK_UTF8_BYTES,
     ChapterContent,
     ParagraphBlock,
@@ -59,6 +60,27 @@ def test_split_text_into_chunks_handles_oversized_single_word() -> None:
     assert len(chunks) >= 3
     for chunk in chunks:
         assert len(chunk.encode("utf-8")) <= 4500
+
+
+def test_split_text_into_chunks_keeps_oversized_sentence_parts_separate() -> None:
+    long_sentence = (
+        "Когда он наконец добрался до вершины старого холма над рекой, "
+        "вечерний туман уже начал медленно подниматься над влажными лугами, "
+        "скрывая далекие огни деревни и узкую проселочную дорогу, "
+        "по которой они шли с самого рассвета, — и только резкий холодный ветер, "
+        "приносящий запах дыма и мокрой хвои из глубины соседнего леса, "
+        "напоминал о том, что ночь будет долгой и тревожной, "
+        "а впереди им предстоит пройти еще немало трудных верст через темные овраги, "
+        "заброшенные переправы и густые заросли, где легко сбиться с верного пути, "
+        "если потерять осторожность и забыть о старой карте, спрятанной во внутреннем кармане"
+    )
+    assert len(long_sentence.encode("utf-8")) > MAX_SINGLE_SENTENCE_UTF8_BYTES
+    chunks = split_text_into_chunks(long_sentence, max_bytes=MAX_TTS_CHUNK_UTF8_BYTES)
+
+    assert len(chunks) >= 2
+    for chunk in chunks:
+        assert chunk.strip()
+        assert len(chunk.encode("utf-8")) <= MAX_SINGLE_SENTENCE_UTF8_BYTES
 
 
 def test_normalize_tts_language_detection() -> None:

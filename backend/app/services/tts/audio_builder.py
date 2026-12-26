@@ -19,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 PARAGRAPH_PAUSE_MS = 350
 HEADING_PAUSE_MS = 900
-MAX_CONCURRENT_CHUNKS = 4
+# Keep concurrency low to avoid tripping Chirp 3 HD per-minute request limits on long chapters.
+MAX_CONCURRENT_CHUNKS = 2
 TTS_SAMPLE_RATE_HZ = 24_000
 _UNSAFE_PATH_CHARS_RE = re.compile(r"[^A-Za-z0-9._-]+")
 

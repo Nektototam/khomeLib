@@ -490,3 +490,114 @@ def test_ffmpeg_concat_command_uses_nostdin_mp4_and_matching_silence_params(
     assert not output_arg.endswith(".part")
     assert built.audio_path.name == "ch_0001.m4a"
 
+
+def test_google_chirp3_provider_bisects_overlong_sentence_and_concats_wav() -> None:
+    calls: list[str] = []
+    half_wav = generate_silence_wav(150)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        text = body["input"]["text"]
+        assert "sampleRateHertz" not in body["audioConfig"]
+        calls.append(text)
+        if len(calls) == 1:
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "code": 400,
+                        "status": "INVALID_ARGUMENT",
+                        "message": "This request contains sentences that are too long.",
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"audioContent": base64.b64encode(half_wav).decode("ascii")},
+        )
+
+    async def _run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
+            provider = GoogleChirp3Provider(
+                api_key="test-key",
+                retry_base_delay_seconds=0.0,
+                http_client=http_client,
+            )
+            wav = await provider.synthesize_chunk(
+                "Первая длинная часть предложения, вторая длинная часть предложения.",
+                voice_id="ru-RU-Chirp3-HD-Aoede",
+                language_code="ru-RU",
+            )
+            assert get_wav_duration_ms(wav) == 300
+
+    asyncio.run(_run())
+    assert len(calls) == 3
+
+
+def test_google_chirp3_provider_surfaces_actionable_403_and_429_without_key_leak() -> None:
+    secret_key = "AIzaSecretLeakCheck123"
+
+    def handler_403(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403,
+            json={
+                "error": {
+                    "code": 403,
+                    "status": "PERMISSION_DENIED",
+                    "message": f"API key {secret_key} blocked",
+                }
+            },
+        )
+
+    def handler_429(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429,
+            headers={"Retry-After": "0"},
+            json={"error": {"code": 429, "status": "RESOURCE_EXHAUSTED", "message": "quota"}},
+        )
+
+    async def _run() -> None:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler_403)) as client_403:
+            p403 = GoogleChirp3Provider(
+                api_key=secret_key,
+                retry_base_delay_seconds=0.0,
+                http_client=client_403,
+            )
+            with pytest.raises(TTSProviderError) as exc_403:
+                await p403.synthesize_chunk(
+                    "Тест",
+                    voice_id="ru-RU-Chirp3-HD-Aoede",
+                    language_code="ru-RU",
+                )
+            assert "403" in str(exc_403.value)
+            assert secret_key not in str(exc_403.value)
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler_429)) as client_429:
+            p429 = GoogleChirp3Provider(
+                api_key=secret_key,
+                retry_base_delay_seconds=0.0,
+                max_attempts=2,
+                http_client=client_429,
+            )
+            with pytest.raises(TTSProviderError) as exc_429:
+                await p429.synthesize_chunk(
+                    "Тест",
+                    voice_id="ru-RU-Chirp3-HD-Aoede",
+                    language_code="ru-RU",
+                )
+            assert "429" in str(exc_429.value)
+
+    asyncio.run(_run())
+
+
+def test_settings_falls_back_to_google_tts_api_key_when_prefixed_key_empty(monkeypatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("KHOMELIB_TTS_ENABLED", "true")
+    monkeypatch.setenv("KHOMELIB_GOOGLE_TTS_API_KEY", "")
+    monkeypatch.setenv("GOOGLE_TTS_API_KEY", "fallback-tts-key")
+    get_settings.cache_clear()
+    settings = get_settings()
+    assert settings.google_tts_api_key == "fallback-tts-key"
+    assert settings.is_tts_configured is True
+

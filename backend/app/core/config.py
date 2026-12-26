@@ -1,3 +1,4 @@
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -379,6 +380,10 @@ class Settings(BaseSettings):
                 "20260404_0007. Update the pgvector migration and ORM model before "
                 "changing embedding dimensions."
             )
+        if not self.google_tts_api_key.strip():
+            fallback_tts_key = os.environ.get("GOOGLE_TTS_API_KEY", "").strip()
+            if fallback_tts_key:
+                self.google_tts_api_key = fallback_tts_key
         return self
 
     @property

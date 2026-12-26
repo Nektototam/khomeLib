@@ -271,3 +271,33 @@ def test_tts_locate_endpoint_resolves_chapter_and_paragraph(
     assert data["match_strategy"] == "excerpt"
     assert data["chapter_idx"] == 1
     assert data["paragraph_idx"] == 1
+
+
+def test_tts_prepare_matches_language_code_to_selected_voice_locale(
+    auth_client,
+    db_session: Session,
+    monkeypatch,
+    tmp_path: Path,
+) -> None:
+    seen_locales: list[str] = []
+
+    class LocaleCapturingProvider(FakeTtsProvider):
+        async def synthesize_chunk(self, text: str, *, voice_id: str, language_code: str) -> bytes:
+            seen_locales.append(language_code)
+            return await super().synthesize_chunk(text, voice_id=voice_id, language_code=language_code)
+
+    provider = LocaleCapturingProvider()
+    monkeypatch.setenv("KHOMELIB_TTS_ENABLED", "true")
+    monkeypatch.setenv("KHOMELIB_GOOGLE_TTS_API_KEY", "test-api-key")
+    monkeypatch.setenv("KHOMELIB_TTS_CACHE_DIR", str(tmp_path / "tts-cache"))
+    monkeypatch.setenv("KHOMELIB_TTS_FFMPEG_COMMAND", _create_fake_ffmpeg_script(tmp_path))
+    get_settings.cache_clear()
+    monkeypatch.setattr(tts_service, "get_tts_provider", lambda: provider)
+
+    item = _seed_book(db_session, tmp_path, text="Короткий текст для проверки локали.")
+    resp = auth_client.post(
+        f"/api/v1/content-items/{item.id}/tts/chapters/0/prepare",
+        json={"voice_id": "en-US-Chirp3-HD-Aoede"},
+    )
+    assert resp.status_code == 200
+    assert seen_locales and all(loc == "en-US" for loc in seen_locales)

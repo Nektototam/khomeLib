@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import shutil
 import time
 from contextlib import asynccontextmanager
@@ -256,6 +257,16 @@ def _has_any_item_cache(cache_root: Path, content_item_id: UUID) -> bool:
     return any(item_dir.rglob("*.m4a"))
 
 
+_VOICE_LOCALE_RE = re.compile(r"^([a-z]{2}-[A-Z]{2})-")
+
+
+def _extract_locale_from_voice_id(voice_id: str | None) -> str | None:
+    if not voice_id:
+        return None
+    match = _VOICE_LOCALE_RE.match(voice_id.strip())
+    return match.group(1) if match else None
+
+
 def _resolve_language_voice(
     voices: list[TTSVoice],
     preferred_voice_id: str | None,
@@ -453,12 +464,14 @@ async def prepare_chapter(
     preferred_voice_id = (voice_id or "").strip() or (
         playback_row.voice_id if playback_row is not None else None
     )
-    voices = await resolved_provider.list_voices(extracted.language)
+    voice_language_code = _extract_locale_from_voice_id(preferred_voice_id) or extracted.language
+    voices = await resolved_provider.list_voices(voice_language_code)
     resolved_voice_id = _resolve_language_voice(
         voices,
         preferred_voice_id,
-        extracted.language,
+        voice_language_code,
     )
+    voice_language_code = _extract_locale_from_voice_id(resolved_voice_id) or voice_language_code
 
     chapter_dir = build_chapter_dir(
         cache_root,
@@ -538,7 +551,7 @@ async def prepare_chapter(
                 content_item_id=content_item.id,
                 chapter_idx=chapter_idx,
                 voice_id=resolved_voice_id,
-                language_code=extracted.language,
+                language_code=voice_language_code,
                 prepared_paragraphs=prepared_paragraphs,
                 ffmpeg_command=settings.tts_ffmpeg_command,
             )

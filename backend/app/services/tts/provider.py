@@ -5,6 +5,7 @@ import base64
 import io
 import json
 import logging
+import re
 import time
 import wave
 from dataclasses import asdict, dataclass
@@ -39,6 +40,10 @@ class TTSConfigError(TTSServiceError):
 
 class TTSProviderError(TTSServiceError):
     """Raised when the upstream TTS provider fails."""
+
+
+class _TTSSentenceTooLongError(TTSProviderError):
+    """Internal signal that Google TTS rejected a chunk for overly long sentences."""
 
 
 class TTSChapterNotFoundError(TTSServiceError):
@@ -158,6 +163,97 @@ def _write_voices_to_redis(language_code: str, voices: list[TTSVoice], ttl_secon
         return
 
 
+_CLAUSE_BISECT_RE = re.compile(r"[.;:!?—–,]")
+_MAX_BISECT_DEPTH = 4
+_MAX_RETRY_AFTER_SECONDS = 10.0
+
+
+def _extract_google_error(response: httpx.Response, api_key: str) -> tuple[str | None, str]:
+    google_status: str | None = None
+    detail = ""
+    try:
+        payload = response.json()
+        err = payload.get("error") if isinstance(payload, dict) else None
+        if isinstance(err, dict):
+            raw_status = err.get("status")
+            if isinstance(raw_status, str) and raw_status.strip():
+                google_status = raw_status.strip()
+            raw_message = err.get("message")
+            if isinstance(raw_message, str) and raw_message.strip():
+                detail = raw_message.strip()
+    except ValueError:
+        detail = response.text.strip()
+
+    if api_key and api_key in detail:
+        detail = detail.replace(api_key, "[REDACTED]")
+    detail = " ".join(detail.split())
+    if len(detail) > 240:
+        detail = f"{detail[:237]}..."
+    return google_status, detail
+
+
+def _parse_retry_after_seconds(response: httpx.Response, fallback_delay: float) -> float:
+    raw = response.headers.get("retry-after", "").strip()
+    if raw:
+        try:
+            return min(_MAX_RETRY_AFTER_SECONDS, max(0.0, float(raw)))
+        except ValueError:
+            pass
+    return fallback_delay
+
+
+def _concat_wav_bytes(first_wav: bytes, second_wav: bytes) -> bytes:
+    with wave.open(io.BytesIO(first_wav), "rb") as w1:
+        params1 = (w1.getnchannels(), w1.getsampwidth(), w1.getframerate())
+        frames1 = w1.readframes(w1.getnframes())
+    with wave.open(io.BytesIO(second_wav), "rb") as w2:
+        params2 = (w2.getnchannels(), w2.getsampwidth(), w2.getframerate())
+        frames2 = w2.readframes(w2.getnframes())
+    if params1 != params2:
+        raise TTSProviderError("Google TTS вернул фрагменты с несовместимым форматом аудио.")
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as out:
+        out.setnchannels(params1[0])
+        out.setsampwidth(params1[1])
+        out.setframerate(params1[2])
+        out.writeframes(frames1 + frames2)
+    return buffer.getvalue()
+
+
+def _bisect_text_for_tts(text: str) -> tuple[str, str] | None:
+    stripped = text.strip()
+    if not stripped or " " not in stripped:
+        return None
+    midpoint = len(stripped) // 2
+    low = max(1, midpoint - len(stripped) // 3)
+    high = min(len(stripped) - 1, midpoint + len(stripped) // 3)
+
+    best_idx: int | None = None
+    best_dist = len(stripped)
+    for match in _CLAUSE_BISECT_RE.finditer(stripped, low, high):
+        split_at = match.end()
+        if split_at >= len(stripped):
+            continue
+        dist = abs(split_at - midpoint)
+        if dist < best_dist:
+            best_dist = dist
+            best_idx = split_at
+
+    if best_idx is None:
+        left_space = stripped.rfind(" ", 1, midpoint + 1)
+        right_space = stripped.find(" ", midpoint)
+        candidates = [idx for idx in (left_space, right_space) if 0 < idx < len(stripped) - 1]
+        if not candidates:
+            return None
+        best_idx = min(candidates, key=lambda idx: abs(idx - midpoint))
+
+    left = stripped[:best_idx].strip()
+    right = stripped[best_idx:].strip()
+    if not left or not right:
+        return None
+    return left, right
+
+
 class GoogleChirp3Provider:
     provider_id = "google_chirp3_hd"
     model_id = "chirp3-hd"
@@ -169,8 +265,8 @@ class GoogleChirp3Provider:
         base_url: str = GOOGLE_TTS_BASE_URL,
         timeout_seconds: float = 30.0,
         voices_cache_ttl_seconds: int | None = None,
-        retry_base_delay_seconds: float = 0.5,
-        max_attempts: int = 3,
+        retry_base_delay_seconds: float = 1.0,
+        max_attempts: int = 4,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         settings = get_settings()
@@ -245,24 +341,51 @@ class GoogleChirp3Provider:
                 ) from exc
 
             if response.status_code in _RETRYABLE_STATUS_CODES and attempt < self._max_attempts:
+                fallback_delay = self._retry_base_delay_seconds * (2 ** (attempt - 1))
+                delay = _parse_retry_after_seconds(response, fallback_delay)
                 logger.warning(
-                    "Google TTS returned retryable status %s on %s (attempt %s/%s)",
+                    "Google TTS returned retryable status %s on %s (attempt %s/%s, sleep=%.2fs)",
                     response.status_code,
                     path,
                     attempt,
                     self._max_attempts,
+                    delay,
                 )
-                await asyncio.sleep(self._retry_base_delay_seconds * (2 ** (attempt - 1)))
+                await asyncio.sleep(delay)
                 continue
 
             if response.status_code >= 400:
+                google_status, detail = _extract_google_error(response, self._api_key)
                 logger.warning(
-                    "Google TTS request failed path=%s status=%s",
+                    "Google TTS request failed path=%s status=%s google_status=%s detail=%s",
                     path,
                     response.status_code,
+                    google_status,
+                    detail,
                 )
+                if response.status_code in {401, 403}:
+                    raise TTSProviderError(
+                        f"Доступ к Google TTS отклонён (HTTP {response.status_code}). "
+                        "Проверьте API-ключ и права Cloud Text-to-Speech API."
+                    )
+                if response.status_code == 429:
+                    raise TTSProviderError(
+                        "Превышен лимит запросов Google TTS (HTTP 429). "
+                        "Подождите немного и повторите попытку."
+                    )
+                if response.status_code == 400:
+                    if "too long" in detail.casefold():
+                        raise _TTSSentenceTooLongError(detail)
+                    if detail:
+                        raise TTSProviderError(
+                            f"Google TTS отклонил запрос (HTTP 400): {detail}"
+                        )
+                    raise TTSProviderError(
+                        "Google TTS отклонил запрос (HTTP 400). Проверьте голос и текст главы."
+                    )
                 raise TTSProviderError(
-                    "Не удалось выполнить запрос к сервису озвучивания. Попробуйте позже."
+                    f"Сервис озвучивания вернул ошибку (HTTP {response.status_code}). "
+                    "Попробуйте позже."
                 )
 
             return response
@@ -338,6 +461,7 @@ class GoogleChirp3Provider:
         *,
         voice_id: str,
         language_code: str,
+        _depth: int = 0,
     ) -> bytes:
         utf8_length = len(text.encode("utf-8"))
         if utf8_length > GOOGLE_TTS_MAX_UTF8_BYTES:
@@ -347,21 +471,45 @@ class GoogleChirp3Provider:
         if not text.strip():
             raise TTSProviderError("Пустой фрагмент текста нельзя озвучить.")
 
-        response = await self._request(
-            "POST",
-            "/text:synthesize",
-            json_body={
-                "input": {"text": text},
-                "voice": {
-                    "languageCode": language_code,
-                    "name": voice_id,
+        try:
+            response = await self._request(
+                "POST",
+                "/text:synthesize",
+                json_body={
+                    "input": {"text": text},
+                    "voice": {
+                        "languageCode": language_code,
+                        "name": voice_id,
+                    },
+                    "audioConfig": {
+                        "audioEncoding": "LINEAR16",
+                    },
                 },
-                "audioConfig": {
-                    "audioEncoding": "LINEAR16",
-                    "sampleRateHertz": GOOGLE_TTS_SAMPLE_RATE_HZ,
-                },
-            },
-        )
+            )
+        except _TTSSentenceTooLongError:
+            if _depth >= _MAX_BISECT_DEPTH:
+                raise TTSProviderError(
+                    "Не удалось разбить слишком длинное предложение для озвучивания."
+                ) from None
+            parts = _bisect_text_for_tts(text)
+            if parts is None:
+                raise TTSProviderError(
+                    "Не удалось разбить слишком длинное предложение для озвучивания."
+                ) from None
+            left_text, right_text = parts
+            left_wav = await self.synthesize_chunk(
+                left_text,
+                voice_id=voice_id,
+                language_code=language_code,
+                _depth=_depth + 1,
+            )
+            right_wav = await self.synthesize_chunk(
+                right_text,
+                voice_id=voice_id,
+                language_code=language_code,
+                _depth=_depth + 1,
+            )
+            return _concat_wav_bytes(left_wav, right_wav)
         try:
             payload = response.json()
         except ValueError as exc:

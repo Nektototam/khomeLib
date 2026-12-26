@@ -31,6 +31,8 @@ from app.services.ingestion.extractors import (
 logger = logging.getLogger(__name__)
 
 MAX_TTS_CHUNK_UTF8_BYTES = 4500
+# Chirp 3 HD rejects single sentences that run too long even when total input is < 5000 bytes.
+MAX_SINGLE_SENTENCE_UTF8_BYTES = 700
 MAX_CHAPTER_CHARS = 30_000
 VIRTUAL_CHAPTER_TARGET_CHARS = 25_000
 
@@ -404,12 +406,25 @@ def split_text_into_chunks(text: str, max_bytes: int = MAX_TTS_CHUNK_UTF8_BYTES)
     cleaned = clean_text_for_speech(text)
     if not cleaned:
         return []
-    if _utf8_len(cleaned) <= max_bytes:
-        return [cleaned]
+    sentence_limit = min(max_bytes, MAX_SINGLE_SENTENCE_UTF8_BYTES)
     sentences = [item.text.strip() for item in sentenize(cleaned) if item.text.strip()]
     if not sentences:
         sentences = [cleaned]
-    return _pack_units(sentences, max_bytes)
+    result: list[str] = []
+    pending_sentences: list[str] = []
+    for sentence in sentences:
+        if _utf8_len(sentence) > sentence_limit:
+            if pending_sentences:
+                result.extend(_pack_units(pending_sentences, max_bytes))
+                pending_sentences = []
+            # Keep split pieces of an oversized sentence in separate chunks so Google
+            # Chirp 3 HD does not receive them concatenated without sentence punctuation.
+            result.extend(_split_oversized_unit(sentence, sentence_limit))
+        else:
+            pending_sentences.append(sentence)
+    if pending_sentences:
+        result.extend(_pack_units(pending_sentences, max_bytes))
+    return result
 
 
 def prepare_chapter_paragraphs(
