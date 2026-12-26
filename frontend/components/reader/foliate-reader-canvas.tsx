@@ -66,6 +66,7 @@ export type FoliateReaderHandle = {
     onProgress: (groups: FoliateSearchGroup[], progress: number) => void,
   ) => Promise<FoliateSearchGroup[]>;
   clearSearch: () => void;
+  getCurrentPageExcerpt: () => string | null;
 };
 
 type FoliateReaderCanvasProps = Readonly<{
@@ -234,6 +235,21 @@ export const FoliateReaderCanvas = forwardRef<FoliateReaderHandle, FoliateReader
         },
         clearSearch: () => {
           viewRef.current?.clearSearch();
+        },
+        getCurrentPageExcerpt: () => {
+          const view = viewRef.current;
+          if (!view) {
+            return null;
+          }
+          const rangeText = view.lastLocation?.range?.toString?.() ?? '';
+          const normalizedRange = rangeText.replaceAll(/\s+/g, ' ').trim();
+          if (normalizedRange.length >= 12) {
+            return normalizedRange.slice(0, 200);
+          }
+          const bodyText =
+            view.renderer?.getContents?.()[0]?.doc?.body?.textContent ?? '';
+          const normalizedBody = bodyText.replaceAll(/\s+/g, ' ').trim();
+          return normalizedBody.length >= 12 ? normalizedBody.slice(0, 200) : null;
         },
       }),
       [],

@@ -230,32 +230,36 @@ task setup:check
 - `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html`, `setup/scripts/`
 - `setup/.env` и (при необходимости) `setup/docker-compose.override.yml` — настраиваются один раз на сервере и при обновлениях не перезаписываются
 
-1. На сборочной машине соберите образы и выгрузите их в tar-архив (при `setup:build` / `setup:up` в образ `frontend` автоматически вшивается `KHOMELIB_BUILD_ID` вида `YYYYMMDD-HHMM-<git-sha>`, который виден в шапке рядом с «Аристотель»):
+1. **Один раз создайте и заполните боевой конфиг** на dev-хосте (файл в gitignore, кодировка UTF-8 без BOM):
 
 ```bash
-task setup:build
-task setup:export-images
-scp data/runtime/khomelib-images.tar user@<server-ip>:~/
+task deploy:env
+# заполните DEPLOY_USER, POSTGRES_PASSWORD, KHOMELIB_LIBRARY_PATH (Linux-путь на сервере) и API-ключи
+task deploy:check
 ```
 
-По умолчанию архив сохраняется в `data/runtime/khomelib-images.tar` (можно переопределить через `OUT=...`).
-
-Если это первый деплой или менялись `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html`, `setup/scripts/` или `version.json`, скопируйте установочные файлы в `~/khomelib/` на сервере (команды не затрагивают `setup/.env` и `setup/docker-compose.override.yml`):
+2. **Соберите образы (`linux/amd64`), соберите bundle и отправьте всё на Ubuntu (`192.168.1.112`)** одной командой:
 
 ```bash
-ssh user@<server-ip> "mkdir -p ~/khomelib/setup"
-scp version.json user@<server-ip>:~/khomelib/
-scp setup/docker-compose.yml setup/Caddyfile setup/install.html user@<server-ip>:~/khomelib/setup/
-scp -r setup/scripts user@<server-ip>:~/khomelib/setup/
+task deploy:prepare
 ```
 
-2. На целевом сервере (из `~/khomelib/`, через обычный `docker` или `podman` — без `git` и без `task`) запустите скрипт установки/обновления:
+Что делает `task deploy:prepare` (через [prepare_deploy.py](../../scripts/deploy/prepare_deploy.py)):
+- проверяет `setup/.env.prod` (пароль БД без `@ : / #`, POSIX-путь библиотеки, порты `SETUP_HTTP_PORT`/`SETUP_TUNNEL_PORT`) без вывода секретов;
+- собирает `khomelib-setup-backend:local` и `khomelib-setup-frontend:local` под `linux/amd64` (в образ `frontend` вшивается `KHOMELIB_BUILD_ID`);
+- выгружает образы в `data/runtime/khomelib-images.tar` и считает его SHA-256;
+- упаковывает `data/runtime/khomelib-deploy-bundle.tar.gz` с Unix `LF`-окончаниями и правами (`version.json`, `setup/docker-compose.yml`, `setup/Caddyfile`, `setup/install.html`, `setup/scripts/*`, `setup/.env` без `DEPLOY_*` переменных с правами `0600`, опциональный `setup/docker-compose.override.prod.yml` → `setup/docker-compose.override.yml`, и `deploy-manifest.json`);
+- создаёт резервную копию прежнего `~/khomelib/setup/.env` на сервере (если он был), отправляет оба архива одним `scp` и распаковывает конфиги.
+
+Полезные опциональные параметры: `TARGET=user@host`, `REMOTE_DIR=/opt/khomelib`, `SKIP_BUILD=1`, `NO_ENV=1`. Отдельные шаги: `task deploy:build`, `task deploy:stage`, `task deploy:push`.
+
+3. **На целевом сервере Ubuntu** выполните финальную команду (её также печатает `task deploy:prepare`):
 
 ```bash
-sh setup/scripts/deploy-prebuilt.sh ~/khomelib-images.tar
+sh setup/scripts/deploy-prebuilt.sh ./khomelib-images.tar
 ```
 
-Скрипт сам определяет `docker`/`podman`, автоматически подхватывает `setup/docker-compose.override.yml` (если он есть), снимает бэкап PostgreSQL (если база уже запущена), загружает и удаляет tar-архив, поднимает контейнеры с `--no-build`, применяет миграции Alembic, проверяет доступность `/library` и все HTTP-эндпоинты и печатает активный `KHOMELIB_BUILD_ID`. Полезные флаги: `--keep-tar`, `--skip-backup`, `--no-load`.
+Скрипт сам проверяет SHA-256 по `deploy-manifest.json`, выставляет `chmod 600 setup/.env`, определяет `docker`/`podman`, автоматически подхватывает `setup/docker-compose.override.yml` (если он есть), снимает бэкап PostgreSQL **только если есть новые миграции Alembic** (для принудительного дампа используйте `--backup`), загружает и удаляет tar-архив, поднимает контейнеры с `--no-build`, применяет миграции Alembic, проверяет доступность `/library`, HTTPS (`:8080`) и HTTP-порта туннеля (`:8081`) и печатает активный `KHOMELIB_BUILD_ID`. Полезные флаги: `--backup`, `--skip-backup`, `--keep-tar`, `--no-load`.
 
 ### NFS-шары (QNAP/Synology), права контейнера и пути после переноса
 
@@ -309,6 +313,12 @@ sh setup/scripts/deploy-prebuilt.sh ~/khomelib-images.tar
 | `task setup:restore FILE=<имя>` | Восстановить дамп из этого каталога |
 | `task setup:set-library-path PATH=/library` | Записать путь корня внутри контейнера |
 | `task setup:update` | Дамп, обновление базовых образов, пересборка, миграции, проверка |
+| `task deploy:env` | Создать `setup/.env.prod` из шаблона для Ubuntu |
+| `task deploy:check` | Проверить `setup/.env.prod` без вывода секретов |
+| `task deploy:build` | Собрать `linux/amd64` образы `backend` и `frontend` |
+| `task deploy:stage` | Собрать образы, выгрузить tar и упаковать `khomelib-deploy-bundle.tar.gz` |
+| `task deploy:push` | Отправить подготовленные архивы и конфиги на Ubuntu (`192.168.1.112`) |
+| `task deploy:prepare` | Полная подготовка на dev-хосте: проверка + сборка + экспорт + отправка |
 | `task setup:export-images` | Выгрузить образы `backend` и `frontend` в `data/runtime/khomelib-images.tar` |
 | `task setup:import-images FILE=<путь>` | Загрузить образы из tar-архива на целевом хосте |
 | `task setup:up-prebuilt` | Поднять стек без сборки (`--no-build`), применить миграции и проверить |

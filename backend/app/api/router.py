@@ -10,6 +10,7 @@ from app.api.routes import (
 	me,
 	search,
 	storage_roots,
+	tts,
 )
 
 api_router = APIRouter()
@@ -23,3 +24,4 @@ api_router.include_router(content_items.router, prefix="/content-items", tags=["
 api_router.include_router(search.router, prefix="/search", tags=["search"])
 api_router.include_router(admin.router, prefix="/admin", tags=["admin"])
 api_router.include_router(ai.router, prefix="/ai", tags=["ai"])
+api_router.include_router(tts.router, tags=["tts"])

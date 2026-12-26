@@ -490,6 +490,48 @@ tasks:
       - task: setup:migrate
       - task: setup:check
 
+  deploy:env:
+    desc: Создать setup/.env.prod из шаблона для деплоя на Ubuntu (192.168.1.112)
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/deploy/prepare_deploy.py init-env'
+
+  deploy:check:
+    desc: Проверить setup/.env.prod без вывода секретов
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/deploy/prepare_deploy.py check'
+
+  deploy:build:
+    desc: Собрать backend и frontend образы для linux/amd64 на dev-хосте
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/deploy/prepare_deploy.py build{{if .PLATFORM}} --platform "{{.PLATFORM}}"{{end}}'
+
+  deploy:stage:
+    desc: Подготовить локально конфиги, образы и tar-архивы для Ubuntu (без отправки по SSH)
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/deploy/prepare_deploy.py stage{{if .PLATFORM}} --platform "{{.PLATFORM}}"{{end}}{{if .SKIP_BUILD}} --skip-build{{end}}{{if .NO_ENV}} --no-env{{end}}'
+
+  deploy:push:
+    desc: Отправить подготовленные архивы и распаковать конфиги на Ubuntu (TARGET= REMOTE_DIR=)
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/deploy/prepare_deploy.py push{{if .TARGET}} --target "{{.TARGET}}"{{end}}{{if .REMOTE_DIR}} --remote-dir "{{.REMOTE_DIR}}"{{end}}'
+
+  deploy:prepare:
+    desc: Полный этап подготовки на dev-хосте (валидация, сборка, экспорт, отправка на Ubuntu 192.168.1.112)
+    cmds:
+      - task: _backend:uv
+        vars:
+          UV_ARGS: 'run python ../scripts/deploy/prepare_deploy.py prepare{{if .TARGET}} --target "{{.TARGET}}"{{end}}{{if .REMOTE_DIR}} --remote-dir "{{.REMOTE_DIR}}"{{end}}{{if .PLATFORM}} --platform "{{.PLATFORM}}"{{end}}{{if .SKIP_BUILD}} --skip-build{{end}}{{if .NO_ENV}} --no-env{{end}}'
+
   setup:remove:
     desc: Удалить контейнеры и тома рабочей копии (task setup:remove CONFIRM=yes)
     requires:

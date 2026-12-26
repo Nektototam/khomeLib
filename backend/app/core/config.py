@@ -2,7 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 EMBEDDING_DIMENSIONS_REVISION_20260404_0007 = 64
@@ -278,6 +278,32 @@ class Settings(BaseSettings):
         alias="KHOMELIB_EXPORT_CONVERSION_TIMEOUT_SECONDS",
         ge=1,
     )
+    tts_enabled: bool = Field(
+        default=False,
+        alias="KHOMELIB_TTS_ENABLED",
+    )
+    google_tts_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("KHOMELIB_GOOGLE_TTS_API_KEY", "GOOGLE_TTS_API_KEY"),
+    )
+    tts_cache_dir: Path = Field(
+        default=Path("data/runtime/tts"),
+        alias="KHOMELIB_TTS_CACHE_DIR",
+    )
+    tts_monthly_char_limit: int = Field(
+        default=950_000,
+        alias="KHOMELIB_TTS_MONTHLY_CHAR_LIMIT",
+        ge=1,
+    )
+    tts_voices_cache_ttl_seconds: int = Field(
+        default=86_400,
+        alias="KHOMELIB_TTS_VOICES_CACHE_TTL_SECONDS",
+        ge=60,
+    )
+    tts_ffmpeg_command: str = Field(
+        default="ffmpeg",
+        alias="KHOMELIB_TTS_FFMPEG_COMMAND",
+    )
     log_dir: Path = Field(default=Path("logs"), alias="KHOMELIB_LOG_DIR")
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = Field(
         default="INFO",
@@ -384,6 +410,16 @@ class Settings(BaseSettings):
         if self.export_cache_dir.is_absolute():
             return self.export_cache_dir
         return Path(__file__).resolve().parents[3] / self.export_cache_dir
+
+    @property
+    def resolved_tts_cache_dir(self) -> Path:
+        if self.tts_cache_dir.is_absolute():
+            return self.tts_cache_dir
+        return Path(__file__).resolve().parents[3] / self.tts_cache_dir
+
+    @property
+    def is_tts_configured(self) -> bool:
+        return self.tts_enabled and bool(self.google_tts_api_key.strip())
 
 
 @lru_cache(maxsize=1)

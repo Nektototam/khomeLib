@@ -30,7 +30,9 @@ task version:check     # Validate all version surfaces
 task release:check     # version:check + quality + frontend:build
 task setup:up          # Build & start product Compose stack + migrate
 task setup:check       # Verify site, readiness, and OPDS
+task deploy:env        # Create setup/.env.prod template for Ubuntu (192.168.1.112)
+task deploy:prepare    # Validate env, build linux/amd64 images, bundle & push to ~/khomelib
 task setup:export-images # Export khomelib-setup-{backend,frontend}:local tar
 ```
 
-For prebuilt Linux deploys without git/`task` on the target host, run `podman compose --env-file setup/.env -f setup/docker-compose.yml build`, `task setup:export-images`, transfer `data/runtime/khomelib-images.tar`, and execute `sh setup/scripts/deploy-prebuilt.sh ~/khomelib-images.tar`.
+For prebuilt Ubuntu deploys without git/`task` on `192.168.1.112`, prepare everything from this dev host with `task deploy:env` (first time, fill `setup/.env.prod`) and `task deploy:prepare`, then run `sh setup/scripts/deploy-prebuilt.sh ./khomelib-images.tar` in `~/khomelib` on the server.

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
+import { Headphones } from 'lucide-react';
 
 import type { ReaderPreferencesV1 } from '@/lib/types/personalization';
 
@@ -17,6 +18,9 @@ type PlainTextReaderCanvasProps = Readonly<{
   language?: string | null;
   preferences: ReaderPreferencesV1;
   initialFraction: number | null;
+  activeTtsParagraphIdx?: number | null;
+  ttsEnabled?: boolean;
+  onListenFromParagraph?: (paragraphIdx: number, excerpt: string) => void;
   onProgressChange: (fraction: number, placeLabel: string) => void;
   onSelectionChange: (selection: PlainTextSelectionEvent | null) => void;
 }>;
@@ -57,10 +61,14 @@ export function PlainTextReaderCanvas({
   language,
   preferences,
   initialFraction,
+  activeTtsParagraphIdx = null,
+  ttsEnabled = false,
+  onListenFromParagraph,
   onProgressChange,
   onSelectionChange,
 }: PlainTextReaderCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const paragraphRefs = useRef<Map<number, HTMLParagraphElement>>(new Map());
   const didRestoreRef = useRef(false);
 
   const paragraphs = useMemo(() => {
@@ -82,6 +90,23 @@ export function PlainTextReaderCanvas({
       el.scrollTop = Math.round(scrollable * initialFraction);
     }
   }, [initialFraction, paragraphs.length]);
+
+  useEffect(() => {
+    if (activeTtsParagraphIdx === null || activeTtsParagraphIdx === undefined) {
+      return;
+    }
+    const target = paragraphRefs.current.get(activeTtsParagraphIdx);
+    if (!target || typeof target.scrollIntoView !== 'function') {
+      return;
+    }
+    const reducedMotion = globalThis.window?.matchMedia?.(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+    target.scrollIntoView({
+      block: 'center',
+      behavior: reducedMotion ? 'auto' : 'smooth',
+    });
+  }, [activeTtsParagraphIdx]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -171,11 +196,42 @@ export function PlainTextReaderCanvas({
           maxWidth: MAX_WIDTHS[preferences.content_width],
         }}
       >
-        {paragraphs.map((paragraph, index) => (
-          <p key={`p-${index}`} className="m-0 whitespace-pre-wrap">
-            {paragraph}
-          </p>
-        ))}
+        {paragraphs.map((paragraph, index) => {
+          const isTtsActive = activeTtsParagraphIdx === index;
+          return (
+            <div key={`p-${index}`} className="group relative">
+              <p
+                ref={(node) => {
+                  if (node) {
+                    paragraphRefs.current.set(index, node);
+                  } else {
+                    paragraphRefs.current.delete(index);
+                  }
+                }}
+                data-tts-paragraph-idx={index}
+                data-tts-active={isTtsActive ? 'true' : undefined}
+                className={`m-0 whitespace-pre-wrap rounded-md border-l-2 py-0.5 pl-3 pr-9 transition-colors duration-150 ${
+                  isTtsActive
+                    ? 'border-[var(--accent)] bg-[rgba(47,111,94,0.12)]'
+                    : 'border-transparent'
+                }`}
+              >
+                {paragraph}
+              </p>
+              {ttsEnabled && onListenFromParagraph ? (
+                <button
+                  type="button"
+                  aria-label="Слушать с этого места"
+                  title="Слушать с этого места"
+                  onClick={() => onListenFromParagraph(index, paragraph.slice(0, 200))}
+                  className="absolute top-0.5 right-0 flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] opacity-0 transition-opacity duration-150 hover:bg-[rgba(47,111,94,0.12)] hover:text-[var(--accent-strong)] focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <Headphones className="h-4 w-4" />
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
       </article>
     </div>
   );

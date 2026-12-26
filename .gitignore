@@ -26,6 +26,9 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.*.example
+setup/docker-compose.override.yml
+setup/docker-compose.override.prod.yml
 .python-version
 cache/
 logs/

@@ -9,6 +9,7 @@ from app.models.ingest_event import IngestEvent
 from app.models.saved_selection import SavedSelection
 from app.models.scan_job import ScanJob
 from app.models.storage_root import StorageRoot
+from app.models.tts import TtsPlaybackState, TtsUsageLog
 from app.models.user_account import UserAccount
 from app.models.user_content_artifact import UserContentArtifact
 from app.models.user_lyceum_trail_entry import UserLyceumTrailEntry
@@ -28,6 +29,8 @@ __all__ = [
 	"SavedSelection",
 	"ScanJob",
 	"StorageRoot",
+	"TtsPlaybackState",
+	"TtsUsageLog",
 	"UserAccount",
 	"UserContentArtifact",
 	"UserLyceumTrailEntry",

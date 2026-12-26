@@ -2,6 +2,8 @@ export class ApiError extends Error {
   constructor(
     public readonly status: number,
     message: string,
+    public readonly code?: string,
+    public readonly details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
@@ -106,13 +108,20 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
 
   if (!response.ok) {
     let message = `API request failed with status ${response.status}`;
+    let code: string | undefined;
+    let details: Record<string, unknown> | undefined;
     try {
-      const payload = (await response.json()) as { detail?: string; error?: { message?: string } };
+      const payload = (await response.json()) as {
+        detail?: string;
+        error?: { code?: string; message?: string; details?: Record<string, unknown> };
+      };
       message = payload.error?.message ?? payload.detail ?? message;
+      code = payload.error?.code;
+      details = payload.error?.details;
     } catch {
       // noop
     }
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, code, details);
   }
 
   if (response.status === 204) {

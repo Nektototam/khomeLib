@@ -31,11 +31,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HOME="/tmp" \
     KHOMELIB_EXPORT_CONVERTER_COMMAND=ebook-convert
 
-RUN if [ "$INSTALL_CALIBRE" = "1" ]; then \
-        apt-get update && \
-        apt-get install -y --no-install-recommends calibre && \
-        rm -rf /var/lib/apt/lists/*; \
+RUN apt-get update && \
+    if [ "$INSTALL_CALIBRE" = "1" ]; then \
+        apt-get install -y --no-install-recommends ffmpeg calibre; \
+    else \
+        apt-get install -y --no-install-recommends ffmpeg; \
     fi && \
+    rm -rf /var/lib/apt/lists/* && \
     groupadd --system --gid 10001 khomelib && \
     useradd --system --uid 10001 --gid khomelib --home-dir /app --shell /usr/sbin/nologin khomelib
 
@@ -46,7 +48,7 @@ COPY pyproject.toml alembic.ini ./
 COPY app ./app
 COPY alembic ./alembic
 
-RUN mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports && \
+RUN mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports /data/runtime/tts && \
     chown -R khomelib:khomelib /app /data
 
 USER khomelib

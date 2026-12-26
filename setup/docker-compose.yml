@@ -25,6 +25,7 @@ x-app: &app
     KHOMELIB_RUNTIME_DATA_DIR: /data/runtime
     KHOMELIB_DATABASE_BACKUP_DIR: /data/runtime/db-backups
     KHOMELIB_EXPORT_CACHE_DIR: /data/runtime/exports
+    KHOMELIB_TTS_CACHE_DIR: /data/runtime/tts
     KHOMELIB_LOG_DIR: /data/logs
     KHOMELIB_SESSION_SECURE: "true"
   volumes:
@@ -42,11 +43,13 @@ services:
     environment:
       KHOMELIB_PUBLIC_HOST: ${KHOMELIB_PUBLIC_HOST:?set KHOMELIB_PUBLIC_HOST in setup/.env}
       SETUP_HTTP_PORT: ${SETUP_HTTP_PORT:-8080}
+      SETUP_TUNNEL_PORT: ${SETUP_TUNNEL_PORT:-8081}
       # Go's hybrid key share aborts handshakes from browsers and Windows with
       # a TLS internal error. Classic groups keep the local certificate usable.
       GODEBUG: tlsmlkem=0
     ports:
       - "${SETUP_HTTP_PORT:-8080}:${SETUP_HTTP_PORT:-8080}"
+      - "${SETUP_TUNNEL_PORT:-8081}:${SETUP_TUNNEL_PORT:-8081}"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./install.html:/srv/install.html:ro
@@ -103,7 +106,7 @@ services:
       [
         "sh",
         "-c",
-        "mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000",
+        "mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports /data/runtime/tts && exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000",
       ]
     depends_on:
       postgres:
@@ -130,7 +133,7 @@ services:
       [
         "sh",
         "-c",
-        "mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports && exec uv run python -m app.worker",
+        "mkdir -p /data/logs /data/runtime/db-backups /data/runtime/exports /data/runtime/tts && exec uv run python -m app.worker",
       ]
     depends_on:
       postgres:

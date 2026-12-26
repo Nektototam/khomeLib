@@ -5,6 +5,7 @@ import { useState } from 'react';
 import {
   Bookmark,
   BookOpen,
+  Headphones,
   Highlighter,
   List,
   MessageSquareText,
@@ -73,6 +74,9 @@ type ReaderPanelsDrawerProps = Readonly<{
   personalCopy: ReaderPersonalCopy | null;
   isDeletingPersonalCopy: boolean;
   onDeletePersonalCopy: () => void;
+  hasTtsCache?: boolean;
+  isDeletingTtsCache?: boolean;
+  onDeleteTtsCache?: () => void;
 }>;
 
 function SegmentedOption<TValue extends string>({
@@ -207,8 +211,12 @@ export function ReaderPanelsDrawer({
   personalCopy,
   isDeletingPersonalCopy,
   onDeletePersonalCopy,
+  hasTtsCache = false,
+  isDeletingTtsCache = false,
+  onDeleteTtsCache,
 }: ReaderPanelsDrawerProps) {
   const [confirmDeleteCopy, setConfirmDeleteCopy] = useState(false);
+  const [confirmDeleteTts, setConfirmDeleteTts] = useState(false);
   const totalSearchMatches = searchGroups.reduce((sum, group) => sum + group.subitems.length, 0);
 
   return (
@@ -512,6 +520,46 @@ export function ReaderPanelsDrawer({
                       >
                         <BookOpen className="h-4 w-4" />
                         Удалить личную копию текста
+                      </Button>
+                    )}
+                  </div>
+                ) : null}
+                {hasTtsCache && onDeleteTtsCache ? (
+                  <div className="pt-1">
+                    {confirmDeleteTts ? (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          className="text-[var(--danger)]"
+                          disabled={isDeletingTtsCache}
+                          onClick={() => {
+                            onDeleteTtsCache();
+                            setConfirmDeleteTts(false);
+                          }}
+                        >
+                          {isDeletingTtsCache ? 'Удаляем…' : 'Подтвердить удаление аудио'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setConfirmDeleteTts(false)}
+                        >
+                          Отмена
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="w-full justify-start gap-2 text-[var(--muted)]"
+                        onClick={() => setConfirmDeleteTts(true)}
+                      >
+                        <Headphones className="h-4 w-4" />
+                        Удалить аудиокэш озвучки
                       </Button>
                     )}
                   </div>

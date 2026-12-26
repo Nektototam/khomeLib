@@ -41,3 +41,28 @@
 		reverse_proxy frontend:3000
 	}
 }
+
+# Dedicated HTTP listener for the NAS cloudflared tunnel (Cloudflare terminates TLS).
+# Forces X-Forwarded-Proto: https so Next.js same-origin mutation checks and Secure
+# cookies match the public https:// origin. LAN-only /install routes stay on :8080.
+http://:{$SETUP_TUNNEL_PORT:8081} {
+	encode gzip
+
+	handle /api/v1/* {
+		reverse_proxy backend:8000 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle /opds/* {
+		reverse_proxy backend:8000 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		reverse_proxy frontend:3000 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+}

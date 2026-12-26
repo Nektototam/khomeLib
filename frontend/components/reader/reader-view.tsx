@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   Copy,
+  Headphones,
   Highlighter,
   List,
   Maximize2,
@@ -28,6 +29,7 @@ import {
   getReaderState,
   saveReaderState,
 } from '@/lib/api/personalization';
+import { deleteTtsCache, getTtsConfig } from '@/lib/api/tts';
 import { getCatalogReturnHrefFromSearchParams } from '@/lib/formatters/catalog-navigation';
 import { buildLyceumBookHref, buildLyceumPassageHref } from '@/lib/lyceum';
 import type { NoteDto } from '@/lib/types/notes';
@@ -37,6 +39,7 @@ import type {
   ReaderState,
 } from '@/lib/types/personalization';
 import type { ReaderDescriptor, ReaderSavedPlace } from '@/lib/types/reader';
+import type { TtsConfig } from '@/lib/types/tts';
 import type { FoliateTocItem } from '@/vendor/foliate-js/view.js';
 
 import {
@@ -68,6 +71,7 @@ import {
   mergeReaderPreferencesIntoViewPreferences,
   resolveEffectiveReaderPreferencesV1,
 } from './reader-preferences';
+import { TtsMiniPlayer, type TtsJumpRequest, type TtsReaderPosition } from './tts-mini-player';
 
 type ReaderViewProps = Readonly<{
   descriptor: ReaderDescriptor;
@@ -206,6 +210,15 @@ export function ReaderView({
   const [footnoteText, setFootnoteText] = useState<string | null>(null);
   const [isDeletingPersonalCopy, setIsDeletingPersonalCopy] = useState(false);
 
+  const [ttsConfig, setTtsConfig] = useState<TtsConfig | null>(null);
+  const [ttsPlayerOpen, setTtsPlayerOpen] = useState(false);
+  const [ttsInitialPosition, setTtsInitialPosition] = useState<TtsReaderPosition | null>(null);
+  const [ttsJumpRequest, setTtsJumpRequest] = useState<TtsJumpRequest | null>(null);
+  const [activeTtsParagraphIdx, setActiveTtsParagraphIdx] = useState<number | null>(null);
+  const [hasTtsCache, setHasTtsCache] = useState(false);
+  const [isDeletingTtsCache, setIsDeletingTtsCache] = useState(false);
+  const ttsJumpTokenRef = useRef(0);
+
   const persistedViewPrefsRef = useRef<Record<string, unknown>>({});
   const pendingPersistRef = useRef<{
     locator: ReaderLocator;
@@ -325,6 +338,25 @@ export function ReaderView({
       cancelled = true;
     };
   }, [descriptor.content_item_id, preferenceSeed, resolvedInitialCfi]);
+
+  // Fail-soft fetch of TTS configuration (keeps reader usable when TTS is off or unavailable)
+  useEffect(() => {
+    let cancelled = false;
+    const maybePromise = getTtsConfig();
+    if (!maybePromise || typeof maybePromise.then !== 'function') {
+      return;
+    }
+    void maybePromise
+      .then((config) => {
+        if (!cancelled && config?.enabled) {
+          setTtsConfig(config);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!hydrated || !resolvedInitialCfi || lastAppliedDeepLinkCfiRef.current === resolvedInitialCfi) {
@@ -823,6 +855,73 @@ export function ReaderView({
     }
   }, [descriptor.content_item_id, router]);
 
+  const handleOpenTtsPlayer = useCallback(
+    (options?: {
+      paragraphIdx?: number;
+      excerpt?: string | null;
+      tocLabel?: string | null;
+      fraction?: number | null;
+      autoPlay?: boolean;
+    }) => {
+      if (!ttsConfig?.enabled) {
+        return;
+      }
+      const capturedExcerpt =
+        options?.excerpt !== undefined
+          ? options.excerpt
+          : (foliateRef.current?.getCurrentPageExcerpt?.() ?? null);
+      const capturedTocLabel =
+        options?.tocLabel !== undefined ? options.tocLabel : currentLocation.tocLabel;
+      const capturedFraction =
+        options?.fraction !== undefined ? options.fraction : currentLocation.fraction;
+      const position: TtsReaderPosition = {
+        excerpt: capturedExcerpt,
+        tocLabel: capturedTocLabel,
+        fraction: capturedFraction,
+      };
+      if (!ttsPlayerOpen) {
+        setTtsInitialPosition(position);
+      }
+      setTtsPlayerOpen(true);
+      if (
+        typeof options?.paragraphIdx === 'number' ||
+        options?.autoPlay ||
+        Boolean(options?.excerpt?.trim())
+      ) {
+        ttsJumpTokenRef.current += 1;
+        setTtsJumpRequest({
+          token: ttsJumpTokenRef.current,
+          paragraphIdx: options?.paragraphIdx,
+          excerpt: capturedExcerpt,
+          tocLabel: capturedTocLabel,
+          fraction: capturedFraction,
+          autoPlay: options?.autoPlay ?? true,
+        });
+      }
+    },
+    [currentLocation.fraction, currentLocation.tocLabel, ttsConfig?.enabled, ttsPlayerOpen],
+  );
+
+  const handleDeleteTtsCache = useCallback(async () => {
+    setIsDeletingTtsCache(true);
+    try {
+      await deleteTtsCache(descriptor.content_item_id);
+      setHasTtsCache(false);
+      setActiveTtsParagraphIdx(null);
+      setTtsPlayerOpen(false);
+      setActionFeedback('Аудиокэш озвучки удалён.');
+      setTimeout(() => setActionFeedback(null), 2000);
+    } catch (error) {
+      if (error instanceof AuthRequiredError) {
+        redirectToLogin(error.returnTo);
+        return;
+      }
+      setActionFeedback('Не удалось удалить аудиокэш.');
+    } finally {
+      setIsDeletingTtsCache(false);
+    }
+  }, [descriptor.content_item_id]);
+
   const highlights = useMemo<FoliateHighlightItem[]>(() => {
     return notes.flatMap((note) => {
       const cfi = typeof note.locator?.cfi === 'string' ? note.locator.cfi.trim() : '';
@@ -906,6 +1005,27 @@ export function ReaderView({
                 ? ` · ${currentLocation.locationCurrent}/${currentLocation.locationTotal}`
                 : ''}
             </span>
+            {ttsConfig?.enabled ? (
+              <Button
+                type="button"
+                variant={ttsPlayerOpen ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-label={ttsPlayerOpen ? 'Скрыть плеер озвучки' : 'Слушать'}
+                title="Слушать книгу"
+                onClick={() => {
+                  if (ttsPlayerOpen) {
+                    setTtsPlayerOpen(false);
+                    setActiveTtsParagraphIdx(null);
+                  } else {
+                    handleOpenTtsPlayer();
+                  }
+                }}
+                className="gap-1.5"
+              >
+                <Headphones className="h-4 w-4" />
+                <span className="hidden sm:inline">Слушать</span>
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="ghost"
@@ -1035,6 +1155,16 @@ export function ReaderView({
             initialFraction={
               initialTarget && typeof initialTarget === 'object' ? initialTarget.fraction : null
             }
+            activeTtsParagraphIdx={activeTtsParagraphIdx}
+            ttsEnabled={Boolean(ttsConfig?.enabled)}
+            onListenFromParagraph={(paragraphIdx, excerpt) => {
+              handleOpenTtsPlayer({
+                paragraphIdx,
+                excerpt,
+                fraction: currentLocation.fraction,
+                autoPlay: true,
+              });
+            }}
             onProgressChange={handlePlainTextProgress}
             onSelectionChange={(sel) => {
               setActiveSelection(
@@ -1170,6 +1300,30 @@ export function ReaderView({
                   <MessageSquareText className="h-3.5 w-3.5" />
                   Помощь в Ликее
                 </Button>
+                {ttsConfig?.enabled ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      const selectionExcerpt = activeSelection.text.slice(0, 300);
+                      const selectionTocLabel =
+                        activeSelection.placeLabel ?? currentLocation.tocLabel;
+                      setActiveSelection(null);
+                      foliateRef.current?.deselect();
+                      handleOpenTtsPlayer({
+                        excerpt: selectionExcerpt,
+                        tocLabel: selectionTocLabel,
+                        fraction: currentLocation.fraction,
+                        autoPlay: true,
+                      });
+                    }}
+                    className="gap-1.5"
+                  >
+                    <Headphones className="h-3.5 w-3.5" />
+                    Слушать с этого места
+                  </Button>
+                ) : null}
               </div>
             )}
           </div>
@@ -1250,7 +1404,31 @@ export function ReaderView({
         personalCopy={descriptor.personal_copy}
         isDeletingPersonalCopy={isDeletingPersonalCopy}
         onDeletePersonalCopy={() => void handleDeletePersonalCopy()}
+        hasTtsCache={hasTtsCache}
+        isDeletingTtsCache={isDeletingTtsCache}
+        onDeleteTtsCache={() => void handleDeleteTtsCache()}
       />
+
+      {ttsPlayerOpen && ttsConfig?.enabled ? (
+        <TtsMiniPlayer
+          contentItemId={descriptor.content_item_id}
+          bookTitle={descriptor.title}
+          ttsConfig={ttsConfig}
+          initialReaderPosition={ttsInitialPosition}
+          jumpRequest={ttsJumpRequest}
+          onActiveParagraphChange={setActiveTtsParagraphIdx}
+          onCacheChange={setHasTtsCache}
+          onQuotaUpdate={(used, limit) => {
+            setTtsConfig((prev) =>
+              prev ? { ...prev, monthly_chars_used: used, monthly_char_limit: limit } : prev,
+            );
+          }}
+          onClose={() => {
+            setTtsPlayerOpen(false);
+            setActiveTtsParagraphIdx(null);
+          }}
+        />
+      ) : null}
     </section>
   );
 }
