@@ -95,7 +95,7 @@ Beads here is a *tool for visibility and handoff*, not a source of process relig
 
 Для большинства сессий (особенно Tier 0 и Tier 1) удобнее всего вести хронологию в `worklog/YYYY-MM.md`.
 
-См. пример и шаблон в [worklog/2025-06.md](worklog/2025-06.md).
+См. пример и шаблон в [worklog/2025-06.md](../worklog/2025-06.md).
 
 Это заменяет тяжёлые beads-записи для мелкой и средней работы и отлично работает вместе с AI (легко читать в следующем сеансе).
 

@@ -14,6 +14,8 @@ Operator-справочник переменных окружения с пре�
 - [AI chat](#ai-chat)
 - [Semantic / embeddings / vector](#semantic--embeddings--vector)
 - [External providers](#external-providers)
+- [Интеграция с Pasparto (LLM & TTS Usage Telemetry)](#интеграция-с-pasparto-llm--tts-usage-telemetry)
+- [TTS Audio Reader (Google Cloud Chirp 3: HD)](#tts-audio-reader-google-cloud-chirp-3-hd)
 - [Runtime paths и export](#runtime-paths-и-export)
 - [Logging](#logging)
 
@@ -83,6 +85,8 @@ Readiness backend (`GET /api/v1/health/ready`) проверяет доступн
 | `KHOMELIB_SESSION_SAMESITE` | `lax` | нет | `lax` / `strict` / `none` |
 | `KHOMELIB_ADMIN_USERNAME` | `admin` | нет | Basic auth username (fallback) |
 | `KHOMELIB_ADMIN_PASSWORD` | *(пусто)* | нет | Basic auth password; **пусто = Basic выключен** |
+| `KHOMELIB_ALLOW_ANONYMOUS_DOWNLOADS` | `false` | нет | Разрешить анонимное скачивание файлов |
+| `KHOMELIB_ALLOW_ANONYMOUS_OPDS` | `false` | нет | Разрешить анонимный доступ к `/opds/v1` (по умолчанию требуются cookie или HTTP Basic Auth) |
 
 **Модель MVP:** session auth для пользователей; первый зарегистрированный user = admin. HTTP Basic — только bootstrap/recovery, если явно задан `KHOMELIB_ADMIN_PASSWORD`.
 
@@ -111,7 +115,7 @@ Readiness backend (`GET /api/v1/health/ready`) проверяет доступн
 
 | Переменная | Default | Обяз. | Описание |
 |------------|---------|-------|----------|
-| `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER` | `local-hash` | нет | `local-hash` (dev) \| `ollama` |
+| `KHOMELIB_SEMANTIC_EMBEDDING_PROVIDER` | `local-hash` | нет | `local-hash` (dev) \| `ollama` \| `nekto` |
 | `KHOMELIB_SEMANTIC_EMBEDDING_MODEL` | `local-hash-v2` | нет | Модель embeddings |
 | `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` | `64` | нет | **Фиксировано** revision `20260404_0007`; менять только с миграцией pgvector |
 | `KHOMELIB_SEMANTIC_EMBEDDING_TIMEOUT_SECONDS` | `15` | нет | Таймаут embedding request |
@@ -139,6 +143,34 @@ Readiness backend (`GET /api/v1/health/ready`) проверяет доступн
 | `KHOMELIB_OPENROUTER_API_KEY` | *(пусто)* | при `openrouter` rerank | API key (secret) |
 | `KHOMELIB_OPENROUTER_SITE_URL` | *(пусто)* | рекоменд. | Referer для OpenRouter dashboard |
 | `KHOMELIB_OPENROUTER_SITE_NAME` | *(пусто)* | рекоменд. | Имя приложения для OpenRouter |
+| `KHOMELIB_NEKTO_AI_BASE_URL` | *(пусто)* | при `nekto` embeddings | Base URL nekto-ai embeddings |
+| `KHOMELIB_NEKTO_AI_API_KEY` | *(пусто)* | при `nekto` embeddings | API key nekto-ai (secret) |
+
+---
+
+## Интеграция с Pasparto (LLM & TTS Usage Telemetry)
+
+| Переменная | Default | Обяз. | Описание |
+|------------|---------|-------|----------|
+| `KHOMELIB_PASPARTO_BASE_URL` | *(пусто)* | нет | Базовый URL backend Pasparto (для `POST /api/v1/ai-usage/ingest`) |
+| `KHOMELIB_PASPARTO_API_KEY` | *(пусто)* | нет | Статический ключ `X-API-Key` (**совпадает с `SERVICE_API_KEY` в Pasparto**) |
+
+- Fail-soft репортер `backend/app/services/llm_usage_reporter.py` (`app_name = "aristotle"`, `timeout = 3.0s`).
+- Вызывается из `conversational/llm_client.py` (non-stream + stream, включая `stream_options={"include_usage": true}` для OpenAI-compatible), `services/ai.py` (`legacy_chat`) и `services/tts/tts_service.py` (`tts_chapter_synthesis`, с `cost_is_authoritative=true` для free-tier `0.0`).
+- Видимость статуса: поле `ai_usage_reporting_enabled` на `/api/v1/health/live` и `/api/v1/health/ready`.
+
+---
+
+## TTS Audio Reader (Google Cloud Chirp 3: HD)
+
+| Переменная | Default | Обяз. | Описание |
+|------------|---------|-------|----------|
+| `KHOMELIB_TTS_ENABLED` | `false` | нет | Включает озвучивание глав в читалке |
+| `KHOMELIB_GOOGLE_TTS_API_KEY` | *(пусто)* | при TTS | Ключ Google Cloud TTS (fallback — `GOOGLE_TTS_API_KEY`) |
+| `KHOMELIB_TTS_CACHE_DIR` | `data/runtime/tts` | нет | Локальный кэш `.m4a` + `sync.json` |
+| `KHOMELIB_TTS_MONTHLY_CHAR_LIMIT` | `950000` | нет | Месячный порог символов free-tier с диалогом подтверждения |
+| `KHOMELIB_TTS_VOICES_CACHE_TTL_SECONDS` | `86400` | нет | TTL кэша списка голосов `/v1/voices` |
+| `KHOMELIB_TTS_FFMPEG_COMMAND` | `ffmpeg` | нет | Путь/команда `ffmpeg` для склейки аудио |
 
 ---
 
@@ -186,6 +218,8 @@ Frontend читает `.env.local` / build-time vars отдельно:
 | Переменная | Default (dev) | Описание |
 |------------|---------------|----------|
 | `NEXT_PUBLIC_API_BASE_URL` | `http://127.0.0.1:8000/api/v1` | Backend API для browser/proxy |
+| `API_BASE_URL` | *(пусто)* | Server-side API base URL для Next.js (в Compose: `http://backend:8000/api/v1`) |
+| `KHOMELIB_BUILD_ID` | *(пусто)* | Идентификатор сборки в UI-версии (подставляется `deploy-prebuilt.sh`) |
 
 ---
 

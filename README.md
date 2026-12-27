@@ -16,6 +16,8 @@
 - **🔍 Поиск по метаданным** — metadata-only каталог, полнотекстовый поиск в персональной библиотеке
 - **📖 Полноценная читалка** — прогресс, закладки, выделения, заметки и статистика чтения
 - **🤖 AI-помощник** — вопросы к тексту, объяснения сложных мест, семантический поиск
+- **🎧 TTS Audio Reader** — озвучивание глав через Google Cloud Text-to-Speech (`Chirp 3: HD`) с локальным кэшем `.m4a`
+- **📊 Телеметрия LLM/TTS** — fail-soft отправка использования в Pasparto (`KHOMELIB_PASPARTO_*`)
 - **💬 Conversational Core** — чат с историей, иерархическая retrieval, инструментальные действия
 - **🔐 Аутентификация и роли** — базовые роли (пользователь/админ), персонализированная библиотека
 - **📡 OPDS API** — интеграция с внешними читалками
@@ -29,7 +31,7 @@
 - **Python 3.13** (`>=3.13,<3.14`), **Node.js 26**+
 - **PostgreSQL 18** + **pgvector** (в контейнерах или локально)
 - **Redis 7.4** для фоновых задач
-- **Ollama**, **OpenRouter** или **nekto-ai** (для AI функций)
+- **Gemini API** (`KHOMELIB_GEMINI_API_KEY`) или **OpenAI-compatible** endpoint (для AI-функций; без ключа работает `template`)
 
 ### Локальный запуск
 
@@ -70,7 +72,7 @@ task frontend:dev     # Terminal 3: Frontend
 | **Backend** | FastAPI, SQLAlchemy 2, Alembic | REST API, ORM, миграции БД |
 | **Database** | PostgreSQL 18 + pgvector | Каталог, контекст пользователей, embeddings |
 | **Cache/Queue** | Redis 7.4 | Background jobs (scan, index), session cache |
-| **AI Runtime** | Ollama / OpenRouter / nekto | Local или cloud chat models, embeddings |
+| **AI Runtime** | Gemini / OpenAI-compatible (`template` fallback) | Двухуровневый чат (`fast`/`strong`), embeddings |
 
 Подробнее: [docs/architecture.md](docs/architecture.md)
 
@@ -128,8 +130,12 @@ KHOMELIB_DATABASE_URL=postgresql+psycopg://user:pass@localhost/khomelib
 KHOMELIB_REDIS_URL=redis://localhost:6379/0
 
 # AI (опционально)
-KHOMELIB_AI_CHAT_PROVIDER=template      # или: ollama, openrouter, nekto
-KHOMELIB_OPENROUTER_API_KEY=...         # если используется OpenRouter
+KHOMELIB_AI_CHAT_PROVIDER=template      # или: gemini, openai_compatible
+KHOMELIB_GEMINI_API_KEY=...             # если используется gemini
+
+# Централизованный учёт LLM/TTS в Pasparto (опционально)
+KHOMELIB_PASPARTO_BASE_URL=...
+KHOMELIB_PASPARTO_API_KEY=...           # = SERVICE_API_KEY в Pasparto
 ```
 
 Полный пример: [.env.example](.env.example)
@@ -142,7 +148,7 @@ KHOMELIB_OPENROUTER_API_KEY=...         # если используется Open
 - **Database**: PostgreSQL 18 + pgvector
 - **Frontend**: Node.js 26, Next.js 16, React 19, TypeScript
 - **UI**: Tailwind CSS, Radix UI, shadcn/ui
-- **AI**: Ollama (local) / OpenRouter (cloud)
+- **AI**: Google Gemini (direct) / OpenAI-compatible fallback (`template` по умолчанию)
 - **Deployment**: Docker Compose (pinned image versions, no `latest`)
 
 Детальнее: [docs/adr/](docs/adr/)
