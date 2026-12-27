@@ -17,6 +17,7 @@ def test_live_returns_ok_without_touching_readiness_probes(client, monkeypatch) 
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["version"] == get_product_version()
+    assert isinstance(response.json()["ai_usage_reporting_enabled"], bool)
 
 
 def test_root_returns_ok(client) -> None:
@@ -24,6 +25,7 @@ def test_root_returns_ok(client) -> None:
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["version"] == get_product_version()
+    assert isinstance(response.json()["ai_usage_reporting_enabled"], bool)
 
 
 def test_ready_returns_ok_with_machine_readable_checks(client, monkeypatch) -> None:
@@ -44,6 +46,7 @@ def test_ready_returns_ok_with_machine_readable_checks(client, monkeypatch) -> N
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
     assert response.json()["version"] == get_product_version()
+    assert isinstance(response.json()["ai_usage_reporting_enabled"], bool)
     assert response.json()["checks"] == {
         "database": {"status": "ok", "detail": "reachable", "error_type": None},
         "redis": {"status": "ok", "detail": "reachable", "error_type": None},

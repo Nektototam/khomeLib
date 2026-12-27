@@ -10,6 +10,13 @@ from app.schemas.common import HealthCheckStatus, HealthResponse, ReadinessRespo
 router = APIRouter()
 
 
+def _is_ai_usage_reporting_enabled(settings) -> bool:
+    return bool(
+        (settings.pasparto_base_url or "").strip()
+        and (settings.pasparto_api_key or "").strip()
+    )
+
+
 @router.get("/health/live", response_model=HealthResponse)
 def live() -> HealthResponse:
     settings = get_settings()
@@ -18,6 +25,7 @@ def live() -> HealthResponse:
         service=settings.app_name,
         version=get_product_version(),
         timestamp=datetime.now(UTC),
+        ai_usage_reporting_enabled=_is_ai_usage_reporting_enabled(settings),
     )
 
 
@@ -33,6 +41,7 @@ def ready(response: Response) -> ReadinessResponse:
         service=settings.app_name,
         version=get_product_version(),
         timestamp=datetime.now(UTC),
+        ai_usage_reporting_enabled=_is_ai_usage_reporting_enabled(settings),
         checks={
             name: HealthCheckStatus(
                 status=check.status,

@@ -202,3 +202,85 @@ def test_legacy_chat_with_gemini_reports_usage(monkeypatch):
     assert reported[0].input_tokens == 500
     assert reported[0].output_tokens == 200
     assert reported[0].status == "ok"
+
+
+def test_openai_compatible_stream_requests_include_usage_and_reports_tokens(monkeypatch):
+    reported: list[LLMUsageEvent] = []
+    captured_kwargs: dict = {}
+
+    async def fake_report(event: LLMUsageEvent) -> bool:
+        reported.append(event)
+        return True
+
+    monkeypatch.setattr(llm_client, "report_llm_usage", fake_report)
+
+    class FakeCompletions:
+        async def create(self, **kwargs):
+            captured_kwargs.update(kwargs)
+
+            async def _gen():
+                yield SimpleNamespace(usage=None)
+                yield SimpleNamespace(usage=SimpleNamespace(prompt_tokens=120, completion_tokens=45))
+
+            return _gen()
+
+    adapter = llm_client.OpenAICompatibleAdapter(
+        base_url="http://localhost:11434/v1",
+        api_key="dummy",
+        model="qwen3.5:4b",
+    )
+    adapter._client = SimpleNamespace(chat=SimpleNamespace(completions=FakeCompletions()))
+
+    async def _run():
+        stream = await adapter.chat(messages=[{"role": "user", "content": "ping"}], stream=True)
+        _ = [c async for c in stream]
+
+    asyncio.run(_run())
+    assert captured_kwargs.get("stream_options") == {"include_usage": True}
+    assert len(reported) == 1
+    assert reported[0].provider == "openai_compatible"
+    assert reported[0].input_tokens == 120
+    assert reported[0].output_tokens == 45
+    assert reported[0].status == "ok"
+
+
+def test_report_llm_usage_includes_cost_is_authoritative_when_true(monkeypatch):
+    captured: list[dict] = []
+
+    class DummyAsyncClient:
+        def __init__(self, timeout: float):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def post(self, url: str, headers: dict, json: dict):
+            captured.append(json)
+            return SimpleNamespace(status_code=200)
+
+    monkeypatch.setattr(
+        llm_usage_reporter,
+        "get_settings",
+        lambda: _dummy_settings(
+            pasparto_base_url="https://pasparto.example",
+            pasparto_api_key="secret-k",
+        ),
+    )
+    monkeypatch.setattr(httpx, "AsyncClient", DummyAsyncClient)
+
+    event = LLMUsageEvent(
+        provider="google_chirp3_hd",
+        model="chirp3-hd",
+        feature="tts_chapter_synthesis",
+        input_tokens=5000,
+        output_tokens=0,
+        cost_usd=0.0,
+        latency_ms=300,
+        cost_is_authoritative=True,
+    )
+    assert asyncio.run(report_llm_usage(event)) is True
+    assert captured[0]["cost_is_authoritative"] is True
+    assert captured[0]["cost_usd"] == 0.0

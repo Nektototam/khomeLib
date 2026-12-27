@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.4.2] - 2026-12-27
+
+### Fixed
+- Marked TTS usage events (`tts_chapter_synthesis`) with `cost_is_authoritative=True` so free-tier `0.0` cost reports are not repriced as LLM tokens by Pasparto, and added `gemini-3.8-flash` to the local pricing table.
+- Added `stream_options={"include_usage": True}` to `OpenAICompatibleAdapter` streaming calls so token usage is reported to Pasparto.
+- Exposed `ai_usage_reporting_enabled` on `/api/v1/health/live` and `/api/v1/health/ready`.
+- Corrected OPDS auth documentation (`docs/product/opds.md`), aligned `docs/DEVELOPMENT.md` push rule with `personal-ecosystem`, and synced `README.md`, `SECURITY.md`, and `AGENTS.md`.
+
 ## [1.4.1] - 2026-12-26
 
 ### Fixed

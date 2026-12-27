@@ -17,6 +17,7 @@ _MODEL_PRICING_PER_1M: tuple[tuple[str, tuple[float, float]], ...] = (
     ("gemini-2.0-flash-lite", (0.075, 0.30)),
     ("flash-lite", (0.10, 0.40)),
     ("gemini-3.5-flash", (0.30, 2.50)),
+    ("gemini-3.8-flash", (0.30, 2.50)),
     ("gemini-2.5-flash", (0.30, 2.50)),
     ("gemini-2.0-flash", (0.10, 0.40)),
     ("gemini-2.5-pro", (1.25, 10.00)),
@@ -64,6 +65,7 @@ class LLMUsageEvent:
     latency_ms: int
     status: Literal["ok", "error"] = "ok"
     app_name: str = "aristotle"
+    cost_is_authoritative: bool = False
 
 
 def _build_request_params(event: LLMUsageEvent) -> tuple[str, dict[str, str], dict] | None:
@@ -85,6 +87,8 @@ def _build_request_params(event: LLMUsageEvent) -> tuple[str, dict[str, str], di
         "latency_ms": max(0, event.latency_ms),
         "status": event.status,
     }
+    if event.cost_is_authoritative:
+        payload["cost_is_authoritative"] = True
     return url, headers, payload
 
 

@@ -13,7 +13,7 @@ Project-specific instructions for **Aristotle (`khomeLib`)**. Shared ecosystem r
 
 - **Books storage:** mounted read-only at `/library` inside `backend` and `worker` (never write to `/library`).
 - **Embeddings:** `KHOMELIB_SEMANTIC_EMBEDDING_DIMENSIONS` must remain `64` for revision `20260404_0007` unless the pgvector migration and ORM model are updated together.
-- **LLM usage reporting:** optional `KHOMELIB_PASPARTO_BASE_URL` and `KHOMELIB_PASPARTO_API_KEY` (in `.env` and `setup/.env`, gitignored). Fail-soft reporter in `backend/app/services/llm_usage_reporter.py` is wired into `backend/app/services/conversational/llm_client.py` (non-stream + stream) and `backend/app/services/ai.py` (`legacy_chat`).
+- **LLM usage reporting:** optional `KHOMELIB_PASPARTO_BASE_URL` and `KHOMELIB_PASPARTO_API_KEY` (in `.env` and `setup/.env`, gitignored). Fail-soft reporter in `backend/app/services/llm_usage_reporter.py` is wired into `backend/app/services/conversational/llm_client.py` (non-stream + stream), `backend/app/services/ai.py` (`legacy_chat`), and `backend/app/services/tts/tts_service.py` (`tts_chapter_synthesis`, with `cost_is_authoritative=True`).
 - **Versioning:** canonical `version.json` managed by `scripts/versioning/manage_version.py` (`task version:show|check|set|bump`, `task release:check`). All container images use pinned tags (no `:latest`).
 - **Project skills:** domain-specific skills live in `.grok/skills/` and `.agents/skills/`.
 

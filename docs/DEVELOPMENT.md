@@ -236,9 +236,9 @@ The project uses a pragmatic **tiered process** for development:
 When ending a work session:
 
 1. **File issues / notes for remaining work** — use structured tracking or update docs.
-2. **Run quality gates** (if code changed) — Tests, linters, builds.
+2. **Run quality gates** (if code changed) — Tests, linters, builds, and `task version:check` (bump version + `CHANGELOG.md` for `feat:` / `fix:` / breaking changes).
 3. **Update tracking** — Close or advance relevant items.
-4. **PUSH TO REMOTE** — mandatory:
+4. **COMMIT & PUSH ONLY WHEN REQUESTED** — per shared `personal-ecosystem` rules, do not commit, push, or merge unless the user explicitly asks. When pushing upon request:
    ```bash
    git pull --rebase
    git push

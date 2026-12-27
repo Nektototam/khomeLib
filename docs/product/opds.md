@@ -119,12 +119,13 @@ Search в OPDS — **metadata-only** (как shared catalog в web UI): title, a
 
 ## Аутентификация
 
-**Текущее MVP-поведение:** OPDS feeds и download redirect **не требуют** session cookie.
+По умолчанию OPDS feeds и download redirect **требуют аутентификации** (`KHOMELIB_ALLOW_ANONYMOUS_OPDS=false`).
 
-Это удобно для e-ink читалок, но означает:
+Поддерживаются:
+- **Session cookie** (если клиент уже авторизован в web UI);
+- **HTTP Basic Auth** (`realm="Aristotle OPDS"`) — стандартный способ для e-ink читалок (KOReader, Librera, Moon+ Reader и др.).
 
-- любой, кто знает URL и имеет сетевой доступ к backend, может browse/search/download **проиндексированный** каталог;
-- для production на NAS рекомендуется ограничить доступ **на уровне сети** (VPN, firewall, reverse proxy с auth) — встроенного OPDS login в MVP нет.
+Анонимный доступ разрешён только при явном включении `KHOMELIB_ALLOW_ANONYMOUS_OPDS=true` (не рекомендуется, если сервер доступен вне изолированной домашней сети).
 
 Web UI (reader, `/me`, chat) по-прежнему требует [вход](getting-started.md#регистрация-и-вход).
 

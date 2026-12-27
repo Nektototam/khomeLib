@@ -63,6 +63,7 @@ class HealthResponse(BaseModel):
     service: str
     version: str
     timestamp: datetime
+    ai_usage_reporting_enabled: bool = False
 
 
 class HealthCheckStatus(BaseModel):

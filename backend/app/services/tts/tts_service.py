@@ -567,6 +567,7 @@ async def prepare_chapter(
                     cost_usd=0.0,
                     latency_ms=elapsed_ms,
                     status="error",
+                    cost_is_authoritative=True,
                 )
             )
             raise
@@ -608,6 +609,7 @@ async def prepare_chapter(
                 cost_usd=actual_cost_usd,
                 latency_ms=elapsed_ms,
                 status="ok",
+                cost_is_authoritative=True,
             )
         )
 
