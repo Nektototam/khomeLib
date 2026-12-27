@@ -11,6 +11,11 @@ These skills are designed to keep all development aligned with the AI-first visi
 - **knowledge-prep**: Preparing the knowledge base (ingestion, chunking strategy, personal vs global, on-demand materialization for unread books, metadata quality for coarse retrieval).
 - **synthesis-strategy** (or cost-synthesis): Cost-aware decisions for cross-book thematic/conceptual synthesis (retrieval-time first, targeted, precomputed only when justified).
 - **frontend-evolution**: Evolutionary transition to chat as primary interface (no full rewrite). How to reposition catalog/reader/admin as tools summoned from chat.
+- **conversational-memory**: Designing session, cross-session, and reader-state memory without leaking private artifacts or bloating context.
+- **evaluation-and-testing**: Evaluation harnesses, fixtures, and regression tests for retrieval, tool-calling, and conversational responses.
+- **khome-review**: Project-specific review checklist for backend, frontend, privacy, and versioning changes.
+- **on-demand-materialization**: Lazy chunking, caching, and runtime extraction for unread books at scale.
+- **tool-calling-reliability**: Schema hygiene, retry/fallback discipline, and deterministic error handling for LLM tool calls.
 
 ## How to Use
 
