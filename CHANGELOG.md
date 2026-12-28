@@ -7,6 +7,11 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-28
+
+### Added
+- Unified ecosystem version display in the frontend: internal `/api/internal/health` proxy to `health/live`, `BrandVersionHoverCard` on the header brand, clickable `vX.Y.Z` triggers in the header/library footer/operator footer and `AccountMenu` (`О приложении`), and `AppVersionDialog` with `Web`/`API` comparison, mismatch reload, clipboard diagnostic copy, and manual API recheck.
+
 ## [1.4.2] - 2026-12-27
 
 ### Fixed

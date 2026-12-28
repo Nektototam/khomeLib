@@ -35,6 +35,8 @@ const libraryNavItems: NavItem[] = [
 type AppNavProps = {
   currentUser: UserSummary | null;
   variant?: ShellVariant;
+  appVersionLabel?: string;
+  onOpenVersionDialog?: () => void;
 };
 
 function SearchButton() {
@@ -53,7 +55,12 @@ function SearchButton() {
   );
 }
 
-export function AppNav({ currentUser, variant = 'library' }: Readonly<AppNavProps>) {
+export function AppNav({
+  currentUser,
+  variant = 'library',
+  appVersionLabel,
+  onOpenVersionDialog,
+}: Readonly<AppNavProps>) {
   const pathname = usePathname() ?? '/';
   const items =
     variant === 'library' && currentUser
@@ -91,7 +98,11 @@ export function AppNav({ currentUser, variant = 'library' }: Readonly<AppNavProp
       ) : null}
       {variant === 'operator' ? <AdminNav /> : null}
       <SearchButton />
-      <AccountMenu currentUser={currentUser} />
+      <AccountMenu
+        currentUser={currentUser}
+        appVersionLabel={appVersionLabel}
+        onOpenVersionDialog={onOpenVersionDialog}
+      />
     </div>
   );
 }

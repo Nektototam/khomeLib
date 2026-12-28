@@ -1,10 +1,11 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
 import { AppNav } from '@/components/app/app-nav';
+import { AppVersionDialog, BrandVersionHoverCard } from '@/components/app/app-version-info';
 import { Card } from '@/components/ui/card';
 import { getShellVariant, type ShellVariant } from '@/lib/shell';
 import type { UserSummary } from '@/lib/types/auth';
@@ -19,30 +20,49 @@ type AppShellProps = {
 function AppBrand({
   variant,
   appVersionLabel,
+  onOpenVersionDialog,
 }: {
   variant: ShellVariant;
   appVersionLabel: string;
+  onOpenVersionDialog: () => void;
 }) {
   const isOperator = variant === 'operator';
 
   return (
     <div className="app-brand-group">
-      <Link
-        href={isOperator ? '/admin' : '/'}
-        className="app-brand"
-        aria-label={isOperator ? 'Аристотель — операторская консоль' : 'Аристотель — на главную'}
+      <BrandVersionHoverCard
+        appVersionLabel={appVersionLabel}
+        onOpenDetails={onOpenVersionDialog}
       >
-        <span className="app-brand-mark">Аристотель</span>
-        {isOperator ? <span className="app-brand-mode">оператор</span> : null}
-      </Link>
-      <span className="app-brand-version" title={`Версия сборки: ${appVersionLabel}`}>
+        <Link
+          href={isOperator ? '/admin' : '/'}
+          className="app-brand"
+          aria-label={isOperator ? 'Аристотель — операторская консоль' : 'Аристотель — на главную'}
+        >
+          <span className="app-brand-mark">Аристотель</span>
+          {isOperator ? <span className="app-brand-mode">оператор</span> : null}
+        </Link>
+      </BrandVersionHoverCard>
+      <button
+        type="button"
+        className="app-brand-version app-brand-version-trigger"
+        title={`Версия сборки: ${appVersionLabel}`}
+        aria-label={`Версия приложения ${appVersionLabel}. Открыть сведения о сборке`}
+        onClick={onOpenVersionDialog}
+      >
         {appVersionLabel}
-      </span>
+      </button>
     </div>
   );
 }
 
-function LibraryFooter({ appVersionLabel }: { appVersionLabel: string }) {
+function LibraryFooter({
+  appVersionLabel,
+  onOpenVersionDialog,
+}: {
+  appVersionLabel: string;
+  onOpenVersionDialog: () => void;
+}) {
   return (
     <footer className="app-footer" aria-label="Подвал библиотеки">
       <div className="app-footer-grid">
@@ -58,7 +78,14 @@ function LibraryFooter({ appVersionLabel }: { appVersionLabel: string }) {
           <Link href="/">Чат</Link>
         </nav>
         <div className="app-footer-meta">
-          <p>{appVersionLabel}</p>
+          <button
+            type="button"
+            className="app-footer-version-trigger"
+            aria-label={`Версия приложения ${appVersionLabel}. Открыть сведения о сборке`}
+            onClick={onOpenVersionDialog}
+          >
+            {appVersionLabel}
+          </button>
         </div>
       </div>
     </footer>
@@ -69,10 +96,23 @@ function shouldShowLibraryFooter(pathname: string): boolean {
   return pathname !== '/login' && pathname !== '/register';
 }
 
-function OperatorFooter({ appVersionLabel }: { appVersionLabel: string }) {
+function OperatorFooter({
+  appVersionLabel,
+  onOpenVersionDialog,
+}: {
+  appVersionLabel: string;
+  onOpenVersionDialog: () => void;
+}) {
   return (
     <footer className="app-footer app-footer-operator" aria-label="Подвал операторской консоли">
-      <span className="app-version-badge">{appVersionLabel}</span>
+      <button
+        type="button"
+        className="app-version-badge app-footer-version-trigger"
+        aria-label={`Версия приложения ${appVersionLabel}. Открыть сведения о сборке`}
+        onClick={onOpenVersionDialog}
+      >
+        {appVersionLabel}
+      </button>
       <nav className="app-footer-operator-nav" aria-label="Выход из операторской консоли">
         <Link href="/">К чату</Link>
         <Link href="/catalog">К каталогу</Link>
@@ -85,16 +125,27 @@ function AppTopbar({
   variant,
   currentUser,
   appVersionLabel,
+  onOpenVersionDialog,
 }: {
   variant: ShellVariant;
   currentUser: UserSummary | null;
   appVersionLabel: string;
+  onOpenVersionDialog: () => void;
 }) {
   const inner = (
     <>
-      <AppBrand variant={variant} appVersionLabel={appVersionLabel} />
+      <AppBrand
+        variant={variant}
+        appVersionLabel={appVersionLabel}
+        onOpenVersionDialog={onOpenVersionDialog}
+      />
       <div className="app-topbar-actions">
-        <AppNav currentUser={currentUser} variant={variant} />
+        <AppNav
+          currentUser={currentUser}
+          variant={variant}
+          appVersionLabel={appVersionLabel}
+          onOpenVersionDialog={onOpenVersionDialog}
+        />
       </div>
     </>
   );
@@ -113,20 +164,40 @@ function AppTopbar({
 export function AppShell({ currentUser, appVersionLabel, children }: Readonly<AppShellProps>) {
   const pathname = usePathname() ?? '/';
   const variant = getShellVariant(pathname);
+  const [versionDialogOpen, setVersionDialogOpen] = useState(false);
+  const openVersionDialog = () => setVersionDialogOpen(true);
 
   return (
     <div className={cn('app-shell', `app-shell-${variant}`)} data-shell={variant}>
       <a href="#main-content" className="skip-link">
         К содержимому
       </a>
-      <AppTopbar variant={variant} currentUser={currentUser} appVersionLabel={appVersionLabel} />
+      <AppTopbar
+        variant={variant}
+        currentUser={currentUser}
+        appVersionLabel={appVersionLabel}
+        onOpenVersionDialog={openVersionDialog}
+      />
       <main id="main-content" className="app-main" tabIndex={-1}>
         {children}
       </main>
-      {variant === 'operator' ? <OperatorFooter appVersionLabel={appVersionLabel} /> : null}
-      {variant === 'library' && shouldShowLibraryFooter(pathname) ? (
-        <LibraryFooter appVersionLabel={appVersionLabel} />
+      {variant === 'operator' ? (
+        <OperatorFooter
+          appVersionLabel={appVersionLabel}
+          onOpenVersionDialog={openVersionDialog}
+        />
       ) : null}
+      {variant === 'library' && shouldShowLibraryFooter(pathname) ? (
+        <LibraryFooter
+          appVersionLabel={appVersionLabel}
+          onOpenVersionDialog={openVersionDialog}
+        />
+      ) : null}
+      <AppVersionDialog
+        open={versionDialogOpen}
+        onOpenChange={setVersionDialogOpen}
+        appVersionLabel={appVersionLabel}
+      />
     </div>
   );
 }

@@ -21,6 +21,8 @@ import { cn } from '@/lib/utils';
 
 type AccountMenuProps = {
   currentUser: UserSummary | null;
+  appVersionLabel?: string;
+  onOpenVersionDialog?: () => void;
 };
 
 function getAccountLabel(currentUser: UserSummary | null): string {
@@ -39,7 +41,11 @@ function getAccountDescription(currentUser: UserSummary | null): string {
   return currentUser.is_admin ? 'Администратор библиотеки' : 'Авторизованный читатель';
 }
 
-export function AccountMenu({ currentUser }: AccountMenuProps) {
+export function AccountMenu({
+  currentUser,
+  appVersionLabel,
+  onOpenVersionDialog,
+}: AccountMenuProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -134,6 +140,20 @@ export function AccountMenu({ currentUser }: AccountMenuProps) {
                 </DropdownMenuItem>
               </>
             )}
+            {onOpenVersionDialog ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  className="account-menu-item account-menu-version-item"
+                  onSelect={onOpenVersionDialog}
+                >
+                  <span>О приложении</span>
+                  {appVersionLabel ? (
+                    <span className="account-menu-version">{appVersionLabel}</span>
+                  ) : null}
+                </DropdownMenuItem>
+              </>
+            ) : null}
           </div>
         </DropdownMenuContent>
       </DropdownMenu>
