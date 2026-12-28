@@ -7,6 +7,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-28
+
+### Fixed
+- Replaced silent annotation/template fallbacks on LLM provider errors in `/api/v1/ai/chat/library` and `/api/v1/ai/chat/content-items/{id}` with fail-soft HTTP `503` responses carrying actionable Russian error messages, and updated template-mode replies to explicitly report `template` mode.
+- Enriched book-card and Lyceum Q&A (`/api/v1/ai/chat/content-items/{id}`) to retrieve user notes/highlights and real book text chunks via `ConversationalRetrievalService` (personal copy first, then on-demand, with evenly sampled representative segments for broad summary queries) alongside catalog metadata within `ai_chat_context_budget_chars`.
+- Added AI provider validation to `scripts/deploy/prepare_deploy.py` warning on `KHOMELIB_AI_CHAT_PROVIDER=template` and failing when `gemini` lacks `KHOMELIB_GEMINI_API_KEY` or `openai_compatible` lacks `KHOMELIB_OPENAI_COMPATIBLE_BASE_URL` (without leaking secret values).
+
 ## [1.5.0] - 2026-12-28
 
 ### Added

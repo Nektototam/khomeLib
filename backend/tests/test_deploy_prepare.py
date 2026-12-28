@@ -73,7 +73,7 @@ def test_validate_prod_env_rules_and_no_secret_leak() -> None:
     assert len(result.errors) == 4
     joined = " ".join(result.errors + result.warnings)
     assert bad_secret not in joined
-    assert len(result.warnings) == 1
+    assert len(result.warnings) == 2
 
     ok = prepare_deploy.validate_prod_env(
         {
@@ -82,10 +82,53 @@ def test_validate_prod_env_rules_and_no_secret_leak() -> None:
             "KHOMELIB_PUBLIC_HOST": "192.168.1.112",
             "SETUP_HTTP_PORT": "8080",
             "SETUP_TUNNEL_PORT": "8081",
+            "KHOMELIB_AI_CHAT_PROVIDER": "gemini",
+            "KHOMELIB_GEMINI_API_KEY": "fake-gemini-key",
         }
     )
     assert ok.errors == []
     assert ok.warnings == []
+
+
+def test_validate_prod_env_ai_provider_checks_and_no_secret_leak() -> None:
+    base = {
+        "POSTGRES_PASSWORD": "strong-password-123",
+        "KHOMELIB_LIBRARY_PATH": "/mnt/nas/books",
+        "KHOMELIB_PUBLIC_HOST": "192.168.1.112",
+        "SETUP_HTTP_PORT": "8080",
+        "SETUP_TUNNEL_PORT": "8081",
+    }
+
+    template_res = prepare_deploy.validate_prod_env(
+        {**base, "KHOMELIB_AI_CHAT_PROVIDER": "template"}
+    )
+    assert template_res.errors == []
+    assert len(template_res.warnings) == 1
+    assert "template" in template_res.warnings[0]
+
+    gemini_missing_key = prepare_deploy.validate_prod_env(
+        {**base, "KHOMELIB_AI_CHAT_PROVIDER": "gemini", "KHOMELIB_GEMINI_API_KEY": "   "}
+    )
+    assert any("KHOMELIB_GEMINI_API_KEY" in err for err in gemini_missing_key.errors)
+
+    openai_missing_url = prepare_deploy.validate_prod_env(
+        {**base, "KHOMELIB_AI_CHAT_PROVIDER": "openai_compatible"}
+    )
+    assert any(
+        "KHOMELIB_OPENAI_COMPATIBLE_BASE_URL" in err
+        for err in openai_missing_url.errors
+    )
+
+    bogus_secret = "super-secret-gemini-value"
+    invalid_provider = prepare_deploy.validate_prod_env(
+        {
+            **base,
+            "KHOMELIB_AI_CHAT_PROVIDER": "bogus",
+            "KHOMELIB_GEMINI_API_KEY": bogus_secret,
+        }
+    )
+    assert any("KHOMELIB_AI_CHAT_PROVIDER" in err for err in invalid_provider.errors)
+    assert bogus_secret not in " ".join(invalid_provider.errors + invalid_provider.warnings)
 
 
 def test_render_remote_env_strips_deploy_vars_bom_and_crlf() -> None:

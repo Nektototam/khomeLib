@@ -143,6 +143,29 @@ def validate_prod_env(env: dict[str, str]) -> ValidationResult:
     if http_port is not None and tunnel_port is not None and http_port == tunnel_port:
         errors.append("SETUP_HTTP_PORT and SETUP_TUNNEL_PORT must be different ports.")
 
+    ai_provider = (env.get("KHOMELIB_AI_CHAT_PROVIDER") or "template").strip().lower()
+    if ai_provider not in {"template", "gemini", "openai_compatible"}:
+        errors.append(
+            "KHOMELIB_AI_CHAT_PROVIDER must be one of: template, gemini, openai_compatible."
+        )
+    elif ai_provider == "template":
+        warnings.append(
+            "KHOMELIB_AI_CHAT_PROVIDER=template: LLM chat will return deterministic "
+            "placeholder replies instead of calling a real model."
+        )
+    elif ai_provider == "gemini" and not env.get("KHOMELIB_GEMINI_API_KEY", "").strip():
+        errors.append(
+            "KHOMELIB_AI_CHAT_PROVIDER=gemini, but KHOMELIB_GEMINI_API_KEY is empty."
+        )
+    elif (
+        ai_provider == "openai_compatible"
+        and not env.get("KHOMELIB_OPENAI_COMPATIBLE_BASE_URL", "").strip()
+    ):
+        errors.append(
+            "KHOMELIB_AI_CHAT_PROVIDER=openai_compatible, but "
+            "KHOMELIB_OPENAI_COMPATIBLE_BASE_URL is empty."
+        )
+
     tts_enabled = env.get("KHOMELIB_TTS_ENABLED", "").strip().lower() in {"1", "true", "yes"}
     if tts_enabled:
         tts_key = (

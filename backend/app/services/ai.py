@@ -19,8 +19,10 @@ from app.core.config import get_settings
 from app.models.content_item import ContentItem
 from app.schemas.ai import AiChatResponse, AiSourceDto, LibraryChatRequest
 from app.schemas.search import SemanticSearchRequest
+from app.services import notes as notes_service
 from app.services import semantic
 from app.services.conversational.llm_client import normalize_gemini_model_name
+from app.services.conversational.retrieval_service import ConversationalRetrievalService
 from app.services.llm_usage_reporter import (
     LLMUsageEvent,
     calculate_cost_usd,
@@ -36,6 +38,29 @@ class AiContentItemNotFoundError(Exception):
 
 class AiChatProviderError(Exception):
     """Raised when the configured chat provider cannot generate a response."""
+
+    def __init__(self, message: str = "", *, user_message: str | None = None) -> None:
+        super().__init__(message)
+        self.user_message = user_message
+
+
+def format_provider_error_for_user(exc: AiChatProviderError) -> str:
+    """Return a clear, actionable Russian error without leaking raw provider details."""
+    if exc.user_message:
+        return exc.user_message
+    msg = str(exc)
+    if (
+        "KHOMELIB_GEMINI_API_KEY" in msg
+        or "KHOMELIB_OPENAI_COMPATIBLE_BASE_URL" in msg
+    ):
+        return (
+            "Языковая модель не настроена на сервере: "
+            "проверьте параметры AI-провайдера и API-ключ."
+        )
+    return (
+        "Не удалось получить ответ от языковой модели. "
+        "Повторите запрос чуть позже или проверьте настройки AI-провайдера."
+    )
 
 
 def _get_grounded_system_prompt() -> str:
@@ -99,8 +124,13 @@ def _build_retrieval_sources(
     ]
 
 
-def _format_sources_for_prompt(sources: list[AiSourceDto]) -> str:
+def _format_sources_for_prompt(
+    sources: list[AiSourceDto],
+    *,
+    max_chars: int = 24000,
+) -> str:
     lines: list[str] = []
+    used_chars = 0
     for index, source in enumerate(sources, start=1):
         snippet = (source.snippet or "").strip()
         score = (
@@ -108,10 +138,14 @@ def _format_sources_for_prompt(sources: list[AiSourceDto]) -> str:
             if source.semantic_score
             else ""
         )
-        lines.append(
+        block = (
             f"{index}. {source.title} — {source.reason}{score}\n"
             f"Фрагмент: {snippet or 'Фрагмент недоступен.'}"
         )
+        if lines and used_chars + len(block) + 2 > max_chars:
+            break
+        lines.append(block)
+        used_chars += len(block) + 2
     return "\n\n".join(lines)
 
 
@@ -317,11 +351,15 @@ def _maybe_generate_grounded_answer(
         return fallback_content
 
     system_prompt = _get_grounded_system_prompt()
+    formatted_sources = _format_sources_for_prompt(
+        sources,
+        max_chars=max(1000, settings.ai_chat_context_budget_chars),
+    )
     user_prompt = (
         f"Режим: {scope_label}.\n"
         f"Запрос пользователя: {message}\n\n"
         "Доступный контекст:\n"
-        f"{_format_sources_for_prompt(sources)}\n\n"
+        f"{formatted_sources}\n\n"
         "Сформулируй полезный ответ, опираясь только на этот контекст. "
         "Если уместно, упомяни 1-3 самых релевантных источника по названиям."
     )
@@ -340,11 +378,12 @@ def _maybe_generate_grounded_answer(
         return fallback_content
     except AiChatProviderError as exc:
         logger.warning(
-            "Falling back to template AI response because %s chat failed: %s",
+            "LLM chat provider failed provider=%s scope=%s error=%s",
             settings.ai_chat_provider,
+            scope_label,
             exc,
         )
-        return fallback_content
+        raise
 
 
 def _format_library_answer(message: str, items: list[ContentItem]) -> str:
@@ -357,7 +396,8 @@ def _format_library_answer(message: str, items: list[ContentItem]) -> str:
 
     top_titles = ", ".join(item.title for item in items[:3])
     return (
-        f"По запросу «{message}» я нашёл {len(items)} материал(а/ов). "
+        "Сейчас включён шаблонный режим (template) без подключения к LLM. "
+        f"По запросу «{message}» найдено {len(items)} материал(а/ов). "
         f"Сначала стоит посмотреть: {top_titles}."
     )
 
@@ -391,8 +431,8 @@ def chat_over_library(
         )
         sources = _build_retrieval_sources(semantic_results.items)
         fallback_content = (
-            f"По запросу «{payload.message}» "
-            "я нашёл смыслово близкие материалы. "
+            "Сейчас включён шаблонный режим (template) без подключения к LLM. "
+            f"По запросу «{payload.message}» найдены смыслово близкие материалы. "
             f"Сначала стоит посмотреть: {top_titles}."
         )
         return AiChatResponse(
@@ -442,10 +482,156 @@ def chat_over_library(
     )
 
 
+def _sample_representative_segments(
+    segments: list[dict[str, object]],
+    *,
+    max_segments: int = 6,
+) -> list[tuple[int, dict[str, object], str]]:
+    non_empty: list[tuple[int, dict[str, object], str]] = []
+    for idx, seg in enumerate(segments):
+        if isinstance(seg, dict):
+            raw_text = seg.get("text")
+            locator = seg.get("locator")
+            safe_locator = locator if isinstance(locator, dict) else {"segmentIndex": idx}
+        else:
+            raw_text = seg
+            safe_locator = {"segmentIndex": idx}
+        text = raw_text.strip() if isinstance(raw_text, str) else ""
+        if text:
+            non_empty.append((idx, safe_locator, text[:600]))
+
+    if len(non_empty) <= max_segments:
+        return non_empty
+
+    if max_segments <= 1:
+        return [non_empty[0]]
+
+    last_index = len(non_empty) - 1
+    chosen_indices = [
+        round(step * last_index / (max_segments - 1)) for step in range(max_segments)
+    ]
+    seen: set[int] = set()
+    sampled: list[tuple[int, dict[str, object], str]] = []
+    for pos in chosen_indices:
+        if pos not in seen:
+            seen.add(pos)
+            sampled.append(non_empty[pos])
+    return sampled
+
+
+def _collect_content_item_sources(
+    db: Session,
+    item: ContentItem,
+    query: str,
+    user_id: UUID | None,
+) -> list[AiSourceDto]:
+    metadata_sources = _build_sources([item])
+    has_catalog_description = bool(
+        (item.summary or "").strip()
+        or (item.annotation or "").strip()
+        or (item.description or "").strip()
+    )
+    if user_id is None:
+        return metadata_sources
+
+    note_sources: list[AiSourceDto] = []
+    try:
+        notes_resp = notes_service.list_notes(
+            db,
+            user_id=user_id,
+            content_item_id=item.id,
+            limit=5,
+        )
+        for note in notes_resp.items:
+            body = (note.body or "").strip()
+            if not body:
+                continue
+            reason = (
+                "Ваша заметка по книге"
+                if note.kind == "note"
+                else "Ваше выделение в книге"
+            )
+            note_sources.append(
+                AiSourceDto(
+                    content_item_id=item.id,
+                    title=item.title,
+                    reason=reason,
+                    snippet=body[:500],
+                    locator=note.locator or {"kind": note.kind},
+                )
+            )
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.warning(
+            "Failed to load user notes for content item chat item_id=%s: %s",
+            item.id,
+            exc,
+        )
+
+    chunk_sources: list[AiSourceDto] = []
+    try:
+        retrieval_svc = ConversationalRetrievalService(db, get_settings())
+        fine_hits = retrieval_svc.retrieve_fine_chunks_for_books(
+            user_id,
+            [item.id],
+            query,
+            max_chunks=8,
+        )
+        if fine_hits:
+            for hit in fine_hits:
+                reason = (
+                    "Фрагмент из вашей копии книги"
+                    if hit.source == "fine"
+                    else "Фрагмент текста книги"
+                )
+                chunk_sources.append(
+                    AiSourceDto(
+                        content_item_id=item.id,
+                        title=hit.title or item.title,
+                        semantic_score=hit.score,
+                        reason=reason,
+                        snippet=hit.snippet,
+                        locator=hit.locator or {},
+                    )
+                )
+        else:
+            raw_segments = retrieval_svc.get_book_segments(user_id, item.id)
+            for _idx, locator, text in _sample_representative_segments(
+                raw_segments,
+                max_segments=6,
+            ):
+                chunk_sources.append(
+                    AiSourceDto(
+                        content_item_id=item.id,
+                        title=item.title,
+                        reason="Фрагмент текста книги (обзорный контекст)",
+                        snippet=text,
+                        locator=locator,
+                    )
+                )
+    except SQLAlchemyError as exc:
+        db.rollback()
+        logger.warning(
+            "Failed to load book segments for content item chat item_id=%s: %s",
+            item.id,
+            exc,
+        )
+
+    if not note_sources and not chunk_sources:
+        return metadata_sources
+
+    combined = [*note_sources, *chunk_sources]
+    if has_catalog_description:
+        combined.extend(metadata_sources)
+    return combined
+
+
 def chat_over_content_item(
     db: Session,
     content_item_id: UUID,
     payload: LibraryChatRequest,
+    *,
+    user_id: UUID | None = None,
 ) -> AiChatResponse:
     stmt = select(ContentItem).where(
         ContentItem.id == content_item_id,
@@ -455,18 +641,12 @@ def chat_over_content_item(
     if item is None:
         raise AiContentItemNotFoundError()
 
-    summary = (
-        item.summary
-        or item.annotation
-        or item.description
-        or "Описание пока не заполнено."
-    )
     fallback_content = (
-        f"По материалу «{item.title}» могу опираться "
-        "на каталог и имеющееся описание. "
-        f"Запрос: «{payload.message}». Краткая база: {summary}"
+        "Сейчас включён шаблонный режим (template) без подключения к LLM — "
+        f"для материала «{item.title}» ответ модели недоступен. "
+        "Настройте KHOMELIB_AI_CHAT_PROVIDER=gemini и KHOMELIB_GEMINI_API_KEY."
     )
-    sources = _build_sources([item])
+    sources = _collect_content_item_sources(db, item, payload.message, user_id)
     return AiChatResponse(
         session_id=payload.session_id or uuid4(),
         message_id=uuid4(),

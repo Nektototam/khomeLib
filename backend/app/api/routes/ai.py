@@ -54,7 +54,13 @@ def chat_library(
     current_user: CurrentUser,
     db: DbSession,
 ) -> AiChatResponse:
-    return ai_service.chat_over_library(db, payload)
+    try:
+        return ai_service.chat_over_library(db, payload)
+    except ai_service.AiChatProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=ai_service.format_provider_error_for_user(exc),
+        ) from exc
 
 
 @router.post(
@@ -69,11 +75,21 @@ def chat_content_item(
     db: DbSession,
 ) -> AiChatResponse:
     try:
-        return ai_service.chat_over_content_item(db, content_item_id, payload)
+        return ai_service.chat_over_content_item(
+            db,
+            content_item_id,
+            payload,
+            user_id=current_user.id,
+        )
     except ai_service.AiContentItemNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Content item not found.",
+        ) from exc
+    except ai_service.AiChatProviderError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=ai_service.format_provider_error_for_user(exc),
         ) from exc
 
 

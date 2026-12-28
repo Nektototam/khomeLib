@@ -737,6 +737,15 @@ class ConversationalRetrievalService:
             scores.append(overlap + length_bonus)
         return scores
 
+    def get_book_segments(
+        self,
+        user_id: UUID,
+        content_item_id: UUID,
+        conversation_id: UUID | str | None = None,
+    ) -> list[dict[str, object]]:
+        """Public wrapper returning personal-copy or on-demand segments for a single book."""
+        return self._get_search_segments(user_id, content_item_id, conversation_id)
+
     def _get_search_segments(
         self,
         user_id: UUID,

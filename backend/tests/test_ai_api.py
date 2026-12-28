@@ -149,7 +149,7 @@ def test_library_chat_uses_gemini_provider_when_configured(
         get_settings.cache_clear()
 
 
-def test_library_chat_falls_back_when_gemini_provider_fails(
+def test_library_chat_returns_503_when_gemini_provider_fails(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -179,10 +179,10 @@ def test_library_chat_falls_back_when_gemini_provider_fails(
             "/api/v1/ai/chat/library",
             json={"message": "стоицизм", "filters": {"contentType": ["book"]}},
         )
-        assert response.status_code == 200
-        payload = response.json()
-        assert "По запросу «стоицизм»" in payload["content"]
-        assert len(payload["sources"]) == 1
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert "Не удалось получить ответ от языковой модели" in detail
+        assert "offline" not in detail
     finally:
         get_settings.cache_clear()
 
@@ -232,7 +232,7 @@ def test_library_chat_uses_openai_compatible_provider_when_configured(
         get_settings.cache_clear()
 
 
-def test_library_chat_falls_back_when_openai_compatible_provider_fails(
+def test_library_chat_returns_503_when_openai_compatible_provider_fails(
     monkeypatch,
     auth_client,
     db_session: Session,
@@ -262,10 +262,10 @@ def test_library_chat_falls_back_when_openai_compatible_provider_fails(
             "/api/v1/ai/chat/library",
             json={"message": "стоицизм", "filters": {"contentType": ["book"]}},
         )
-        assert response.status_code == 200
-        payload = response.json()
-        assert "По запросу «стоицизм»" in payload["content"]
-        assert len(payload["sources"]) == 1
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert "Не удалось получить ответ от языковой модели" in detail
+        assert "offline" not in detail
     finally:
         get_settings.cache_clear()
 
@@ -304,6 +304,211 @@ def test_chat_content_item_uses_gemini_provider_when_configured(
             "Gemini кратко объяснил материал по локальному контексту."
         )
         assert len(payload["sources"]) == 1
+    finally:
+        get_settings.cache_clear()
+
+
+def test_chat_content_item_returns_503_when_gemini_provider_fails(
+    monkeypatch,
+    auth_client,
+    db_session: Session,
+) -> None:
+    item = ContentItem(
+        content_type="book",
+        title="Размышления",
+        summary="Краткая аннотация книги",
+    )
+    db_session.add(item)
+    db_session.commit()
+    db_session.refresh(item)
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "gemini")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setattr(
+        ai_service,
+        "_chat_with_gemini",
+        _raise_ai_provider_error,
+    )
+    get_settings.cache_clear()
+
+    try:
+        response = auth_client.post(
+            f"/api/v1/ai/chat/content-items/{item.id}",
+            json={"message": "О чём эта книга?"},
+        )
+        assert response.status_code == 503
+        detail = response.json()["detail"]
+        assert "Не удалось получить ответ от языковой модели" in detail
+        assert "Краткая аннотация книги" not in detail
+        assert "offline" not in detail
+    finally:
+        get_settings.cache_clear()
+
+
+def test_chat_content_item_template_mode_reports_template_honestly(
+    auth_client,
+    db_session: Session,
+) -> None:
+    item = ContentItem(
+        content_type="book",
+        title="Этика",
+        summary="Аннотация к книге Этика",
+    )
+    db_session.add(item)
+    db_session.commit()
+    db_session.refresh(item)
+
+    response = auth_client.post(
+        f"/api/v1/ai/chat/content-items/{item.id}",
+        json={"message": "В чём главный тезис?"},
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert "Этика" in payload["content"]
+    assert "template" in payload["content"]
+    assert "шаблонный режим" in payload["content"].lower()
+
+
+def test_chat_content_item_includes_book_chunks_and_user_notes_in_prompt(
+    monkeypatch,
+    client,
+    db_session: Session,
+) -> None:
+    from app.models.user_note import UserNote
+    from app.services.conversational.retrieval_service import (
+        ConversationalRetrievalService,
+        RetrievalHit,
+    )
+
+    user_id = _login_user(client, db_session, username="note-reader")
+    item = ContentItem(
+        content_type="book",
+        title="Энхиридион",
+        summary="Краткое описание руководства",
+        has_text=True,
+    )
+    db_session.add(item)
+    db_session.flush()
+    db_session.add(
+        UserNote(
+            user_id=user_id,
+            content_item_id=item.id,
+            kind="note",
+            body="Ключевая мысль: различать то, что в нашей власти.",
+            locator={"segmentIndex": 2},
+            source="reader",
+        )
+    )
+    db_session.commit()
+
+    captured: dict[str, str] = {}
+
+    def _fake_chunks(self, uid, book_ids, query, max_chunks, conversation_id=None):
+        assert uid == user_id
+        assert book_ids == [item.id]
+        return [
+            RetrievalHit(
+                content_item_id=item.id,
+                title=item.title,
+                snippet="Из существующего одни вещи в нашей власти, другие нет.",
+                locator={"segmentIndex": 0},
+                score=0.92,
+                source="fine",
+            )
+        ]
+
+    def _fake_gemini(*, system_prompt: str, user_prompt: str) -> str:
+        captured["system_prompt"] = system_prompt
+        captured["user_prompt"] = user_prompt
+        return "Главный принцип — разделение вещей на зависящие и не зависящие от нас."
+
+    monkeypatch.setattr(
+        ConversationalRetrievalService,
+        "retrieve_fine_chunks_for_books",
+        _fake_chunks,
+    )
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "gemini")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setattr(ai_service, "_chat_with_gemini", _fake_gemini)
+    get_settings.cache_clear()
+
+    try:
+        response = client.post(
+            f"/api/v1/ai/chat/content-items/{item.id}",
+            json={"message": "Что автор говорит о контроле?"},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert "Ключевая мысль: различать то, что в нашей власти." in captured["user_prompt"]
+        assert "Из существующего одни вещи в нашей власти, другие нет." in captured["user_prompt"]
+        reasons = [src["reason"] for src in payload["sources"]]
+        assert "Ваша заметка по книге" in reasons
+        assert "Фрагмент из вашей копии книги" in reasons
+        assert len(payload["sources"]) == 3
+    finally:
+        get_settings.cache_clear()
+
+
+def test_chat_content_item_samples_book_segments_when_query_has_no_chunk_hits(
+    monkeypatch,
+    client,
+    db_session: Session,
+) -> None:
+    from app.services.conversational.retrieval_service import (
+        ConversationalRetrievalService,
+    )
+
+    _login_user(client, db_session, username="summary-reader")
+    item = ContentItem(
+        content_type="book",
+        title="Государство",
+        summary="Аннотация о справедливости",
+        has_text=True,
+    )
+    db_session.add(item)
+    db_session.commit()
+
+    raw_segments = [
+        {"text": f"Обзорный фрагмент номер {idx} из текста книги.", "locator": {"segmentIndex": idx}}
+        for idx in range(10)
+    ]
+
+    monkeypatch.setattr(
+        ConversationalRetrievalService,
+        "retrieve_fine_chunks_for_books",
+        lambda self, *args, **kwargs: [],
+    )
+    monkeypatch.setattr(
+        ConversationalRetrievalService,
+        "get_book_segments",
+        lambda self, *args, **kwargs: raw_segments,
+    )
+
+    captured: dict[str, str] = {}
+
+    def _fake_gemini(*, system_prompt: str, user_prompt: str) -> str:
+        captured["user_prompt"] = user_prompt
+        return "Книга рассматривает природу справедливости."
+
+    monkeypatch.setenv("KHOMELIB_AI_CHAT_PROVIDER", "gemini")
+    monkeypatch.setenv("KHOMELIB_GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setattr(ai_service, "_chat_with_gemini", _fake_gemini)
+    get_settings.cache_clear()
+
+    try:
+        response = client.post(
+            f"/api/v1/ai/chat/content-items/{item.id}",
+            json={"message": "Кратко перескажи и назови главный тезис"},
+        )
+        assert response.status_code == 200
+        payload = response.json()
+        assert "Обзорный фрагмент номер 0 из текста книги." in captured["user_prompt"]
+        assert "Обзорный фрагмент номер 9 из текста книги." in captured["user_prompt"]
+        sampled_sources = [
+            src for src in payload["sources"]
+            if src["reason"] == "Фрагмент текста книги (обзорный контекст)"
+        ]
+        assert len(sampled_sources) == 6
     finally:
         get_settings.cache_clear()
 
