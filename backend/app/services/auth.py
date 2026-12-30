@@ -5,6 +5,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 
 from pwdlib import PasswordHash
+from pwdlib.exceptions import UnknownHashError
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -54,7 +55,12 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, hashed_password: str) -> bool:
-    return password_hash.verify(password, hashed_password)
+    if not hashed_password:
+        return False
+    try:
+        return password_hash.verify(password, hashed_password)
+    except (UnknownHashError, ValueError):
+        return False
 
 
 def hash_session_token(token: str) -> str:
@@ -151,6 +157,16 @@ def verify_user_credentials(db: Session, username: str, password: str) -> UserAc
     return user
 
 
+def create_user_session(db: Session, user: UserAccount) -> tuple[UserAccount, str]:
+    """Create a DB-backed session for an already authenticated user account."""
+    now = _now()
+    user.last_login_at = now
+    _, raw_token = _create_session(db, user, now=now)
+    db.commit()
+    db.refresh(user)
+    return user, raw_token
+
+
 def login_user(db: Session, username: str, password: str) -> tuple[UserAccount, str]:
     normalized_username = normalize_username(username)
     user = db.scalar(select(UserAccount).where(UserAccount.username == normalized_username))
@@ -159,12 +175,7 @@ def login_user(db: Session, username: str, password: str) -> tuple[UserAccount, 
     if not user.is_active:
         raise InactiveAccountError("Account is disabled.")
 
-    now = _now()
-    user.last_login_at = now
-    _, raw_token = _create_session(db, user, now=now)
-    db.commit()
-    db.refresh(user)
-    return user, raw_token
+    return create_user_session(db, user)
 
 
 def _revoke_session_record(

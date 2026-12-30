@@ -166,4 +166,46 @@ describe('internal auth proxy route', () => {
     );
     expect(crossOrigin.status).toBe(403);
   });
+
+  it('proxies POST auth/sso/exchange and forwards session cookies', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          user: {
+            id: 'user-sso-1',
+            username: 'owner',
+            is_admin: true,
+            is_active: true,
+            last_login_at: null,
+          },
+        }),
+        {
+          status: 200,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'set-cookie':
+              'khomelib_session=sso-token-456; Max-Age=3600; Path=/; HttpOnly; SameSite=Lax',
+          },
+        },
+      ),
+    );
+
+    const request = new NextRequest(
+      'http://localhost:3000/api/internal/auth-proxy/auth/sso/exchange',
+      {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ code: 'valid-sso-code-123456' }),
+      },
+    );
+
+    const response = await POST(request, {
+      params: Promise.resolve({ path: ['auth', 'sso', 'exchange'] }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.cookies.get('khomelib_session')?.value).toBe('sso-token-456');
+  });
 });

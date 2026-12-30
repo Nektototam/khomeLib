@@ -26,6 +26,8 @@ def live() -> HealthResponse:
         version=get_product_version(),
         timestamp=datetime.now(UTC),
         ai_usage_reporting_enabled=_is_ai_usage_reporting_enabled(settings),
+        sso_enabled=settings.pasparto_sso_enabled,
+        pasparto_web_url=settings.pasparto_web_url_normalized,
     )
 
 
@@ -42,6 +44,8 @@ def ready(response: Response) -> ReadinessResponse:
         version=get_product_version(),
         timestamp=datetime.now(UTC),
         ai_usage_reporting_enabled=_is_ai_usage_reporting_enabled(settings),
+        sso_enabled=settings.pasparto_sso_enabled,
+        pasparto_web_url=settings.pasparto_web_url_normalized,
         checks={
             name: HealthCheckStatus(
                 status=check.status,

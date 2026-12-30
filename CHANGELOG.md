@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-30
+
+### Added
+- **Pasparto SSO Identity Hub integration** (`app_name = "aristotle"`):
+  - Backend: `POST /api/v1/auth/sso/exchange` (`backend/app/services/sso_service.py`) exchanging one-time codes with Pasparto via `X-API-Key` (reusing `KHOMELIB_PASPARTO_BASE_URL` and `KHOMELIB_PASPARTO_API_KEY`), reusing the matching username, `KHOMELIB_PASPARTO_SSO_DEFAULT_USERNAME`, or sole active admin account (preserving reading progress/notes), or auto-provisioning SSO-only accounts (`password_hash="!"`), and issuing standard DB-backed `HttpOnly` `khomelib_session` cookies. Fail-soft status mapping (`503`/`401`/`502`).
+  - Hardened `verify_password` in `backend/app/services/auth.py` to catch `UnknownHashError`/`ValueError` so SSO-only accounts fail password login with `401` instead of `500`.
+  - Config & health: `KHOMELIB_PASPARTO_WEB_URL`, `KHOMELIB_PASPARTO_SSO_TIMEOUT_SECONDS` (`10.0`), and `KHOMELIB_PASPARTO_SSO_DEFAULT_USERNAME`; exposed `sso_enabled` and `pasparto_web_url` on `/api/v1/health/live` and `/api/v1/health/ready`.
+  - Frontend: allowed `auth/sso/exchange` in internal auth proxy, added «Войти через Pasparto» button on `/login` (`LoginForm` with CSRF `state` and `return_to`), and added `/auth/sso` callback page (`SsoCallback`) supporting SP-initiated and IdP-initiated (`/sso/launch`) flows with React StrictMode double-invoke guard while preserving local login and OPDS Basic Auth.
+  - Tests: `backend/tests/test_sso_api.py`, `frontend/tests/unit/sso-flow.spec.tsx`, and extended `frontend/tests/unit/auth-proxy-route.spec.ts`.
+
 ## [1.5.1] - 2026-12-28
 
 ### Fixed

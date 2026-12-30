@@ -20,7 +20,7 @@ type AuthProxyRouteContext = {
 };
 
 const ALLOWED_PROXY_PATHS = [
-  /^auth\/(?:register|login|logout|me)$/,
+  /^auth\/(?:register|login|logout|me|sso\/exchange)$/,
   /^me\/context$/,
   /^me\/content-items\/[A-Za-z0-9._-]+\/reader-state$/,
   /^me\/content-items\/[A-Za-z0-9._-]+\/personal-copy$/,

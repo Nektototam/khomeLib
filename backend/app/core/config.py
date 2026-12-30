@@ -157,6 +157,19 @@ class Settings(BaseSettings):
         default="",
         alias="KHOMELIB_PASPARTO_API_KEY",
     )
+    pasparto_web_url: str = Field(
+        default="",
+        alias="KHOMELIB_PASPARTO_WEB_URL",
+    )
+    pasparto_sso_timeout_seconds: float = Field(
+        default=10.0,
+        alias="KHOMELIB_PASPARTO_SSO_TIMEOUT_SECONDS",
+        gt=0,
+    )
+    pasparto_sso_default_username: str = Field(
+        default="",
+        alias="KHOMELIB_PASPARTO_SSO_DEFAULT_USERNAME",
+    )
     ai_chat_provider: Literal["template", "gemini", "openai_compatible"] = Field(
         default="template",
         alias="KHOMELIB_AI_CHAT_PROVIDER",
@@ -425,6 +438,14 @@ class Settings(BaseSettings):
     @property
     def is_tts_configured(self) -> bool:
         return self.tts_enabled and bool(self.google_tts_api_key.strip())
+
+    @property
+    def pasparto_sso_enabled(self) -> bool:
+        return bool(self.pasparto_base_url.strip() and self.pasparto_api_key.strip())
+
+    @property
+    def pasparto_web_url_normalized(self) -> str | None:
+        return self.pasparto_web_url.strip().rstrip("/") or None
 
 
 @lru_cache(maxsize=1)

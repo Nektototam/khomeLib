@@ -68,6 +68,16 @@ export async function loginAccount(payload: AuthCredentials): Promise<AuthSessio
   });
 }
 
+export async function exchangeSsoCode(code: string): Promise<AuthSessionResponse> {
+  return fetchAuthApi<AuthSessionResponse>('/auth/sso/exchange', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ code }),
+  });
+}
+
 export async function logoutAccount(): Promise<void> {
   await fetchAuthApi<void>('/auth/logout', {
     method: 'POST',

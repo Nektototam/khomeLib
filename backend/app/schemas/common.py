@@ -64,6 +64,8 @@ class HealthResponse(BaseModel):
     version: str
     timestamp: datetime
     ai_usage_reporting_enabled: bool = False
+    sso_enabled: bool = False
+    pasparto_web_url: str | None = None
 
 
 class HealthCheckStatus(BaseModel):
