@@ -64,6 +64,9 @@ jobs:
 
     env:
       KHOMELIB_DATABASE_URL: postgresql+psycopg://khomelib:khomelib_test_password@127.0.0.1:5432/khomelib_test
+      KHOMELIB_PG_TEST_DATABASE_URL: postgresql+psycopg://khomelib:khomelib_test_password@127.0.0.1:5432/khomelib_test
+      KHOMELIB_RUN_PG_SMOKE_TESTS: '1'
+      KHOMELIB_REQUIRE_PG_SMOKE_TESTS: '1'
       KHOMELIB_RATE_LIMIT_ENABLED: 'false'
 
     steps:
@@ -85,7 +88,7 @@ jobs:
         run: uv run --directory backend alembic upgrade head
 
       - name: Run PostgreSQL integration tests
-        run: uv run --directory backend pytest -m pg_integration tests/test_pgvector_integration.py tests/test_conversation_history.py
+        run: uv run --directory backend pytest -m pg_integration tests/test_pgvector_integration.py tests/test_conversation_history.py --tb=short
 
   docker-build:
     runs-on: ubuntu-latest

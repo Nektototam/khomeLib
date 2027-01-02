@@ -13,13 +13,26 @@ from app.services import semantic
 
 pytestmark = pytest.mark.pg_integration
 
-REVISION_ID = "20260416_0023"
 SMOKE_ENV = "KHOMELIB_RUN_PG_SMOKE_TESTS"
+REQUIRE_ENV = "KHOMELIB_REQUIRE_PG_SMOKE_TESTS"
 DATABASE_ENV = "KHOMELIB_PG_TEST_DATABASE_URL"
 
 
 def _smoke_enabled() -> bool:
     return os.getenv(SMOKE_ENV, "").strip() == "1"
+
+
+def _smoke_required() -> bool:
+    return os.getenv(REQUIRE_ENV, "").strip() == "1"
+
+
+def _current_alembic_head() -> str:
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
+    assert len(heads) == 1, f"Expected a single Alembic head, got {heads}"
+    return heads[0]
 
 
 def _database_url() -> str:
@@ -31,7 +44,7 @@ def _database_url() -> str:
 
 
 @pytest.mark.skipif(
-    not _smoke_enabled(),
+    not (_smoke_enabled() or _smoke_required()),
     reason=(
         "Live PostgreSQL smoke tests are disabled. "
         f"Set {SMOKE_ENV}=1 to run this test."
@@ -56,7 +69,11 @@ def test_postgres_semantic_search_on_content_items(monkeypatch) -> None:
             revision = connection.execute(
                 text("SELECT version_num FROM alembic_version")
             ).scalar_one()
-            assert revision == REVISION_ID
+            expected_revision = _current_alembic_head()
+            assert revision == expected_revision, (
+                f"PG smoke test requires alembic head {expected_revision}, "
+                f"found {revision}. Run alembic upgrade head."
+            )
 
             with Session(bind=connection, future=True) as session:
                 query = "roadside zone artifacts"
