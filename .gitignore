@@ -37,6 +37,7 @@ frontend/logs/
 backend/last_tail.txt
 tmp/
 data/runtime/
+data/conversation-precompute/
 # Conversational runtime artifacts (may contain raw user text — keep out of VCS)
 backend/data/conversation-history/
 backend/data/conversation-caches/
